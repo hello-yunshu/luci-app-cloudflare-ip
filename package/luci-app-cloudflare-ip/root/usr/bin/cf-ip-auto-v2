@@ -1065,7 +1065,7 @@ cmd_download_cfst(){
 cmd_source_status(){ cfip_source_status_json | jq -c '{success:true,sources:.}'; }
 cmd_publisher_status(){ load_config aux >/dev/null || return 1; cfip_publisher_status_json; }
 cmd_hosts_status(){ load_config aux >/dev/null || true; CFIP_HOSTS_ENABLED="$(cfip_bool "$(uci -q get cf_ip.hosts.enabled 2>/dev/null || printf 0)")"; cfip_hosts_status_json; }
-cmd_hosts_sync(){ run_locked_entry true cfip_hosts_reconcile || return 1; cfip_hosts_status_json; }
+cmd_hosts_sync(){ CFIP_HOSTS_FORCE_DNS_VERIFY=true; run_locked_entry true cfip_hosts_reconcile || return 1; cfip_hosts_status_json; }
 cmd_hosts_disable(){
     local empty="$CFIP_RUNTIME_DIR/hosts-empty.$$.json"
     mkdir -p "$CFIP_RUNTIME_DIR" || return 1

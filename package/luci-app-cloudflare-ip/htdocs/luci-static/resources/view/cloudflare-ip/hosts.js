@@ -29,20 +29,38 @@ function errorLabel(code) {
 		invalid_domains: _('One or more domain names are invalid.'),
 		domain_count: _('The domain list exceeds the supported limit.'),
 		domain_input_size: _('The domain list is too large.'),
+		domain_length: _('A domain name is too long.'),
+		domain_syntax: _('A domain name uses unsupported syntax.'),
 		reserved_domain: _('Local or reserved domain names cannot be used.'),
 		ip_literal_not_domain: _('Enter a DNS hostname instead of an IP address.'),
+		invalid_ip_count: _('The IP count is invalid.'),
+		domain_read_failed: _('The Hosts domain list could not be read; existing mappings were left unchanged.'),
 		hosts_file_unsafe: _('The system Hosts file is a link, special file, mounted file, or unavailable; CFI left it unchanged.'),
+		hosts_read_failed: _('CFI could not read the Hosts file.'),
+		hosts_metadata_unavailable: _('CFI could not read the Hosts file permissions or ownership; the file was left unchanged.'),
+		hosts_metadata_failed: _('CFI could not preserve the Hosts file permissions; no update was applied.'),
+		hosts_fingerprint_failed: _('The Hosts file could not be verified; CFI left it unchanged.'),
+		hosts_changed_concurrently: _('The Hosts file changed while CFI was preparing the update; CFI left the external edit untouched.'),
+		hosts_stage_failed: _('CFI could not stage the Hosts update; the file was left unchanged.'),
+		hosts_replace_failed: _('CFI could not replace the Hosts file; the file was left unchanged.'),
+		backup_unavailable: _('CFI could not stage a safe backup; the Hosts file was not changed.'),
 		managed_block_malformed: _('The CFI markers are damaged or duplicated; CFI left the file unchanged.'),
 		managed_block_unowned: _('A Hosts block exists without CFI ownership data; CFI left it unchanged.'),
 		managed_block_edited: _('The managed Hosts block was changed outside CFI; CFI left it unchanged.'),
 		managed_block_missing: _('The previously managed block was removed outside CFI; CFI left the file unchanged.'),
+		ownership_state_failed: _('CFI could not record Hosts ownership; the update was rolled back.'),
+		transaction_conflict: _('The Hosts file changed after an interrupted update; CFI left it unchanged.'),
+		transaction_recovery_failed: _('An interrupted Hosts update could not be verified; CFI left the file unchanged.'),
+		conflict_scan_failed: _('CFI could not check for conflicting Hosts entries.'),
+		render_failed: _('CFI could not prepare the Hosts block.'),
+		temp_unavailable: _('CFI could not create a temporary working file.'),
+		config_write_failed: _('The Hosts configuration could not be written.'),
+		config_commit_failed: _('The Hosts configuration could not be committed.'),
 		dns_refresh_failed: _('DNS data refresh failed. CFI attempted to restore the previous Hosts file contents.'),
 		rollback_failed: _('Hosts update failed and automatic rollback could not be verified.'),
 		rollback_conflict: _('The Hosts file changed during rollback, so CFI left the external edit untouched.'),
 		hosts_readback_failed: _('The Hosts file did not match the staged update; CFI attempted to restore its previous contents.'),
-		config_commit_failed: _('The Hosts configuration could not be committed.'),
-		result_invalid: _('The saved optimization result could not be validated.'),
-		rollback_failed: _('Hosts update failed and automatic rollback could not be verified.')
+		result_invalid: _('The saved optimization result could not be validated.')
 	};
 	return labels[code] || _('The Hosts operation failed.');
 }
@@ -50,11 +68,18 @@ function errorLabel(code) {
 function renderStatus(status) {
 	var section = E('section', { 'class': 'cbi-section' });
 	var state = status || {};
-	var badgeClasses = { disabled: 'label', waiting: 'label warning', synced: 'label warning', verified: 'label success', conflict: 'label warning', failed: 'label important', dns_mismatch: 'label warning' };
 	section.appendChild(E('h3', {}, _('Status')));
+	if (state._rpcError) {
+		section.appendChild(E('p', { 'role': 'status' }, [ E('span', { 'class': 'label important' }, _('Status unavailable')) ]));
+		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('Unable to read the Hosts status from the router. Reload this page; if the problem continues, check whether the CFI service is running.')));
+		return section;
+	}
+	var badgeClasses = { disabled: 'label', waiting: 'label warning', synced: 'label warning', verified: 'label success', conflict: 'label warning', failed: 'label important', dns_mismatch: 'label warning' };
 	section.appendChild(E('p', { 'role': 'status' }, [ E('span', { 'class': badgeClasses[state.state] || 'label' }, stateLabel(state)) ]));
 	if (state.updatedAt && (state.state !== 'disabled' && state.state !== 'waiting' || state.mappingStale))
 		section.appendChild(E('p', {}, _('Last synchronization: %s').format(new Date(state.updatedAt * 1000).toLocaleString())));
+	if (state.dnsCheckedAt && state.dnsCheckedDomains > 0)
+		section.appendChild(E('p', {}, _('DNS check: %s of %s domains at %s').format(state.dnsCheckedDomains, state.dnsTotalDomains, new Date(state.dnsCheckedAt * 1000).toLocaleString())));
 	if (state.error)
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('Details: %s').format(errorLabel(state.error))));
 	if (state.conflicts && state.conflicts.length)
@@ -86,7 +111,7 @@ return view.extend({
 	handleReset: null,
 
 	load: function() {
-		return Promise.all([ uci.load('cf_ip'), callHostsStatus().catch(function(error) { return { _error: error }; }) ]);
+		return Promise.all([ uci.load('cf_ip'), callHostsStatus().catch(function(error) { return { _rpcError: true, error: error }; }) ]);
 	},
 
 	render: function(data) {
@@ -144,7 +169,10 @@ return view.extend({
 				if (!result || result.success !== true) throw new Error(errorLabel((result && result.error) || 'unknown'));
 				initial = { domains: domains.value, count: count.value };
 				applyStatus(result);
-				showMessage(_('Hosts configuration saved.'), false);
+				if (result.configurationSaved === true && result.configurationError)
+					showMessage(_('Hosts configuration was saved, but applying it failed: %s').format(errorLabel(result.configurationError)), true);
+				else
+					showMessage(_('Hosts configuration saved.'), false);
 			}).catch(function(error) {
 				showMessage(_('Unable to save Hosts configuration: %s').format(error.message || errorLabel('unknown')), true);
 			}).finally(function() { setBusy(false); });
@@ -165,7 +193,10 @@ return view.extend({
 			callHostsSync().then(function(result) {
 				if (!result || result.success !== true) throw new Error(errorLabel((result && result.error) || 'unknown'));
 				applyStatus(result);
-				showMessage(_('Hosts synchronization finished.'), result.state === 'failed' || result.state === 'conflict');
+				if (result.state === 'verified')
+					showMessage(_('Hosts synchronization finished.'), false);
+				else
+					showMessage(_('Hosts synchronization finished with a warning: %s').format(stateLabel(result)), true);
 			}).catch(function(error) {
 				showMessage(_('Hosts synchronization failed: %s').format(error.message || error), true);
 			}).finally(function() { setBusy(false); });

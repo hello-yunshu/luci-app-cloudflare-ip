@@ -3088,3 +3088,99 @@ msgstr "Hosts 同步失败"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Save the domain list and IP count before syncing the current result."
 msgstr "同步当前结果前，请先保存域名列表和 IP 数量。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "A domain name is too long."
+msgstr "域名过长。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "A domain name uses unsupported syntax."
+msgstr "域名语法不受支持。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The IP count is invalid."
+msgstr "IP 数量无效。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The Hosts domain list could not be read; existing mappings were left unchanged."
+msgstr "无法读取 Hosts 域名列表；现有映射保持不变。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "CFI could not read the Hosts file."
+msgstr "CFI 无法读取 Hosts 文件。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "CFI could not read the Hosts file permissions or ownership; the file was left unchanged."
+msgstr "CFI 无法读取 Hosts 文件权限或所有权；文件保持不变。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "CFI could not preserve the Hosts file permissions; no update was applied."
+msgstr "CFI 无法保留 Hosts 文件权限；未执行更新。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The Hosts file could not be verified; CFI left it unchanged."
+msgstr "无法校验 Hosts 文件；CFI 未修改该文件。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The Hosts file changed while CFI was preparing the update; CFI left the external edit untouched."
+msgstr "CFI 准备更新时 Hosts 文件发生变化；CFI 未覆盖该外部修改。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "CFI could not stage the Hosts update; the file was left unchanged."
+msgstr "CFI 无法暂存 Hosts 更新；文件保持不变。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "CFI could not replace the Hosts file; the file was left unchanged."
+msgstr "CFI 无法替换 Hosts 文件；文件保持不变。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "CFI could not stage a safe backup; the Hosts file was not changed."
+msgstr "CFI 无法生成安全备份；Hosts 文件未变更。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "CFI could not record Hosts ownership; the update was rolled back."
+msgstr "CFI 无法记录 Hosts 所有权；更新已回滚。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The Hosts file changed after an interrupted update; CFI left it unchanged."
+msgstr "更新中断后 Hosts 文件发生变化；CFI 未修改该文件。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "An interrupted Hosts update could not be verified; CFI left the file unchanged."
+msgstr "无法校验中断的 Hosts 更新；CFI 未修改该文件。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "CFI could not check for conflicting Hosts entries."
+msgstr "CFI 无法检查冲突的 Hosts 条目。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "CFI could not prepare the Hosts block."
+msgstr "CFI 无法生成 Hosts 区块。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "CFI could not create a temporary working file."
+msgstr "CFI 无法创建临时工作文件。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The Hosts configuration could not be written."
+msgstr "无法写入 Hosts 配置。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Unable to read the Hosts status from the router. Reload this page; if the problem continues, check whether the CFI service is running."
+msgstr "无法从路由器读取 Hosts 状态。请刷新页面；若问题持续，请检查 CFI 服务是否运行。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "DNS check: %s of %s domains at %s"
+msgstr "DNS 检查：%s/%s 个域名，时间 %s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Hosts configuration was saved, but applying it failed: %s"
+msgstr "Hosts 配置已保存，但应用失败：%s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Hosts synchronization finished with a warning: %s"
+msgstr "Hosts 同步完成，但有以下警告：%s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "The Hosts setting could not be applied. Open the Hosts page for details."
+msgstr "无法应用 Hosts 设置。请打开 Hosts 页面查看详情。"

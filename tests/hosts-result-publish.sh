@@ -19,7 +19,8 @@ HOSTS
 cat >"$TMP/bin/uci" <<'UCI'
 #!/bin/sh
 case "$*" in
-  '-q show cf_ip.hosts') printf "%s\n" "cf_ip.hosts.domains='api.cfi-gate.org'" "cf_ip.hosts.domains='cdn.cfi-gate.org'" ;;
+  '-q show cf_ip') printf '%s\n' 'cf_ip.hosts=hosts' ;;
+  '-q get cf_ip.hosts.domains') printf '%s\n' 'api.cfi-gate.org' 'cdn.cfi-gate.org' ;;
   *) exit 1 ;;
 esac
 UCI

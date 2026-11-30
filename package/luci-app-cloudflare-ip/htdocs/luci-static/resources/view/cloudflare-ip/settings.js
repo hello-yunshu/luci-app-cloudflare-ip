@@ -28,6 +28,23 @@ return view.extend({
 
 		var m, s, o;
 		var hostsEnabledInitial = uci.get('cf_ip', 'hosts', 'enabled') || '0';
+		var desiredHostsEnabled = null;
+
+		function commitHostsToggle() {
+			var value = desiredHostsEnabled;
+			desiredHostsEnabled = null;
+			if (value === null || value === hostsEnabledInitial)
+				return Promise.resolve();
+			return utils.callHostsEnable(value).then(function(result) {
+				if (!result || result.success !== true) {
+					var message = _('The Hosts setting could not be applied. Open the Hosts page for details.');
+					ui.addNotification(null, E('p', {}, message), 'error');
+					throw new Error(message);
+				}
+				hostsEnabledInitial = value;
+				return uci.load('cf_ip');
+			});
+		}
 
 		m = new form.Map('cf_ip', _('Settings'));
 
@@ -100,12 +117,8 @@ return view.extend({
 		o.default = '0';
 		o.rmempty = false;
 		o.write = function(section_id, value) {
-			if (value === hostsEnabledInitial) return Promise.resolve();
-			return utils.callHostsEnable(value).then(function(result) {
-				if (!result || result.success !== true)
-					throw new Error(_('Hosts synchronization failed'));
-				hostsEnabledInitial = value;
-			});
+			if (value !== hostsEnabledInitial) desiredHostsEnabled = value;
+			return Promise.resolve();
 		};
 
 		s = m.section(form.TypedSection, 'service', _('Speed Test'));
@@ -191,6 +204,15 @@ return view.extend({
 
 		utils.createHandleSave(m, this);
 		utils.createHandleSaveApply(m, this);
+
+		// Commit the Hosts toggle only after the whole form (all fields) has
+		// passed validation and been saved, never from inside option.write().
+		var baseSave = this.handleSave;
+		this.handleSave = function(ev) {
+			return baseSave.call(this, ev).then(function(result) {
+				return commitHostsToggle().then(function() { return result; });
+			});
+		};
 
 		return utils.renderWithFooter(m.render().then(function(node) {
 			if (envError)

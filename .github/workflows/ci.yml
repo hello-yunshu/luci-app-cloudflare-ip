@@ -94,6 +94,8 @@ jobs:
           bash tests/hosts-managed.sh
           bash tests/hosts-dns-state.sh
           bash tests/hosts-result-publish.sh
+          bash tests/hosts-regressions.sh
+          bash tests/hosts-real-uci.sh
           sh tests/publisher-lan-policy.sh
           bash tests/publisher-init-errors.sh
           bash tests/publisher-status-honesty.sh

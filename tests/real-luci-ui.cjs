@@ -116,7 +116,7 @@ async function run() {
 		await hostsInput.fill('cfi-ui-gate-codex.org');
 		await page.getByRole('button', { name: copy.save }).click();
 		await page.getByText(copy.hostSaved, { exact: true }).waitFor({ timeout: 30000 });
-		const persistedHosts = dockerExec('uci -q get cf_ip.hosts.domains || true').trim().split(/\r?\n/);
+		const persistedHosts = dockerExec('uci -q get cf_ip.hosts.domains || true').trim().split(/\s+/).filter(Boolean);
 		if (!persistedHosts.includes('cfi-ui-gate-codex.org'))
 			throw new Error('Hosts domain list was not persisted to UCI');
 		if (!(await page.getByRole('button', { name: /Sync current optimized result|同步现有优选结果/ }).isDisabled()))
