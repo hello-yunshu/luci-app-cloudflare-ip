@@ -3157,7 +3157,7 @@ msgid "Unable to read the Hosts status from the router. Reload this page; if the
 msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "DNS check: %s of %s domains at %s"
+msgid "Local DNS sample check: %s/%s domains at %s"
 msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
@@ -3170,4 +3170,32 @@ msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "The Hosts setting could not be applied. Open the Hosts page for details."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The pending DNS refresh could not be recorded safely. The Hosts file was left for recovery on the next run."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "This covers only the sampled domains and the selected address families. It does not guarantee that every client or application uses this Hosts data."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Only IPv4 mappings are present; the IPv6 (AAAA) path is not verified."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Only IPv6 mappings are present; the IPv4 (A) path is not verified."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Configuration applied, but Hosts was not updated."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The configuration was saved and applied. Retry the Hosts synchronization from the Hosts page."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The Hosts mapping was not updated."
 msgstr ""

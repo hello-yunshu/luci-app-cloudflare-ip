@@ -703,6 +703,15 @@ function createHandleSaveApply(m, view) {
 			return confirmAppliedConfig(transactionStarted).then(function() { return applied; });
 		}).then(function(applied) {
 			requireActive();
+			// Optional consumer hook: runs only after the configuration has been
+			// confirmed, so a page can reconcile derived state (e.g. Hosts) without
+			// committing anything during the save phase. Pages without a hook are
+			// unaffected.
+			if (typeof owner.handlePostConfirm === 'function')
+				return owner.handlePostConfirm(applied).then(function() { return applied; });
+			return applied;
+		}).then(function(applied) {
+			requireActive();
 			if (!applied.main || applied.main.enabled !== '1') {
 				ui.addNotification(null, E('p', _('Configuration saved and applied.')), 'info');
 				reloadSoon(600, isActive);
@@ -720,7 +729,11 @@ function createHandleSaveApply(m, view) {
 			});
 		}).catch(function(e) {
 			if (!isActive() || (e && e.code === 'SaveApplyCancelled')) return;
-			noticeError(_('Unable to apply configuration.'), _('The previous applied configuration was preserved.'), e);
+			if (e && e.cfipPostConfirm)
+				noticeError(_('Configuration applied, but Hosts was not updated.'),
+					_('The configuration was saved and applied. Retry the Hosts synchronization from the Hosts page.'), e);
+			else
+				noticeError(_('Unable to apply configuration.'), _('The previous applied configuration was preserved.'), e);
 		});
 		function cleanup() {
 			if (button && button.getAttribute('data-cfi-apply-owner') === buttonOwner) {

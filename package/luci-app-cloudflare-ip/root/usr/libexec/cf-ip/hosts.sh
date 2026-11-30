@@ -9,6 +9,12 @@ CFIP_HOSTS_PREIMAGE_FILE="${CFIP_HOSTS_PREIMAGE_FILE:-${CFIP_STATUS_DIR:-/etc/cf
 CFIP_HOSTS_PREIMAGE_META_FILE="${CFIP_HOSTS_PREIMAGE_META_FILE:-${CFIP_STATUS_DIR:-/etc/cf_ip}/hosts-preimage.meta}"
 # Minimal cross-run commit record: "<preimage hash> <new hash> <previous ownership>".
 CFIP_HOSTS_PENDING_FILE="${CFIP_HOSTS_PENDING_FILE:-${CFIP_HOSTS_OWNERSHIP_FILE%/*}/hosts-transaction}"
+# A committed replacement that still needs its DNS reload. Written after the
+# ownership commit and cleared only once the refresh has been handled, so a
+# crash between the file replacement and the reload is recovered on the next
+# normal entry. A marker that no longer matches the live file is stale.
+CFIP_HOSTS_REFRESH_FILE="${CFIP_HOSTS_REFRESH_FILE:-${CFIP_HOSTS_PENDING_FILE}.refresh}"
+CFIP_HOSTS_REFRESH_PENDING=false
 CFIP_HOSTS_POST_FINGERPRINT=""
 CFIP_HOSTS_FILE_ROLLED_BACK=false
 CFIP_HOSTS_BEGIN='# BEGIN CFI MANAGED HOSTS'
@@ -112,8 +118,15 @@ cfip_hosts_block_fingerprint() {
     awk -v b="$CFIP_HOSTS_BEGIN" -v e="$CFIP_HOSTS_END" '$0==b{s=1} s{print} $0==e{s=0}' "$file" | sha256sum | awk '{print $1}'
 }
 
-cfip_hosts_discard_preimage() {
+cfip_hosts_discard_journal() {
     rm -f "$CFIP_HOSTS_PREIMAGE_FILE" "$CFIP_HOSTS_PREIMAGE_META_FILE" "$CFIP_HOSTS_PENDING_FILE"
+}
+
+# Clear the whole transaction, including the pending-refresh marker. Only call
+# this after the DNS refresh (or the decision that none is needed) is done.
+cfip_hosts_discard_preimage() {
+    cfip_hosts_discard_journal
+    rm -f "$CFIP_HOSTS_REFRESH_FILE"
 }
 
 cfip_hosts_rollback_write() {
@@ -220,6 +233,31 @@ cfip_hosts_pending_write() {
     printf '%s %s %s\n' "$pre" "$post" "$old_owner" >"$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$CFIP_HOSTS_PENDING_FILE" || { rm -f "$tmp"; return 1; }
 }
 
+# Record the hash of a committed replacement that still needs its DNS reload.
+cfip_hosts_refresh_mark() {
+    local hash="$1" tmp
+    [[ "$hash" =~ ^[0-9a-f]{64}$ ]] || { CFIP_HOSTS_ERROR=refresh_state_failed; return 1; }
+    mkdir -p "${CFIP_HOSTS_REFRESH_FILE%/*}" || { CFIP_HOSTS_ERROR=refresh_state_failed; return 1; }
+    tmp="$(mktemp "${CFIP_HOSTS_REFRESH_FILE}.tmp.XXXXXX")" || { CFIP_HOSTS_ERROR=refresh_state_failed; return 1; }
+    printf '%s\n' "$hash" >"$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$CFIP_HOSTS_REFRESH_FILE" || { rm -f "$tmp"; CFIP_HOSTS_ERROR=refresh_state_failed; return 1; }
+}
+
+# A pending refresh is only meaningful while the live file still has the hash
+# that was committed. Anything else (missing, malformed, stale) is discarded so
+# a normal sync never sends an extra HUP.
+cfip_hosts_refresh_pending() {
+    local hash current
+    [[ -e "$CFIP_HOSTS_REFRESH_FILE" || -L "$CFIP_HOSTS_REFRESH_FILE" ]] || return 1
+    if [[ ! -f "$CFIP_HOSTS_REFRESH_FILE" || -L "$CFIP_HOSTS_REFRESH_FILE" || ! -f "$CFIP_HOSTS_FILE" || -L "$CFIP_HOSTS_FILE" ]]; then
+        rm -f "$CFIP_HOSTS_REFRESH_FILE"; return 1
+    fi
+    hash="$(cat "$CFIP_HOSTS_REFRESH_FILE" 2>/dev/null || true)"
+    [[ "$hash" =~ ^[0-9a-f]{64}$ ]] || { rm -f "$CFIP_HOSTS_REFRESH_FILE"; return 1; }
+    current="$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" || { rm -f "$CFIP_HOSTS_REFRESH_FILE"; return 1; }
+    [[ "$current" == "$hash" ]] || { rm -f "$CFIP_HOSTS_REFRESH_FILE"; return 1; }
+    return 0
+}
+
 # Finish the ownership half of a Hosts replacement that was interrupted, or
 # discard a journal whose replacement never landed. Anything else is external
 # interference and must not be overwritten.
@@ -248,7 +286,12 @@ cfip_hosts_recover_pending() {
     else
         rm -f "$CFIP_HOSTS_OWNERSHIP_FILE" || { CFIP_HOSTS_ERROR=ownership_state_failed; return 1; }
     fi
-    cfip_hosts_discard_preimage
+    # The replacement landed but its DNS reload may not have run. Keep a marker
+    # so the next normal entry refreshes exactly once; the journal itself is done.
+    cfip_hosts_refresh_mark "$post" || { CFIP_HOSTS_ERROR=refresh_state_failed; return 1; }
+    cfip_hosts_refresh_pending || { CFIP_HOSTS_ERROR=refresh_state_failed; return 1; }
+    CFIP_HOSTS_REFRESH_PENDING=true
+    cfip_hosts_discard_journal
 }
 
 cfip_hosts_block_mappings() {
@@ -286,24 +329,31 @@ cfip_hosts_prune_stale_domains() {
 
 cfip_hosts_update_file() {
     local domains_json="$1" selected="$2" count="$3" tempdir current next conflicts selection
+    CFIP_HOSTS_FILE_CHANGED=false
+    CFIP_HOSTS_REFRESH_PENDING=false
     cfip_hosts_file_safe || { CFIP_HOSTS_ERROR=hosts_file_unsafe; return 1; }
     jq -e 'type=="array" and all(.[]; type=="string")' "$domains_json" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=invalid_domains; return 1; }
     jq -e 'type=="array"' "$selected" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=result_invalid; return 1; }
-    cfip_hosts_check_structure "$CFIP_HOSTS_FILE" || { CFIP_HOSTS_ERROR=managed_block_malformed; return 1; }
     cfip_hosts_recover_pending || return 1
-    local has_block=false prior_fingerprint current_fingerprint
-    grep -Fqx "$CFIP_HOSTS_BEGIN" "$CFIP_HOSTS_FILE" && has_block=true
-    if [[ "$has_block" == true ]]; then
-        [[ -f "$CFIP_HOSTS_OWNERSHIP_FILE" && ! -L "$CFIP_HOSTS_OWNERSHIP_FILE" ]] || { CFIP_HOSTS_ERROR=managed_block_unowned; return 1; }
-        prior_fingerprint="$(cat "$CFIP_HOSTS_OWNERSHIP_FILE" 2>/dev/null || true)"
-        current_fingerprint="$(cfip_hosts_block_fingerprint "$CFIP_HOSTS_FILE")"
-        [[ "$prior_fingerprint" =~ ^[0-9a-f]{64}$ && "$prior_fingerprint" == "$current_fingerprint" ]] || { CFIP_HOSTS_ERROR=managed_block_edited; return 1; }
-    elif [[ -e "$CFIP_HOSTS_OWNERSHIP_FILE" || -L "$CFIP_HOSTS_OWNERSHIP_FILE" ]]; then
-        CFIP_HOSTS_ERROR=managed_block_missing; return 1
-    fi
+    # A commit from a previous run may still owe a DNS reload.
+    if cfip_hosts_refresh_pending; then CFIP_HOSTS_REFRESH_PENDING=true; fi
     tempdir="$(mktemp -d "${CFIP_RUNTIME_DIR:-/tmp/cf_ip}/hosts.XXXXXX")" || { CFIP_HOSTS_ERROR=temp_unavailable; return 1; }
     current="$tempdir/current"; next="$tempdir/next"; conflicts="$tempdir/conflicts"
     selection="$tempdir/selected.json"
+    # Snapshot first: structure, ownership and metadata must all describe the
+    # same bytes that were actually rendered and replaced.
+    cp -p "$CFIP_HOSTS_FILE" "$current" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_read_failed; return 1; }
+    cfip_hosts_check_structure "$current" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=managed_block_malformed; return 1; }
+    local has_block=false prior_fingerprint current_fingerprint
+    grep -Fqx "$CFIP_HOSTS_BEGIN" "$current" && has_block=true
+    if [[ "$has_block" == true ]]; then
+        [[ -f "$CFIP_HOSTS_OWNERSHIP_FILE" && ! -L "$CFIP_HOSTS_OWNERSHIP_FILE" ]] || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=managed_block_unowned; return 1; }
+        prior_fingerprint="$(cat "$CFIP_HOSTS_OWNERSHIP_FILE" 2>/dev/null || true)"
+        current_fingerprint="$(cfip_hosts_block_fingerprint "$current")"
+        [[ "$prior_fingerprint" =~ ^[0-9a-f]{64}$ && "$prior_fingerprint" == "$current_fingerprint" ]] || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=managed_block_edited; return 1; }
+    elif [[ -e "$CFIP_HOSTS_OWNERSHIP_FILE" || -L "$CFIP_HOSTS_OWNERSHIP_FILE" ]]; then
+        rm -rf "$tempdir"; CFIP_HOSTS_ERROR=managed_block_missing; return 1
+    fi
     if [[ "$(jq 'length' "$selected")" == 0 ]]; then
         printf '[]\n' >"$selection"
     else
@@ -311,7 +361,6 @@ cfip_hosts_update_file() {
         cfip_hosts_validate_selection "$selected" "$selected_tsv" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=result_invalid; return 1; }
         jq -R 'split("\t")|{family:.[0],ip:.[1]}' "$selected_tsv" | jq -s '.' >"$selection" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=result_invalid; return 1; }
     fi
-    cp -p "$CFIP_HOSTS_FILE" "$current" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_read_failed; return 1; }
     cfip_hosts_external_conflicts "$current" "$domains_json" "$conflicts" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=conflict_scan_failed; return 1; }
     CFIP_HOSTS_CONFLICTS="$(cat "$conflicts")"
     local allowed="$tempdir/allowed"
@@ -330,11 +379,10 @@ cfip_hosts_update_file() {
     fi
     if cmp -s "$current" "$next"; then
         rm -rf "$tempdir"
-        CFIP_HOSTS_FILE_CHANGED=false
         return 0
     fi
-    local mode owner before after old_owner rollback_tmp meta_tmp
-    cfip_hosts_read_metadata "$CFIP_HOSTS_FILE" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_metadata_unavailable; return 1; }
+    local mode owner before after old_owner rollback_tmp meta_tmp staged_hash replacement
+    cfip_hosts_read_metadata "$current" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_metadata_unavailable; return 1; }
     mode="$CFIP_HOSTS_FILE_MODE"; owner="$CFIP_HOSTS_FILE_OWNER"
     mkdir -p "${CFIP_HOSTS_PREIMAGE_FILE%/*}" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=backup_unavailable; return 1; }
     old_owner=none; [[ -f "$CFIP_HOSTS_OWNERSHIP_FILE" && ! -L "$CFIP_HOSTS_OWNERSHIP_FILE" ]] && old_owner="$(cat "$CFIP_HOSTS_OWNERSHIP_FILE")"
@@ -343,26 +391,36 @@ cfip_hosts_update_file() {
     # Compare against the snapshot that was actually rendered. Re-reading the
     # live file here would adopt a concurrent external edit as the baseline.
     before="$(sha256sum "$current" | awk '{print $1}')" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_fingerprint_failed; return 1; }
-    [[ -f "$CFIP_HOSTS_FILE" && ! -L "$CFIP_HOSTS_FILE" ]] && [[ "$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" == "$before" ]] || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_changed_concurrently; return 1; }
+    [[ -f "$CFIP_HOSTS_FILE" && ! -L "$CFIP_HOSTS_FILE" ]] && [[ "$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" == "$before" ]] || { cfip_hosts_discard_journal; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_changed_concurrently; return 1; }
     chmod "$mode" "$next" && chown "$owner" "$next" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_metadata_failed; return 1; }
-    local replacement staged_hash
+    staged_hash="$(sha256sum "$next" | awk '{print $1}')" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_fingerprint_failed; return 1; }
     replacement="$(mktemp "${CFIP_HOSTS_FILE}.cfi.XXXXXX")" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_stage_failed; return 1; }
     (umask 077; cat "$next" >"$replacement") && chmod "$mode" "$replacement" && chown "$owner" "$replacement" || { rm -f "$replacement"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_stage_failed; return 1; }
-    [[ ! -L "$CFIP_HOSTS_FILE" && "$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" == "$before" ]] || { rm -f "$replacement"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_changed_concurrently; return 1; }
-    staged_hash="$(sha256sum "$next" | awk '{print $1}')" || { rm -f "$replacement"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_fingerprint_failed; return 1; }
+    # The staged file must still be exactly the staged_hash we will publish.
+    [[ "$(sha256sum "$replacement" | awk '{print $1}')" == "$staged_hash" ]] || { rm -f "$replacement"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_stage_failed; return 1; }
     cfip_hosts_pending_write "$before" "$staged_hash" "$old_owner" || { rm -f "$replacement"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=backup_unavailable; return 1; }
-    mv -f "$replacement" "$CFIP_HOSTS_FILE" || { rm -f "$replacement" "$CFIP_HOSTS_PENDING_FILE"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_replace_failed; return 1; }
+    [[ -f "$CFIP_HOSTS_FILE" && ! -L "$CFIP_HOSTS_FILE" ]] && [[ "$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" == "$before" ]] || { rm -f "$replacement"; cfip_hosts_discard_journal; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_changed_concurrently; return 1; }
+    mv -f "$replacement" "$CFIP_HOSTS_FILE" || { rm -f "$replacement"; cfip_hosts_discard_journal; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_replace_failed; return 1; }
     after="$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')"
-    CFIP_HOSTS_POST_FINGERPRINT="$after"
-    cmp -s "$next" "$CFIP_HOSTS_FILE" || { CFIP_HOSTS_ERROR=hosts_readback_failed; cfip_hosts_rollback_write || true; rm -rf "$tempdir"; return 1; }
+    # Only the content we staged may authorise a rollback.
+    CFIP_HOSTS_POST_FINGERPRINT="$staged_hash"
+    if [[ "$after" != "$staged_hash" ]] || ! cmp -s "$next" "$CFIP_HOSTS_FILE"; then
+        if cfip_hosts_rollback_write; then CFIP_HOSTS_ERROR=hosts_readback_failed; fi
+        rm -rf "$tempdir"
+        return 1
+    fi
     if grep -Fqx "$CFIP_HOSTS_BEGIN" "$CFIP_HOSTS_FILE"; then
         local block_fingerprint ownership_tmp
-        block_fingerprint="$(cfip_hosts_block_fingerprint "$CFIP_HOSTS_FILE")"
+        block_fingerprint="$(cfip_hosts_block_fingerprint "$next")"
         ownership_tmp="$(mktemp "${CFIP_HOSTS_OWNERSHIP_FILE}.tmp.XXXXXX")" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=ownership_state_failed; return 1; }
         printf '%s\n' "$block_fingerprint" >"$ownership_tmp" && chmod 600 "$ownership_tmp" && mv -f "$ownership_tmp" "$CFIP_HOSTS_OWNERSHIP_FILE" || { rm -f "$ownership_tmp"; CFIP_HOSTS_ERROR=ownership_state_failed; cfip_hosts_rollback_write || true; rm -rf "$tempdir"; return 1; }
     else
         rm -f "$CFIP_HOSTS_OWNERSHIP_FILE" || { CFIP_HOSTS_ERROR=ownership_state_failed; cfip_hosts_rollback_write || true; rm -rf "$tempdir"; return 1; }
     fi
+    # Commit landed: remember that its DNS reload is still owed, then retire the
+    # journal. The preimage is kept until the reload (or rollback) is handled.
+    cfip_hosts_refresh_mark "$staged_hash" || { rm -rf "$tempdir"; return 1; }
+    CFIP_HOSTS_REFRESH_PENDING=true
     rm -f "$CFIP_HOSTS_PENDING_FILE"
     rm -rf "$tempdir"
     CFIP_HOSTS_FILE_CHANGED=true
@@ -419,9 +477,26 @@ cfip_hosts_nslookup_unavailable() {
     return 1
 }
 
+# A genuine negative answer (NXDOMAIN / NODATA) is evidence, not a failed query.
+cfip_hosts_nslookup_negative() {
+    printf '%s\n' "$1" | grep -Eqi 'NXDOMAIN|NODATA|no answer|can.t find'
+}
+
+# Query with the timeout/retry options first; retry without them when the local
+# nslookup (e.g. an old BusyBox build) rejects those options.
+cfip_hosts_nslookup_query() {
+    local domain="$1" family="$2" server="$3" timeout="$4" response rc
+    response="$(nslookup -timeout="$timeout" -retry=1 -type="$family" "$domain" "$server" 2>&1)"; rc=$?
+    if printf '%s\n' "$response" | grep -Eqi 'unrecognized option|invalid option'; then
+        response="$(nslookup -type="$family" "$domain" "$server" 2>&1)"; rc=$?
+    fi
+    CFIP_HOSTS_NSLOOKUP_RESPONSE="$response"
+    return "$rc"
+}
+
 cfip_hosts_dns_verify() {
-    local domains="${1:-/dev/null}" conflicts="${2:-[]}" server domain family response actual_v4 actual_v6
-    local checked=0 total=0 mismatch=false query_failed=false failed_a=false failed_aaaa=false expected_v4 expected_v6 max_check timeout
+    local domains="${1:-/dev/null}" conflicts="${2:-[]}" server domain family response rc actual_v4 actual_v6
+    local checked=0 total=0 mismatch=false query_failed=false unverified=false failed_a failed_aaaa expected_v4 expected_v6 max_check timeout
     local -a expected_ips=() domain_v4=() domain_v6=()
     CFIP_HOSTS_DNS_CHECKED=0; CFIP_HOSTS_DNS_TOTAL=0; CFIP_HOSTS_DNS_CHECKED_AT=""
     server="$(awk '$1=="nameserver"{print $2;exit}' /etc/resolv.conf 2>/dev/null || true)"
@@ -439,15 +514,31 @@ cfip_hosts_dns_verify() {
         jq -e --arg domain "$domain" 'index($domain)!=null' <<<"$conflicts" >/dev/null 2>&1 && continue
         total=$((total+1))
         ((checked < max_check)) || continue
-        checked=$((checked+1)); domain_v4=(); domain_v6=()
+        checked=$((checked+1)); domain_v4=(); domain_v6=(); failed_a=false; failed_aaaa=false
         for family in A AAAA; do
             case "$family" in
                 A) [[ -n "$expected_v4" ]] || continue ;;
                 AAAA) [[ -n "$expected_v6" ]] || continue ;;
             esac
-            response="$(nslookup -timeout="$timeout" -retry=1 -type="$family" "$domain" "$server" 2>&1)" || true
+            rc=0
+            cfip_hosts_nslookup_query "$domain" "$family" "$server" "$timeout" || rc=$?
+            response="$CFIP_HOSTS_NSLOOKUP_RESPONSE"
             if cfip_hosts_nslookup_unavailable "$response"; then
                 query_failed=true
+                case "$family" in A) failed_a=true ;; *) failed_aaaa=true ;; esac
+                continue
+            fi
+            # A non-zero exit without a negative answer is a failed query, not a
+            # real mismatch; keep it out of the comparison for this family.
+            if [[ "$rc" != 0 ]] && ! cfip_hosts_nslookup_negative "$response"; then
+                query_failed=true
+                case "$family" in A) failed_a=true ;; *) failed_aaaa=true ;; esac
+                continue
+            fi
+            if ! cfip_hosts_nslookup_negative "$response" \
+                && ! printf '%s\n' "$response" | grep -Eq '^Name:' \
+                && [[ -z "$(cfip_hosts_parse_nslookup_addresses <<<"$response")" ]]; then
+                unverified=true
                 case "$family" in A) failed_a=true ;; *) failed_aaaa=true ;; esac
                 continue
             fi
@@ -474,7 +565,7 @@ cfip_hosts_dns_verify() {
     if ((checked==0)); then CFIP_HOSTS_DNS_STATE=unverified; return 0; fi
     CFIP_HOSTS_DNS_CHECKED_AT="$(date +%s)"
     if [[ "$mismatch" == true ]]; then CFIP_HOSTS_DNS_STATE=mismatch
-    elif [[ "$query_failed" == true ]]; then CFIP_HOSTS_DNS_STATE=unverified
+    elif [[ "$query_failed" == true || "$unverified" == true ]]; then CFIP_HOSTS_DNS_STATE=unverified
     else CFIP_HOSTS_DNS_STATE=verified; fi
 }
 
@@ -527,7 +618,7 @@ cfip_hosts_apply_config() {
         CFIP_HOSTS_DNS_TOTAL="$(jq -r '.dnsTotalDomains // 0' "$CFIP_HOSTS_STATUS_FILE" 2>/dev/null || printf 0)"
         CFIP_HOSTS_DNS_CHECKED_AT="$(jq -r '.dnsCheckedAt // ""' "$CFIP_HOSTS_STATUS_FILE" 2>/dev/null || true)"
     fi
-    CFIP_HOSTS_ERROR=; CFIP_HOSTS_FILE_CHANGED=false; CFIP_HOSTS_FILE_ROLLED_BACK=false; CFIP_HOSTS_DNS_STATE=unverified; CFIP_HOSTS_APPLIED_IPS='[]'
+    CFIP_HOSTS_ERROR=; CFIP_HOSTS_FILE_CHANGED=false; CFIP_HOSTS_FILE_ROLLED_BACK=false; CFIP_HOSTS_REFRESH_PENDING=false; CFIP_HOSTS_DNS_STATE=unverified; CFIP_HOSTS_APPLIED_IPS='[]'
     [[ "$enabled" == true ]] || {
         local has_managed_marker=false
         printf '[]\n' >"$tmp_domains"; printf '[]\n' >"$tmp_selected"
@@ -536,10 +627,10 @@ cfip_hosts_apply_config() {
         if [[ -f "$CFIP_HOSTS_FILE" && ! -L "$CFIP_HOSTS_FILE" && ( "${CFIP_HOSTS_TESTING:-0}" == 1 || "$CFIP_HOSTS_FILE" == /etc/hosts ) ]] && grep -Fqx "$CFIP_HOSTS_BEGIN" "$CFIP_HOSTS_FILE"; then
             has_managed_marker=true
         fi
-        if [[ -e "$CFIP_HOSTS_OWNERSHIP_FILE" || -L "$CFIP_HOSTS_OWNERSHIP_FILE" || -e "$CFIP_HOSTS_PENDING_FILE" || "$has_managed_marker" == true ]]; then
+        if [[ -e "$CFIP_HOSTS_OWNERSHIP_FILE" || -L "$CFIP_HOSTS_OWNERSHIP_FILE" || -e "$CFIP_HOSTS_PENDING_FILE" || -e "$CFIP_HOSTS_REFRESH_FILE" || -L "$CFIP_HOSTS_REFRESH_FILE" || "$has_managed_marker" == true ]]; then
             cfip_hosts_update_file "$tmp_domains" "$tmp_selected" 1 || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
         fi
-        if [[ "$CFIP_HOSTS_FILE_CHANGED" == true ]]; then cfip_hosts_dns_reload || dns_rc=$?; fi
+        if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true ]]; then cfip_hosts_dns_reload || dns_rc=$?; fi
         if ((dns_rc!=0)); then
             [[ "$CFIP_HOSTS_FILE_ROLLED_BACK" == true ]] && CFIP_HOSTS_FILE_CHANGED=false
             cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" '[]' "$tmp_domains"
@@ -554,7 +645,7 @@ cfip_hosts_apply_config() {
     if [[ "$(jq 'length' "$tmp_domains")" == 0 ]]; then
         printf '[]\n' >"$tmp_selected"
         cfip_hosts_update_file "$tmp_domains" "$tmp_selected" 1 || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
-        if [[ "$CFIP_HOSTS_FILE_CHANGED" == true ]]; then cfip_hosts_dns_reload || dns_rc=$?; fi
+        if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true ]]; then cfip_hosts_dns_reload || dns_rc=$?; fi
         if ((dns_rc!=0)); then
             [[ "$CFIP_HOSTS_FILE_ROLLED_BACK" == true ]] && CFIP_HOSTS_FILE_CHANGED=false
             cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" '[]' "$tmp_domains"
@@ -569,10 +660,12 @@ cfip_hosts_apply_config() {
         # A stale or context-mismatched snapshot cannot replace the last
         # validated mapping, but explicit removals still apply immediately.
         if ! cfip_hosts_prune_stale_domains "$tmp_domains"; then
-            cfip_hosts_waiting_status "${CFIP_HOSTS_ERROR:-no_current_result}" "$tmp_domains"
-            return 0
+            # A stale result cannot replace mappings, but a failed removal must
+            # never be reported as a successful waiting state.
+            cfip_hosts_error failed "${CFIP_HOSTS_ERROR:-no_current_result}"
+            return 1
         fi
-        if [[ "$CFIP_HOSTS_FILE_CHANGED" == true ]]; then
+        if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true ]]; then
             cfip_hosts_dns_reload || dns_rc=$?
             if ((dns_rc!=0)); then
                 [[ "$CFIP_HOSTS_FILE_ROLLED_BACK" == true ]] && CFIP_HOSTS_FILE_CHANGED=false
@@ -597,7 +690,7 @@ cfip_hosts_apply_config() {
     cfip_hosts_update_file "$tmp_domains" "$tmp_selected" "$count" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
     conflicts="${CFIP_HOSTS_CONFLICTS:-[]}"
     jq -e 'type=="array" and all(.[];type=="string")' <<<"$conflicts" >/dev/null 2>&1 || { cfip_hosts_error failed conflict_scan_failed; return 1; }
-    if [[ "$CFIP_HOSTS_FILE_CHANGED" == true ]]; then
+    if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true ]]; then
         cfip_hosts_dns_reload || dns_rc=$?
         if ((dns_rc==0)) && [[ "$CFIP_HOSTS_DNS_RELOAD" == ok ]]; then
             cfip_hosts_dns_verify "$tmp_domains" "$conflicts"

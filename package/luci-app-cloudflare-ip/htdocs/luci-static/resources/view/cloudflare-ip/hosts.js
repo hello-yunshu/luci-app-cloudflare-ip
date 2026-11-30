@@ -57,6 +57,7 @@ function errorLabel(code) {
 		config_write_failed: _('The Hosts configuration could not be written.'),
 		config_commit_failed: _('The Hosts configuration could not be committed.'),
 		dns_refresh_failed: _('DNS data refresh failed. CFI attempted to restore the previous Hosts file contents.'),
+		refresh_state_failed: _('The pending DNS refresh could not be recorded safely. The Hosts file was left for recovery on the next run.'),
 		rollback_failed: _('Hosts update failed and automatic rollback could not be verified.'),
 		rollback_conflict: _('The Hosts file changed during rollback, so CFI left the external edit untouched.'),
 		hosts_readback_failed: _('The Hosts file did not match the staged update; CFI attempted to restore its previous contents.'),
@@ -78,8 +79,16 @@ function renderStatus(status) {
 	section.appendChild(E('p', { 'role': 'status' }, [ E('span', { 'class': badgeClasses[state.state] || 'label' }, stateLabel(state)) ]));
 	if (state.updatedAt && (state.state !== 'disabled' && state.state !== 'waiting' || state.mappingStale))
 		section.appendChild(E('p', {}, _('Last synchronization: %s').format(new Date(state.updatedAt * 1000).toLocaleString())));
-	if (state.dnsCheckedAt && state.dnsCheckedDomains > 0)
-		section.appendChild(E('p', {}, _('DNS check: %s of %s domains at %s').format(state.dnsCheckedDomains, state.dnsTotalDomains, new Date(state.dnsCheckedAt * 1000).toLocaleString())));
+	if (state.dnsCheckedAt && state.dnsCheckedDomains > 0) {
+		section.appendChild(E('p', {}, _('Local DNS sample check: %s/%s domains at %s').format(state.dnsCheckedDomains, state.dnsTotalDomains, new Date(state.dnsCheckedAt * 1000).toLocaleString())));
+		section.appendChild(E('p', { 'class': 'cbi-value-description' }, _('This covers only the sampled domains and the selected address families. It does not guarantee that every client or application uses this Hosts data.')));
+		var hasV4 = false, hasV6 = false;
+		(state.ips || []).forEach(function(ip) { if (String(ip).indexOf(':') >= 0) hasV6 = true; else hasV4 = true; });
+		if (hasV4 !== hasV6)
+			section.appendChild(E('p', { 'class': 'cbi-value-description' }, hasV4
+				? _('Only IPv4 mappings are present; the IPv6 (AAAA) path is not verified.')
+				: _('Only IPv6 mappings are present; the IPv4 (A) path is not verified.')));
+	}
 	if (state.error)
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('Details: %s').format(errorLabel(state.error))));
 	if (state.conflicts && state.conflicts.length)
@@ -162,6 +171,9 @@ return view.extend({
 			statusNode = replacement;
 			syncButton.disabled = busy || !enabled || !status.canSync;
 		}
+		function refreshStatus() {
+			return callHostsStatus().then(function(next) { applyStatus(next); }).catch(function() {});
+		}
 		function save() {
 			if (busy) return;
 			setBusy(true);
@@ -175,6 +187,7 @@ return view.extend({
 					showMessage(_('Hosts configuration saved.'), false);
 			}).catch(function(error) {
 				showMessage(_('Unable to save Hosts configuration: %s').format(error.message || errorLabel('unknown')), true);
+				return refreshStatus();
 			}).finally(function() { setBusy(false); });
 		}
 		function reset() {
@@ -199,6 +212,7 @@ return view.extend({
 					showMessage(_('Hosts synchronization finished with a warning: %s').format(stateLabel(result)), true);
 			}).catch(function(error) {
 				showMessage(_('Hosts synchronization failed: %s').format(error.message || error), true);
+				return refreshStatus();
 			}).finally(function() { setBusy(false); });
 		}
 

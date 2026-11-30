@@ -129,11 +129,26 @@ async function run() {
 		const hostsFlag = page.locator('.cbi-value').filter({ hasText: copy.hostsToggle }).locator('input[type="checkbox"]');
 		await hostsFlag.waitFor({ timeout: 30000 });
 		const applySettings = page.locator('.cbi-button-apply').first();
+		const saveSettings = page.locator('.cbi-button-save').first();
 		await hostsFlag.check();
+		/* Reset must discard the draft without touching system Hosts. */
+		await page.locator('.cbi-button-reset').first().click();
+		await page.waitForTimeout(800);
+		if (await hostsFlag.isChecked())
+			throw new Error('Reset did not restore the saved Hosts toggle');
+		if (dockerExec('uci -q get cf_ip.hosts.enabled || true').trim() !== '0')
+			throw new Error('Reset applied the Hosts toggle');
+		await hostsFlag.check();
+		/* Plain Save must only stage the form; Hosts changes on confirm/apply. */
+		await saveSettings.click();
+		await page.waitForTimeout(1200);
+		const stagedHostsEnabled = dockerExec('uci -q get cf_ip.hosts.enabled || true').trim();
+		if (stagedHostsEnabled !== '0')
+			throw new Error('Plain Save applied the Hosts toggle before Save & Apply');
 		await applySettings.click();
 		await page.waitForFunction(() => document.readyState === 'complete', { timeout: 30000 });
 		let hostsEnabled = '';
-		for (let attempt = 0; attempt < 20; attempt++) {
+		for (let attempt = 0; attempt < 40; attempt++) {
 			hostsEnabled = dockerExec('uci -q get cf_ip.hosts.enabled || true').trim();
 			if (hostsEnabled === '1') break;
 			await page.waitForTimeout(250);
@@ -143,13 +158,13 @@ async function run() {
 		await hostsFlag.uncheck();
 		await applySettings.click();
 		await page.waitForFunction(() => document.readyState === 'complete', { timeout: 30000 });
-		for (let attempt = 0; attempt < 20; attempt++) {
+		for (let attempt = 0; attempt < 40; attempt++) {
 			hostsEnabled = dockerExec('uci -q get cf_ip.hosts.enabled || true').trim();
 			if (hostsEnabled === '0') break;
 			await page.waitForTimeout(250);
 		}
 		if (hostsEnabled !== '0') throw new Error('Hosts settings toggle did not disable the backend feature');
-		scenario('settings-hosts-enable-disable', 'PASS', 'basic-settings toggle persisted both values; no DNS result available');
+		scenario('settings-hosts-enable-disable', 'PASS', 'Reset and plain Save staged without side effects; Save & Apply persisted both values; no DNS result available');
 
 		/* Scenario 1: real RPC refresh must not discard a typed draft. */
 		await page.goto(base + '/cgi-bin/luci/admin/services/cf_ip/sources', { waitUntil: 'domcontentloaded' });

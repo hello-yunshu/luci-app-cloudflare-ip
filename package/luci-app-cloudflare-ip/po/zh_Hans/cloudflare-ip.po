@@ -3170,8 +3170,8 @@ msgid "Unable to read the Hosts status from the router. Reload this page; if the
 msgstr "无法从路由器读取 Hosts 状态。请刷新页面；若问题持续，请检查 CFI 服务是否运行。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "DNS check: %s of %s domains at %s"
-msgstr "DNS 检查：%s/%s 个域名，时间 %s"
+msgid "Local DNS sample check: %s/%s domains at %s"
+msgstr "本地 DNS 抽样检查：%s/%s 个域名，时间 %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Hosts configuration was saved, but applying it failed: %s"
@@ -3184,3 +3184,31 @@ msgstr "Hosts 同步完成，但有以下警告：%s"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "The Hosts setting could not be applied. Open the Hosts page for details."
 msgstr "无法应用 Hosts 设置。请打开 Hosts 页面查看详情。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The pending DNS refresh could not be recorded safely. The Hosts file was left for recovery on the next run."
+msgstr "无法安全记录待执行的 DNS 刷新。Hosts 文件已保留，将在下次运行时恢复。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "This covers only the sampled domains and the selected address families. It does not guarantee that every client or application uses this Hosts data."
+msgstr "该检查仅覆盖抽样域名与所选地址族，不保证所有客户端或应用都使用此 Hosts 数据。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Only IPv4 mappings are present; the IPv6 (AAAA) path is not verified."
+msgstr "当前仅有 IPv4 映射；IPv6（AAAA）路径未经验证。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Only IPv6 mappings are present; the IPv4 (A) path is not verified."
+msgstr "当前仅有 IPv6 映射；IPv4（A）路径未经验证。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Configuration applied, but Hosts was not updated."
+msgstr "配置已应用，但 Hosts 未更新。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The configuration was saved and applied. Retry the Hosts synchronization from the Hosts page."
+msgstr "配置已保存并应用。请到 Hosts 页面重试同步。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The Hosts mapping was not updated."
+msgstr "Hosts 映射未更新。"

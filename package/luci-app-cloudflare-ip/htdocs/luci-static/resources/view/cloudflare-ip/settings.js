@@ -36,13 +36,17 @@ return view.extend({
 			if (value === null || value === hostsEnabledInitial)
 				return Promise.resolve();
 			return utils.callHostsEnable(value).then(function(result) {
-				if (!result || result.success !== true) {
-					var message = _('The Hosts setting could not be applied. Open the Hosts page for details.');
-					ui.addNotification(null, E('p', {}, message), 'error');
-					throw new Error(message);
-				}
+				if (!result || result.success !== true)
+					throw new Error('hosts_enable_failed');
 				hostsEnabledInitial = value;
 				return uci.load('cf_ip');
+			}).catch(function(error) {
+				// The configuration itself stays applied; only the Hosts
+				// reconciliation failed and can be retried from the Hosts page.
+				var failure = new Error(_('The Hosts mapping was not updated.'));
+				failure.cfipPostConfirm = true;
+				failure.cause = error;
+				throw failure;
 			});
 		}
 
@@ -205,14 +209,9 @@ return view.extend({
 		utils.createHandleSave(m, this);
 		utils.createHandleSaveApply(m, this);
 
-		// Commit the Hosts toggle only after the whole form (all fields) has
-		// passed validation and been saved, never from inside option.write().
-		var baseSave = this.handleSave;
-		this.handleSave = function(ev) {
-			return baseSave.call(this, ev).then(function(result) {
-				return commitHostsToggle().then(function() { return result; });
-			});
-		};
+		// Reconcile the Hosts toggle only after the whole configuration has been
+		// saved, validated, applied and confirmed; never from option.write().
+		this.handlePostConfirm = commitHostsToggle;
 
 		return utils.renderWithFooter(m.render().then(function(node) {
 			if (envError)

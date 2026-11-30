@@ -61,6 +61,26 @@ eval "$(declare -f cfip_hosts_render_block_real | sed '1s/cfip_hosts_render_bloc
 unset -f cfip_hosts_render_block_real
 rm -f "$CFIP_HOSTS_PREIMAGE_FILE" "$CFIP_HOSTS_PREIMAGE_META_FILE"
 
+# F02: an external edit between the rename and the readback must be preserved;
+# only the staged hash may authorise a rollback.
+printf '127.0.0.1 localhost\n' >"$TMP/readback-hosts"
+mv() {
+    local -a args=("$@")
+    local to="${args[${#args[@]}-1]}" from="${args[${#args[@]}-2]}"
+    command mv "$@"
+    if [[ "$to" == "$CFIP_HOSTS_FILE" && "$from" == "$CFIP_HOSTS_FILE".cfi.* ]]; then
+        printf '192.0.2.77 external.cfi-gate.org\n' >>"$CFIP_HOSTS_FILE"
+    fi
+}
+if CFIP_HOSTS_FILE="$TMP/readback-hosts" CFIP_HOSTS_OWNERSHIP_FILE="$TMP/readback.owner" \
+    cfip_hosts_update_file "$TMP/domains.normalized.json" "$TMP/selected.json" 1; then
+    fail 'post-rename external edit was overwritten'
+fi
+[[ "$CFIP_HOSTS_ERROR" == rollback_conflict ]] || fail "unexpected readback error $CFIP_HOSTS_ERROR"
+grep -Fqx '192.0.2.77 external.cfi-gate.org' "$TMP/readback-hosts" || fail 'post-rename external edit was lost'
+unset -f mv
+rm -f "$CFIP_HOSTS_PENDING_FILE" "$CFIP_HOSTS_REFRESH_FILE" "$CFIP_HOSTS_PREIMAGE_FILE" "$CFIP_HOSTS_PREIMAGE_META_FILE"
+
 # F04: an interrupted ownership commit is completed on the next run.
 printf '127.0.0.1 localhost\n' >"$TMP/rec-hosts"
 CFIP_HOSTS_FILE="$TMP/rec-hosts" CFIP_HOSTS_OWNERSHIP_FILE="$TMP/rec.owner" \
@@ -103,6 +123,24 @@ CFIP_HOSTS_FILE="$TMP/stale-hosts" CFIP_HOSTS_OWNERSHIP_FILE="$TMP/stale.owner" 
     cfip_hosts_apply_config "$TMP/empty.json" 1 true "$TMP/empty.json" "$TMP/empty-out.json" "$TMP/empty-selected.json" || fail 'empty cleanup failed'
 ! grep -Fq 'CFI MANAGED HOSTS' "$TMP/stale-hosts" || fail 'empty list kept the block'
 jq -e '.state=="waiting" and (.mappings|length)==0 and (.ips|length)==0' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'empty list left stale mappings'
+
+# F04: a failed stale prune must report failure, never a waiting success.
+printf '%s\n' '["api.cfi-gate.org"]' >"$TMP/prune-fail-domains.json"
+cfip_hosts_normalize_domains "$TMP/prune-fail-domains.json" "$TMP/prune-fail-domains.normalized.json"
+printf '127.0.0.1 localhost\n' >"$TMP/prune-fail-hosts"
+cp "$TMP/prune-fail-hosts" "$TMP/prune-fail-hosts.before"
+eval "$(declare -f cfip_hosts_prune_stale_domains | sed '1s/cfip_hosts_prune_stale_domains/cfip_hosts_prune_stale_domains_real/')"
+cfip_hosts_prune_stale_domains() { CFIP_HOSTS_ERROR=managed_block_malformed; return 1; }
+if CFIP_HOSTS_FILE="$TMP/prune-fail-hosts" CFIP_HOSTS_OWNERSHIP_FILE="$TMP/prune-fail.owner" \
+    cfip_hosts_apply_config "$TMP/prune-fail-domains.normalized.json" 1 true "$TMP/no-result.json" \
+    "$TMP/prune-fail-out.json" "$TMP/prune-fail-selected.json"; then
+    fail 'failed stale prune was reported as success'
+fi
+jq -e '.success==false and .state=="failed" and .error=="managed_block_malformed"' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'failed prune status was not honest'
+cmp -s "$TMP/prune-fail-hosts" "$TMP/prune-fail-hosts.before" || fail 'failed prune modified the hosts file'
+unset -f cfip_hosts_prune_stale_domains
+eval "$(declare -f cfip_hosts_prune_stale_domains_real | sed '1s/cfip_hosts_prune_stale_domains_real/cfip_hosts_prune_stale_domains/')"
+unset -f cfip_hosts_prune_stale_domains_real
 
 # F08: verified status must expose the current mappings.
 printf '%s\n' '["api.cfi-gate.org"]' >"$TMP/verified-domains.json"

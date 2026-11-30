@@ -85,5 +85,44 @@ const view={root:{isConnected:true},handleSave:()=>{saveCalls++;return saved;}};
   assert.match(viewSource,/utils\.createHandleSave\(m, this\)/);
   assert.match(viewSource,/utils\.createHandleSaveApply\(m, this\)/);
  }
+ // F03: an optional post-confirm hook may reconcile derived state only after
+ // the configuration has been applied and confirmed, never during save.
+ let postConfirmCalls=0,finishHookConfirm;
+ const hookOrder=[];
+ const hookView={root:{isConnected:true},
+  handleSave:()=>{hookOrder.push('save');return Promise.resolve();},
+  handlePostConfirm:()=>{postConfirmCalls++;hookOrder.push('post');return Promise.resolve();}};
+ utils.createHandleSaveApply(hookView);
+ const plainSave=hookView.handleSave;
+ confirmGate=new Promise(resolve=>{finishHookConfirm=resolve;});
+ const hookedRun=hookView.handleSaveApply({currentTarget:button});
+ for(let i=0;i<40;i++)await Promise.resolve();
+ assert.equal(postConfirmCalls,0,'post-confirm hook ran before confirmation');
+ assert.deepEqual(hookOrder,['save']);
+ finishHookConfirm(0);await hookedRun;confirmGate=null;
+ assert.equal(postConfirmCalls,1,'post-confirm hook did not run once');
+ assert.deepEqual(hookOrder,['save','post']);
+ await plainSave({currentTarget:button});
+ assert.equal(postConfirmCalls,1,'plain save must not run the post-confirm hook');
+ hookView.handlePostConfirm=()=>{postConfirmCalls++;return Promise.reject(Object.assign(new Error('hosts failed'),{cfipPostConfirm:true}));};
+ await hookView.handleSaveApply({currentTarget:button});
+ assert.equal(notices.at(-1),'error','post-confirm failure was not reported');
+ assert.equal(button.disabled,false);
+ hookView.handlePostConfirm=()=>{postConfirmCalls++;return Promise.resolve();};
+ await hookView.handleSaveApply({currentTarget:button});
+ assert.equal(postConfirmCalls,3,'post-confirm failure blocked a later retry');
+ let failedConfirmHookCalls=0;
+ const failedConfirmView={root:{isConnected:true},handleSave:()=>Promise.resolve(),
+  handlePostConfirm:()=>{failedConfirmHookCalls++;return Promise.resolve();}};
+ utils.createHandleSaveApply(failedConfirmView);
+ confirmGate=new Promise(resolve=>{finishHookConfirm=resolve;});
+ const failedConfirmRun=failedConfirmView.handleSaveApply({currentTarget:button});
+ finishHookConfirm(1);await failedConfirmRun;confirmGate=null;
+ assert.equal(failedConfirmHookCalls,0,'post-confirm hook ran after a failed confirmation');
+ assert.equal(notices.at(-1),'error');
+ const settingsSource=fs.readFileSync(path.join(__dirname,'../package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js'),'utf8');
+ assert.match(settingsSource,/this\.handlePostConfirm = commitHostsToggle/,'settings must use the post-confirm hook');
+ assert.doesNotMatch(settingsSource,/this\.handleSave\s*=/,'settings must not override handleSave for Hosts');
+ console.log('PASS post-confirm hook runs after confirmation only, plain save stays side-effect free (module harness)');
  console.log('PASS actual LuCI handler coalesces duplicate clicks, restores button and permits subsequent save (module harness)');
 })().catch(error=>{console.error(error);process.exitCode=1;});
