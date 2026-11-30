@@ -16,7 +16,7 @@ const container = process.env.CFIP_UI_CONTAINER || 'cfip-ui-gate';
 const password = process.env.CFIP_UI_PASSWORD || 'cfip-gate';
 const output = process.env.CFIP_VISUAL_OUT || path.join(process.cwd(), 'real-luci-visual-evidence');
 const language = process.env.CFIP_UI_LANG || 'en';
-const allPages = ['overview', 'settings', 'sources', 'intelligence', 'openclash', 'passwall', 'advanced', 'logs'];
+const allPages = ['overview', 'settings', 'hosts', 'sources', 'intelligence', 'openclash', 'passwall', 'advanced', 'logs'];
 const requestedPages = (process.env.CFIP_VISUAL_PAGES || '').split(',').map(name => name.trim()).filter(Boolean);
 const pages = requestedPages.length ? allPages.filter(name => requestedPages.includes(name)) : allPages;
 const scenario = process.env.CFIP_VISUAL_SCENARIO || 'default-installed-packages';
@@ -28,12 +28,12 @@ if (pages.length !== (requestedPages.length || allPages.length))
 const optionalPages = new Set(['openclash', 'passwall']);
 const expectedTitlesByLanguage = {
 en: {
-  overview: 'Overview', settings: 'Settings', sources: 'Candidate Sources',
+  overview: 'Overview', settings: 'Settings', hosts: 'Hosts', sources: 'Candidate Sources',
   intelligence: 'Rill Intelligence', openclash: 'OpenClash', passwall: 'PassWall',
   advanced: 'Advanced', logs: 'Logs & Records'
 },
 zh_cn: {
-  overview: '概览', settings: '设置', sources: '候选来源',
+  overview: '概览', settings: '设置', hosts: 'Hosts', sources: '候选来源',
   intelligence: 'Rill 智能', openclash: 'OpenClash', passwall: 'PassWall',
   advanced: '高级', logs: '日志与记录'
 }
@@ -154,6 +154,22 @@ async function measure(page, theme) {
     const diagnosticsLoaded = !!(diagnosticsContent && !diagnosticsContent.hidden && (diagnosticsJson || diagnosticsError));
     const logControls = location.pathname.endsWith('/logs') && main && main.querySelector('.cfi-log-controls');
     const logOutput = location.pathname.endsWith('/logs') && main && main.querySelector('#log-area');
+    const hostsPage = location.pathname.endsWith('/hosts');
+    const hostsDomainInput = hostsPage && main && main.querySelector('#cfi-hosts-domains');
+    const hostsIpCount = hostsPage && main && main.querySelector('#cfi-hosts-ip-count');
+    const hostsActions = hostsPage && main && main.querySelectorAll('.cbi-page-actions');
+    const hostsButtons = hostsPage && main ? Array.from(main.querySelectorAll('.cbi-page-actions button')).map(button => button.textContent.trim()) : [];
+    const hostsSyncButton = hostsPage && main && main.querySelector('.cfi-hosts-sync-button');
+    const hostsSyncTextFits = !!(hostsSyncButton && (() => {
+      const buttonRect = hostsSyncButton.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(hostsSyncButton);
+      const textRects = Array.from(range.getClientRects());
+      return buttonRect.width > 0 && buttonRect.height > 0 && textRects.length > 0 &&
+        textRects.every(rect => rect.left >= buttonRect.left - 1 && rect.right <= buttonRect.right + 1 &&
+          rect.top >= buttonRect.top - 1 && rect.bottom <= buttonRect.bottom + 1) &&
+        buttonRect.left >= -1 && buttonRect.right <= innerWidth + 1;
+    })());
     const diagnosticsSectionGap = diagnosticsHeading && diagnosticsContent
       ? Math.round(diagnosticsContent.getBoundingClientRect().top - diagnosticsHeading.getBoundingClientRect().bottom) : null;
     const logControlsGap = logControls && logOutput
@@ -199,7 +215,7 @@ async function measure(page, theme) {
     const footerMark = footer && footer.querySelector('.ys-tool-footer-mark');
     const footerSocial = footer && footer.querySelector('.ys-tool-footer-link.github');
     const footerLabel = footerSocial && footerSocial.querySelector('.ys-tool-footer-link-label');
-    const footerCssFresh = links.some(el => (el.href || '').includes('cloudflare-ip.css') && (el.href || '').includes('ui=rill-diagnostics-gap-1'));
+    const footerCssFresh = links.some(el => (el.href || '').includes('cloudflare-ip.css') && (el.href || '').includes('ui=cfi-hosts-actions-wrap-1'));
     const openclashBackupHeaderVisible = location.pathname.endsWith('/openclash') &&
       !!document.querySelector('.cfi-openclash-backup-table > thead') &&
       getComputedStyle(document.querySelector('.cfi-openclash-backup-table > thead')).display !== 'none';
@@ -257,6 +273,11 @@ async function measure(page, theme) {
       diagnosticsSectionGap,
       diagnosticsLoaded,
       logControlsGap,
+      hostsDomainInput: !!hostsDomainInput,
+      hostsIpCount: !!hostsIpCount,
+      hostsActionBars: hostsActions ? hostsActions.length : 0,
+      hostsButtons,
+      hostsSyncTextFits,
       intelligenceCopyGap,
       openclashActionGapMin,
       openclashBackupHeaderVisible,
@@ -376,6 +397,9 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
                 failures.push('overview-controls-and-service-information-too-close');
               if (name === 'sources' && (!metrics.customSourcesEmptyStateWidthRatio || metrics.customSourcesEmptyStateWidthRatio < 0.9))
                 failures.push('custom-sources-empty-state-does-not-span-table');
+              if (name === 'hosts' && (!metrics.hostsDomainInput || !metrics.hostsIpCount || metrics.hostsActionBars !== 1 || !metrics.hostsButtons.some(button => /Save|保存/.test(button)) || !metrics.hostsButtons.some(button => /Reset|重置/.test(button))))
+                failures.push('hosts-controls-or-single-action-bar-missing');
+              if (name === 'hosts' && !metrics.hostsSyncTextFits) failures.push('hosts-sync-button-text-clipped');
               if (name === 'logs' && !metrics.diagnosticsLoaded) failures.push('rill-diagnostics-not-loaded-after-section-activation');
               if (name === 'logs' && (metrics.diagnosticsSectionGap == null || metrics.diagnosticsSectionGap < 12)) failures.push('diagnostics-heading-and-content-too-close');
               if (name === 'openclash' && integrationInstalled && routeIdentity.registered && !metrics.openclashBackupsRendered)
@@ -479,6 +503,9 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
               if (name === 'overview' && !metrics.overviewNativeRows) failures.push('overview-tables-missing-native-luci-row-classes');
               if (name === 'sources' && (!metrics.customSourcesEmptyStateWidthRatio || metrics.customSourcesEmptyStateWidthRatio < 0.9))
                 failures.push('custom-sources-empty-state-does-not-span-table');
+              if (name === 'hosts' && (!metrics.hostsDomainInput || !metrics.hostsIpCount || metrics.hostsActionBars !== 1 || !metrics.hostsButtons.some(button => /Save|保存/.test(button)) || !metrics.hostsButtons.some(button => /Reset|重置/.test(button))))
+                failures.push('hosts-controls-or-single-action-bar-missing');
+              if (name === 'hosts' && !metrics.hostsSyncTextFits) failures.push('hosts-sync-button-text-clipped');
               if (metrics.darkMode !== theme.darkMode)
                 failures.push('theme-dark-mode-mismatch: expected ' + theme.darkMode + ', got ' + metrics.darkMode);
             }

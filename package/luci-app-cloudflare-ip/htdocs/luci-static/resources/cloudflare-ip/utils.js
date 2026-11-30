@@ -22,6 +22,8 @@ var callStatus = rpc.declare({ object: 'cf_ip', method: 'status', expect: { '': 
 var callCheckEnv = rpc.declare({ object: 'cf_ip', method: 'check-env', expect: { '': {} } });
 var callValidateConfig = rpc.declare({ object: 'cf_ip', method: 'validate-config', params: [ 'candidate' ], expect: { '': {} } });
 var callServiceRestart = rpc.declare({ object: 'cf_ip', method: 'restart', expect: { '': {} } });
+var callHostsSyncRpc = rpc.declare({ object: 'cf_ip', method: 'hosts-sync', expect: { '': {} } });
+var callHostsEnableRpc = rpc.declare({ object: 'cf_ip', method: 'hosts-enable', params: [ 'enabled' ], expect: { '': {} } });
 
 /* User-facing labels for backend state codes. Unknown values keep the raw code
  * visible instead of silently rendering English machine identifiers. */
@@ -537,7 +539,7 @@ function loadSharedCSS() {
 		var link = E('link', {
 			'id': 'cfi-shared-css',
 			'rel': 'stylesheet',
-			'href': L.resource('cloudflare-ip/cloudflare-ip.css') + '?v=@PKG_FULL_VERSION@&ui=rill-diagnostics-gap-1'
+			'href': L.resource('cloudflare-ip/cloudflare-ip.css') + '?v=@PKG_FULL_VERSION@&ui=cfi-hosts-actions-wrap-1'
 		});
 		document.head.appendChild(link);
 	}
@@ -761,6 +763,8 @@ return baseclass.extend({
 	loadSharedCSS: loadSharedCSS,
 	callStatus: callStatus,
 	callCheckEnv: callCheckEnv,
+	callHostsSync: callHostsSyncRpc,
+	callHostsEnable: callHostsEnableRpc,
 	callValidateConfig: callValidateConfig,
 	buildStagedCandidate: buildStagedCandidate,
 	callServiceRestart: callServiceRestart,

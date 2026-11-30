@@ -73,7 +73,7 @@ define Package/luci-app-cloudflare-ip/install
 	$(INSTALL_DIR) $(1)/usr/libexec/rpcd
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/rpcd/cf_ip $(1)/usr/libexec/rpcd/
 	$(INSTALL_DIR) $(1)/usr/libexec/cf-ip
-	for script in writer-lock.sh common.sh config.sh status.sh source.sh scheduler.sh cfst.sh observe.sh adaptive-measurement.sh context-policy.sh transaction.sh openclash-transform.sh openclash-readback.sh openclash-provider.sh openclash-bypass.sh homeproxy-transaction.sh passwall2-transaction.sh probe-exec publisher.sh rill-disabled.sh candidate-rill.sh reuse.sh operational-health.sh; do \
+	for script in writer-lock.sh common.sh config.sh status.sh source.sh scheduler.sh cfst.sh observe.sh adaptive-measurement.sh context-policy.sh transaction.sh openclash-transform.sh openclash-readback.sh openclash-provider.sh openclash-bypass.sh homeproxy-transaction.sh passwall2-transaction.sh probe-exec publisher.sh rill-disabled.sh candidate-rill.sh reuse.sh operational-health.sh hosts.sh; do \
 		$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/$$$$script $(1)/usr/libexec/cf-ip/; \
 	done
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/migrate-self-update-url.sh $(1)/usr/libexec/cf-ip/
@@ -120,6 +120,9 @@ fi
 if [ -x /etc/init.d/cf_ip ]; then
 	/etc/init.d/cf_ip enable || { echo "cf_ip enable failed" >&2; exit 1; }
 fi
+if [ "$(uci -q get cf_ip.hosts.enabled 2>/dev/null)" = 1 ] && [ -x /usr/bin/cf-ip-auto ]; then
+	/usr/bin/cf-ip-auto --hosts-sync >/dev/null || { echo "cf-ip Hosts state reconciliation failed" >&2; exit 1; }
+fi
 # Do not rewrite the global LuCI language here: this package only ships its
 # own zh-cn catalog and must not change another package's configuration.
 rm -f /tmp/luci-indexcache.*
@@ -140,6 +143,7 @@ define Package/luci-app-cloudflare-ip/prerm
 [ -n "$${IPKG_INSTROOT}" ] || { \
 	/etc/init.d/cf_ip stop || { echo "cf_ip stop failed; refusing package removal" >&2; exit 1; }; \
 	/etc/init.d/cf_ip_publisher stop || { echo "cf_ip_publisher stop failed; refusing package removal" >&2; exit 1; }; \
+	if [ "$${PKG_UPGRADE:-0}" != 1 ] && [ -x /usr/bin/cf-ip-auto ]; then /usr/bin/cf-ip-auto --hosts-disable >/dev/null || { echo "cf-ip Hosts cleanup failed; refusing package removal" >&2; exit 1; }; fi; \
 	/etc/init.d/cf_ip disable || { echo "cf_ip disable failed; refusing package removal" >&2; exit 1; }; \
 	rm -f /tmp/luci-indexcache.*; \
 	rm -rf /tmp/luci-modulecache/; \

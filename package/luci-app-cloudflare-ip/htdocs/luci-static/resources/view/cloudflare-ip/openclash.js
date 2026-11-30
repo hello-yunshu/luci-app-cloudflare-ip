@@ -55,7 +55,7 @@ return view.extend({
 		utils.loadSharedCSS();
 		var sharedCSS = document.getElementById('cfi-shared-css');
 		if (sharedCSS)
-			sharedCSS.href = sharedCSS.href.replace(/([?&])ui=[^&]*/, '$1ui=rill-diagnostics-gap-1');
+			sharedCSS.href = sharedCSS.href.replace(/([?&])ui=[^&]*/, '$1ui=cfi-hosts-actions-wrap-1');
 		var env = data[1] || {};
 
 		if (env._rpcError) {

@@ -23,6 +23,24 @@ command_result() {
 	fi
 }
 
+command_result_input() {
+	_result_rc=0
+	_result_input="$(head -c 16385)"
+	if [ "${#_result_input}" -gt 16384 ] || ! printf '%s\n' "$_result_input" | jq -e 'type=="object"' >/dev/null 2>&1; then
+		printf '{"success":false,"error":"invalid request"}\n'
+		return 0
+	fi
+	_result_json="$(printf '%s\n' "$_result_input" | "$CF_IP_AUTO_BIN" --hosts-configure 2>/dev/null)" || _result_rc=$?
+	if _result_json="$(printf '%s\n' "$_result_json" | jq -ces 'if length==1 and (.[0]|type)=="object" then .[0] else error("one result object required") end' 2>/dev/null)"; then
+		if [ "$_result_rc" -ne 0 ]; then
+			printf '%s\n' "$_result_json" | jq -c --argjson rc "$_result_rc" '.success=false | . + {error:(.error // "cf-ip-auto command failed"),rc:$rc}'
+		else printf '%s\n' "$_result_json"; fi
+	else
+		[ "$_result_rc" -ne 0 ] || _result_rc=1
+		printf '{"success":false,"error":"cf-ip-auto returned no valid result","rc":%s}\n' "$_result_rc"
+	fi
+}
+
 service_running_state() {
 	case "$(uci -q get cf_ip.main.enabled 2>/dev/null)" in
 		1|on|true|enabled)
@@ -192,6 +210,10 @@ case "$1" in
 	"source-registry": {},
 	"source-refresh": {},
 	"publisher-status": {},
+	"hosts-status": {},
+	"hosts-sync": {},
+	"hosts-enable": { "enabled": "enabled" },
+	"hosts-configure": { "domains": "domains", "ipCount": "ipCount" },
 	"adaptive-status": {},
 	"rill-self-check": {},
 	"rill-diagnostics": {},
@@ -210,8 +232,19 @@ EOF
 	call)
 		method="$2"
 		case "$method" in
-			status|check-env|refresh-env|read-log|clear-log|ip-history|download-cfst|source-status|source-registry|source-refresh|publisher-status|adaptive-status|rill-self-check|rill-diagnostics|self-update|oc-list-backups)
+			status|check-env|refresh-env|read-log|clear-log|ip-history|download-cfst|source-status|source-registry|source-refresh|publisher-status|hosts-status|adaptive-status|rill-self-check|rill-diagnostics|self-update|oc-list-backups)
 				command_result "--$method"
+				;;
+			hosts-sync)
+				command_result --hosts-sync
+				;;
+			hosts-enable)
+				read _input
+				_enabled="$(jsonfilter -s "$_input" -e '$.enabled' 2>/dev/null)" || _enabled=''
+				case "$_enabled" in 1|0) command_result --hosts-enable "$_enabled" ;; true) command_result --hosts-enable 1 ;; false) command_result --hosts-enable 0 ;; *) echo '{"success":false,"error":"invalid Hosts enabled value"}' ;; esac
+				;;
+			hosts-configure)
+				command_result_input
 				;;
 			validate-config)
 				read _input

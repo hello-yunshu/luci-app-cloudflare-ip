@@ -72,6 +72,10 @@ config lan 'lan'
 	option bind_address ''
 	option port '12345'
 
+config hosts 'hosts'
+	option enabled '0'
+	option ip_count '1'
+
 config passwall 'passwall'
 	option target_domain ''
 	option name_suffix ' [CF-{n}]'

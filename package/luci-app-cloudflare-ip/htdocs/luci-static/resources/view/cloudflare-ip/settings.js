@@ -27,6 +27,7 @@ return view.extend({
 		var homeproxySupported = env.homeproxy_supported || false;
 
 		var m, s, o;
+		var hostsEnabledInitial = uci.get('cf_ip', 'hosts', 'enabled') || '0';
 
 		m = new form.Map('cf_ip', _('Settings'));
 
@@ -90,6 +91,22 @@ return view.extend({
 		if (passwallInstalled) defaultMode = 'passwall';
 		o.default = defaultMode;
 		o.rmempty = false;
+
+		s = m.section(form.TypedSection, 'hosts', _('Hosts'));
+		s.anonymous = true;
+
+		o = s.option(form.Flag, 'enabled', _('Enable Hosts Domain Optimization'),
+			_('Use the final selected IPs to update the system Hosts file automatically.'));
+		o.default = '0';
+		o.rmempty = false;
+		o.write = function(section_id, value) {
+			if (value === hostsEnabledInitial) return Promise.resolve();
+			return utils.callHostsEnable(value).then(function(result) {
+				if (!result || result.success !== true)
+					throw new Error(_('Hosts synchronization failed'));
+				hostsEnabledInitial = value;
+			});
+		};
 
 		s = m.section(form.TypedSection, 'service', _('Speed Test'));
 		s.anonymous = true;

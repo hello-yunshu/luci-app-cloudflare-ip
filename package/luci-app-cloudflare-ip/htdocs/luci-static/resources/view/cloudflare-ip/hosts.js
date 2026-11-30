@@ -1,0 +1,187 @@
+'use strict';
+'require view';
+'require rpc';
+'require uci';
+'require ui';
+'require cloudflare-ip/utils as utils';
+
+var callHostsStatus = rpc.declare({ object: 'cf_ip', method: 'hosts-status', expect: { '': {} } });
+var callHostsConfigure = rpc.declare({ object: 'cf_ip', method: 'hosts-configure', params: [ 'domains', 'ipCount' ], expect: { '': {} } });
+var callHostsSync = rpc.declare({ object: 'cf_ip', method: 'hosts-sync', expect: { '': {} } });
+
+function domainsFromUci() {
+	var values = uci.get('cf_ip', 'hosts', 'domains') || [];
+	return Array.isArray(values) ? values.join('\n') : String(values);
+}
+
+function stateLabel(status) {
+	var labels = {
+		disabled: _('Not enabled'), waiting: _('Waiting for the next valid optimization result'),
+		synced: _('Hosts file updated; DNS not verified'), verified: _('Hosts file updated and local DNS verified'), conflict: _('Updated with domain conflicts'),
+		failed: _('Update failed'), dns_mismatch: _('DNS response does not match the Hosts mapping')
+	};
+	return labels[(status && status.state) || 'waiting'] || _('Status unavailable');
+}
+
+function errorLabel(code) {
+	var labels = {
+		no_current_result: _('Waiting for a compatible current result.'),
+		invalid_domains: _('One or more domain names are invalid.'),
+		domain_count: _('The domain list exceeds the supported limit.'),
+		domain_input_size: _('The domain list is too large.'),
+		reserved_domain: _('Local or reserved domain names cannot be used.'),
+		ip_literal_not_domain: _('Enter a DNS hostname instead of an IP address.'),
+		hosts_file_unsafe: _('The system Hosts file is a link, special file, mounted file, or unavailable; CFI left it unchanged.'),
+		managed_block_malformed: _('The CFI markers are damaged or duplicated; CFI left the file unchanged.'),
+		managed_block_unowned: _('A Hosts block exists without CFI ownership data; CFI left it unchanged.'),
+		managed_block_edited: _('The managed Hosts block was changed outside CFI; CFI left it unchanged.'),
+		managed_block_missing: _('The previously managed block was removed outside CFI; CFI left the file unchanged.'),
+		dns_refresh_failed: _('DNS data refresh failed. CFI attempted to restore the previous Hosts file contents.'),
+		rollback_failed: _('Hosts update failed and automatic rollback could not be verified.'),
+		rollback_conflict: _('The Hosts file changed during rollback, so CFI left the external edit untouched.'),
+		hosts_readback_failed: _('The Hosts file did not match the staged update; CFI attempted to restore its previous contents.'),
+		config_commit_failed: _('The Hosts configuration could not be committed.'),
+		result_invalid: _('The saved optimization result could not be validated.'),
+		rollback_failed: _('Hosts update failed and automatic rollback could not be verified.')
+	};
+	return labels[code] || _('The Hosts operation failed.');
+}
+
+function renderStatus(status) {
+	var section = E('section', { 'class': 'cbi-section' });
+	var state = status || {};
+	var badgeClasses = { disabled: 'label', waiting: 'label warning', synced: 'label warning', verified: 'label success', conflict: 'label warning', failed: 'label important', dns_mismatch: 'label warning' };
+	section.appendChild(E('h3', {}, _('Status')));
+	section.appendChild(E('p', { 'role': 'status' }, [ E('span', { 'class': badgeClasses[state.state] || 'label' }, stateLabel(state)) ]));
+	if (state.updatedAt && (state.state !== 'disabled' && state.state !== 'waiting' || state.mappingStale))
+		section.appendChild(E('p', {}, _('Last synchronization: %s').format(new Date(state.updatedAt * 1000).toLocaleString())));
+	if (state.error)
+		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('Details: %s').format(errorLabel(state.error))));
+	if (state.conflicts && state.conflicts.length)
+		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('These names already exist outside the CFI block and were left unchanged: %s').format(state.conflicts.join(', '))));
+	if (state.ips && state.ips.length)
+		section.appendChild(E('p', {}, _('Selected IP addresses: %s').format(state.ips.join(', '))));
+	if (state.state !== 'disabled' && state.state !== 'waiting' && state.actualIpCount < Number(state.requestedIpCount) && state.requestedIpCount !== 'all')
+		section.appendChild(E('p', {}, _('Only %s of the requested IP addresses are available; all available addresses are used.').format(state.actualIpCount)));
+	if (state.mappings && state.mappings.length) {
+		section.appendChild(E('h3', {}, _('Current CFI-managed mappings')));
+		section.appendChild(E('pre', { 'class': 'cfi-hosts-mappings' }, state.mappings.map(function(row) { return row.ip + '  ' + row.domain; }).join('\n')));
+	}
+	if (state.mappingStale)
+		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The last verified mappings remain in the Hosts file until a new compatible optimization result is available.')));
+	if (state.dnsState === 'unverified' && state.state !== 'disabled')
+		section.appendChild(E('p', {}, _('The file update does not confirm that clients use this Hosts data. DNS may be served by another resolver, cached, or rewritten by a local DNS chain.')));
+	if (state.dnsState === 'mismatch')
+		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The local DNS response does not match the CFI-managed mappings. The Hosts entries were kept; check whether the active DNS service reads /etc/hosts.')));
+	if (state.state === 'disabled')
+		section.appendChild(E('p', {}, [ _('Enable Hosts in Basic Settings to apply mappings. You can still edit and save this list while disabled.'), ' ', E('a', { 'href': '/cgi-bin/luci/admin/services/cf_ip/settings' }, _('Open Basic Settings')) ]));
+	if (state.state === 'waiting')
+		section.appendChild(E('p', {}, _('No current compatible result is available. Saving will keep the configuration and wait for the next optimization; it will not start a speed test.')));
+	return section;
+}
+
+return view.extend({
+	handleSave: null,
+	handleSaveApply: null,
+	handleReset: null,
+
+	load: function() {
+		return Promise.all([ uci.load('cf_ip'), callHostsStatus().catch(function(error) { return { _error: error }; }) ]);
+	},
+
+	render: function(data) {
+		utils.loadSharedCSS();
+		var status = data[1] || {};
+		var enabled = (uci.get('cf_ip', 'hosts', 'enabled') || '0') === '1';
+		var root = E('div', { 'class': 'cbi-section' });
+		var intro = E('p', {}, _('Use the same final optimized IP list for every hostname. Enter only domains you have confirmed are suitable for Cloudflare optimized IPs; this feature does not test each domain or guarantee application availability.'));
+		var section = E('section', { 'class': 'cbi-section' });
+		var domainLabel = E('label', { 'for': 'cfi-hosts-domains', 'class': 'cbi-value-title' }, _('Target domains'));
+		var domains = E('textarea', { 'id': 'cfi-hosts-domains', 'class': 'cbi-input-textarea cfi-hosts-domain-input', 'rows': '7', 'spellcheck': 'false', 'aria-describedby': 'cfi-hosts-domain-help' }, domainsFromUci());
+		var count = E('select', { 'id': 'cfi-hosts-ip-count', 'class': 'cbi-input-select' });
+		var currentCount = uci.get('cf_ip', 'hosts', 'ip_count') || '1';
+		var help = E('p', { 'id': 'cfi-hosts-domain-help', 'class': ' cbi-value-description' }, _('One DNS hostname per line. ASCII names and punycode are supported. Do not enter a URL, wildcard, IP address, or local/reserved name. Blank lines are ignored; duplicates are removed.'));
+		var countLabel = E('label', { 'for': 'cfi-hosts-ip-count', 'class': 'cbi-value-title' }, _('Number of optimized IPs'));
+		var saveButton = E('button', { 'class': 'cbi-button cbi-button-positive', 'type': 'button' }, _('Save'));
+		var resetButton = E('button', { 'class': 'cbi-button', 'type': 'button' }, _('Reset'));
+		var syncButton = E('button', { 'class': 'cbi-button cfi-hosts-sync-button', 'type': 'button' }, _('Sync current optimized result'));
+		var actions = E('section', { 'class': 'cbi-section' }, [ E('h3', {}, _('Actions')), E('div', { 'class': 'cbi-page-actions cfi-hosts-actions' }, [ saveButton, ' ', resetButton, ' ', syncButton ]) ]);
+		var notice = E('div', { 'class': 'cbi-section', 'aria-live': 'polite' });
+		var statusNode = renderStatus(status);
+		var initial = { domains: domains.value, count: currentCount };
+		var busy = false;
+
+		for (var i = 1; i <= 20; i++) count.appendChild(E('option', { 'value': String(i), 'selected': currentCount === String(i) }, String(i)));
+		count.appendChild(E('option', { 'value': 'all', 'selected': currentCount === 'all' }, _('All available')));
+		count.value = currentCount;
+		domains.value = domainsFromUci();
+
+		function setBusy(value) {
+			busy = value;
+			domains.disabled = value;
+			count.disabled = value;
+			saveButton.disabled = value;
+			resetButton.disabled = value;
+			syncButton.disabled = value || !enabled || !status.canSync;
+		}
+		function showMessage(message, error) {
+			notice.replaceChildren(E('p', { 'class': error ? 'alert-message warning' : 'alert-message info' }, message));
+		}
+		function readDomains() {
+			return domains.value.split(/\r?\n/).map(function(value) { return value.trim(); }).filter(Boolean);
+		}
+		function applyStatus(next) {
+			status = next || {};
+			var replacement = renderStatus(status);
+			statusNode.replaceWith(replacement);
+			statusNode = replacement;
+			syncButton.disabled = busy || !enabled || !status.canSync;
+		}
+		function save() {
+			if (busy) return;
+			setBusy(true);
+			callHostsConfigure(readDomains(), count.value).then(function(result) {
+				if (!result || result.success !== true) throw new Error(errorLabel((result && result.error) || 'unknown'));
+				initial = { domains: domains.value, count: count.value };
+				applyStatus(result);
+				showMessage(_('Hosts configuration saved.'), false);
+			}).catch(function(error) {
+				showMessage(_('Unable to save Hosts configuration: %s').format(error.message || errorLabel('unknown')), true);
+			}).finally(function() { setBusy(false); });
+		}
+		function reset() {
+			if (busy) return;
+			domains.value = initial.domains;
+			count.value = initial.count;
+			notice.replaceChildren();
+		}
+		function sync() {
+			if (busy || !enabled || !status.canSync) return;
+			if (domains.value !== initial.domains || count.value !== initial.count) {
+				showMessage(_('Save the domain list and IP count before syncing the current result.'), true);
+				return;
+			}
+			setBusy(true);
+			callHostsSync().then(function(result) {
+				if (!result || result.success !== true) throw new Error(errorLabel((result && result.error) || 'unknown'));
+				applyStatus(result);
+				showMessage(_('Hosts synchronization finished.'), result.state === 'failed' || result.state === 'conflict');
+			}).catch(function(error) {
+				showMessage(_('Hosts synchronization failed: %s').format(error.message || error), true);
+			}).finally(function() { setBusy(false); });
+		}
+
+		saveButton.addEventListener('click', save);
+		resetButton.addEventListener('click', reset);
+		syncButton.addEventListener('click', sync);
+		section.appendChild(E('div', { 'class': 'cbi-value' }, [ domainLabel, E('div', { 'class': 'cbi-value-field' }, [ domains, help ]) ]));
+		section.appendChild(E('div', { 'class': 'cbi-value' }, [ countLabel, E('div', { 'class': 'cbi-value-field' }, [ count, E('p', { 'class': 'cbi-value-description' }, _('If fewer IPs are available, all available IPs are used. IPv4 and IPv6 share this total; one address is not guaranteed to include both families.')) ]) ]));
+		root.appendChild(E('h2', {}, _('Hosts')));
+		root.appendChild(intro);
+		root.appendChild(statusNode);
+		root.appendChild(section);
+		root.appendChild(notice);
+		root.appendChild(actions);
+		return utils.renderWithFooter(root, utils.FOOTER_OPTIONS);
+	}
+});

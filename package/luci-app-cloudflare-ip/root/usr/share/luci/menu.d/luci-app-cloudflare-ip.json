@@ -31,6 +31,14 @@
 			"path": "cloudflare-ip/settings"
 		}
 	},
+	"admin/services/cf_ip/hosts": {
+		"title": "Hosts",
+		"order": 25,
+		"action": {
+			"type": "view",
+			"path": "cloudflare-ip/hosts"
+		}
+	},
 	"admin/services/cf_ip/advanced": {
 		"title": "Advanced",
 		"order": 50,

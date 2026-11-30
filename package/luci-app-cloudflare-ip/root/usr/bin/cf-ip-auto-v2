@@ -32,6 +32,7 @@ CFIP_STOP_SERVICE=true; CFIP_STARTUP_DELAY=""; CFIP_WORK_DIR="/usr/bin"; CFIP_CR
 CFIP_SPEEDTEST_COMPLETED=false
 CFIP_BUILTIN_SOURCES="cloudflare-official-v4 cloudflare-official-v6"; CFIP_SOURCE_POLICY=balanced
 CFIP_PUBLISH_ENABLED=false; CFIP_PUBLISH_BIND=""; CFIP_PUBLISH_PORT=12345
+CFIP_HOSTS_ENABLED=false; CFIP_HOSTS_IP_COUNT=1
 CFIP_PASSWALL_TARGET_DOMAIN=""; CFIP_PASSWALL_NAME_SUFFIX=" [CF-{n}]"
 CFIP_OPENCLASH_CONFIG="/etc/openclash/config/config.yaml"; CFIP_OPENCLASH_RUNTIME_CONFIG=""; CFIP_OPENCLASH_TARGET_CONFIG=""; CFIP_OPENCLASH_PROVIDER_NAME=""; CFIP_OPENCLASH_TARGET_DOMAIN=""; CFIP_OPENCLASH_NAME_SUFFIX=" [CF-{n}]"; CFIP_OPENCLASH_TRANSPORT_FILTER=""; CFIP_OPENCLASH_BACKUP_COUNT=3
 CFIP_GITHUB_MIRROR=""
@@ -44,7 +45,7 @@ CFIP_CFST_INSTALL_TIMEOUT="${CFIP_CFST_INSTALL_TIMEOUT:-120}"
 CFIP_CANDIDATES_FILE=""; CFIP_PROBED_FILE=""; CFIP_NATIVE_FILE=""; CFIP_SELECTED_FILE=""; CFIP_RILL_FILE=""; CFIP_DECISION_FILE=""; CFIP_OUTCOME_FILE=""; CFIP_TXN_RESULT_FILE=""; CFIP_REUSE_DECISION_FILE=""; CFIP_ADAPTIVE_PLAN_FILE=""; CFIP_ADAPTIVE_PROBE_INPUT_FILE=""; CFIP_ADAPTIVE_AUDIT_FILE=""
 CFIP_INPUT_POOL_FILE=""; CFIP_CANDIDATE_INPUT_FILE=""; CFIP_PROBE_INPUT_FILE=""; CFIP_SOURCE_STATUS_FILE=""; CFIP_MEASUREMENT_DEADLINE=0; CFIP_MEASUREMENT_STARTED_AT=0; CFIP_RECOVERY_DEADLINE=0; CFIP_RECOVERY_STARTED_AT=0; CFIP_RECOVERY_ACTIVE=false; CFIP_RECOVERY_ERROR=""
 
-for lib in writer-lock.sh common.sh config.sh status.sh source.sh scheduler.sh cfst.sh observe.sh adaptive-measurement.sh context-policy.sh transaction.sh openclash-transform.sh openclash-readback.sh openclash-provider.sh openclash-bypass.sh homeproxy-transaction.sh passwall2-transaction.sh publisher.sh rill-disabled.sh reuse.sh operational-health.sh; do
+for lib in writer-lock.sh common.sh config.sh status.sh source.sh scheduler.sh cfst.sh observe.sh adaptive-measurement.sh context-policy.sh transaction.sh openclash-transform.sh openclash-readback.sh openclash-provider.sh openclash-bypass.sh homeproxy-transaction.sh passwall2-transaction.sh publisher.sh rill-disabled.sh reuse.sh operational-health.sh hosts.sh; do
     if [[ -r "$CFIP_LIB_DIR/$lib" ]]; then source "$CFIP_LIB_DIR/$lib"; else printf '[cloudflare-ip] ERROR: missing library %s\n' "$CFIP_LIB_DIR/$lib" >&2; exit 1; fi
 done
 if [[ -r "$CFIP_LIB_DIR/candidate-rill.sh" ]]; then source "$CFIP_LIB_DIR/candidate-rill.sh"; fi
@@ -133,6 +134,7 @@ load_config() {
     uci_assign CFIP_PASSWALL_TARGET_DOMAIN cf_ip.passwall.target_domain ''; uci_assign CFIP_PASSWALL_NAME_SUFFIX cf_ip.passwall.name_suffix ' [CF-{n}]'; uci_assign CFIP_HOMEPROXY_TARGET_DOMAIN cf_ip.homeproxy.target_domain ''; uci_assign CFIP_PASSWALL2_TARGET_DOMAIN cf_ip.passwall2.target_domain ''
     uci_assign CFIP_OPENCLASH_CONFIG cf_ip.openclash.config /etc/openclash/config/config.yaml; uci_assign CFIP_OPENCLASH_TARGET_DOMAIN cf_ip.openclash.target_domain ''; uci_assign CFIP_OPENCLASH_NAME_SUFFIX cf_ip.openclash.name_suffix ' [CF-{n}]'; uci_assign CFIP_OPENCLASH_TRANSPORT_FILTER cf_ip.openclash.transport_filter ''; uci_assign CFIP_OPENCLASH_BACKUP_COUNT cf_ip.openclash.backup_count 3
     uci_assign_bool CFIP_PUBLISH_ENABLED cf_ip.lan.enabled 0; uci_assign CFIP_PUBLISH_BIND cf_ip.lan.bind_address ''; uci_assign CFIP_PUBLISH_PORT cf_ip.lan.port 12345
+    uci_assign_bool CFIP_HOSTS_ENABLED cf_ip.hosts.enabled 0; uci_assign CFIP_HOSTS_IP_COUNT cf_ip.hosts.ip_count 1
     uci_assign_bool CFIP_RILL_ENABLED cf_ip.rill.enabled 0; uci_assign CFIP_RILL_MODE cf_ip.rill.mode shadow; CFIP_RILL_RUNTIME="${CFIP_RILL_RUNTIME_BIN:-/usr/bin/rill-runtime}"; uci_assign CFIP_RILL_STATE cf_ip.rill.state_file "$CFIP_STATUS_DIR/rill-state.json"; uci_assign CFIP_RILL_SAFE_TOP_K cf_ip.rill.safe_top_k 3; uci_assign CFIP_RILL_MIN_FEEDBACK_SAMPLES cf_ip.rill.min_feedback_samples 30; uci_assign CFIP_RILL_EVALUATION_MAX_AGE_SECONDS cf_ip.rill.evaluation_max_age_seconds 86400; uci_assign CFIP_RILL_EVALUATION_STALE_SECONDS cf_ip.rill.evaluation_stale_seconds 604800; uci_assign CFIP_RILL_TRAINING_MAX_AGE_SECONDS cf_ip.rill.training_max_age_seconds 604800; local delayed_minutes; uci_assign delayed_minutes cf_ip.rill.delayed_feedback_minutes 10; [[ "$delayed_minutes" =~ ^[1-9][0-9]*$ ]] || delayed_minutes=10; CFIP_RILL_DELAYED_FEEDBACK_SECONDS="$((delayed_minutes*60))"
     uci_assign_bool CFIP_REUSE_ENABLED cf_ip.main.reuse_enabled 1; uci_assign CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL cf_ip.main.max_full_optimize_interval 86400; uci_assign CFIP_REUSE_VALIDATION_TIMEOUT cf_ip.main.reuse_validation_timeout 5; uci_assign CFIP_REUSE_LOSS_LIMIT cf_ip.main.reuse_loss_limit 0.25; uci_assign CFIP_REUSE_TTFB_LIMIT cf_ip.main.reuse_ttfb_limit 3000; uci_assign CFIP_REUSE_TOTAL_LIMIT cf_ip.main.reuse_total_limit 5000; CFIP_REUSE_STATE_FILE="$CFIP_STATUS_DIR/reuse-policy.json"
     cfip_operational_apply_guardrails || true
@@ -800,6 +802,7 @@ run_v2() {
             passwall|passwall2|homeproxy) reuse_result=warning ;;
         esac
         CFIP_LAST_RESULT="$reuse_result"; CFIP_PHASE=done; CFIP_ERROR=""
+        cfip_hosts_publish_final "$CFIP_SELECTED_FILE" "$CFIP_RUN_ID" "$(cfip_reuse_config_fingerprint)" || cfip_log "Hosts synchronization failed after validated reuse; proxy state remains valid"
         CFIP_OPERATIONAL_FINAL_EVENT=reuse-success; CFIP_OPERATIONAL_FINAL_REASON=validated_current_ip
         remember_history
         write_status false done "$reuse_result" ""
@@ -929,6 +932,7 @@ run_v2() {
         fail_run "${CFIP_RECOVERY_ERROR:-transaction commit failed}"
         return 1
     fi
+    cfip_hosts_publish_final "$CFIP_SELECTED_FILE" "$CFIP_RUN_ID" "$(cfip_reuse_config_fingerprint)" || cfip_log "Hosts synchronization failed after committed proxy transaction; proxy state remains valid"
     jq -cn '{success:true,rolledBack:false,health:"validated"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
     holdout_json="$CFIP_RUNTIME_DIR/run-$CFIP_RUN_ID/holdout.json"
     if [[ "$(jq -r '.effectiveMode // empty' "$CFIP_DECISION_FILE" 2>/dev/null)" == assisted ]]; then
@@ -1060,6 +1064,40 @@ cmd_download_cfst(){
 }
 cmd_source_status(){ cfip_source_status_json | jq -c '{success:true,sources:.}'; }
 cmd_publisher_status(){ load_config aux >/dev/null || return 1; cfip_publisher_status_json; }
+cmd_hosts_status(){ load_config aux >/dev/null || true; CFIP_HOSTS_ENABLED="$(cfip_bool "$(uci -q get cf_ip.hosts.enabled 2>/dev/null || printf 0)")"; cfip_hosts_status_json; }
+cmd_hosts_sync(){ run_locked_entry true cfip_hosts_reconcile || return 1; cfip_hosts_status_json; }
+cmd_hosts_disable(){
+    local empty="$CFIP_RUNTIME_DIR/hosts-empty.$$.json"
+    mkdir -p "$CFIP_RUNTIME_DIR" || return 1
+    printf '[]\n' >"$empty"
+    CFIP_HOSTS_ENABLED=false cfip_hosts_apply_config "$empty" 1 false "$empty" "$empty" "$empty"
+}
+cmd_hosts_enable(){
+    local enabled="$1"
+    [[ "$enabled" == 0 || "$enabled" == 1 ]] || { cfip_json_error "invalid Hosts enabled value"; return 1; }
+    uci -q set cf_ip.hosts=hosts && uci -q set "cf_ip.hosts.enabled=$enabled" && uci -q commit cf_ip || { uci -q revert cf_ip 2>/dev/null || true; cfip_json_error "Hosts setting commit failed"; return 1; }
+    load_config aux >/dev/null || true
+    cfip_hosts_reconcile || return 1
+    cfip_hosts_status_json
+}
+cmd_hosts_configure(){
+    local input="$1" domains="$CFIP_RUNTIME_DIR/hosts-input.$$.json" normalized="$CFIP_RUNTIME_DIR/hosts-normalized.$$.json" selected="$CFIP_RUNTIME_DIR/hosts-selected.$$.json" count enabled error
+    [[ -f "$input" && ! -L "$input" ]] || { cfip_json_error "invalid Hosts configuration"; return 1; }
+    jq -e 'type=="object" and (.domains|type)=="array" and ((.ipCount|type)=="string" or (.ipCount|type)=="number")' "$input" >/dev/null 2>&1 || { cfip_json_error "invalid Hosts configuration"; return 1; }
+    jq -c '.domains' "$input" >"$domains" || return 1
+    count="$(jq -r '.ipCount|tostring' "$input")"
+    enabled="$(cfip_bool "$(uci -q get cf_ip.hosts.enabled 2>/dev/null || printf 0)")"
+    if cfip_hosts_configure "$domains" "$domains" "$count" "$enabled" "$normalized" "$selected"; then
+        rm -f "$domains" "$normalized" "$selected"; cfip_hosts_status_json
+    else
+        error="${CFIP_HOSTS_ERROR:-hosts_configuration_failed}"; rm -f "$domains" "$normalized" "$selected"
+        if [[ "${CFIP_HOSTS_CONFIG_SAVED:-false}" == true ]]; then
+            cfip_hosts_status_json | jq --arg error "$error" '. + {success:true,configurationSaved:true,configurationError:$error}'
+        else
+            cfip_json_error "$error"; return 1
+        fi
+    fi
+}
 cmd_source_registry(){ cfip_builtin_registry_json | jq -c '{success:true,presets:.}'; }
 cmd_rill_self_check(){
     load_config aux >/dev/null || return 1
@@ -1417,7 +1455,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         exit $?
     fi
     action=""; arg=""; arg2=""; no_delay=false
-    while (($#)); do case "$1" in --run) action=run ;; --status) action=status ;; --check-env) action=check-env ;; --refresh-env) action=refresh-env ;; --validate-config) action=validate-config; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --version) action=version ;; --read-log) action=read-log ;; --clear-log) action=clear-log ;; --ip-history) action=ip-history ;; --download-cfst) action=download-cfst ;; --source-status) action=source-status ;; --source-registry) action=source-registry ;; --source-refresh) action=source-refresh ;; --publisher-status) action=publisher-status ;; --adaptive-status) action=adaptive-status ;; --rill-self-check) action=rill-self-check ;; --rill-diagnostics) action=rill-diagnostics ;; --rill-reset) action=rill-reset; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --self-update) action=self-update ;; --oc-list-backups) action=oc-list-backups ;; --oc-restore-backup) action=oc-restore-backup; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --oc-delete-backup) action=oc-delete-backup; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --write-status) action=write-status ;; --write-status-held) action=write-status-held ;; --mark-stopped) action=mark-stopped ;; --mark-stopped-held) action=mark-stopped-held ;; --no-delay) no_delay=true ;; --sync) action=sync; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --to-cron) action=to-cron; if (($# > 1)); then shift; arg="${1:-}"; fi; if (($# > 1)); then shift; arg2="${1:-}"; fi ;; -h|--help) usage; exit 0 ;; *) cfip_json_error "unexpected argument: $1"; exit 2 ;; esac; shift; done
+    while (($#)); do case "$1" in --run) action=run ;; --status) action=status ;; --check-env) action=check-env ;; --refresh-env) action=refresh-env ;; --validate-config) action=validate-config; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --version) action=version ;; --read-log) action=read-log ;; --clear-log) action=clear-log ;; --ip-history) action=ip-history ;; --download-cfst) action=download-cfst ;; --source-status) action=source-status ;; --source-registry) action=source-registry ;; --source-refresh) action=source-refresh ;; --publisher-status) action=publisher-status ;; --hosts-status) action=hosts-status ;; --hosts-sync) action=hosts-sync ;; --hosts-enable) action=hosts-enable; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --hosts-configure) action=hosts-configure ;; --hosts-disable) action=hosts-disable ;; --adaptive-status) action=adaptive-status ;; --rill-self-check) action=rill-self-check ;; --rill-diagnostics) action=rill-diagnostics ;; --rill-reset) action=rill-reset; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --self-update) action=self-update ;; --oc-list-backups) action=oc-list-backups ;; --oc-restore-backup) action=oc-restore-backup; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --oc-delete-backup) action=oc-delete-backup; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --write-status) action=write-status ;; --write-status-held) action=write-status-held ;; --mark-stopped) action=mark-stopped ;; --mark-stopped-held) action=mark-stopped-held ;; --no-delay) no_delay=true ;; --sync) action=sync; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --to-cron) action=to-cron; if (($# > 1)); then shift; arg="${1:-}"; fi; if (($# > 1)); then shift; arg2="${1:-}"; fi ;; -h|--help) usage; exit 0 ;; *) cfip_json_error "unexpected argument: $1"; exit 2 ;; esac; shift; done
     [[ "$no_delay" == true ]] && CFIP_SKIP_STARTUP_DELAY=true
-    case "$action" in run|'') run_v2 ;; status) cmd_status ;; check-env) cmd_check_env ;; refresh-env) run_locked_entry false cmd_refresh_env ;; validate-config) cmd_validate_config "$arg" ;; version) cmd_version ;; read-log) cfip_read_log_json ;; clear-log) run_locked_entry false cmd_clear_log ;; ip-history) cmd_ip_history ;; download-cfst) run_locked_entry false cmd_download_cfst ;; source-status) cmd_source_status ;; source-registry) cmd_source_registry ;; source-refresh) run_locked_entry false cmd_source_refresh ;; publisher-status) cmd_publisher_status ;; adaptive-status) cmd_adaptive_status ;; rill-self-check) cmd_rill_self_check ;; rill-diagnostics) cmd_rill_diagnostics ;; rill-reset) run_locked_entry false cmd_rill_reset "$arg" ;; self-update) cmd_self_update ;; oc-list-backups) cmd_oc_list_backups "$arg" ;; oc-restore-backup) run_locked_entry false cmd_oc_restore_backup "$arg" ;; oc-delete-backup) run_locked_entry false cmd_oc_delete_backup "$arg" ;; sync) cmd_sync "$arg" ;; write-status) run_locked_entry false cmd_write_status ;; write-status-held) cmd_write_status ;; mark-stopped) run_locked_entry false cmd_mark_stopped ;; mark-stopped-held) cmd_mark_stopped ;; to-cron) to_cron "$arg" "$arg2" ;; *) usage; exit 2 ;; esac
+    case "$action" in run|'') run_v2 ;; status) cmd_status ;; check-env) cmd_check_env ;; refresh-env) run_locked_entry false cmd_refresh_env ;; validate-config) cmd_validate_config "$arg" ;; version) cmd_version ;; read-log) cfip_read_log_json ;; clear-log) run_locked_entry false cmd_clear_log ;; ip-history) cmd_ip_history ;; download-cfst) run_locked_entry false cmd_download_cfst ;; source-status) cmd_source_status ;; source-registry) cmd_source_registry ;; source-refresh) run_locked_entry false cmd_source_refresh ;; publisher-status) cmd_publisher_status ;; hosts-status) cmd_hosts_status ;; hosts-sync) cmd_hosts_sync ;; hosts-enable) run_locked_entry false cmd_hosts_enable "$arg" ;; hosts-configure) arg="$(mktemp "${TMPDIR:-/tmp}/cfip-hosts-input.XXXXXX")" || exit 1; cat >"$arg" || exit 1; if run_locked_entry false cmd_hosts_configure "$arg"; then rc=0; else rc=$?; fi; rm -f "$arg"; exit "$rc" ;; hosts-disable) run_locked_entry false cmd_hosts_disable ;; adaptive-status) cmd_adaptive_status ;; rill-self-check) cmd_rill_self_check ;; rill-diagnostics) cmd_rill_diagnostics ;; rill-reset) run_locked_entry false cmd_rill_reset "$arg" ;; self-update) cmd_self_update ;; oc-list-backups) cmd_oc_list_backups "$arg" ;; oc-restore-backup) run_locked_entry false cmd_oc_restore_backup "$arg" ;; oc-delete-backup) run_locked_entry false cmd_oc_delete_backup "$arg" ;; sync) cmd_sync "$arg" ;; write-status) run_locked_entry false cmd_write_status ;; write-status-held) cmd_write_status ;; mark-stopped) run_locked_entry false cmd_mark_stopped ;; mark-stopped-held) cmd_mark_stopped ;; to-cron) to_cron "$arg" "$arg2" ;; *) usage; exit 2 ;; esac
 fi

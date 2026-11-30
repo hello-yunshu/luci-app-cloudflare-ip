@@ -7,7 +7,10 @@ on:
       - 'package/luci-app-cloudflare-ip/po/**'
       - 'package/luci-app-cloudflare-ip/root/usr/share/luci/**'
       - 'package/luci-app-cloudflare-ip/root/usr/libexec/rpcd/**'
+      - 'package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/**'
+      - 'package/luci-app-cloudflare-ip/root/usr/bin/**'
       - 'package/luci-app-cloudflare-ip/root/etc/config/**'
+      - 'package/luci-app-cloudflare-ip/Makefile'
       - 'tests/real-luci-ui*'
       - '.github/workflows/real-luci-ui.yml'
   workflow_dispatch:
@@ -169,7 +172,7 @@ jobs:
           sleep 2
       - name: Capture proxy status panels and integration forms on every theme and breakpoint
         env:
-          CFIP_VISUAL_PAGES: ${{ inputs.pages || 'overview,settings,openclash,passwall' }}
+          CFIP_VISUAL_PAGES: ${{ inputs.pages || 'overview,settings,hosts,openclash,passwall' }}
         run: |
           set -euo pipefail
           language='${{ inputs.language || 'en' }}'

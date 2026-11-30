@@ -45,10 +45,12 @@ stub "$TMP/init/cf_ip_publisher" cf_ip_publisher
 stub "$TMP/init/rpcd" rpcd
 stub "$TMP/migrate-self-update-url.sh" migrate-self-update-url.sh
 stub "$TMP/migrate-managed-config.sh" migrate-managed-config.sh
+stub "$TMP/cf-ip-auto" cf-ip-auto
 
 cat >"$TMP/uci" <<EOF
 #!/bin/sh
 printf 'uci %s\n' "\$*" >>"$TMP/uci-calls"
+if [ "\$*" = '-q get cf_ip.hosts.enabled' ]; then printf '%s\n' "\${HOSTS_ENABLED:-0}"; fi
 EOF
 chmod +x "$TMP/uci"
 
@@ -60,6 +62,7 @@ rewrite() {
 		-e "s#/etc/init.d/cf_ip_publisher#$TMP/init/cf_ip_publisher#g" \
 		-e "s#/etc/init.d/cf_ip#$TMP/init/cf_ip#g" \
 		-e "s#/etc/init.d/rpcd#$TMP/init/rpcd#g" \
+		-e "s#/usr/bin/cf-ip-auto#$TMP/cf-ip-auto#g" \
 		-e "s#/tmp/luci-indexcache\.#$TMP/luci-indexcache.#g" \
 		-e "s#/tmp/luci-modulecache/#$TMP/luci-modulecache/#g" \
 		-e "s#/tmp/cf_ip/env_cache.json#$TMP/src/env_cache.json#g" \
@@ -100,10 +103,16 @@ run "$TMP/postinst" IPKG_INSTROOT=
 migrate-managed-config.sh
 cf_ip enable
 rpcd reload" ] || fail "postinst success calls: $CALLS"
-[ ! -s "$TMP/uci-calls" ] || fail "postinst wrote global uci state: $(cat "$TMP/uci-calls")"
+if grep -Eq 'uci (-q )?(set|commit|delete) ' "$TMP/uci-calls"; then fail "postinst wrote global uci state: $(cat "$TMP/uci-calls")"; fi
 [ "$(cat "$TMP/dst/status.json")" = '{"runId":"r8"}' ] || fail "status not migrated"
 [ "$(cat "$TMP/dst/env_cache.json")" = '{"cache":true}' ] || fail "env cache not migrated"
 echo 'PASS postinst online success migrates status and does not touch global LuCI language'
+
+rm -rf "$TMP/dst"; mkdir -p "$TMP/dst"
+run "$TMP/postinst" IPKG_INSTROOT= HOSTS_ENABLED=1
+[ "$RC" -eq 0 ] || fail "enabled Hosts reconciliation rc=$RC"
+case "$CALLS" in *"cf-ip-auto --hosts-sync"*) ;; *) fail "enabled Hosts were not reconciled: $CALLS" ;; esac
+echo 'PASS postinst reconciles enabled Hosts without changing UCI settings'
 
 rm -rf "$TMP/dst"; mkdir -p "$TMP/dst"
 run "$TMP/postinst" IPKG_INSTROOT= FAIL_ACTION=migrate-self-update-url.sh:

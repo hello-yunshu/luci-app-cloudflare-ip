@@ -2772,3 +2772,227 @@ msgstr "Rill decisions"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Runtime tuning"
 msgstr "Runtime tuning"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Not enabled"
+msgstr "Not enabled"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Waiting for the next valid optimization result"
+msgstr "Waiting for the next valid optimization result"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Hosts file updated; DNS not verified"
+msgstr "Hosts file updated; DNS not verified"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Hosts file updated and local DNS verified"
+msgstr "Hosts file updated and local DNS verified"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Updated with domain conflicts"
+msgstr "Updated with domain conflicts"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Update failed"
+msgstr "Update failed"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "DNS response does not match the Hosts mapping"
+msgstr "DNS response does not match the Hosts mapping"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Status unavailable"
+msgstr "Status unavailable"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Waiting for a compatible current result."
+msgstr "Waiting for a compatible current result."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "One or more domain names are invalid."
+msgstr "One or more domain names are invalid."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The domain list exceeds the supported limit."
+msgstr "The domain list exceeds the supported limit."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The domain list is too large."
+msgstr "The domain list is too large."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Local or reserved domain names cannot be used."
+msgstr "Local or reserved domain names cannot be used."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Enter a DNS hostname instead of an IP address."
+msgstr "Enter a DNS hostname instead of an IP address."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The system Hosts file is a link, special file, mounted file, or unavailable; CFI left it unchanged."
+msgstr "The system Hosts file is a link, special file, mounted file, or unavailable; CFI left it unchanged."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The CFI markers are damaged or duplicated; CFI left the file unchanged."
+msgstr "The CFI markers are damaged or duplicated; CFI left the file unchanged."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "A Hosts block exists without CFI ownership data; CFI left it unchanged."
+msgstr "A Hosts block exists without CFI ownership data; CFI left it unchanged."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The managed Hosts block was changed outside CFI; CFI left it unchanged."
+msgstr "The managed Hosts block was changed outside CFI; CFI left it unchanged."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The previously managed block was removed outside CFI; CFI left the file unchanged."
+msgstr "The previously managed block was removed outside CFI; CFI left the file unchanged."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "DNS data refresh failed. CFI attempted to restore the previous Hosts file contents."
+msgstr "DNS data refresh failed. CFI attempted to restore the previous Hosts file contents."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Hosts update failed and automatic rollback could not be verified."
+msgstr "Hosts update failed and automatic rollback could not be verified."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The Hosts file changed during rollback, so CFI left the external edit untouched."
+msgstr "The Hosts file changed during rollback, so CFI left the external edit untouched."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The Hosts file did not match the staged update; CFI attempted to restore its previous contents."
+msgstr "The Hosts file did not match the staged update; CFI attempted to restore its previous contents."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The Hosts configuration could not be committed."
+msgstr "The Hosts configuration could not be committed."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The saved optimization result could not be validated."
+msgstr "The saved optimization result could not be validated."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The Hosts operation failed."
+msgstr "The Hosts operation failed."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Last synchronization: %s"
+msgstr "Last synchronization: %s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Details: %s"
+msgstr "Details: %s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "DNS data refresh failed; the Hosts file remains updated."
+msgstr "DNS data refresh failed; the Hosts file remains updated."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "These names already exist outside the CFI block and were left unchanged: %s"
+msgstr "These names already exist outside the CFI block and were left unchanged: %s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Selected IP addresses: %s"
+msgstr "Selected IP addresses: %s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Only %s of the requested IP addresses are available; all available addresses are used."
+msgstr "Only %s of the requested IP addresses are available; all available addresses are used."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Current CFI-managed mappings"
+msgstr "Current CFI-managed mappings"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The last verified mappings remain in the Hosts file until a new compatible optimization result is available."
+msgstr "The last verified mappings remain in the Hosts file until a new compatible optimization result is available."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The file update does not confirm that clients use this Hosts data. DNS may be served by another resolver, cached, or rewritten by a local DNS chain."
+msgstr "The file update does not confirm that clients use this Hosts data. DNS may be served by another resolver, cached, or rewritten by a local DNS chain."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The local DNS response does not match the CFI-managed mappings. The Hosts entries were kept; check whether the active DNS service reads /etc/hosts."
+msgstr "The local DNS response does not match the CFI-managed mappings. The Hosts entries were kept; check whether the active DNS service reads /etc/hosts."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Enable Hosts in Basic Settings to apply mappings. You can still edit and save this list while disabled."
+msgstr "Enable Hosts in Basic Settings to apply mappings. You can still edit and save this list while disabled."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Open Basic Settings"
+msgstr "Open Basic Settings"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "No current compatible result is available. Saving will keep the configuration and wait for the next optimization; it will not start a speed test."
+msgstr "No current compatible result is available. Saving will keep the configuration and wait for the next optimization; it will not start a speed test."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Use the same final optimized IP list for every hostname. Enter only domains you have confirmed are suitable for Cloudflare optimized IPs; this feature does not test each domain or guarantee application availability."
+msgstr "Use the same final optimized IP list for every hostname. Enter only domains you have confirmed are suitable for Cloudflare optimized IPs; this feature does not test each domain or guarantee application availability."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Target domains"
+msgstr "Target domains"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "One DNS hostname per line. ASCII names and punycode are supported. Do not enter a URL, wildcard, IP address, or local/reserved name. Blank lines are ignored; duplicates are removed."
+msgstr "One DNS hostname per line. ASCII names and punycode are supported. Do not enter a URL, wildcard, IP address, or local/reserved name. Blank lines are ignored; duplicates are removed."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Number of optimized IPs"
+msgstr "Number of optimized IPs"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Save"
+msgstr "Save"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Sync current optimized result"
+msgstr "Sync current optimized result"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "All available"
+msgstr "All available"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Hosts configuration saved."
+msgstr "Hosts configuration saved."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Unable to save Hosts configuration: %s"
+msgstr "Unable to save Hosts configuration: %s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Hosts synchronization finished."
+msgstr "Hosts synchronization finished."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Hosts synchronization failed: %s"
+msgstr "Hosts synchronization failed: %s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "If fewer IPs are available, all available IPs are used. IPv4 and IPv6 share this total; one address is not guaranteed to include both families."
+msgstr "If fewer IPs are available, all available IPs are used. IPv4 and IPv6 share this total; one address is not guaranteed to include both families."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Hosts"
+msgstr "Hosts"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Enable Hosts Domain Optimization"
+msgstr "Enable Hosts Domain Optimization"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Use the final selected IPs to update the system Hosts file automatically."
+msgstr "Use the final selected IPs to update the system Hosts file automatically."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Hosts synchronization failed"
+msgstr "Hosts synchronization failed"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Save the domain list and IP count before syncing the current result."
+msgstr "Save the domain list and IP count before syncing the current result."

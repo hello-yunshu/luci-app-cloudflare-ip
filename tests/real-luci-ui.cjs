@@ -33,11 +33,13 @@ const language = process.env.CFIP_UI_LANG || 'en';
 const copy = language === 'zh_cn' ? {
 	refreshSources: '刷新来源', clearLogs: '清除日志', cancel: '取消',
 	candidateCount: 'CFST 候选 IP 数量', refreshSuccess: '来源已刷新，候选池已准备。未保存的编辑已保留。',
-	refreshFailure: '无法刷新来源。', registryError: '无法加载来源注册表', retry: '重试'
+	refreshFailure: '无法刷新来源。', registryError: '无法加载来源注册表', retry: '重试',
+	hostsTitle: 'Hosts', hostsToggle: '启用 Hosts 域名优选', hostDomains: '目标域名', save: '保存', reset: '重置', hostSaved: 'Hosts 配置已保存。'
 } : {
 	refreshSources: 'Refresh Sources', clearLogs: 'Clear Logs', cancel: 'Cancel',
 	candidateCount: 'CFST Candidate IP Count', refreshSuccess: 'Sources refreshed; candidate pool prepared. Unsaved edits were kept.',
-	refreshFailure: 'Unable to refresh sources.', registryError: 'Unable to load source registry', retry: 'Retry'
+	refreshFailure: 'Unable to refresh sources.', registryError: 'Unable to load source registry', retry: 'Retry',
+	hostsTitle: 'Hosts', hostsToggle: 'Enable Hosts Domain Optimization', hostDomains: 'Target domains', save: 'Save', reset: 'Reset', hostSaved: 'Hosts configuration saved.'
 };
 if (!['en', 'zh_cn'].includes(language)) throw new Error('Unsupported CFIP_UI_LANG: ' + language);
 const sha = arg('sha', process.env.CFIP_UI_SHA || execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim());
@@ -100,6 +102,54 @@ async function run() {
 
 	try {
 		await login(page);
+
+		/* Hosts is reachable while disabled; edits persist without writing mappings. */
+		await page.goto(base + '/cgi-bin/luci/admin/services/cf_ip/hosts', { waitUntil: 'domcontentloaded' });
+		await page.getByRole('heading', { name: copy.hostsTitle }).waitFor({ timeout: 30000 });
+		const hostsInput = page.locator('#cfi-hosts-domains');
+		await hostsInput.waitFor({ timeout: 10000 });
+		const originalHosts = await hostsInput.inputValue();
+		await hostsInput.fill('unsaved.example.org');
+		await page.getByRole('button', { name: copy.reset }).first().click();
+		if (await hostsInput.inputValue() !== originalHosts)
+			throw new Error('Hosts reset did not restore the saved draft');
+		await hostsInput.fill('cfi-ui-gate-codex.org');
+		await page.getByRole('button', { name: copy.save }).click();
+		await page.getByText(copy.hostSaved, { exact: true }).waitFor({ timeout: 30000 });
+		const persistedHosts = dockerExec('uci -q get cf_ip.hosts.domains || true').trim().split(/\r?\n/);
+		if (!persistedHosts.includes('cfi-ui-gate-codex.org'))
+			throw new Error('Hosts domain list was not persisted to UCI');
+		if (!(await page.getByRole('button', { name: /Sync current optimized result|同步现有优选结果/ }).isDisabled()))
+			throw new Error('Hosts manual sync should be disabled while Hosts is off or no result is available');
+		await page.screenshot({ path: path.join(evidence, sha + '-hosts-disabled.png') });
+		scenario('hosts-disabled-page-and-save', 'PASS', 'route reachable; domain list persisted in UCI; sync disabled');
+
+		/* The basic-settings control must enable and disable Hosts independently. */
+		await page.goto(base + '/cgi-bin/luci/admin/services/cf_ip/settings', { waitUntil: 'domcontentloaded' });
+		const hostsFlag = page.locator('.cbi-value').filter({ hasText: copy.hostsToggle }).locator('input[type="checkbox"]');
+		await hostsFlag.waitFor({ timeout: 30000 });
+		const applySettings = page.locator('.cbi-button-apply').first();
+		await hostsFlag.check();
+		await applySettings.click();
+		await page.waitForFunction(() => document.readyState === 'complete', { timeout: 30000 });
+		let hostsEnabled = '';
+		for (let attempt = 0; attempt < 20; attempt++) {
+			hostsEnabled = dockerExec('uci -q get cf_ip.hosts.enabled || true').trim();
+			if (hostsEnabled === '1') break;
+			await page.waitForTimeout(250);
+		}
+		if (hostsEnabled !== '1') throw new Error('Hosts settings toggle did not enable the backend feature');
+		await page.goto(base + '/cgi-bin/luci/admin/services/cf_ip/settings', { waitUntil: 'domcontentloaded' });
+		await hostsFlag.uncheck();
+		await applySettings.click();
+		await page.waitForFunction(() => document.readyState === 'complete', { timeout: 30000 });
+		for (let attempt = 0; attempt < 20; attempt++) {
+			hostsEnabled = dockerExec('uci -q get cf_ip.hosts.enabled || true').trim();
+			if (hostsEnabled === '0') break;
+			await page.waitForTimeout(250);
+		}
+		if (hostsEnabled !== '0') throw new Error('Hosts settings toggle did not disable the backend feature');
+		scenario('settings-hosts-enable-disable', 'PASS', 'basic-settings toggle persisted both values; no DNS result available');
 
 		/* Scenario 1: real RPC refresh must not discard a typed draft. */
 		await page.goto(base + '/cgi-bin/luci/admin/services/cf_ip/sources', { waitUntil: 'domcontentloaded' });

@@ -1,0 +1,467 @@
+#!/usr/bin/env bash
+# Small, independent consumer for the last committed and revalidated CFI result.
+
+CFIP_HOSTS_FILE="${CFIP_HOSTS_FILE:-/etc/hosts}"
+CFIP_HOSTS_RESULT_FILE="${CFIP_HOSTS_RESULT_FILE:-${CFIP_STATUS_DIR:-/etc/cf_ip}/hosts-result.json}"
+CFIP_HOSTS_STATUS_FILE="${CFIP_HOSTS_STATUS_FILE:-${CFIP_STATUS_DIR:-/etc/cf_ip}/hosts-status.json}"
+CFIP_HOSTS_OWNERSHIP_FILE="${CFIP_HOSTS_OWNERSHIP_FILE:-${CFIP_STATUS_DIR:-/etc/cf_ip}/hosts-block.sha256}"
+CFIP_HOSTS_PREIMAGE_FILE="${CFIP_HOSTS_PREIMAGE_FILE:-${CFIP_STATUS_DIR:-/etc/cf_ip}/hosts-preimage}"
+CFIP_HOSTS_PREIMAGE_META_FILE="${CFIP_HOSTS_PREIMAGE_META_FILE:-${CFIP_STATUS_DIR:-/etc/cf_ip}/hosts-preimage.meta}"
+CFIP_HOSTS_POST_FINGERPRINT=""
+CFIP_HOSTS_FILE_ROLLED_BACK=false
+CFIP_HOSTS_BEGIN='# BEGIN CFI MANAGED HOSTS'
+CFIP_HOSTS_END='# END CFI MANAGED HOSTS'
+CFIP_HOSTS_MAX_DOMAINS=32
+CFIP_HOSTS_MAX_LINE=253
+
+CFIP_HOSTS_ENABLED=false
+CFIP_HOSTS_IP_COUNT=1
+
+cfip_hosts_atomic_json() {
+    local target="$1" tmp
+    mkdir -p "${target%/*}" || return 1
+    tmp="$(mktemp "${target}.tmp.XXXXXX")" || return 1
+    cat >"$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$target" || { rm -f "$tmp"; return 1; }
+}
+
+cfip_hosts_error() {
+    jq -cn --arg state "${1:-failed}" --arg error "${2:-unknown}" '{success:false,state:$state,error:$error,observedAt:(now|floor)}' | cfip_hosts_atomic_json "$CFIP_HOSTS_STATUS_FILE"
+}
+
+cfip_hosts_normalize_domains() {
+    local input="$1" output="$2" domain label labels tmp
+    local LC_ALL=C
+    [[ -s "$input" && "$(wc -c <"$input")" -le 16384 ]] || { CFIP_HOSTS_ERROR=domain_input_size; return 1; }
+    jq -e --argjson max "$CFIP_HOSTS_MAX_DOMAINS" 'type=="array" and length<=$max and all(.[];type=="string")' "$input" >/dev/null 2>&1 || {
+        CFIP_HOSTS_ERROR=domain_count; return 1;
+    }
+    jq -e 'all(.[];all(explode[]; .>=32 and (. < 127 or . > 159)))' "$input" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=domain_syntax; return 1; }
+    tmp="$(mktemp "${output}.tmp.XXXXXX")" || { CFIP_HOSTS_ERROR=temp_unavailable; return 1; }
+    : >"$tmp" || { rm -f "$tmp"; return 1; }
+    while IFS= read -r domain; do
+        domain="${domain#"${domain%%[![:space:]]*}"}"
+        domain="${domain%"${domain##*[![:space:]]}"}"
+        [[ -n "$domain" ]] || continue
+        domain="${domain,,}"
+        [[ "$domain" != *..* ]] || { rm -f "$tmp"; CFIP_HOSTS_ERROR=domain_syntax; return 1; }
+        [[ "$domain" != *. ]] || domain="${domain%.}"
+        ((${#domain}<=CFIP_HOSTS_MAX_LINE)) || { rm -f "$tmp"; CFIP_HOSTS_ERROR=domain_length; return 1; }
+        [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$ ]] || { rm -f "$tmp"; CFIP_HOSTS_ERROR=domain_syntax; return 1; }
+        labels="${domain//./ }"
+        for label in $labels; do ((${#label}<=63)) || { rm -f "$tmp"; CFIP_HOSTS_ERROR=domain_length; return 1; }; done
+        case "$domain" in
+            localhost|local|invalid|test|example|example.com|example.net|example.org|*.localhost|*.local|*.invalid|*.test|*.example|*.example.com|*.example.net|*.example.org|*.arpa|*.onion)
+                rm -f "$tmp"; CFIP_HOSTS_ERROR=reserved_domain; return 1 ;;
+        esac
+        if cfip_is_ipv4 "$domain" || cfip_is_ipv6 "$domain"; then rm -f "$tmp"; CFIP_HOSTS_ERROR=ip_literal_not_domain; return 1; fi
+        printf '%s\n' "$domain" >>"$tmp" || { rm -f "$tmp"; return 1; }
+    done < <(jq -r '.[]' "$input")
+    sort -u "$tmp" | jq -Rsc 'split("\n")|map(select(length>0))' >"$output" || { rm -f "$tmp"; CFIP_HOSTS_ERROR=invalid_domains; return 1; }
+    rm -f "$tmp"
+    [[ "$(jq 'length' "$output")" -le "$CFIP_HOSTS_MAX_DOMAINS" ]]
+}
+
+cfip_hosts_validate_selection() {
+    local selected="$1" output="$2"
+    jq -e 'type=="array" and length>0 and all(.[]; type=="object" and (.ip|type)=="string" and (.family=="ipv4" or .family=="ipv6"))' "$selected" >/dev/null 2>&1 || return 1
+    : >"$output" || return 1
+    local ip family
+    declare -A seen_ips=()
+    while IFS=$'\t' read -r family ip; do
+        if [[ "$family" == ipv4 ]]; then cfip_is_ipv4 "$ip" || return 1
+        else cfip_is_ipv6 "$ip" || return 1; fi
+        [[ -z "${seen_ips[$ip]+x}" ]] || continue
+        seen_ips[$ip]=1
+        printf '%s\t%s\n' "$family" "$ip" >>"$output" || return 1
+    done < <(jq -r '.[]|[.family,.ip]|@tsv' "$selected")
+    [[ -s "$output" ]]
+}
+
+cfip_hosts_result_is_current() {
+    local fp now at max_age
+    [[ -f "$CFIP_HOSTS_RESULT_FILE" && ! -L "$CFIP_HOSTS_RESULT_FILE" ]] || return 1
+    jq -e 'type=="object" and .schemaVersion==1 and (.runId|type)=="string" and (.ips|type)=="array" and (.ips|length)>0 and (.contextFingerprint|type)=="string" and (.createdAt|type)=="number"' "$CFIP_HOSTS_RESULT_FILE" >/dev/null 2>&1 || return 1
+    fp="$(cfip_reuse_config_fingerprint)" || return 1
+    [[ "$(jq -r '.contextFingerprint' "$CFIP_HOSTS_RESULT_FILE")" == "$fp" ]] || return 1
+    at="$(jq -r '.createdAt' "$CFIP_HOSTS_RESULT_FILE")"; now="$(date +%s)"; max_age="${CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL:-86400}"
+    [[ "$at" =~ ^[0-9]+$ && "$max_age" =~ ^[0-9]+$ ]] && ((at>0 && at<=now && now-at<=max_age))
+}
+
+cfip_hosts_check_structure() {
+    local file="$1" begins ends
+    begins="$(grep -Fxc "$CFIP_HOSTS_BEGIN" "$file" 2>/dev/null || true)"
+    ends="$(grep -Fxc "$CFIP_HOSTS_END" "$file" 2>/dev/null || true)"
+    [[ "$begins" =~ ^[0-9]+$ && "$ends" =~ ^[0-9]+$ ]] || return 1
+    ((begins==ends && begins<=1)) || return 1
+    if ((begins==1)); then
+        awk -v b="$CFIP_HOSTS_BEGIN" -v e="$CFIP_HOSTS_END" '($0==b){if(s)exit 2;s=1;next}($0==e){if(!s)exit 2;s=0;seen=1;next}END{if(s||!seen)exit 2}' "$file" || return 1
+    fi
+}
+
+cfip_hosts_block_fingerprint() {
+    local file="$1"
+    awk -v b="$CFIP_HOSTS_BEGIN" -v e="$CFIP_HOSTS_END" '$0==b{s=1} s{print} $0==e{s=0}' "$file" | sha256sum | awk '{print $1}'
+}
+
+cfip_hosts_discard_preimage() {
+    rm -f "$CFIP_HOSTS_PREIMAGE_FILE" "$CFIP_HOSTS_PREIMAGE_META_FILE"
+}
+
+cfip_hosts_rollback_write() {
+    local current_hash expected mode owner old_owner temp meta
+    [[ -f "$CFIP_HOSTS_PREIMAGE_FILE" && ! -L "$CFIP_HOSTS_PREIMAGE_FILE" && -f "$CFIP_HOSTS_PREIMAGE_META_FILE" && ! -L "$CFIP_HOSTS_PREIMAGE_META_FILE" ]] || { CFIP_HOSTS_ERROR=rollback_failed; return 1; }
+    expected="$(cat "$CFIP_HOSTS_PREIMAGE_META_FILE")"
+    [[ "$expected" =~ ^(none|[0-9a-f]{64})\ ([0-7]{3,4})\ ([0-9]+:[0-9]+)$ ]] || { CFIP_HOSTS_ERROR=rollback_failed; return 1; }
+    old_owner="${BASH_REMATCH[1]}"; mode="${BASH_REMATCH[2]}"; owner="${BASH_REMATCH[3]}"
+    current_hash="$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" || { CFIP_HOSTS_ERROR=rollback_failed; return 1; }
+    [[ -n "$CFIP_HOSTS_POST_FINGERPRINT" && "$current_hash" == "$CFIP_HOSTS_POST_FINGERPRINT" ]] || { CFIP_HOSTS_ERROR=rollback_conflict; return 1; }
+    temp="$(mktemp "${CFIP_HOSTS_FILE}.cfi-rollback.XXXXXX")" || { CFIP_HOSTS_ERROR=rollback_failed; return 1; }
+    cat "$CFIP_HOSTS_PREIMAGE_FILE" >"$temp" && chmod "$mode" "$temp" && chown "$owner" "$temp" || { rm -f "$temp"; CFIP_HOSTS_ERROR=rollback_failed; return 1; }
+    [[ ! -L "$CFIP_HOSTS_FILE" && "$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" == "$current_hash" ]] || { rm -f "$temp"; CFIP_HOSTS_ERROR=rollback_conflict; return 1; }
+    mv -f "$temp" "$CFIP_HOSTS_FILE" || { rm -f "$temp"; CFIP_HOSTS_ERROR=rollback_failed; return 1; }
+    cmp -s "$CFIP_HOSTS_PREIMAGE_FILE" "$CFIP_HOSTS_FILE" || { CFIP_HOSTS_ERROR=rollback_failed; return 1; }
+    if [[ "$old_owner" == none ]]; then rm -f "$CFIP_HOSTS_OWNERSHIP_FILE" || { CFIP_HOSTS_ERROR=rollback_failed; return 1; }
+    else
+        temp="$(mktemp "${CFIP_HOSTS_OWNERSHIP_FILE}.tmp.XXXXXX")" || { CFIP_HOSTS_ERROR=rollback_failed; return 1; }
+        printf '%s\n' "$old_owner" >"$temp" && chmod 600 "$temp" && mv -f "$temp" "$CFIP_HOSTS_OWNERSHIP_FILE" || { rm -f "$temp"; CFIP_HOSTS_ERROR=rollback_failed; return 1; }
+    fi
+    CFIP_HOSTS_FILE_ROLLED_BACK=true
+    cfip_hosts_discard_preimage
+}
+
+cfip_hosts_external_conflicts() {
+    local file="$1" domains_json="$2" output="$3"
+    awk -v b="$CFIP_HOSTS_BEGIN" -v e="$CFIP_HOSTS_END" '
+      $0==b{s=1;next} $0==e{s=0;next} s{next}
+      /^[[:space:]]*#/ || /^[[:space:]]*$/ {next}
+      {for(i=2;i<=NF;i++){name=tolower($i);sub(/\.$/,"",name);print name}}
+    ' "$file" | sort -u >"$output.external" || return 1
+    jq --rawfile ext "$output.external" '($ext|split("\n")) as $all | map(. as $d | select(($all|index($d))!=null))' "$domains_json" >"$output" || return 1
+    rm -f "$output.external"
+}
+
+cfip_hosts_render_block() {
+    local domains_json="$1" selected="$2" count="$3" output="$4" actual
+    local -a addresses=()
+    actual="$(jq 'length' "$selected")" || return 1
+    if [[ "$count" == all ]]; then count="$actual"; fi
+    [[ "$count" =~ ^[1-9][0-9]*$ ]] || return 1
+    ((count>actual)) && count="$actual"
+    while IFS= read -r ip; do addresses+=("$ip"); done < <(jq -r --argjson n "$count" '.[0:$n][].ip' "$selected")
+    {
+        printf '%s\n' "$CFIP_HOSTS_BEGIN"
+        local ip domain
+        for ip in "${addresses[@]}"; do
+            jq -r '.[]' "$domains_json" | while IFS= read -r domain; do printf '%s %s\n' "$ip" "$domain"; done
+        done
+        printf '%s\n' "$CFIP_HOSTS_END"
+    } >"$output"
+}
+
+cfip_hosts_read_metadata() {
+    local file="$1" listing permissions owner group index char value mode special=0
+    listing="$(LC_ALL=C ls -ldn "$file" 2>/dev/null)" || return 1
+    permissions="$(printf '%s\n' "$listing" | awk '{print $1}')"
+    owner="$(printf '%s\n' "$listing" | awk '{print $3}')"
+    group="$(printf '%s\n' "$listing" | awk '{print $4}')"
+    [[ "$permissions" =~ ^-[rwxStTs-]{9}$ && "$owner" =~ ^[0-9]+$ && "$group" =~ ^[0-9]+$ ]] || return 1
+    value=0
+    for index in 1 2 3 4 5 6 7 8 9; do
+        char="${permissions:index:1}"
+        case "$char" in r) value=$((value+4)) ;; w) value=$((value+2)) ;; x|s|t) value=$((value+1)) ;; esac
+        case "$index:$char" in
+            3:s|3:S) special=$((special+4)) ;;
+            6:s|6:S) special=$((special+2)) ;;
+            9:t|9:T) special=$((special+1)) ;;
+        esac
+    done
+    printf -v mode '%04o' "$((special*512+value))"
+    CFIP_HOSTS_FILE_MODE="$mode"
+    CFIP_HOSTS_FILE_OWNER="$owner:$group"
+}
+
+cfip_hosts_file_safe() {
+    [[ "$CFIP_HOSTS_FILE" == /* && "$CFIP_HOSTS_FILE" != / && ! -L "$CFIP_HOSTS_FILE" && -f "$CFIP_HOSTS_FILE" ]] || return 1
+    [[ "${CFIP_HOSTS_TESTING:-0}" == 1 || "$CFIP_HOSTS_FILE" == /etc/hosts ]] || return 1
+    cfip_path_symlink_component "$CFIP_HOSTS_FILE" && return 1
+    if [[ -r /proc/mounts ]] && awk -v path="$CFIP_HOSTS_FILE" '$2==path{found=1} END{exit !found}' /proc/mounts; then return 1; fi
+    return 0
+}
+
+cfip_hosts_update_file() {
+    local domains_json="$1" selected="$2" count="$3" tempdir current next conflicts selection
+    cfip_hosts_file_safe || { CFIP_HOSTS_ERROR=hosts_file_unsafe; return 1; }
+    jq -e 'type=="array" and all(.[]; type=="string")' "$domains_json" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=invalid_domains; return 1; }
+    jq -e 'type=="array"' "$selected" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=result_invalid; return 1; }
+    cfip_hosts_check_structure "$CFIP_HOSTS_FILE" || { CFIP_HOSTS_ERROR=managed_block_malformed; return 1; }
+    local has_block=false prior_fingerprint current_fingerprint
+    grep -Fqx "$CFIP_HOSTS_BEGIN" "$CFIP_HOSTS_FILE" && has_block=true
+    if [[ "$has_block" == true ]]; then
+        [[ -f "$CFIP_HOSTS_OWNERSHIP_FILE" && ! -L "$CFIP_HOSTS_OWNERSHIP_FILE" ]] || { CFIP_HOSTS_ERROR=managed_block_unowned; return 1; }
+        prior_fingerprint="$(cat "$CFIP_HOSTS_OWNERSHIP_FILE" 2>/dev/null || true)"
+        current_fingerprint="$(cfip_hosts_block_fingerprint "$CFIP_HOSTS_FILE")"
+        [[ "$prior_fingerprint" =~ ^[0-9a-f]{64}$ && "$prior_fingerprint" == "$current_fingerprint" ]] || { CFIP_HOSTS_ERROR=managed_block_edited; return 1; }
+    elif [[ -e "$CFIP_HOSTS_OWNERSHIP_FILE" || -L "$CFIP_HOSTS_OWNERSHIP_FILE" ]]; then
+        CFIP_HOSTS_ERROR=managed_block_missing; return 1
+    fi
+    tempdir="$(mktemp -d "${CFIP_RUNTIME_DIR:-/tmp/cf_ip}/hosts.XXXXXX")" || { CFIP_HOSTS_ERROR=temp_unavailable; return 1; }
+    current="$tempdir/current"; next="$tempdir/next"; conflicts="$tempdir/conflicts"
+    selection="$tempdir/selected.json"
+    if [[ "$(jq 'length' "$selected")" == 0 ]]; then
+        printf '[]\n' >"$selection"
+    else
+        local selected_tsv="$tempdir/selected.tsv"
+        cfip_hosts_validate_selection "$selected" "$selected_tsv" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=result_invalid; return 1; }
+        jq -R 'split("\t")|{family:.[0],ip:.[1]}' "$selected_tsv" | jq -s '.' >"$selection" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=result_invalid; return 1; }
+    fi
+    cp -p "$CFIP_HOSTS_FILE" "$current" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_read_failed; return 1; }
+    cfip_hosts_external_conflicts "$current" "$domains_json" "$conflicts" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=conflict_scan_failed; return 1; }
+    CFIP_HOSTS_CONFLICTS="$(cat "$conflicts")"
+    local allowed="$tempdir/allowed"
+    jq --slurpfile conflicts "$conflicts" 'map(. as $d | select(($conflicts[0]|index($d))==null))' "$domains_json" >"$allowed" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
+    cfip_hosts_render_block "$allowed" "$selection" "$count" "$tempdir/block" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
+    awk -v b="$CFIP_HOSTS_BEGIN" -v e="$CFIP_HOSTS_END" -v block="$tempdir/block" '
+      $0==b {while ((getline line < block)>0) print line; close(block); s=1; next}
+      $0==e {s=0; next}
+      !s {print}
+    ' "$current" >"$next" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
+    if [[ ! -s "$allowed" || "$(jq 'length' "$allowed")" == 0 ]]; then
+        awk -v b="$CFIP_HOSTS_BEGIN" -v e="$CFIP_HOSTS_END" '$0==b{s=1;next}$0==e{s=0;next}!s{print}' "$current" >"$next" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
+    elif ! grep -Fqx "$CFIP_HOSTS_BEGIN" "$current"; then
+        [[ ! -s "$next" || "$(tail -c1 "$next" | wc -l | tr -d ' ')" == 1 ]] || printf '\n' >>"$next"
+        cat "$tempdir/block" >>"$next" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
+    fi
+    if cmp -s "$current" "$next"; then
+        rm -rf "$tempdir"
+        CFIP_HOSTS_FILE_CHANGED=false
+        return 0
+    fi
+    local mode owner before after old_owner rollback_tmp meta_tmp
+    cfip_hosts_read_metadata "$CFIP_HOSTS_FILE" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_metadata_unavailable; return 1; }
+    mode="$CFIP_HOSTS_FILE_MODE"; owner="$CFIP_HOSTS_FILE_OWNER"
+    mkdir -p "${CFIP_HOSTS_PREIMAGE_FILE%/*}" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=backup_unavailable; return 1; }
+    old_owner=none; [[ -f "$CFIP_HOSTS_OWNERSHIP_FILE" && ! -L "$CFIP_HOSTS_OWNERSHIP_FILE" ]] && old_owner="$(cat "$CFIP_HOSTS_OWNERSHIP_FILE")"
+    rollback_tmp="$(mktemp "${CFIP_HOSTS_PREIMAGE_FILE}.tmp.XXXXXX")" && cat "$current" >"$rollback_tmp" && chmod 600 "$rollback_tmp" && chown 0:0 "$rollback_tmp" && mv -f "$rollback_tmp" "$CFIP_HOSTS_PREIMAGE_FILE" || { rm -f "${rollback_tmp:-}"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=backup_unavailable; return 1; }
+    meta_tmp="$(mktemp "${CFIP_HOSTS_PREIMAGE_META_FILE}.tmp.XXXXXX")" && printf '%s %s %s\n' "$old_owner" "$mode" "$owner" >"$meta_tmp" && chmod 600 "$meta_tmp" && mv -f "$meta_tmp" "$CFIP_HOSTS_PREIMAGE_META_FILE" || { rm -f "${meta_tmp:-}"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=backup_unavailable; return 1; }
+    before="$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_fingerprint_failed; return 1; }
+    [[ -f "$CFIP_HOSTS_FILE" && ! -L "$CFIP_HOSTS_FILE" ]] && [[ "$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" == "$before" ]] || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_changed_concurrently; return 1; }
+    chmod "$mode" "$next" && chown "$owner" "$next" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_metadata_failed; return 1; }
+    local replacement
+    replacement="$(mktemp "${CFIP_HOSTS_FILE}.cfi.XXXXXX")" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_stage_failed; return 1; }
+    (umask 077; cat "$next" >"$replacement") && chmod "$mode" "$replacement" && chown "$owner" "$replacement" || { rm -f "$replacement"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_stage_failed; return 1; }
+    [[ ! -L "$CFIP_HOSTS_FILE" && "$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" == "$before" ]] || { rm -f "$replacement"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_changed_concurrently; return 1; }
+    mv -f "$replacement" "$CFIP_HOSTS_FILE" || { rm -f "$replacement"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=hosts_replace_failed; return 1; }
+    after="$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')"
+    CFIP_HOSTS_POST_FINGERPRINT="$after"
+    cmp -s "$next" "$CFIP_HOSTS_FILE" || { CFIP_HOSTS_ERROR=hosts_readback_failed; cfip_hosts_rollback_write || true; rm -rf "$tempdir"; return 1; }
+    if grep -Fqx "$CFIP_HOSTS_BEGIN" "$CFIP_HOSTS_FILE"; then
+        local block_fingerprint ownership_tmp
+        block_fingerprint="$(cfip_hosts_block_fingerprint "$CFIP_HOSTS_FILE")"
+        ownership_tmp="$(mktemp "${CFIP_HOSTS_OWNERSHIP_FILE}.tmp.XXXXXX")" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=ownership_state_failed; return 1; }
+        printf '%s\n' "$block_fingerprint" >"$ownership_tmp" && chmod 600 "$ownership_tmp" && mv -f "$ownership_tmp" "$CFIP_HOSTS_OWNERSHIP_FILE" || { rm -f "$ownership_tmp"; CFIP_HOSTS_ERROR=ownership_state_failed; cfip_hosts_rollback_write || true; rm -rf "$tempdir"; return 1; }
+    else
+        rm -f "$CFIP_HOSTS_OWNERSHIP_FILE" || { CFIP_HOSTS_ERROR=ownership_state_failed; cfip_hosts_rollback_write || true; rm -rf "$tempdir"; return 1; }
+    fi
+    rm -rf "$tempdir"
+    CFIP_HOSTS_FILE_CHANGED=true
+}
+
+cfip_hosts_dns_refresh() {
+    local domains="${1:-/dev/null}" conflicts="${2:-[]}" pids pid count=0 cmdline conf server domain family response address checked_domains=0 mismatch=false
+    local -a expected_ips=() domain_v4=() domain_v6=()
+    pids="$(pidof dnsmasq 2>/dev/null || true)"
+    [[ -n "$pids" ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    for pid in $pids; do
+        [[ -r "/proc/$pid/cmdline" ]] || continue
+        count=$((count+1))
+    done
+    if ((count!=1)); then CFIP_HOSTS_DNS_STATE=unverified; return 0; fi
+    pid="${pids%% *}"
+    [[ -r "/proc/$pid/cmdline" ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    cmdline="$(tr '\0' ' ' <"/proc/$pid/cmdline")"
+    [[ "$cmdline" == *dnsmasq* && "$cmdline" != *--no-hosts* && "$cmdline" != *' -h '* ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    conf="$(printf '%s\n' "$cmdline" | sed -n 's/.*--conf-file=\([^ ]*\).*/\1/p')"
+    if [[ -n "$conf" ]]; then
+        [[ -r "$conf" ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+        grep -Eq '^[[:space:]]*(no-hosts|no-hosts=)[[:space:]]*$' "$conf" && { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    fi
+    kill -HUP "$pid" 2>/dev/null || {
+        if cfip_hosts_rollback_write; then CFIP_HOSTS_DNS_STATE=refresh_failed; CFIP_HOSTS_ERROR=dns_refresh_failed
+        else CFIP_HOSTS_DNS_STATE=rollback_failed; CFIP_HOSTS_ERROR="${CFIP_HOSTS_ERROR:-rollback_failed}"; fi
+        return 1
+    }
+    server="$(awk '$1=="nameserver"{print $2;exit}' /etc/resolv.conf 2>/dev/null || true)"
+    [[ "$server" == 127.* || "$server" == ::1 ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    command -v nslookup >/dev/null 2>&1 || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    while IFS= read -r address; do [[ -n "$address" ]] && expected_ips+=("$address"); done < <(jq -r '.[]' <<<"${CFIP_HOSTS_APPLIED_IPS:-[]}")
+    ((${#expected_ips[@]})) || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    local expected_v4 expected_v6 actual_v4 actual_v6
+    expected_v4="$(printf '%s\n' "${expected_ips[@]}" | while IFS= read -r address; do cfip_is_ipv4 "$address" && printf '%s\n' "$address"; done | sort -u)"
+    expected_v6="$(printf '%s\n' "${expected_ips[@]}" | while IFS= read -r address; do cfip_is_ipv6 "$address" && printf '%s\n' "$address"; done | sort -u)"
+    expected_v6="$(printf '%s\n' "$expected_v6" | while IFS= read -r address; do [[ -n "$address" ]] && cfip_expand_ipv6_hex "$address"; done | sort -u)"
+    while IFS= read -r domain; do
+        [[ -n "$domain" ]] || continue
+        jq -e --arg domain "$domain" 'index($domain)!=null' <<<"$conflicts" >/dev/null 2>&1 && continue
+        checked_domains=$((checked_domains+1)); domain_v4=(); domain_v6=()
+        for family in A AAAA; do
+            response="$(nslookup -type="$family" "$domain" "$server" 2>/dev/null || true)"
+            while IFS= read -r address; do
+                if [[ "$family" == A ]]; then cfip_is_ipv4 "$address" && domain_v4+=("$address"); else cfip_is_ipv6 "$address" && domain_v6+=("$address"); fi
+            done < <(printf '%s\n' "$response" | awk -F: '/^Address([[:space:]][0-9]+)?:/ {gsub(/^[[:space:]]+/,"",$2); split($2,a,/[^0-9A-Fa-f:.].*/); if(a[1]!="") print a[1]}' | awk -v server="$server" '$0!=server')
+        done
+        actual_v4="$(printf '%s\n' "${domain_v4[@]}" | sort -u)"
+        actual_v6="$(printf '%s\n' "${domain_v6[@]}" | while IFS= read -r address; do cfip_is_ipv6 "$address" && cfip_expand_ipv6_hex "$address"; done | sort -u)"
+        [[ "$actual_v4" == "$expected_v4" && "$actual_v6" == "$expected_v6" ]] || mismatch=true
+    done < <(jq -r '.[]' "$domains")
+    ((checked_domains>0)) || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    [[ "$mismatch" == false ]] && CFIP_HOSTS_DNS_STATE=verified || CFIP_HOSTS_DNS_STATE=mismatch
+}
+
+cfip_hosts_render_status() {
+    local state="$1" error="${2:-}" conflicts="${3:-[]}" domains="$4" mapped_domains='[]' mappings='[]'
+    local ips="${CFIP_HOSTS_APPLIED_IPS:-[]}"
+    if [[ "$state" == synced || "$state" == conflict || "$state" == dns_mismatch ]]; then
+        mapped_domains="$(jq -cn --argjson domains "$(cat "$domains")" --argjson conflicts "$conflicts" '[ $domains[] as $d | select(($conflicts|index($d))==null) | $d ]')" || mapped_domains='[]'
+        mappings="$(jq -cn --argjson domains "$mapped_domains" --argjson ips "$ips" '[ $ips[] as $ip | $domains[] | {ip:$ip,domain:.} ]')" || mappings='[]'
+    fi
+    [[ -n "$error" || "${CFIP_HOSTS_DNS_STATE:-}" != refresh_failed ]] || error=dns_refresh_failed
+    jq -cn --arg state "$state" --arg error "$error" --argjson conflicts "$conflicts" --argjson domains "$(cat "$domains")" \
+      --arg updated "$(date +%s)" --argjson changed "${CFIP_HOSTS_FILE_CHANGED:-false}" --arg dns "${CFIP_HOSTS_DNS_STATE:-unverified}" \
+      --argjson ips "$ips" --argjson mappedDomains "$mapped_domains" --argjson mappings "$mappings" \
+      --arg requestedIpCount "${CFIP_HOSTS_IP_COUNT:-1}" \
+      --argjson rolledBack "${CFIP_HOSTS_FILE_ROLLED_BACK:-false}" \
+      '{success:($state!="failed"),state:$state,error:(if $error=="" then null else $error end),conflicts:$conflicts,domains:$domains,mappedDomains:$mappedDomains,ips:$ips,mappings:$mappings,actualIpCount:($ips|length),requestedIpCount:(if $requestedIpCount=="all" then "all" else ($requestedIpCount|tonumber? // 1) end),fileChanged:$changed,rolledBack:$rolledBack,dnsState:$dns,updatedAt:($updated|tonumber)}' | cfip_hosts_atomic_json "$CFIP_HOSTS_STATUS_FILE"
+}
+
+cfip_hosts_waiting_status() {
+    local reason="$1" domains="$2" previous='{}'
+    if [[ -s "$CFIP_HOSTS_STATUS_FILE" ]] && jq -e 'type=="object"' "$CFIP_HOSTS_STATUS_FILE" >/dev/null 2>&1; then
+        previous="$(cat "$CFIP_HOSTS_STATUS_FILE")"
+    fi
+    jq -cn --argjson old "$previous" --argjson domains "$(cat "$domains")" --arg reason "$reason" \
+      '$old + {success:true,state:"waiting",error:(if $reason=="" then null else $reason end),domains:$domains,mappingStale:true,canSync:false}' \
+      | cfip_hosts_atomic_json "$CFIP_HOSTS_STATUS_FILE"
+}
+
+cfip_hosts_apply_config() {
+    local domains_json="$1" count="$2" enabled="$3" selected="$4" tmp_domains="$5" tmp_selected="$6" conflicts state previous_dns_state=unverified dns_rc=0
+    if [[ -s "$CFIP_HOSTS_STATUS_FILE" ]]; then previous_dns_state="$(jq -r '.dnsState // "unverified"' "$CFIP_HOSTS_STATUS_FILE" 2>/dev/null || printf unverified)"; fi
+    CFIP_HOSTS_ERROR=; CFIP_HOSTS_FILE_CHANGED=false; CFIP_HOSTS_FILE_ROLLED_BACK=false; CFIP_HOSTS_DNS_STATE=unverified; CFIP_HOSTS_APPLIED_IPS='[]'
+    [[ "$enabled" == true ]] || {
+        local has_managed_marker=false
+        printf '[]\n' >"$tmp_domains"; printf '[]\n' >"$tmp_selected"
+        # A fresh install with Hosts disabled has nothing to clean. Avoid even
+        # attempting a system-file transaction in that default-off state.
+        if [[ -f "$CFIP_HOSTS_FILE" && ! -L "$CFIP_HOSTS_FILE" && ( "${CFIP_HOSTS_TESTING:-0}" == 1 || "$CFIP_HOSTS_FILE" == /etc/hosts ) ]] && grep -Fqx "$CFIP_HOSTS_BEGIN" "$CFIP_HOSTS_FILE"; then
+            has_managed_marker=true
+        fi
+        if [[ -e "$CFIP_HOSTS_OWNERSHIP_FILE" || -L "$CFIP_HOSTS_OWNERSHIP_FILE" || "$has_managed_marker" == true ]]; then
+            cfip_hosts_update_file "$tmp_domains" "$tmp_selected" 1 || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
+        fi
+        if [[ "$CFIP_HOSTS_FILE_CHANGED" == true ]]; then cfip_hosts_dns_refresh "$tmp_domains" '[]' || dns_rc=$?; fi
+        if ((dns_rc!=0)); then [[ "$CFIP_HOSTS_FILE_ROLLED_BACK" == true ]] && CFIP_HOSTS_FILE_CHANGED=false; cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" '[]' '[]'; return 0; fi
+        cfip_hosts_discard_preimage
+        cfip_hosts_render_status disabled '' '[]' "$tmp_domains"
+        return 0
+    }
+    cfip_hosts_normalize_domains "$domains_json" "$tmp_domains" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
+    if [[ "$(jq 'length' "$tmp_domains")" == 0 ]]; then
+        printf '[]\n' >"$tmp_selected"
+        cfip_hosts_update_file "$tmp_domains" "$tmp_selected" 1 || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
+        if [[ "$CFIP_HOSTS_FILE_CHANGED" == true ]]; then cfip_hosts_dns_refresh "$tmp_domains" '[]' || dns_rc=$?; fi
+        if ((dns_rc!=0)); then [[ "$CFIP_HOSTS_FILE_ROLLED_BACK" == true ]] && CFIP_HOSTS_FILE_CHANGED=false; cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" '[]' "$tmp_domains"; return 0; fi
+        cfip_hosts_discard_preimage
+        cfip_hosts_render_status waiting '' '[]' "$tmp_domains"
+        return 0
+    fi
+    if ! cfip_hosts_result_is_current; then
+        # A stale or context-mismatched snapshot cannot replace the last
+        # validated mapping. Keep the file intact and wait for a new result.
+        cfip_hosts_waiting_status no_current_result "$tmp_domains"
+        return 0
+    fi
+    jq -c '.ips' "$CFIP_HOSTS_RESULT_FILE" >"$tmp_selected" || { cfip_hosts_error failed result_invalid; return 1; }
+    local valid="$tmp_selected.valid"
+    cfip_hosts_validate_selection "$tmp_selected" "$valid" || { rm -f "$valid"; cfip_hosts_error failed result_invalid; return 1; }
+    jq -R 'split("\t")|{family:.[0],ip:.[1]}' "$valid" | jq -s '.' >"$tmp_selected" || { rm -f "$valid"; cfip_hosts_error failed result_invalid; return 1; }
+    rm -f "$valid"
+    local available
+    available="$(jq 'length' "$tmp_selected")"
+    [[ "$count" == all ]] && count="$available"
+    ((count>available)) && count="$available"
+    CFIP_HOSTS_APPLIED_IPS="$(jq -c --argjson n "$count" '[.[0:$n][].ip]' "$tmp_selected")"
+    cfip_hosts_update_file "$tmp_domains" "$tmp_selected" "$count" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
+    conflicts="${CFIP_HOSTS_CONFLICTS:-[]}"
+    jq -e 'type=="array" and all(.[];type=="string")' <<<"$conflicts" >/dev/null 2>&1 || { cfip_hosts_error failed conflict_scan_failed; return 1; }
+    if [[ "$CFIP_HOSTS_FILE_CHANGED" == true ]]; then cfip_hosts_dns_refresh "$tmp_domains" "$conflicts" || dns_rc=$?; fi
+    if ((dns_rc!=0)); then [[ "$CFIP_HOSTS_FILE_ROLLED_BACK" == true ]] && CFIP_HOSTS_FILE_CHANGED=false; cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" "$conflicts" "$tmp_domains"; return 0; fi
+    cfip_hosts_discard_preimage
+    [[ "$CFIP_HOSTS_FILE_CHANGED" == true ]] || CFIP_HOSTS_DNS_STATE="$previous_dns_state"
+    state=synced
+    [[ "$(jq 'length' <<<"$conflicts")" == 0 ]] || state=conflict
+    [[ "$state" == conflict || "$CFIP_HOSTS_DNS_STATE" != mismatch ]] || state=dns_mismatch
+    [[ "$state" == conflict || "$CFIP_HOSTS_DNS_STATE" != verified ]] || state=verified
+    cfip_hosts_render_status "$state" '' "$conflicts" "$tmp_domains"
+}
+
+cfip_hosts_publish_final() {
+    local selected="$1" run_id="$2" fingerprint="$3" temp validated clean_selected
+    [[ "${CFIP_HOSTS_ENABLED:-false}" == true ]] || return 0
+    temp="$(mktemp "${CFIP_HOSTS_RESULT_FILE}.tmp.XXXXXX")" || return 1
+    validated="${temp}.validated"
+    clean_selected="${validated}.json"
+    jq -c '[.[]|{ip:.ip,family:.family}]' "$selected" >"$validated" && cfip_hosts_validate_selection "$validated" "${validated}.tsv" || { rm -f "$temp" "$validated" "$clean_selected" "${validated}.tsv"; return 1; }
+    jq -R 'split("\t")|{family:.[0],ip:.[1]}' "${validated}.tsv" | jq -s '.' >"$clean_selected" || { rm -f "$temp" "$validated" "$clean_selected" "${validated}.tsv"; return 1; }
+    [[ "$(cfip_reuse_config_fingerprint)" == "$fingerprint" ]] || { rm -f "$temp" "$validated" "$clean_selected" "${validated}.tsv"; return 1; }
+    jq -c --arg runId "$run_id" --arg fp "$fingerprint" '{schemaVersion:1,runId:$runId,contextFingerprint:$fp,createdAt:(now|floor),ips:[.[]|{ip:.ip,family:.family}]}' "$clean_selected" >"$temp" || { rm -f "$temp" "$validated" "$clean_selected" "${validated}.tsv"; return 1; }
+    rm -f "$validated" "$clean_selected" "${validated}.tsv"
+    chmod 600 "$temp" && mv -f "$temp" "$CFIP_HOSTS_RESULT_FILE" || { rm -f "$temp"; return 1; }
+    local cfg_domains="$CFIP_RUNTIME_DIR/hosts-domains.json" domains="$CFIP_RUNTIME_DIR/hosts-domains.normalized.json" chosen="$CFIP_RUNTIME_DIR/hosts-selected.json"
+    uci -q show cf_ip.hosts 2>/dev/null | sed -n "s/^cf_ip\.hosts\.domains='\(.*\)'$/\1/p" | jq -R 'select(length>0)' | jq -s '.' >"$cfg_domains" || printf '[]\n' >"$cfg_domains"
+    cfip_hosts_apply_config "$cfg_domains" "${CFIP_HOSTS_IP_COUNT:-1}" true "$selected" "$domains" "$chosen"
+}
+
+cfip_hosts_status_json() {
+    local current=false snapshot
+    if [[ -s "$CFIP_HOSTS_STATUS_FILE" ]] && jq -e 'type=="object"' "$CFIP_HOSTS_STATUS_FILE" >/dev/null 2>&1; then
+        snapshot="$(cat "$CFIP_HOSTS_STATUS_FILE")"
+    elif [[ "$CFIP_HOSTS_ENABLED" != true ]]; then
+        snapshot='{"success":true,"state":"disabled","domains":[],"ips":[],"conflicts":[],"dnsState":"unverified"}'
+    else
+        snapshot='{"success":true,"state":"waiting","domains":[],"ips":[],"conflicts":[],"dnsState":"unverified"}'
+    fi
+    [[ "$CFIP_HOSTS_ENABLED" != true ]] || { cfip_hosts_result_is_current && current=true; }
+    jq --argjson canSync "$current" '. + {canSync:$canSync}' <<<"$snapshot"
+}
+
+cfip_hosts_reconcile() {
+    local cfg_domains="$CFIP_RUNTIME_DIR/hosts-domains.json" domains="$CFIP_RUNTIME_DIR/hosts-domains.normalized.json" selected="$CFIP_RUNTIME_DIR/hosts-selected.json"
+    mkdir -p "$CFIP_RUNTIME_DIR" || return 1
+    load_config aux >/dev/null || true
+    uci -q show cf_ip.hosts 2>/dev/null | sed -n "s/^cf_ip\.hosts\.domains='\(.*\)'$/\1/p" | jq -R 'select(length>0)' | jq -s '.' >"$cfg_domains" || printf '[]\n' >"$cfg_domains"
+    CFIP_HOSTS_ENABLED="$(cfip_bool "$(uci -q get cf_ip.hosts.enabled 2>/dev/null || printf 0)")"
+    CFIP_HOSTS_IP_COUNT="$(uci -q get cf_ip.hosts.ip_count 2>/dev/null || printf 1)"
+    cfip_hosts_apply_config "$cfg_domains" "$CFIP_HOSTS_IP_COUNT" "$CFIP_HOSTS_ENABLED" "$selected" "$domains" "$selected"
+}
+
+cfip_hosts_configure() {
+    local input="$1" domains="$2" count="$3" enabled="$4" normalized="$5" selected="$6" applied_domains
+    CFIP_HOSTS_CONFIG_SAVED=false
+    cfip_hosts_normalize_domains "$input" "$normalized" || return 1
+    [[ "$count" == all || ( "$count" =~ ^[1-9][0-9]*$ && "$count" -le 20 ) ]] || { CFIP_HOSTS_ERROR=invalid_ip_count; return 1; }
+    uci -q set cf_ip.hosts=hosts || { CFIP_HOSTS_ERROR=config_write_failed; return 1; }
+    uci -q delete cf_ip.hosts.domains || true
+    local domain
+    while IFS= read -r domain; do
+        [[ -n "$domain" ]] || continue
+        uci add_list "cf_ip.hosts.domains=$domain" || { uci -q revert cf_ip 2>/dev/null || true; CFIP_HOSTS_ERROR=config_write_failed; return 1; }
+    done < <(jq -r '.[]' "$normalized")
+    uci -q set "cf_ip.hosts.ip_count=$count" && uci -q commit cf_ip || { uci -q revert cf_ip 2>/dev/null || true; CFIP_HOSTS_ERROR=config_commit_failed; return 1; }
+    CFIP_HOSTS_CONFIG_SAVED=true
+    load_config aux >/dev/null || true
+    applied_domains="${normalized}.applied"
+    CFIP_HOSTS_IP_COUNT="$count" CFIP_HOSTS_ENABLED="$enabled" cfip_hosts_apply_config "$normalized" "$count" "$enabled" "$selected" "$applied_domains" "$selected"
+    local apply_rc=$?
+    rm -f "$applied_domains"
+    return "$apply_rc"
+}

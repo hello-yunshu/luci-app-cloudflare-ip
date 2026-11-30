@@ -1,0 +1,14 @@
+{
+  "sourceHead": "33de40f2e8e655e11056345d36d78836996c2df4",
+  "sourceChangeSetSha256": "63be03958ebf585caf8782c68acbde1bd88f2f417c836258528d6d87f525d32a",
+  "hostsHelperSha256": "c95566f7874d41ed5b04f7417eb9a231041bca3c0b82fb9a3a9aa6e008aa7a87",
+  "packageSha256": "dbb31ff1ded3e26c8486044480669a03a82074d7607857412e73870f91f93a0c",
+  "firmware": "OpenWrt 24.10.8 r29233-443ec4032a",
+  "architecture": "x86_64",
+  "resolver": "dnsmasq 2.93",
+  "execution": "Disposable privileged container in its own mount namespace; Docker-injected /etc/hosts and /etc/resolv.conf mounts detached only in this container. Production hosts.sh ran with CFIP_HOSTS_TESTING unset and fixed CFIP_HOSTS_FILE=/etc/hosts.",
+  "command": "docker exec cfi-hosts-dns-test-20261130 bash /tmp/cfi-hosts-dns-real-test.sh",
+  "testScriptSha256": "22dde837074ed374dac9fa2ee6063e781ae82d85183790dc19342c6597411a77",
+  "result": "PASS: production file replacement, dnsmasq SIGHUP with unchanged PID, local A and AAAA queries, helper state verified",
+  "scopeLimit": "Local resolver/container observation only; no LAN client or physical router was used. The test-only hostname and address are not product defaults or evidence for any public domain."
+}

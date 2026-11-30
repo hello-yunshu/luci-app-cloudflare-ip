@@ -20,6 +20,30 @@
 .cfi-log-area.is-loading { font-style: italic; }
 .cfi-log-area.is-error { font-weight: bold; }
 .cfi-rill-diagnostics-loading { font-style: italic; }
+#view .cfi-hosts-domain-input {
+	width: 100%;
+	max-width: 48rem;
+	box-sizing: border-box;
+}
+#view .cfi-hosts-mappings {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+#view .cfi-hosts-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--spacing, .25rem);
+}
+#view .cfi-hosts-actions > button { margin: 0; }
+#view .cfi-hosts-sync-button { white-space: normal; height: auto; }
+@media (max-width: 600px) {
+	#view .cfi-hosts-sync-button {
+		flex: 1 1 100%;
+		width: 100%;
+		min-width: 0;
+	}
+}
 #maincontent #cfi-rill-diagnostics > h3 {
 	margin-bottom: calc(var(--spacing, .25rem) * 4);
 }

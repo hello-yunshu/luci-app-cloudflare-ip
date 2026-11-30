@@ -3,7 +3,7 @@
 		"description": "Grant access to Cloudflare IP optimization",
 		"read": {
 			"ubus": {
-				"cf_ip": [ "status", "validate-config", "check-env", "speedtest-status", "version", "read-log", "ip-history", "oc-list-backups", "source-status", "source-registry", "publisher-status" ],
+				"cf_ip": [ "status", "validate-config", "check-env", "speedtest-status", "version", "read-log", "ip-history", "oc-list-backups", "source-status", "source-registry", "publisher-status", "hosts-status" ],
 				"rill-runtime-manager": [ "status" ]
 			},
 			"uci": [ "cf_ip" ],
@@ -11,7 +11,7 @@
 		},
 		"write": {
 			"ubus": {
-				"cf_ip": [ "run", "clear-log", "refresh-env", "self-update", "download-cfst", "source-refresh", "adaptive-status", "rill-self-check", "rill-diagnostics", "start", "stop", "restart", "sync", "oc-restore-backup", "oc-delete-backup", "rill-reset" ],
+				"cf_ip": [ "run", "clear-log", "refresh-env", "self-update", "download-cfst", "source-refresh", "adaptive-status", "rill-self-check", "rill-diagnostics", "start", "stop", "restart", "sync", "hosts-sync", "hosts-enable", "hosts-configure", "oc-restore-backup", "oc-delete-backup", "rill-reset" ],
 				"rill-runtime-manager": [ "refresh", "install", "repair", "update", "uninstall" ],
 				"luci": [ "setInitAction" ]
 			},
