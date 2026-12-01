@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-cloudflare-ip
 include $(PKG_MAKEFILE_DIR)package-version.mk
-PKG_RELEASE:=3
+PKG_RELEASE:=1
 
 PKG_MAINTAINER:=yunshu
 PKG_LICENSE:=GPL-3.0
