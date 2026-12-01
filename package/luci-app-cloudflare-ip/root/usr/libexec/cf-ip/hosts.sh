@@ -39,6 +39,15 @@ cfip_hosts_atomic_json() {
     cat >"$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$target" || { rm -f "$tmp"; return 1; }
 }
 
+# Production keeps the rollback preimage root-owned and unreadable. A non-root
+# test/dev harness cannot chown to root; ownership is already the safest one
+# available there, so keep it and rely on the 0600 mode set by the caller.
+cfip_hosts_own_preimage() {
+    local file="$1"
+    [[ "$(id -u)" == 0 ]] || return 0
+    chown 0:0 "$file"
+}
+
 cfip_hosts_error() {
     jq -cn --arg state "${1:-failed}" --arg error "${2:-unknown}" '{success:false,state:$state,error:$error,observedAt:(now|floor)}' | cfip_hosts_atomic_json "$CFIP_HOSTS_STATUS_FILE"
 }
@@ -386,7 +395,7 @@ cfip_hosts_update_file() {
     mode="$CFIP_HOSTS_FILE_MODE"; owner="$CFIP_HOSTS_FILE_OWNER"
     mkdir -p "${CFIP_HOSTS_PREIMAGE_FILE%/*}" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=backup_unavailable; return 1; }
     old_owner=none; [[ -f "$CFIP_HOSTS_OWNERSHIP_FILE" && ! -L "$CFIP_HOSTS_OWNERSHIP_FILE" ]] && old_owner="$(cat "$CFIP_HOSTS_OWNERSHIP_FILE")"
-    rollback_tmp="$(mktemp "${CFIP_HOSTS_PREIMAGE_FILE}.tmp.XXXXXX")" && cat "$current" >"$rollback_tmp" && chmod 600 "$rollback_tmp" && chown 0:0 "$rollback_tmp" && mv -f "$rollback_tmp" "$CFIP_HOSTS_PREIMAGE_FILE" || { rm -f "${rollback_tmp:-}"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=backup_unavailable; return 1; }
+    rollback_tmp="$(mktemp "${CFIP_HOSTS_PREIMAGE_FILE}.tmp.XXXXXX")" && cat "$current" >"$rollback_tmp" && chmod 600 "$rollback_tmp" && cfip_hosts_own_preimage "$rollback_tmp" && mv -f "$rollback_tmp" "$CFIP_HOSTS_PREIMAGE_FILE" || { rm -f "${rollback_tmp:-}"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=backup_unavailable; return 1; }
     meta_tmp="$(mktemp "${CFIP_HOSTS_PREIMAGE_META_FILE}.tmp.XXXXXX")" && printf '%s %s %s\n' "$old_owner" "$mode" "$owner" >"$meta_tmp" && chmod 600 "$meta_tmp" && mv -f "$meta_tmp" "$CFIP_HOSTS_PREIMAGE_META_FILE" || { rm -f "${meta_tmp:-}"; rm -rf "$tempdir"; CFIP_HOSTS_ERROR=backup_unavailable; return 1; }
     # Compare against the snapshot that was actually rendered. Re-reading the
     # live file here would adopt a concurrent external edit as the baseline.
