@@ -227,7 +227,7 @@ jobs:
             Rill integration is included in the main package.
             Runtime is optional and is not included in this release.
 
-            If you need Candidate Rill Intelligence, install `rill-runtime-preview` matching your OpenWrt release and CPU architecture from [rill-openwrt-packages Releases](https://github.com/hello-yunshu/rill-openwrt-packages/releases).
+            If you want Candidate Rill Intelligence, install the Stable `rill-runtime` package matching your OpenWrt release and CPU architecture from [rill-openwrt-packages Releases](https://github.com/hello-yunshu/rill-openwrt-packages/releases). The obsolete `rill-runtime-preview` package shows up as a migration conflict and is never removed automatically; uninstall it from the package manager before installing the Stable package.
 
             Compatibility package: the deprecated `luci-app-cloudflare-ip-rill` package is for existing installations only.
             New users do not need to download this package manually.
