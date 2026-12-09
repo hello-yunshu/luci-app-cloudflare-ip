@@ -160,7 +160,7 @@ cfip_adaptive_effective_mode() {
         state="$(cfip_adaptive_state_json)"; fresh="$(jq -r '.freshAt // 0' <<<"$state")"; now="${CFIP_ADAPTIVE_NOW:-$(date +%s)}"; max="${CFIP_ADAPTIVE_EVALUATION_MAX_AGE_SECONDS:-604800}"
         if [[ "$(jq -r '.qualificationState // ""' <<<"$state")" == qualified && "$fresh" =~ ^[0-9]+$ && "$max" =~ ^[1-9][0-9]*$ ]] && ((now-fresh > max)); then
             [[ "${CFIP_ADAPTIVE_READONLY:-false}" == true ]] || \
-                jq --argjson now "$now" '.+{qualificationState:"stale",qualificationReason:"evidence_stale",lastFallbackReason:"evidence_stale",updatedAt:$now}' <<<"$state" | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
+                jq --argjson now "$now" '.+{qualificationState:"stale",qualificationReason:"evidence_stale",lastFallbackReason:"evidence_stale",updatedAt:$now}' <<<"$state" | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE" object
         fi
     fi
     printf shadow
@@ -183,7 +183,7 @@ cfip_adaptive_note_run() {
     if [[ -n "$last_context" && "$last_context" != "$context" ]]; then count=0; fi
     [[ "$count" =~ ^[0-9]+$ ]] || count=0; [[ "$interval" =~ ^[1-9][0-9]*$ ]] || interval=20
     count=$((count+1)); CFIP_ADAPTIVE_RUN_SEQUENCE="$count"; due=false; ((count % interval == 0)) && due=true
-    jq --argjson count "$count" --argjson now "$now" --argjson due "$due" --arg run "${CFIP_RUN_ID:-}" --arg context "$context" '.+{runCount:$count,lastRunId:$run,lastAuditDue:$due,lastContextFingerprint:$context,updatedAt:$now}' <<<"$state" | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
+    jq --argjson count "$count" --argjson now "$now" --argjson due "$due" --arg run "${CFIP_RUN_ID:-}" --arg context "$context" '.+{runCount:$count,lastRunId:$run,lastAuditDue:$due,lastContextFingerprint:$context,updatedAt:$now}' <<<"$state" | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE" object
     [[ "$due" == true ]]
 }
 
@@ -228,7 +228,7 @@ cfip_adaptive_safe_count() {
 cfip_adaptive_update_runtime() {
     local reason="$1" selected="$2" expansion="$3" state
     state="$(cfip_adaptive_state_json)"
-    jq --arg reason "$reason" --argjson selected "$selected" --argjson expansion "$expansion" '.+{lastFallbackReason:(if $reason=="" then null else $reason end),selectedK:$selected,lastExpansionCount:$expansion,updatedAt:(now|floor)}' <<<"$state" | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
+    jq --arg reason "$reason" --argjson selected "$selected" --argjson expansion "$expansion" '.+{lastFallbackReason:(if $reason=="" then null else $reason end),selectedK:$selected,lastExpansionCount:$expansion,updatedAt:(now|floor)}' <<<"$state" | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE" object
 }
 
 cfip_adaptive_record_run_metrics() {
@@ -258,7 +258,7 @@ cfip_adaptive_patch_final_selection() {
 
 cfip_adaptive_probe() {
     local input="$1" output="$2" domains="$3" timeout="$4" required="$5" batch_size="$6" max_count="$7" plan="$8" metrics="$9" effective="${10}"
-    local selected remaining batch result probed='[]' selected_count=0 take fallback=false expansion_count=0
+    local selected remaining batch result merged probed='[]' selected_count=0 take fallback=false expansion_count=0
     if [[ "$effective" != guarded ]]; then
         cfip_probe_candidates_batched "$input" "$output" "$domains" "$timeout" "$required" "$batch_size" "${CFIP_MAX_PROBE_COUNT:-$max_count}"
         return $?
@@ -276,7 +276,13 @@ cfip_adaptive_probe() {
             batch="$(jq --argjson n "$take" '.[0:$n]' <<<"$remaining")"; remaining="$(jq --argjson n "$take" '.[ $n: ]' <<<"$remaining")"
             result="$(mktemp /tmp/cfip-adaptive-expand.XXXXXX)" || { fallback=true; break; }
             printf '%s\n' "$batch" | cfip_probe_candidates - "$result" "$domains" "$timeout" 2>/dev/null || fallback=true
-            if [[ "$fallback" == false ]]; then probed="$(jq -cn --argjson a "$probed" --argjson b "$(cfip_adaptive_unique_json <"$result")" '$a+$b' | cfip_adaptive_unique_json)"; fi
+            if [[ "$fallback" == false ]]; then
+                if merged="$(jq -e --slurpfile b "$result" '.+$b[0]' <<<"$probed")"; then
+                    probed="$(cfip_adaptive_unique_json <<<"$merged")" || fallback=true
+                else
+                    fallback=true
+                fi
+            fi
             rm -f "$result"; selected_count="$(jq 'length' <<<"$probed")"; expansion_count=$((expansion_count+1))
         done
         (( $(printf '%s\n' "$probed" | cfip_adaptive_safe_count) >= required )) || fallback=true
@@ -295,8 +301,8 @@ cfip_adaptive_probe() {
 cfip_adaptive_status_json() {
     local state evidence current aggregate last_audit next_due context context_policy='{}'
     state="$(cfip_adaptive_state_json)"; evidence="$(cfip_adaptive_evidence_json)"
-    context="${CFIP_ADAPTIVE_CONTEXT_FINGERPRINT:-$(jq -r '.contextFingerprint // ""' <<<"$state")}"; current="$(jq -cn --arg ctx "$context" --argjson s "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson c "$CFIP_ADAPTIVE_FEATURE_CONTRACT_VERSION" --argjson e "$evidence" '[ $e[] | select(.auditComplete==true and .auditCensored==false and .contextFingerprint==$ctx and .schedulerVersion==$s and .featureContractVersion==$c) ]')"
-    aggregate="$(jq -cn --argjson e "$current" 'if ($e|length)==0 then {available:false,reason:"insufficient"} else {available:true,winnerRecall:([$e[].winnerRecall]|add/length),topNRecall:([$e[].topNRecall]|add/length),eligibleInsufficiencyRate:([$e[].eligibleInsufficiencyRate]|add/length),severeMissRate:([$e[].severeMiss]|add/length),estimatedProbeSavings:([$e[].probeSavings]|add/length),measurementWallClockSaving:null,sampleCount:($e|length)} end')"
+    context="${CFIP_ADAPTIVE_CONTEXT_FINGERPRINT:-$(jq -r '.contextFingerprint // ""' <<<"$state")}"; current="$(jq -c --arg ctx "$context" --argjson s "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson c "$CFIP_ADAPTIVE_FEATURE_CONTRACT_VERSION" '[ .[] | select(.auditComplete==true and .auditCensored==false and .contextFingerprint==$ctx and .schedulerVersion==$s and .featureContractVersion==$c) ]' <<<"$evidence")
+    aggregate="$(jq -c '. as $e | if ($e|length)==0 then {available:false,reason:"insufficient"} else {available:true,winnerRecall:([$e[].winnerRecall]|add/length),topNRecall:([$e[].topNRecall]|add/length),eligibleInsufficiencyRate:([$e[].eligibleInsufficiencyRate]|add/length),severeMissRate:([$e[].severeMiss]|add/length),estimatedProbeSavings:([$e[].probeSavings]|add/length),measurementWallClockSaving:null,sampleCount:($e|length)} end' <<<"$current")
     declare -F cfip_context_policy_json >/dev/null 2>&1 && context_policy="$(cfip_context_policy_json 2>/dev/null || printf '{}')"
     last_audit="$(jq -c 'sort_by(.at)|last // null' <<<"$current")"; next_due="$(jq -nr --argjson count "$(jq '.runCount//0' <<<"$state")" --argjson interval "${CFIP_ADAPTIVE_AUDIT_INTERVAL:-20}" 'if $interval>0 then (($interval-($count%$interval))%$interval) else null end')"
     jq -cn --argjson last "$last_audit" --argjson next "$next_due" --argjson policy "$context_policy" --arg requested "${CFIP_ADAPTIVE_MEASUREMENT_MODE:-off}" --arg effective "$(cfip_adaptive_effective_mode)" \
@@ -315,19 +321,19 @@ cfip_adaptive_write_evidence() {
         next="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-evidence-next.XXXXXX")" || { rm -f "$tmp"; return 1; }
         jq '.[1:]' "$tmp" >"$next" || { rm -f "$tmp" "$next"; return 1; }; mv "$next" "$tmp"
     done
-    cat "$tmp" | cfip_atomic_write "$CFIP_ADAPTIVE_EVIDENCE_FILE"; local rc=$?; rm -f "$tmp"; return "$rc"
+    cat "$tmp" | cfip_atomic_write "$CFIP_ADAPTIVE_EVIDENCE_FILE" array; local rc=$?; rm -f "$tmp"; return "$rc"
 }
 
 cfip_adaptive_record_audit() {
     local record="$1" current next persisted state context min window count healthy negative now
     jq -e 'type=="object" and .fullAudit==true and .auditComplete==true and .auditCensored==false and (.winnerRecall|type)=="number" and (.topNRecall|type)=="number" and (.severeMiss|type)=="number" and (.eligibleInsufficiencyRate|type)=="number" and (.probeSavings|type)=="number"' "$record" >/dev/null 2>&1 || return 1
-    current="$(cfip_adaptive_evidence_json)"; next="$(jq -n --argjson current "$current" --argjson item "$(cat "$record")" --argjson limit "$CFIP_ADAPTIVE_EVIDENCE_LIMIT" '$current+[$item]|.[-$limit:]')"
+    current="$(cfip_adaptive_evidence_json)"; next="$(jq -e --slurpfile item "$record" --argjson limit "$CFIP_ADAPTIVE_EVIDENCE_LIMIT" '.+$item|.[-$limit:]' <<<"$current")" || return 1
     printf '%s\n' "$next" >"${record}.next"; cfip_adaptive_write_evidence "${record}.next" || { rm -f "${record}.next"; return 1; }; rm -f "${record}.next"
     persisted="$(cfip_adaptive_evidence_json)"
     context="$(jq -r '.contextFingerprint // empty' "$record")"; min="${CFIP_ADAPTIVE_MIN_EVIDENCE:-50}"; window="${CFIP_ADAPTIVE_EVIDENCE_WINDOW:-100}"; now="${CFIP_ADAPTIVE_NOW:-$(date +%s)}"; state="$(cfip_adaptive_state_json)"
-    count="$(jq --argjson e "$persisted" --arg ctx "$context" --argjson s "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson c "$CFIP_ADAPTIVE_FEATURE_CONTRACT_VERSION" --argjson w "$window" '[ $e[]|select(.auditComplete==true and .auditCensored==false and .contextFingerprint==$ctx and .schedulerVersion==$s and .featureContractVersion==$c) ][-$w:]|length' <<<"$persisted")"
-    healthy="$(jq --argjson e "$persisted" --arg ctx "$context" --argjson s "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson c "$CFIP_ADAPTIVE_FEATURE_CONTRACT_VERSION" --argjson min "$min" --argjson w "$window" '[ $e[]|select(.auditComplete==true and .auditCensored==false and .contextFingerprint==$ctx and .schedulerVersion==$s and .featureContractVersion==$c) ][-$w:] as $v|if ($v|length)<$min then false else (([$v[].winnerRecall]|add/length)>=0.98 and ([$v[].topNRecall]|add/length)>=0.95 and ([$v[].severeMiss]|add/length)<=0.01 and ([$v[].eligibleInsufficiencyRate]|add/length)<=0.01 and ([$v[].probeSavings]|add/length)>=0.20) end' <<<"$persisted")"
-    negative="$(jq --argjson e "$persisted" --arg ctx "$context" --argjson s "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson c "$CFIP_ADAPTIVE_FEATURE_CONTRACT_VERSION" --argjson w "$window" '[ $e[]|select(.auditComplete==true and .auditCensored==false and .contextFingerprint==$ctx and .schedulerVersion==$s and .featureContractVersion==$c) ][-$w:]|if length==0 then false else ((map(.severeMiss)|add/length)>0.05 or (map(.winnerRecall)|add/length)<0.90) end' <<<"$persisted")"
+    count="$(jq --arg ctx "$context" --argjson s "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson c "$CFIP_ADAPTIVE_FEATURE_CONTRACT_VERSION" --argjson w "$window" '[ .[]|select(.auditComplete==true and .auditCensored==false and .contextFingerprint==$ctx and .schedulerVersion==$s and .featureContractVersion==$c) ][-$w:]|length' <<<"$persisted")"
+    healthy="$(jq --arg ctx "$context" --argjson s "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson c "$CFIP_ADAPTIVE_FEATURE_CONTRACT_VERSION" --argjson min "$min" --argjson w "$window" '[ .[]|select(.auditComplete==true and .auditCensored==false and .contextFingerprint==$ctx and .schedulerVersion==$s and .featureContractVersion==$c) ][-$w:] as $v|if ($v|length)<$min then false else (([$v[].winnerRecall]|add/length)>=0.98 and ([$v[].topNRecall]|add/length)>=0.95 and ([$v[].severeMiss]|add/length)<=0.01 and ([$v[].eligibleInsufficiencyRate]|add/length)<=0.01 and ([$v[].probeSavings]|add/length)>=0.20) end' <<<"$persisted")"
+    negative="$(jq --arg ctx "$context" --argjson s "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson c "$CFIP_ADAPTIVE_FEATURE_CONTRACT_VERSION" --argjson w "$window" '[ .[]|select(.auditComplete==true and .auditCensored==false and .contextFingerprint==$ctx and .schedulerVersion==$s and .featureContractVersion==$c) ][-$w:]|if length==0 then false else ((map(.severeMiss)|add/length)>0.05 or (map(.winnerRecall)|add/length)<0.90) end' <<<"$persisted")"
     if [[ "$healthy" == true ]]; then state="$(jq --argjson count "$count" --arg ctx "$context" --argjson now "$now" '.+{qualificationState:"qualified",qualificationReason:"thresholds_met",evidenceCount:$count,freshAt:$now,contextFingerprint:$ctx}' <<<"$state")"; elif [[ "$negative" == true ]]; then state="$(jq --argjson count "$count" --argjson now "$now" '.+{qualificationState:"insufficient",qualificationReason:"negative_evidence",evidenceCount:$count,freshAt:$now}' <<<"$state")"; else state="$(jq --argjson count "$count" --argjson now "$now" '.+{qualificationState:"insufficient",qualificationReason:"insufficient_evidence",evidenceCount:$count,freshAt:$now}' <<<"$state")"; fi
-    state="$(jq --argjson now "$now" '.+{auditSequence:(.auditSequence+1),lastAuditAt:$now,updatedAt:$now}' <<<"$state")"; printf '%s\n' "$state" | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
+    state="$(jq --argjson now "$now" '.+{auditSequence:(.auditSequence+1),lastAuditAt:$now,updatedAt:$now}' <<<"$state")"; printf '%s\n' "$state" | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE" object
 }

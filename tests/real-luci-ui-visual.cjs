@@ -215,7 +215,7 @@ async function measure(page, theme) {
     const footerMark = footer && footer.querySelector('.ys-tool-footer-mark');
     const footerSocial = footer && footer.querySelector('.ys-tool-footer-link.github');
     const footerLabel = footerSocial && footerSocial.querySelector('.ys-tool-footer-link-label');
-    const footerCssFresh = links.some(el => (el.href || '').includes('cloudflare-ip.css') && (el.href || '').includes('ui=cfi-hosts-actions-wrap-1'));
+    const footerCssFresh = links.some(el => (el.href || '').includes('cloudflare-ip.css') && (el.href || '').includes('ui=cfi-native-hosts-footer-2'));
     const openclashBackupHeaderVisible = location.pathname.endsWith('/openclash') &&
       !!document.querySelector('.cfi-openclash-backup-table > thead') &&
       getComputedStyle(document.querySelector('.cfi-openclash-backup-table > thead')).display !== 'none';

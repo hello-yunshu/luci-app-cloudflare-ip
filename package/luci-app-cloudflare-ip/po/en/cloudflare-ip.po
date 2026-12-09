@@ -2930,16 +2930,12 @@ msgid "No current compatible result is available. Saving will keep the configura
 msgstr "No current compatible result is available. Saving will keep the configuration and wait for the next optimization; it will not start a speed test."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Use the same final optimized IP list for every hostname. Enter only domains you have confirmed are suitable for Cloudflare optimized IPs; this feature does not test each domain or guarantee application availability."
-msgstr "Use the same final optimized IP list for every hostname. Enter only domains you have confirmed are suitable for Cloudflare optimized IPs; this feature does not test each domain or guarantee application availability."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Target domains"
 msgstr "Target domains"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "One DNS hostname per line. ASCII names and punycode are supported. Do not enter a URL, wildcard, IP address, or local/reserved name. Blank lines are ignored; duplicates are removed."
-msgstr "One DNS hostname per line. ASCII names and punycode are supported. Do not enter a URL, wildcard, IP address, or local/reserved name. Blank lines are ignored; duplicates are removed."
+msgid "Enter one domain per line, such as www.cloudflare.com. Leave out https:// and any path. List each subdomain separately."
+msgstr "Enter one domain per line, such as www.cloudflare.com. Leave out https:// and any path. List each subdomain separately."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Number of optimized IPs"
@@ -2952,6 +2948,14 @@ msgstr "Save"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Sync current optimized result"
 msgstr "Sync current optimized result"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Manual synchronization"
+msgstr "Manual synchronization"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Apply the latest compatible optimization result to the saved domain list."
+msgstr "Apply the latest compatible optimization result to the saved domain list."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "All available"

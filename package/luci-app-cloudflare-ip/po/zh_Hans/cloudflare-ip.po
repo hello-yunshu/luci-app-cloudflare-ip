@@ -3022,16 +3022,12 @@ msgid "No current compatible result is available. Saving will keep the configura
 msgstr "当前没有兼容的有效结果。保存后会保留配置并等待下次优选，不会启动测速。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Use the same final optimized IP list for every hostname. Enter only domains you have confirmed are suitable for Cloudflare optimized IPs; this feature does not test each domain or guarantee application availability."
-msgstr "所有域名共用同一组最终优选 IP。仅填写已确认适合使用 Cloudflare 优选 IP 的域名；本功能不会逐域名测速，也不保证业务可用。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Target domains"
 msgstr "目标域名"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "One DNS hostname per line. ASCII names and punycode are supported. Do not enter a URL, wildcard, IP address, or local/reserved name. Blank lines are ignored; duplicates are removed."
-msgstr "每行填写一个 DNS 主机名。支持 ASCII 域名和 punycode。不要填写 URL、通配符、IP 地址或本地/保留名称。空行会忽略，重复项会去重。"
+msgid "Enter one domain per line, such as www.cloudflare.com. Leave out https:// and any path. List each subdomain separately."
+msgstr "每行填一个域名，例如 www.cloudflare.com。只填域名，省略 https:// 和后面的路径。多个子域名要逐个填写。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Number of optimized IPs"
@@ -3044,6 +3040,14 @@ msgstr "保存"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Sync current optimized result"
 msgstr "同步现有优选结果"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Manual synchronization"
+msgstr "手动同步"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Apply the latest compatible optimization result to the saved domain list."
+msgstr "把最近一次兼容的优选结果应用到已保存的域名列表。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "All available"

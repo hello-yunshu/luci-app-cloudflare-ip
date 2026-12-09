@@ -96,6 +96,19 @@ class Contracts(unittest.TestCase):
             (self.root/'contracts/package-artifacts.json').write_text(json.dumps(dict(schemaVersion=1,targets=changes)))
             with self.assertRaises(ValueError):targets(self.root)
 
+    def test_runtime_shared_version_recipe_matches_adjacent_authority(self):
+        package = self.root / 'package/rill-runtime'
+        package.mkdir(parents=True, exist_ok=True)
+        (package / 'package-version.mk').write_text(
+            'PKG_VERSION_FILE:=$(dir $(abspath $(lastword $(MAKEFILE_LIST))))VERSION\n')
+        (package / 'VERSION').symlink_to('../../VERSION')
+        recipe = 'include $(PKG_MAKEFILE_DIR)package-version.mk\n'
+        version = (self.root / 'VERSION').read_text().strip()
+        self.assertTrue(sync.recipe_matches_version(package / 'Makefile', recipe, self.root, version))
+        self.assertFalse(sync.recipe_matches_version(package / 'Makefile', recipe, self.root, '1.0.0'))
+        self.assertFalse(sync.recipe_matches_version(
+            package / 'Makefile', recipe + f'PKG_VERSION:={version}\n', self.root, version))
+
     def test_sync_extensions_noop_update_and_failed_write(self):
         package=self.root/'runtime-package'
         for name in ['metadata','package/rill-runtime']:(package/name).mkdir(parents=True)

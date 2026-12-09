@@ -35,7 +35,7 @@ return view.extend({
   load:function(){ return Promise.all([uci.load('cf_ip'),callRegistry().catch(rpcFailure),callStatus().catch(rpcFailure)]); },
   render:function(data){
     utils.loadSharedCSS();
-    var regData=data[1]||{}, stData=data[2]||{}, reg=regData.presets||[], st=statusMap(stData.sources||[]), m=new form.Map('cf_ip',_('Candidate Sources')),s,o;
+    var regData=data[1]||{}, stData=data[2]||{}, reg=regData.presets||[], st=statusMap(stData.sources||[]), m=new form.Map('cf_ip'),s,o;
     if (regData._rpcError) {
       this.handleSave = this.handleSaveApply = this.handleReset = null;
       return utils.renderWithFooter(E('div',{'class':'cfi-form-map cfi-rpc-error'}, E('div',{'class':'cbi-section'},[
@@ -96,13 +96,6 @@ return view.extend({
     o=s.option(form.Value,'url',_('URL')); o.depends('kind','url'); o.placeholder='https://example.com/ip.txt';
     o=s.option(form.DynamicList,'ip',_('Manual IP / CIDR')); o.depends('kind','manual');
     o=s.option(form.ListValue,'family',_('Family')); o.value('auto',_('Auto')); o.value('ipv4','IPv4'); o.value('ipv6','IPv6'); o.default='auto';
-
-    s=m.section(form.TypedSection,'lan',_('LAN Result Publisher'),_('Optional compatibility output for other LAN tools. PassWall/OpenClash still use direct modification and do not need this.'));
-    s.anonymous=true;
-    o=s.option(form.Flag,'enabled',_('Enable LAN Publisher'));o.default='0';o.rmempty=false;
-    o=s.option(form.Value,'bind_address',_('Bind IPv4'),_('Leave empty to use the current LAN IPv4 automatically. Public or 0.0.0.0 bindings are refused.'));o.placeholder=_('LAN auto-detect');
-    o=s.option(form.Value,'port',_('HTTP Port'));o.datatype='range(1024,65535)';o.default='12345';
-    o=s.option(form.DummyValue,'_paths',_('Published Paths'));o.cfgvalue=function(){return '/ip.txt · /best-ipv4.txt · /best-ipv6.txt · /result.json';};
 
     var tableBody=E('tbody');
     var box=E('div',{'class':'cbi-section'},[

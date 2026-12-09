@@ -80,6 +80,7 @@ return view.extend({
 
 		o = s.option(form.ListValue, 'mode', _('Mode'),
 			_('Select which proxy service to update.'));
+		o.value('none', _('None'));
 		if (passwallInstalled)
 			o.value('passwall', 'PassWall');
 		if (passwall2Supported)
@@ -94,23 +95,15 @@ return view.extend({
 		if (env.passwall2_installed && !passwall2Supported)
 			o.value('passwall2', _('PassWall2 (unsupported installed version)'));
 		if (envError) {
-			o.value(storedMode === 'openclash' ? 'openclash' : (storedMode === 'homeproxy' ? 'homeproxy' : (storedMode === 'passwall2' ? 'passwall2' : 'passwall')), _('Unknown (environment check failed)'));
+			if (['passwall', 'passwall2', 'openclash', 'homeproxy'].indexOf(storedMode) !== -1)
+				o.value(storedMode, _('Unknown (environment check failed)'));
 			o.description = _('Unable to check the proxy environment. Retry from Overview and expand the technical details there.');
-		} else if (!passwallInstalled && !passwall2Supported && !openclashInstalled && !homeproxySupported) {
-			o.value(storedMode === 'openclash' ? 'openclash' : (storedMode === 'homeproxy' ? 'homeproxy' : (storedMode === 'passwall2' ? 'passwall2' : 'passwall')), _('None (No proxy service detected)'));
-			o.readonly = true;
-			o.description = _('No supported proxy service is available. Install PassWall, PassWall2, OpenClash, or a qualified HomeProxy version before using this service.');
 		} else if (env.homeproxy_installed && !homeproxySupported) {
 			o.description = _('Installed HomeProxy version is not qualified for CFI persistence-only updates: %s').format(env.homeproxy_version || _('unknown'));
 		} else if (env.passwall2_installed && !passwall2Supported) {
 			o.description = _('Installed PassWall2 version is not qualified for CFI persistence-only updates: %s').format(env.passwall2_version || _('unknown'));
 		}
-		var defaultMode = storedMode === 'openclash' || storedMode === 'homeproxy' || storedMode === 'passwall2' ? storedMode : 'passwall';
-		if (homeproxySupported) defaultMode = 'homeproxy';
-		if (openclashInstalled) defaultMode = 'openclash';
-		if (passwall2Supported) defaultMode = 'passwall2';
-		if (passwallInstalled) defaultMode = 'passwall';
-		o.default = defaultMode;
+		o.default = 'none';
 		o.rmempty = false;
 
 		s = m.section(form.TypedSection, 'hosts', _('Hosts'));
@@ -124,6 +117,25 @@ return view.extend({
 			if (value !== hostsEnabledInitial) desiredHostsEnabled = value;
 			return Promise.resolve();
 		};
+
+		s = m.section(form.TypedSection, 'lan', _('LAN Result Publisher'),
+			_('Optional compatibility output for other LAN tools. PassWall/OpenClash still use direct modification and do not need this.'));
+		s.anonymous = true;
+
+		o = s.option(form.Flag, 'enabled', _('Enable LAN Publisher'));
+		o.default = '0';
+		o.rmempty = false;
+
+		o = s.option(form.Value, 'bind_address', _('Bind IPv4'),
+			_('Leave empty to use the current LAN IPv4 automatically. Public or 0.0.0.0 bindings are refused.'));
+		o.placeholder = _('LAN auto-detect');
+
+		o = s.option(form.Value, 'port', _('HTTP Port'));
+		o.datatype = 'range(1024,65535)';
+		o.default = '12345';
+
+		o = s.option(form.DummyValue, '_paths', _('Published Paths'));
+		o.cfgvalue = function() { return '/ip.txt · /best-ipv4.txt · /best-ipv6.txt · /result.json'; };
 
 		s = m.section(form.TypedSection, 'service', _('Speed Test'));
 		s.anonymous = true;

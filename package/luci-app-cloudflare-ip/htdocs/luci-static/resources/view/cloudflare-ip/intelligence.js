@@ -567,6 +567,7 @@ function decorateIntelligence(node, status, diagnostics, loadDiagnostics) {
 				diagnosticsStatus.appendChild(E('span', {}, _('Diagnostics unavailable')));
 				diagnosticsStatus.appendChild(E('button', {
 					'class': 'cbi-button',
+					'style': 'margin-inline-start: 0.75em;',
 					'type': 'button',
 					'click': loadAdvancedDiagnostics
 				}, _('Retry')));
