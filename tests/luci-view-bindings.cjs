@@ -12,12 +12,12 @@ function E(tag, attrs, children) {
  return node;
 }
 (async()=>{
- for(const name of ['intelligence','sources']) {
-  const visibleOptions = new Set();const calls=[];const options={};
+ for(const name of ['intelligence','sources','settings']) {
+  const visibleOptions = new Set(); const publisherOptions = new Set();const calls=[];const options={};
   class Map {
    section(kind, first, second) {
     const matches = sections.filter(s => kind==='named' ? s.name===first && s.type===second : s.type===first);
-    return {option(type, key) {if(matches.length)visibleOptions.add(key);return options[key]={value(){},depends(){}};}};
+    return {option(type, key) {if(matches.length)visibleOptions.add(key);if(first==='lan' && matches.length)publisherOptions.add(key);return options[key]={value(){},depends(){}};}};
    }
    renderContents(){return Promise.resolve(E('div',{}));}
    render(){return this.renderContents();}
@@ -36,13 +36,14 @@ function E(tag, attrs, children) {
   const form={Map,TypedSection:'typed',NamedSection:'named'};
   const source=fs.readFileSync(path.join(root,'package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip',name+'.js'),'utf8');
   const view=new Function('view','form','uci','rpc','ui','utils','E','_',source)(
-   {extend:x=>x},form,{}, {declare:()=>()=>Promise.resolve({})},{},utils,E,x=>x);
+   {extend:x=>x},form,{get(){}}, {declare:()=>()=>Promise.resolve({})},{},utils,E,x=>x);
   await view.render([{}, {presets:[]}, {sources:[]}]);
-  const expected=name==='intelligence'?['source_policy','probe_batch_size','max_probe_count','early_stop_enabled','adaptive_measurement_enabled','adaptive_measurement_mode','_endpoint','_health_state']:['candidate_budget','builtin_sources','bind_address','port'];
+  const expected=name==='intelligence'?['source_policy','probe_batch_size','max_probe_count','early_stop_enabled','adaptive_measurement_enabled','adaptive_measurement_mode','_endpoint','_health_state']: name==='sources'?['candidate_budget','builtin_sources']:['mode','bind_address','port'];
+  assert.deepEqual([...publisherOptions],name==='settings'?['enabled','bind_address','port','_paths']:[],name+' has incorrect LAN publisher bindings');
   for(const field of expected)assert(visibleOptions.has(field),name+' has no packaged config section for '+field);
   if(name==='intelligence')for(const field of ['_health_summary','_health_state'])assert.equal(options[field].cfgvalue(),'Unknown','missing health evidence reported healthy');
   assert.deepEqual(calls.map(c=>c[0]),['save','apply'],name+' bypasses shared candidate validation/readback');
   assert(calls.every(c=>c[1]===view),name+' binds handlers to the map instead of the view');
  }
- console.log('PASS actual Sources/Intelligence view bindings resolve packaged sections and use shared validated apply on view owner');
+ console.log('PASS actual Sources/Intelligence/Settings view bindings resolve packaged sections and use shared validated apply on view owner');
 })().catch(e=>{console.error(e);process.exitCode=1;});
