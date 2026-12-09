@@ -15,12 +15,12 @@ cf_ip_write_status_json() {
 	local enabled="$1" enabled_json=false phase="$2" result="$3" error="$4" dir="$CF_IP_STATUS_DIR" tmp base='{}'
 	[ "$enabled" -eq 1 ] && enabled_json=true
 	mkdir -p "$dir" || return 1
-	if [ -s "$dir/status.json" ] && jq -e 'type=="object"' "$dir/status.json" >/dev/null 2>&1; then
+	if [ -s "$dir/status.json" ] && jq -es 'length==1 and (.[0]|type)=="object"' "$dir/status.json" >/dev/null 2>&1; then
 		base="$(cat "$dir/status.json")" || return 1
 	fi
 	tmp="$(mktemp "$dir/status.json.tmp.XXXXXX")" || return 1
-	if ! jq -cn --argjson base "$base" --argjson enabled "$enabled_json" --arg phase "$phase" --arg result "$result" --arg error "$error" '
-		$base + {schemaVersion:2,running:false,enabled:$enabled,scheduled:false,disabled:($enabled|not),
+	if ! printf '%s\n' "$base" | jq -ce --argjson enabled "$enabled_json" --arg phase "$phase" --arg result "$result" --arg error "$error" '
+		. + {schemaVersion:2,running:false,enabled:$enabled,scheduled:false,disabled:($enabled|not),
 			active_run:false,jobRunning:false,phase:$phase,last_result:$result,
 			error:(if $error=="" then null else $error end),status_updated_at:(now|todateiso8601)}' >"$tmp"; then
 		rm -f "$tmp"

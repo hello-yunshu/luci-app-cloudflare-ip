@@ -107,7 +107,7 @@ normalize_enum() {
 }
 normalize_enum cf_ip.main.ip_type "ipv4 ipv6 both" ipv4
 normalize_enum cf_ip.main.speedtest_protocol "tcp http" tcp
-normalize_enum cf_ip.main.mode "passwall passwall2 openclash homeproxy" passwall
+normalize_enum cf_ip.main.mode "passwall passwall2 openclash homeproxy none" passwall
 normalize_enum cf_ip.main.source_policy "balanced official-heavy history-heavy diversity-heavy community-heavy" balanced
 normalize_enum cf_ip.main.adaptive_measurement_mode "off shadow guarded" shadow
 normalize_enum cf_ip.rill.mode "off shadow assisted" shadow
@@ -167,6 +167,21 @@ if [[ "$ip_count" =~ ^[0-9]+$ && "$adaptive_min" =~ ^[0-9]+$ && "$adaptive_max" 
     elif ((10#$adaptive_max > 10#$budget)); then
         set_value cf_ip.main.adaptive_max_probe_count "$adaptive_max" "$budget"
     fi
+fi
+
+# Package upgrades preserve the existing UCI file. LuCI needs this section
+# to render the Hosts switch even when the feature is disabled.
+if ! uci -q get cf_ip.hosts >/dev/null; then
+    set_value cf_ip.hosts "" hosts || exit 1
+    set_value cf_ip.hosts.enabled "" 0 || exit 1
+    set_value cf_ip.hosts.ip_count "" 1 || exit 1
+fi
+
+# Restore the publisher section when the package manager keeps an older config.
+if ! uci -q get cf_ip.lan >/dev/null; then
+    set_value cf_ip.lan "" lan || exit 1
+    set_value cf_ip.lan.enabled "" 0 || exit 1
+    set_value cf_ip.lan.port "" 12345 || exit 1
 fi
 
 if [[ "$CHANGED" == true ]]; then

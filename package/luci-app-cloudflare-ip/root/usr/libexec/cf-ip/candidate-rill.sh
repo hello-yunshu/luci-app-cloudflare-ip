@@ -174,7 +174,7 @@ cfip_rill_context_guard() {
     done
     if [[ -s "$CFIP_RILL_PENDING_FILE" ]] && jq -e 'type=="array"' "$CFIP_RILL_PENDING_FILE" >/dev/null 2>&1; then
         pending="$(jq --argjson at "$(date +%s)" 'map(. + {dueAt:0,rejectedReason:"context_changed",rejectedAt:$at})' "$CFIP_RILL_PENDING_FILE")"
-        printf '%s\n' "$pending" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE" || return 1
+        printf '%s\n' "$pending" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE" array || return 1
     fi
     cfip_rill_rotate_lineage context_changed || return 1
     lineage="$(cfip_rill_lineage_id)" || return 1
@@ -428,7 +428,7 @@ cfip_rill_update_history() {
           delayedStability: (if $ok then 0.8*($old.delayedStability//0.5)+0.2 else 0.8*($old.delayedStability//0.5) end)
         })
       ) | to_entries | sort_by(.value.lastSeen) | .[-256:] | from_entries
-    ' >"$tmp" && cat "$tmp" | cfip_atomic_write "$CFIP_RILL_HISTORY_FILE"
+    ' >"$tmp" && cat "$tmp" | cfip_atomic_write "$CFIP_RILL_HISTORY_FILE" object
     local rc=$?; rm -f "$tmp"
     cfip_rill_update_prefix_history "$observations" || cfip_log "prefix history update deferred"
     cfip_rill_update_colo_history "$observations" || cfip_log "colo history update deferred"
@@ -466,7 +466,7 @@ cfip_rill_mark_selected() {
     local id="$1" current
     [[ -n "$id" ]] || return 0
     current="$(cfip_rill_history_json)"
-    printf '%s\n' "$current" | jq --arg id "$id" 'with_entries(.value.lastSelected = (.key == $id))' | cfip_atomic_write "$CFIP_RILL_HISTORY_FILE"
+    printf '%s\n' "$current" | jq --arg id "$id" 'with_entries(.value.lastSelected = (.key == $id))' | cfip_atomic_write "$CFIP_RILL_HISTORY_FILE" object
 }
 
 cfip_rill_qualification_json() {
@@ -614,7 +614,7 @@ cfip_rill_quarantine_pending_queue() {
     stamp="$(date +%Y%m%d%H%M%S)"
     quarantine="$(cfip_unique_path "${CFIP_RILL_PENDING_FILE}.quarantine.${stamp}")"
     mv "$CFIP_RILL_PENDING_FILE" "$quarantine" || return 1
-    printf '[]\n' | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
+    printf '[]\n' | cfip_atomic_write "$CFIP_RILL_PENDING_FILE" array
     cfip_log "Rill pending queue quarantined: invalid_or_corrupt ($quarantine)"
 }
 
@@ -985,7 +985,7 @@ cfip_rill_record_evidence() {
     evaluation_source=null; [[ "$effective" == assisted && "$holdout_performed" == true ]] && evaluation_source=holdout; [[ "$effective" == shadow && "$result" != unavailable ]] && evaluation_source=shadow
     evidence="$(jq -cn --arg runId "${CFIP_RUN_ID:-}" --argjson at "$(date +%s)" --arg fp "$fp" --arg lineage "$lineage" --argjson context "$context" --arg requested "$requested" --arg effective "$effective" --arg nativeTop1 "$native_top1" --arg rillTop1 "$(jq -r '.rillOrder[0] // .rillSelectedActionId // empty' "$decision")" --arg authority "$authority" --argjson agreement "$agreement" --argjson holdout "$holdout" --argjson actual "$actual" --argjson native "$native" --argjson rill "$rill" --argjson delta "$delta" --arg result "$result" --argjson stateGeneration "$(jq -r '.generation // 0' "$decision")" --arg qualification "$qualification" --argjson holdoutPerformed "$holdout_performed" --argjson holdoutReward "$holdout_reward" --argjson feedbackEligible "$feedback_eligible" --arg confidenceLevel "$confidence_level" --argjson confidenceReasons "$confidence_reasons" --arg evaluationSource "$evaluation_source" \
       '{runId:$runId,at:$at,contextSchemaVersion:1,contextFingerprint:$fp,stateLineage:$lineage,contextSummary:$context,requestedMode:$requested,effectiveMode:$effective,nativeTop1:$nativeTop1,rillTop1:$rillTop1,authorityActionId:$authority,nativeRillTop1Agreement:$agreement,evaluationSource:(if $evaluationSource=="null" then null else $evaluationSource end),holdoutPerformed:$holdoutPerformed,actualReward:$actual,nativeCounterfactualReward:(if ($native|type)=="number" then $native else (if ($holdoutReward|type)=="number" then $holdoutReward else null end) end),rewardDelta:$delta,comparisonResult:$result,holdoutFailure:($holdout.failure//false),feedbackEligible:$feedbackEligible,stateGeneration:$stateGeneration,modelGeneration:2,qualificationState:$qualification,confidenceLevel:$confidenceLevel,confidenceReasons:$confidenceReasons,holdout:$holdout}' )"
-    jq --argjson item "$evidence" --argjson limit "$CFIP_RILL_EVIDENCE_LIMIT" '(. + [$item])[-$limit:]' <<<"$current" >"$CFIP_RILL_EVIDENCE_FILE.tmp" || return 1
+    jq --slurpfile item <(printf '%s\n' "$evidence") --argjson limit "$CFIP_RILL_EVIDENCE_LIMIT" '(. + $item)[-$limit:]' <<<"$current" >"$CFIP_RILL_EVIDENCE_FILE.tmp" || return 1
     cfip_rill_write_evidence "$CFIP_RILL_EVIDENCE_FILE.tmp" || { rm -f "$CFIP_RILL_EVIDENCE_FILE.tmp"; return 1; }
     rm -f "$CFIP_RILL_EVIDENCE_FILE.tmp"
     cfip_rill_record_evaluation "$decision" "$outcome" "$holdout" || return 1
@@ -1046,8 +1046,10 @@ cfip_rill_queue_feedback() {
         current="$(cat "$CFIP_RILL_PENDING_FILE")"
     fi
     context="$(cfip_rill_context_json)"; context_fp="$(cfip_rill_context_fingerprint)"
-    jq -cn --argjson current "$current" --argjson due "$due" --argjson expires "$expires" --argjson queued "$queued" --arg schema "$schema" --arg lineage "$lineage" --arg partition "$partition" --arg domains "$domains" --arg contextFp "$context_fp" --argjson context "$context" --argjson decision "$(cat "$decision")" --argjson outcome "$(cat "$outcome")" \
-      '($current + [{dueAt:$due,expiresAt:$expires,decision:$decision,outcome:$outcome,domains:(if $domains=="" then null else $domains end),queuedAt:$queued,modelGeneration:2,featureSchemaHash:$schema,contextSchemaVersion:1,contextFingerprint:$contextFp,contextSummary:$context,partitionKey:$partition,stateGeneration:($decision.generation//0),stateLineage:(if $lineage=="" then null else $lineage end)}] | reverse | unique_by(.decision.decisionId // ((.decision.selectedActionId // "") + ":" + ((.stateGeneration // 0)|tostring))) | reverse)[-64:]' | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
+    local updated
+    updated="$(jq -ce --argjson due "$due" --argjson expires "$expires" --argjson queued "$queued" --arg schema "$schema" --arg lineage "$lineage" --arg partition "$partition" --arg domains "$domains" --arg contextFp "$context_fp" --argjson context "$context" --slurpfile decision_input "$decision" --slurpfile outcome_input "$outcome" \
+      '$decision_input[0] as $decision | $outcome_input[0] as $outcome | (. + [{dueAt:$due,expiresAt:$expires,decision:$decision,outcome:$outcome,domains:(if $domains=="" then null else $domains end),queuedAt:$queued,modelGeneration:2,featureSchemaHash:$schema,contextSchemaVersion:1,contextFingerprint:$contextFp,contextSummary:$context,partitionKey:$partition,stateGeneration:($decision.generation//0),stateLineage:(if $lineage=="" then null else $lineage end)}] | reverse | unique_by(.decision.decisionId // ((.decision.selectedActionId // "") + ":" + ((.stateGeneration // 0)|tostring))) | reverse)[-64:]' <<<"$current")" || return 1
+    printf '%s\n' "$updated" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE" array
 }
 
 cfip_rill_record_delayed_counter() {
@@ -1145,7 +1147,7 @@ cfip_rill_process_pending_feedback() {
         if ((feedback_rc != 0 && feedback_rc != 9)); then remaining="$(jq -cn --argjson a "$remaining" --argjson i "$item" '$a+[$i]')"; fi
         rm -f "$tmp_decision" "$tmp_outcome"
     done < <(jq -c '.[]?' <<<"$current")
-    printf '%s\n' "$remaining" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
+    printf '%s\n' "$remaining" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE" array
 }
 
 cfip_rill_inspect_json() {

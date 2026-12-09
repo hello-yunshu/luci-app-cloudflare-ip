@@ -100,10 +100,15 @@ cfip_configured_builtin_sources() {
 }
 
 cfip_atomic_write() {
-    local output="$1" tmp
+    local output="$1" expected_json_type="${2:-}" tmp
     mkdir -p "${output%/*}" 2>/dev/null || true
     tmp="$(mktemp "${output}.tmp.XXXXXX")" || return 1
     cat >"$tmp" || { rm -f "$tmp"; return 1; }
+    if [[ -n "$expected_json_type" ]] &&
+        ! jq -es --arg expected "$expected_json_type" 'length == 1 and (.[0] | type) == $expected' "$tmp" >/dev/null; then
+        rm -f "$tmp"
+        return 1
+    fi
     chmod 600 "$tmp" 2>/dev/null || true
     mv "$tmp" "$output" || { rm -f "$tmp"; return 1; }
 }
@@ -925,7 +930,7 @@ cfip_restart_service() {
 cfip_read_log_json() {
     local content=""
     [[ -f "$CFIP_LOG_FILE" ]] && content="$(tail -n 500 "$CFIP_LOG_FILE" 2>/dev/null || true)"
-    jq -cn --arg logs "$content" '{success:true,logs:$logs}'
+    printf '%s' "$content" | jq -Rsc '{success:true,logs:.}'
 }
 
 cfip_now_epoch() { date +%s 2>/dev/null || printf 0; }

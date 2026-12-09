@@ -259,7 +259,7 @@ EOF
 				_log="$(command_result --read-log)"
 				# Both branches are normalized to one object, preserving their own
 				# backend failures without emitting a second top-level JSON value.
-				printf '%s\n' "$_status" | jq -c --argjson log "$_log" '. + {log_data: $log}'
+				printf '%s\n' "$_status" "$_log" | jq -cs '.[0] + {log_data: .[1]}'
 				;;
 			version)
 				printf '{"version":"%s","package_version":"%s","package_release":"%s"}\n' "$RPCD_VERSION" "$RPCD_PACKAGE_VERSION" "$RPCD_PACKAGE_RELEASE"

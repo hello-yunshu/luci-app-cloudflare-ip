@@ -479,7 +479,7 @@ return view.extend({
 
 		infoTable.appendChild(E('tr', { 'class': 'tr' }, [
 			E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Mode')),
-			E('td', { 'class': 'td' }, mode)
+			E('td', { 'class': 'td' }, mode === 'none' ? _('None') : mode)
 		]));
 
 		infoTable.appendChild(E('tr', { 'class': 'tr' }, [

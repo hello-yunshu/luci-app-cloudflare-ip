@@ -53,6 +53,8 @@ jobs:
             package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/*.sh \
             package/luci-app-cloudflare-ip/root/etc/init.d/cf_ip \
             package/luci-app-cloudflare-ip/root/usr/libexec/rpcd/cf_ip
+      - name: Guard jq data arguments
+        run: python3 scripts/check-jq-data-arguments.py
       - name: JSON and JavaScript syntax
         shell: bash
         run: |

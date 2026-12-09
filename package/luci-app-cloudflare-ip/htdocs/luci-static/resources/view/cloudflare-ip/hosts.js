@@ -128,25 +128,27 @@ return view.extend({
 		var status = data[1] || {};
 		var enabled = (uci.get('cf_ip', 'hosts', 'enabled') || '0') === '1';
 		var root = E('div', { 'class': 'cbi-section' });
-		var intro = E('p', {}, _('Use the same final optimized IP list for every hostname. Enter only domains you have confirmed are suitable for Cloudflare optimized IPs; this feature does not test each domain or guarantee application availability.'));
 		var section = E('section', { 'class': 'cbi-section' });
 		var domainLabel = E('label', { 'for': 'cfi-hosts-domains', 'class': 'cbi-value-title' }, _('Target domains'));
-		var domains = E('textarea', { 'id': 'cfi-hosts-domains', 'class': 'cbi-input-textarea cfi-hosts-domain-input', 'rows': '7', 'spellcheck': 'false', 'aria-describedby': 'cfi-hosts-domain-help' }, domainsFromUci());
+		var domains = E('textarea', { 'id': 'cfi-hosts-domains', 'class': 'cbi-input-textarea cfi-hosts-domain-input', 'rows': '7', 'spellcheck': 'false', 'placeholder': 'www.cloudflare.com\ndocs.cloudflare.com', 'aria-describedby': 'cfi-hosts-domain-help' }, domainsFromUci());
 		var count = E('select', { 'id': 'cfi-hosts-ip-count', 'class': 'cbi-input-select' });
-		var currentCount = uci.get('cf_ip', 'hosts', 'ip_count') || '1';
-		var help = E('p', { 'id': 'cfi-hosts-domain-help', 'class': ' cbi-value-description' }, _('One DNS hostname per line. ASCII names and punycode are supported. Do not enter a URL, wildcard, IP address, or local/reserved name. Blank lines are ignored; duplicates are removed.'));
+		var retainedCount = Number(uci.get('cf_ip', 'main', 'ip_count') || '4');
+		var maxCount = Number.isInteger(retainedCount) && retainedCount >= 1 && retainedCount <= 20 ? retainedCount : 4;
+		var savedCount = uci.get('cf_ip', 'hosts', 'ip_count') || '1';
+		var currentCount = savedCount === 'all' ? String(maxCount) :
+			String(/^[1-9][0-9]*$/.test(savedCount) ? Math.min(Number(savedCount), maxCount) : 1);
+		var help = E('p', { 'id': 'cfi-hosts-domain-help', 'class': ' cbi-value-description' }, _('Enter one domain per line, such as www.cloudflare.com. Leave out https:// and any path. List each subdomain separately.'));
 		var countLabel = E('label', { 'for': 'cfi-hosts-ip-count', 'class': 'cbi-value-title' }, _('Number of optimized IPs'));
 		var saveButton = E('button', { 'class': 'cbi-button cbi-button-positive', 'type': 'button' }, _('Save'));
 		var resetButton = E('button', { 'class': 'cbi-button', 'type': 'button' }, _('Reset'));
 		var syncButton = E('button', { 'class': 'cbi-button cfi-hosts-sync-button', 'type': 'button' }, _('Sync current optimized result'));
-		var actions = E('section', { 'class': 'cbi-section' }, [ E('h3', {}, _('Actions')), E('div', { 'class': 'cbi-page-actions cfi-hosts-actions' }, [ saveButton, ' ', resetButton, ' ', syncButton ]) ]);
-		var notice = E('div', { 'class': 'cbi-section', 'aria-live': 'polite' });
+		var actions = E('div', { 'class': 'cfi-hosts-actions' }, [ saveButton, resetButton, syncButton ]);
+		var notice = E('div', { 'aria-live': 'polite' });
 		var statusNode = renderStatus(status);
 		var initial = { domains: domains.value, count: currentCount };
 		var busy = false;
 
-		for (var i = 1; i <= 20; i++) count.appendChild(E('option', { 'value': String(i), 'selected': currentCount === String(i) }, String(i)));
-		count.appendChild(E('option', { 'value': 'all', 'selected': currentCount === 'all' }, _('All available')));
+		for (var i = 1; i <= maxCount; i++) count.appendChild(E('option', { 'value': String(i), 'selected': currentCount === String(i) }, String(i)));
 		count.value = currentCount;
 		domains.value = domainsFromUci();
 
@@ -179,6 +181,7 @@ return view.extend({
 			setBusy(true);
 			callHostsConfigure(readDomains(), count.value).then(function(result) {
 				if (!result || result.success !== true) throw new Error(errorLabel((result && result.error) || 'unknown'));
+				savedCount = count.value;
 				initial = { domains: domains.value, count: count.value };
 				applyStatus(result);
 				if (result.configurationSaved === true && result.configurationError)
@@ -198,7 +201,7 @@ return view.extend({
 		}
 		function sync() {
 			if (busy || !enabled || !status.canSync) return;
-			if (domains.value !== initial.domains || count.value !== initial.count) {
+			if (domains.value !== initial.domains || count.value !== savedCount) {
 				showMessage(_('Save the domain list and IP count before syncing the current result.'), true);
 				return;
 			}
@@ -222,11 +225,10 @@ return view.extend({
 		section.appendChild(E('div', { 'class': 'cbi-value' }, [ domainLabel, E('div', { 'class': 'cbi-value-field' }, [ domains, help ]) ]));
 		section.appendChild(E('div', { 'class': 'cbi-value' }, [ countLabel, E('div', { 'class': 'cbi-value-field' }, [ count, E('p', { 'class': 'cbi-value-description' }, _('If fewer IPs are available, all available IPs are used. IPv4 and IPv6 share this total; one address is not guaranteed to include both families.')) ]) ]));
 		root.appendChild(E('h2', {}, _('Hosts')));
-		root.appendChild(intro);
 		root.appendChild(statusNode);
+		section.appendChild(actions);
+		section.appendChild(notice);
 		root.appendChild(section);
-		root.appendChild(notice);
-		root.appendChild(actions);
 		return utils.renderWithFooter(root, utils.FOOTER_OPTIONS);
 	}
 });
