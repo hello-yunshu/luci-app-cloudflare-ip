@@ -16,7 +16,7 @@ const container = process.env.CFIP_UI_CONTAINER || 'cfip-ui-gate';
 const password = process.env.CFIP_UI_PASSWORD || 'cfip-gate';
 const output = process.env.CFIP_VISUAL_OUT || path.join(process.cwd(), 'real-luci-visual-evidence');
 const language = process.env.CFIP_UI_LANG || 'en';
-const allPages = ['overview', 'settings', 'hosts', 'sources', 'intelligence', 'openclash', 'passwall', 'advanced', 'logs'];
+const allPages = ['overview', 'settings', 'hosts', 'sources', 'intelligence', 'advanced', 'logs'];
 const requestedPages = (process.env.CFIP_VISUAL_PAGES || '').split(',').map(name => name.trim()).filter(Boolean);
 const pages = requestedPages.length ? allPages.filter(name => requestedPages.includes(name)) : allPages;
 const scenario = process.env.CFIP_VISUAL_SCENARIO || 'default-installed-packages';
@@ -25,16 +25,15 @@ if (!['all', 'bootstrap-only'].includes(themeSet))
   throw new Error('Unsupported LUCI_UI_THEME_SET: ' + themeSet);
 if (pages.length !== (requestedPages.length || allPages.length))
   throw new Error('CFIP_VISUAL_PAGES contains an unknown page: ' + requestedPages.join(','));
-const optionalPages = new Set(['openclash', 'passwall']);
 const expectedTitlesByLanguage = {
 en: {
   overview: 'Overview', settings: 'Settings', hosts: 'Hosts', sources: 'Candidate Sources',
-  intelligence: 'Rill Intelligence', openclash: 'OpenClash', passwall: 'PassWall',
+  intelligence: 'Rill Intelligence',
   advanced: 'Advanced', logs: 'Logs & Records'
 },
 zh_cn: {
   overview: '概览', settings: '设置', hosts: 'Hosts', sources: '候选来源',
-  intelligence: 'Rill 智能', openclash: 'OpenClash', passwall: 'PassWall',
+  intelligence: 'Rill 智能',
   advanced: '高级', logs: '日志与记录'
 }
 };
@@ -184,18 +183,6 @@ async function measure(page, theme) {
             return previous ? Math.round(button.getBoundingClientRect().top - previous.getBoundingClientRect().bottom) : null;
           }).filter(gap => gap != null) : [];
     const intelligenceCopyGap = intelligenceCopyGaps.length ? Math.min(...intelligenceCopyGaps) : null;
-    const openclashActionGaps = location.pathname.endsWith('/openclash')
-      ? Array.from(document.querySelectorAll('#oc-backups-section .cfi-table-actions')).flatMap(group => {
-          const buttons = Array.from(group.querySelectorAll('button')).filter(button => button.getClientRects().length > 0);
-          return buttons.slice(1).map((button, index) => {
-            const previous = buttons[index].getBoundingClientRect();
-            const current = button.getBoundingClientRect();
-            return Math.abs(current.top - previous.top) <= 1
-              ? Math.round(current.left - previous.right)
-              : Math.round(current.top - previous.bottom);
-          });
-        }) : [];
-    const openclashActionGapMin = openclashActionGaps.length ? Math.min(...openclashActionGaps) : null;
     const ipHistoryNativeHeader = !location.pathname.endsWith('/logs') || !!(
       ipHistoryTable && ipHistoryHeader &&
       ipHistoryHeader.classList.contains('tr') &&
@@ -216,11 +203,6 @@ async function measure(page, theme) {
     const footerSocial = footer && footer.querySelector('.ys-tool-footer-link.github');
     const footerLabel = footerSocial && footerSocial.querySelector('.ys-tool-footer-link-label');
     const footerCssFresh = links.some(el => (el.href || '').includes('cloudflare-ip.css') && (el.href || '').includes('ui=cfi-native-hosts-footer-2'));
-    const openclashBackupHeaderVisible = location.pathname.endsWith('/openclash') &&
-      !!document.querySelector('.cfi-openclash-backup-table > thead') &&
-      getComputedStyle(document.querySelector('.cfi-openclash-backup-table > thead')).display !== 'none';
-    const openclashBackupsRendered = !location.pathname.endsWith('/openclash') ||
-      !!(document.querySelector('#oc-backups-section') && document.querySelector('#oc-backups-section').children.length > 2);
     const footerMarkHeight = footerMark ? footerMark.getBoundingClientRect().height : null;
     const footerSocialRect = footerSocial && footerSocial.getBoundingClientRect();
     const footerLabelRect = footerLabel && footerLabel.getBoundingClientRect();
@@ -279,9 +261,6 @@ async function measure(page, theme) {
       hostsButtons,
       hostsSyncTextFits,
       intelligenceCopyGap,
-      openclashActionGapMin,
-      openclashBackupHeaderVisible,
-      openclashBackupsRendered,
       envBadgesIntact,
       overviewLabelSeparator: overviewLabels.length ? getComputedStyle(overviewLabels[0], '::after').content : null,
       overviewLabelGap: overviewLabels.length ? parseFloat(getComputedStyle(overviewLabels[0], '::after').marginRight) : null,
@@ -295,21 +274,15 @@ async function measure(page, theme) {
     };
   }, theme.media);
 }
-async function activateDeferredSections(page, name, integrationInstalled) {
+async function activateDeferredSections(page, name) {
   if (name === 'logs') {
     await page.locator('#cfi-rill-diagnostics').scrollIntoViewIfNeeded();
     await page.waitForFunction(() => {
       const content = document.querySelector('#cfi-rill-diagnostics .cfi-rill-diagnostics-content');
       return content && !content.hidden && (content.querySelector('.cfi-log-pre') || content.querySelector('[role="alert"]'));
     }, null, { timeout: 15000 });
-  } else if (name === 'openclash' && integrationInstalled) {
-    await page.locator('#oc-backups-section').scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => {
-      const section = document.querySelector('#oc-backups-section');
-      return section && section.children.length > 2;
-    }, null, { timeout: 15000 });
   }
-  if (name === 'logs' || name === 'openclash') {
+  if (name === 'logs') {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(50);
   }
@@ -337,9 +310,6 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
             const exception = error => consoleErrors.push('PAGE_ERROR ' + error.message);
             page.on('console', listener);
             page.on('pageerror', exception);
-            const integrationInstalled = optionalPages.has(name)
-              ? shell("if [ -x /etc/init.d/" + name + " ]; then printf yes; else printf no; fi") === 'yes'
-              : null;
             let metrics = null;
             let navigationError = null;
             let routeIdentity = null;
@@ -351,7 +321,7 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
                 return m && m.innerText.trim().length > 20 && !/Loading view|加载视图/.test(m.innerText);
               }, null, { timeout: 20000 });
               await page.waitForTimeout(550);
-              await activateDeferredSections(page, name, integrationInstalled);
+              await activateDeferredSections(page, name);
               routeIdentity = await page.evaluate(() => {
                 const main = document.querySelector('#maincontent');
                 const links = Array.from((main || document).querySelectorAll('a[href]'));
@@ -364,10 +334,6 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
                 return { registered, heading: heading ? heading.textContent.trim() : '', url: path };
               });
               metrics = await measure(page, theme);
-              const absentOptionalRoute = optionalPages.has(name) && integrationInstalled === false &&
-                !routeIdentity.registered && routeIdentity.heading === expectedTitles.overview;
-              if (absentOptionalRoute)
-                screenshotFile = path.join(output, theme.id + '-' + width + '-' + name + '-route-unavailable.png');
               await page.screenshot({ path: screenshotFile, fullPage: true, animations: 'disabled' });
             } catch (error) {
               navigationError = error.message;
@@ -377,9 +343,7 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
             }
             const failures = [];
             if (navigationError) failures.push('navigation-or-render: ' + navigationError);
-            const absentOptionalRoute = routeIdentity && optionalPages.has(name) && integrationInstalled === false &&
-              !routeIdentity.registered && routeIdentity.heading === expectedTitles.overview;
-            if (routeIdentity && !absentOptionalRoute) {
+            if (routeIdentity) {
               if (!routeIdentity.registered) failures.push('route-not-registered');
               if (routeIdentity.heading !== expectedTitles[name]) failures.push('wrong-view-heading: ' + routeIdentity.heading);
             }
@@ -402,8 +366,6 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
               if (name === 'hosts' && !metrics.hostsSyncTextFits) failures.push('hosts-sync-button-text-clipped');
               if (name === 'logs' && !metrics.diagnosticsLoaded) failures.push('rill-diagnostics-not-loaded-after-section-activation');
               if (name === 'logs' && (metrics.diagnosticsSectionGap == null || metrics.diagnosticsSectionGap < 12)) failures.push('diagnostics-heading-and-content-too-close');
-              if (name === 'openclash' && integrationInstalled && routeIdentity.registered && !metrics.openclashBackupsRendered)
-                failures.push('openclash-backup-list-not-rendered-after-section-activation');
               if (metrics.darkMode !== theme.darkMode)
                 failures.push('theme-dark-mode-mismatch: expected ' + theme.darkMode + ', got ' + metrics.darkMode);
               if (name === 'overview' && width <= 600) {
@@ -413,17 +375,15 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
               }
             }
             if (consoleErrors.length) failures.push('console-errors');
-            const result = failures.length ? 'FAIL' : (absentOptionalRoute ? 'N/A' : 'PASS');
+            const result = failures.length ? 'FAIL' : 'PASS';
             const row = {
               theme: theme.id, language, width, page: name, result, failures, metrics, routeIdentity,
-              integrationInstalled,
               screenshot: path.basename(screenshotFile),
-              nAReason: absentOptionalRoute ? 'Optional LuCI route is not registered because its proxy integration is not installed; the direct URL falls back to Overview.' : undefined,
               consoleErrors: consoleErrors.slice(0, 6)
             };
             report.rows.push(row);
             if (failures.length) report.errors.push({ theme: theme.id, width, page: name, failures, navigationError, consoleErrors: consoleErrors.slice(0, 6) });
-            console.log(row.result + ' ' + theme.id + ' ' + width + ' ' + name + (failures.length ? ' -- ' + failures.join(', ') : (absentOptionalRoute ? ' -- optional route not registered' : '')));
+            console.log(row.result + ' ' + theme.id + ' ' + width + ' ' + name + (failures.length ? ' -- ' + failures.join(', ') : ''));
             write();
           }
         }
@@ -435,9 +395,6 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
             const exception = error => consoleErrors.push('PAGE_ERROR ' + error.message);
             page.on('console', listener);
             page.on('pageerror', exception);
-            const integrationInstalled = optionalPages.has(name)
-              ? shell("if [ -x /etc/init.d/" + name + " ]; then printf yes; else printf no; fi") === 'yes'
-              : null;
             let metrics = null;
             let navigationError = null;
             let routeIdentity = null;
@@ -450,7 +407,7 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
                 return m && m.innerText.trim().length > 20 && !/Loading view|加载视图/.test(m.innerText);
               }, null, { timeout: 20000 });
               await page.waitForTimeout(550);
-              await activateDeferredSections(page, name, integrationInstalled);
+              await activateDeferredSections(page, name);
               routeIdentity = await page.evaluate(() => {
                 const main = document.querySelector('#maincontent');
                 const links = Array.from((main || document).querySelectorAll('a[href]'));
@@ -463,10 +420,6 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
                 return { registered, heading: heading ? heading.textContent.trim() : '', url: path };
               });
               metrics = await measure(page, theme);
-              const absentOptionalRoute = optionalPages.has(name) && integrationInstalled === false &&
-                !routeIdentity.registered && routeIdentity.heading === expectedTitles.overview;
-              if (absentOptionalRoute)
-                screenshotFile = path.join(output, theme.id + '-' + viewport.width + 'x' + viewport.height + '-' + name + '-route-unavailable.png');
               await page.screenshot({ path: screenshotFile, fullPage: true, animations: 'disabled' });
               viewportScreenshotFile = screenshotFile.replace(/\.png$/, '-viewport.png');
               await page.screenshot({ path: viewportScreenshotFile, fullPage: false, animations: 'disabled' });
@@ -478,9 +431,7 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
             }
             const failures = [];
             if (navigationError) failures.push('navigation-or-render: ' + navigationError);
-            const absentOptionalRoute = routeIdentity && optionalPages.has(name) && integrationInstalled === false &&
-              !routeIdentity.registered && routeIdentity.heading === expectedTitles.overview;
-            if (routeIdentity && !absentOptionalRoute) {
+            if (routeIdentity) {
               if (!routeIdentity.registered) failures.push('route-not-registered');
               if (routeIdentity.heading !== expectedTitles[name]) failures.push('wrong-view-heading: ' + routeIdentity.heading);
             }
@@ -495,10 +446,6 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
               if (name === 'logs' && (metrics.diagnosticsSectionGap == null || metrics.diagnosticsSectionGap < 12)) failures.push('diagnostics-heading-and-content-too-close');
               if (name === 'logs' && (metrics.logControlsGap == null || metrics.logControlsGap < 12)) failures.push('log-controls-and-output-too-close');
               if (name === 'intelligence' && metrics.intelligenceCopyGap != null && metrics.intelligenceCopyGap < 8) failures.push('copy-button-too-close-to-previous-row');
-              if (name === 'openclash' && metrics.openclashActionGapMin != null && metrics.openclashActionGapMin < 6) failures.push('openclash-row-actions-too-close');
-              if (name === 'openclash' && integrationInstalled && routeIdentity.registered && !metrics.openclashBackupsRendered)
-                failures.push('openclash-backup-list-not-rendered-after-section-activation');
-              if (name === 'openclash' && viewport.width <= 600 && metrics.openclashBackupHeaderVisible) failures.push('openclash-mobile-table-header-collides-with-stacked-cell-labels');
               if (name === 'overview' && !metrics.envBadgesIntact) failures.push('environment-badge-wrapped');
               if (name === 'overview' && !metrics.overviewNativeRows) failures.push('overview-tables-missing-native-luci-row-classes');
               if (name === 'sources' && (!metrics.customSourcesEmptyStateWidthRatio || metrics.customSourcesEmptyStateWidthRatio < 0.9))
@@ -510,18 +457,17 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
                 failures.push('theme-dark-mode-mismatch: expected ' + theme.darkMode + ', got ' + metrics.darkMode);
             }
             if (consoleErrors.length) failures.push('console-errors');
-            const result = failures.length ? 'FAIL' : (absentOptionalRoute ? 'N/A' : 'PASS');
+            const result = failures.length ? 'FAIL' : 'PASS';
             const row = {
               theme: theme.id, language, width: viewport.width, height: viewport.height, page: name,
-              result, failures, metrics, routeIdentity, integrationInstalled,
+              result, failures, metrics, routeIdentity,
               screenshot: path.basename(screenshotFile),
               viewportScreenshot: viewportScreenshotFile ? path.basename(viewportScreenshotFile) : undefined,
-              nAReason: absentOptionalRoute ? 'Optional LuCI route is not registered because its proxy integration is not installed; the direct URL falls back to Overview.' : undefined,
               consoleErrors: consoleErrors.slice(0, 6)
             };
             report.rows.push(row);
             if (failures.length) report.errors.push({ theme: theme.id, width: viewport.width, height: viewport.height, page: name, failures, navigationError, consoleErrors: consoleErrors.slice(0, 6) });
-            console.log(row.result + ' ' + theme.id + ' ' + viewport.width + 'x' + viewport.height + ' ' + name + (failures.length ? ' -- ' + failures.join(', ') : (absentOptionalRoute ? ' -- optional route not registered' : '')));
+            console.log(row.result + ' ' + theme.id + ' ' + viewport.width + 'x' + viewport.height + ' ' + name + (failures.length ? ' -- ' + failures.join(', ') : ''));
             write();
           }
         }

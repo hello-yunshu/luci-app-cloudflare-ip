@@ -213,7 +213,7 @@ case "$1" in
 	"hosts-status": {},
 	"hosts-sync": {},
 	"hosts-enable": { "enabled": "enabled" },
-	"hosts-configure": { "domains": "domains", "ipCount": "ipCount" },
+	"hosts-configure": { "domains": "domains" },
 	"adaptive-status": {},
 	"rill-self-check": {},
 	"rill-diagnostics": {},
@@ -221,18 +221,14 @@ case "$1" in
 	"self-update": {},
 	"start": {},
 	"stop": {},
-	"restart": {},
-	"sync": { "plugin": "plugin" },
-	"oc-list-backups": {},
-	"oc-restore-backup": { "id": "id" },
-	"oc-delete-backup": { "id": "id" }
+	"restart": {}
 }
 EOF
 		;;
 	call)
 		method="$2"
 		case "$method" in
-			status|check-env|refresh-env|read-log|clear-log|ip-history|download-cfst|source-status|source-registry|source-refresh|publisher-status|hosts-status|adaptive-status|rill-self-check|rill-diagnostics|self-update|oc-list-backups)
+			status|check-env|refresh-env|read-log|clear-log|ip-history|download-cfst|source-status|source-registry|source-refresh|publisher-status|hosts-status|adaptive-status|rill-self-check|rill-diagnostics|self-update)
 				command_result "--$method"
 				;;
 			hosts-sync)
@@ -277,33 +273,6 @@ EOF
 				;;
 			restart)
 				service_action restart
-				;;
-			sync)
-				read _input
-				_plugin="$(jsonfilter -s "$_input" -e '$.plugin' 2>/dev/null)" || true
-				if [ -z "$_plugin" ]; then
-					echo '{"success":false,"error":"missing plugin name"}'
-				else
-					command_result --sync "$_plugin"
-				fi
-				;;
-			oc-restore-backup)
-				read _input
-				_backup_id="$(jsonfilter -s "$_input" -e '$.id' 2>/dev/null)" || true
-				if [ -z "$_backup_id" ]; then
-					echo '{"success":false,"error":"missing backup id"}'
-				else
-					command_result --oc-restore-backup "$_backup_id"
-				fi
-				;;
-			oc-delete-backup)
-				read _input
-				_backup_id="$(jsonfilter -s "$_input" -e '$.id' 2>/dev/null)" || true
-				if [ -z "$_backup_id" ]; then
-					echo '{"success":false,"error":"missing backup id"}'
-				else
-					command_result --oc-delete-backup "$_backup_id"
-				fi
 				;;
 			*)
 				echo '{"error":"unknown_method"}'

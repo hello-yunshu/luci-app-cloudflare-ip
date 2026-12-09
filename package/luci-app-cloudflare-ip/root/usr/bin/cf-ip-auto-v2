@@ -12,29 +12,28 @@ CFIP_LOG_FILE="${CFIP_LOG_FILE:-/tmp/cf_ip/cf-ip-auto.log}"
 CFIP_RUNTIME_DIR="${CFIP_RUNTIME_DIR:-/tmp/cf_ip}"
 CFIP_LOCK_DIR="$CFIP_RUNTIME_DIR/cf-ip-auto-v2.lock"
 CFIP_RUN_HISTORY="$CFIP_STATUS_DIR/run-history.ndjson"
-CFIP_DNS_GUARD_BIN="${CFIP_DNS_GUARD_BIN:-/usr/sbin/openclash-dns-guard.sh}"
+# Measurement clients run through this helper, which strips inherited proxy
+# variables so a candidate is probed against the target it was pinned to.
 CFIP_PROBE_EXEC="${CFIP_PROBE_EXEC:-/usr/libexec/cf-ip/probe-exec}"
-CFIP_DNS_MAINTENANCE_TTL="${CFIP_DNS_MAINTENANCE_TTL:-180}"
-CFIP_DNS_MAINTENANCE_ACTIVE=false; CFIP_DNS_MAINTENANCE_ID=""; CFIP_DNS_MAINTENANCE_ERROR=""; CFIP_DNS_MAINTENANCE_RELEASE_ALLOWED=false
-CFIP_OPENCLASH_HOT_APPLIED=false; CFIP_OPENCLASH_MAINTENANCE_RESTARTED=false
-CFIP_OPENCLASH_MEASUREMENT_BYPASS_DISABLED=false
 CFIP_VERBOSE=false
-CFIP_RUN_ID=""; CFIP_PHASE="idle"; CFIP_LAST_RESULT="unknown"; CFIP_ERROR=""; CFIP_STOPPED_MODE=""; CFIP_CLEANUP_DONE=false
+CFIP_RUN_ID=""; CFIP_PHASE="idle"; CFIP_LAST_RESULT="unknown"; CFIP_ERROR=""; CFIP_CLEANUP_DONE=false
 CFIP_SKIP_STARTUP_DELAY=false
 # Snapshot of `uci show cf_ip` used by load_config; see uci_get.
 declare -A CFIP_UCI_CACHE=()
 CFIP_UCI_CACHE_ACTIVE=false
 CFIP_UCI_VALUE=""
 
-CFIP_ENABLED=false; CFIP_MODE=passwall; CFIP_IP_COUNT=4; CFIP_IP_TYPE=ipv4
+CFIP_ENABLED=false; CFIP_IP_COUNT=4; CFIP_IP_TYPE=ipv4
 CFIP_SPEEDTEST_PROTOCOL=tcp; CFIP_SPEEDTEST_CFCOLO=""; CFIP_SPEEDTEST_DN=8; CFIP_SPEEDTEST_DT=6; CFIP_SPEEDTEST_TLL=40; CFIP_SPEEDTEST_TL=""; CFIP_SPEEDTEST_THREADS=200; CFIP_SPEEDTEST_PING_COUNT=3
-CFIP_STOP_SERVICE=true; CFIP_STARTUP_DELAY=""; CFIP_WORK_DIR="/usr/bin"; CFIP_CRON_INTERVAL="6h"; CFIP_CANDIDATE_BUDGET=128; CFIP_PROBE_TOP_COUNT=8; CFIP_PROBE_CONCURRENCY=4; CFIP_PROBE_TIMEOUT=8; CFIP_MEASUREMENT_TIMEOUT=60; CFIP_RECOVERY_TIMEOUT=30; CFIP_PROBE_BATCH_SIZE=4; CFIP_MAX_PROBE_COUNT=8; CFIP_EARLY_STOP_ENABLED=true
+CFIP_STARTUP_DELAY=""; CFIP_WORK_DIR="/usr/bin"; CFIP_CRON_INTERVAL="6h"; CFIP_CANDIDATE_BUDGET=128; CFIP_PROBE_TOP_COUNT=8; CFIP_PROBE_CONCURRENCY=4; CFIP_PROBE_TIMEOUT=8; CFIP_MEASUREMENT_TIMEOUT=60; CFIP_RECOVERY_TIMEOUT=30; CFIP_PROBE_BATCH_SIZE=4; CFIP_MAX_PROBE_COUNT=8; CFIP_EARLY_STOP_ENABLED=true
 CFIP_SPEEDTEST_COMPLETED=false
 CFIP_BUILTIN_SOURCES="cloudflare-official-v4 cloudflare-official-v6"; CFIP_SOURCE_POLICY=balanced
 CFIP_PUBLISH_ENABLED=false; CFIP_PUBLISH_BIND=""; CFIP_PUBLISH_PORT=12345
-CFIP_HOSTS_ENABLED=false; CFIP_HOSTS_IP_COUNT=1
-CFIP_PASSWALL_TARGET_DOMAIN=""; CFIP_PASSWALL_NAME_SUFFIX=" [CF-{n}]"
-CFIP_OPENCLASH_CONFIG="/etc/openclash/config/config.yaml"; CFIP_OPENCLASH_RUNTIME_CONFIG=""; CFIP_OPENCLASH_TARGET_CONFIG=""; CFIP_OPENCLASH_PROVIDER_NAME=""; CFIP_OPENCLASH_TARGET_DOMAIN=""; CFIP_OPENCLASH_NAME_SUFFIX=" [CF-{n}]"; CFIP_OPENCLASH_TRANSPORT_FILTER=""; CFIP_OPENCLASH_BACKUP_COUNT=3
+CFIP_HOSTS_ENABLED=false
+# The real targets every candidate must reach. They used to be read from the
+# selected proxy integration; they are now an independent, explicit setting so
+# candidate eligibility never depends on a third-party package.
+CFIP_VALIDATION_DOMAINS=""; CFIP_TARGET_DOMAINS=""
 CFIP_GITHUB_MIRROR=""
 CFIP_RILL_ENABLED=false; CFIP_RILL_MODE=shadow; CFIP_RILL_RUNTIME="${CFIP_RILL_RUNTIME_BIN:-/usr/bin/rill-runtime}"; CFIP_RILL_STATE="$CFIP_STATUS_DIR/rill-state.json"; CFIP_RILL_TIMEOUT_S=2; CFIP_RILL_SAFE_TOP_K=3; CFIP_RILL_MIN_FEEDBACK_SAMPLES=30; CFIP_RILL_EVALUATION_MAX_AGE_SECONDS=86400; CFIP_RILL_EVALUATION_STALE_SECONDS=604800; CFIP_RILL_TRAINING_MAX_AGE_SECONDS=604800; CFIP_RILL_DELAYED_FEEDBACK_SECONDS=600; CFIP_RILL_DELAYED_PROBE_TIMEOUT=5
 CFIP_ADAPTIVE_MEASUREMENT_ENABLED=true; CFIP_ADAPTIVE_MEASUREMENT_MODE=shadow; CFIP_ADAPTIVE_TARGET_RATIO_PERCENT=25; CFIP_ADAPTIVE_MIN_PROBE_COUNT=8; CFIP_ADAPTIVE_EXPLORATION_RATIO_PERCENT=10; CFIP_ADAPTIVE_MIN_EVIDENCE=50; CFIP_ADAPTIVE_EVIDENCE_WINDOW=100; CFIP_ADAPTIVE_EVALUATION_MAX_AGE_SECONDS=604800; CFIP_ADAPTIVE_AUDIT_INTERVAL=20; CFIP_ADAPTIVE_MAX_PROBE_COUNT=60; CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE=8; CFIP_ADAPTIVE_NOW="$(date +%s)"; CFIP_ADAPTIVE_CONTEXT_FINGERPRINT=""
@@ -45,7 +44,7 @@ CFIP_CFST_INSTALL_TIMEOUT="${CFIP_CFST_INSTALL_TIMEOUT:-120}"
 CFIP_CANDIDATES_FILE=""; CFIP_PROBED_FILE=""; CFIP_NATIVE_FILE=""; CFIP_SELECTED_FILE=""; CFIP_RILL_FILE=""; CFIP_DECISION_FILE=""; CFIP_OUTCOME_FILE=""; CFIP_TXN_RESULT_FILE=""; CFIP_REUSE_DECISION_FILE=""; CFIP_ADAPTIVE_PLAN_FILE=""; CFIP_ADAPTIVE_PROBE_INPUT_FILE=""; CFIP_ADAPTIVE_AUDIT_FILE=""
 CFIP_INPUT_POOL_FILE=""; CFIP_CANDIDATE_INPUT_FILE=""; CFIP_PROBE_INPUT_FILE=""; CFIP_SOURCE_STATUS_FILE=""; CFIP_MEASUREMENT_DEADLINE=0; CFIP_MEASUREMENT_STARTED_AT=0; CFIP_RECOVERY_DEADLINE=0; CFIP_RECOVERY_STARTED_AT=0; CFIP_RECOVERY_ACTIVE=false; CFIP_RECOVERY_ERROR=""
 
-for lib in writer-lock.sh common.sh config.sh status.sh source.sh scheduler.sh cfst.sh observe.sh adaptive-measurement.sh context-policy.sh transaction.sh openclash-transform.sh openclash-readback.sh openclash-provider.sh openclash-bypass.sh homeproxy-transaction.sh passwall2-transaction.sh publisher.sh rill-disabled.sh reuse.sh operational-health.sh hosts.sh; do
+for lib in writer-lock.sh common.sh config.sh status.sh source.sh scheduler.sh cfst.sh observe.sh adaptive-measurement.sh context-policy.sh publisher.sh rill-disabled.sh reuse.sh operational-health.sh hosts.sh; do
     if [[ -r "$CFIP_LIB_DIR/$lib" ]]; then source "$CFIP_LIB_DIR/$lib"; else printf '[cloudflare-ip] ERROR: missing library %s\n' "$CFIP_LIB_DIR/$lib" >&2; exit 1; fi
 done
 if [[ -r "$CFIP_LIB_DIR/candidate-rill.sh" ]]; then source "$CFIP_LIB_DIR/candidate-rill.sh"; fi
@@ -127,14 +126,12 @@ load_config() {
     else
         CFIP_UCI_CACHE_ACTIVE=true
     fi
-    uci_assign_bool CFIP_ENABLED cf_ip.main.enabled 0; uci_assign CFIP_MODE cf_ip.main.mode passwall; uci_assign CFIP_IP_COUNT cf_ip.main.ip_count 4; uci_assign CFIP_IP_TYPE cf_ip.main.ip_type ipv4
+    uci_assign_bool CFIP_ENABLED cf_ip.main.enabled 0; uci_assign CFIP_IP_COUNT cf_ip.main.ip_count 4; uci_assign CFIP_IP_TYPE cf_ip.main.ip_type ipv4
     uci_assign CFIP_SPEEDTEST_PROTOCOL cf_ip.main.speedtest_protocol tcp; uci_assign CFIP_SPEEDTEST_CFCOLO cf_ip.main.speedtest_cfcolo ''; uci_assign CFIP_SPEEDTEST_DN cf_ip.main.speedtest_dn 8; uci_assign CFIP_SPEEDTEST_DT cf_ip.main.speedtest_dt 6; uci_assign CFIP_SPEEDTEST_TLL cf_ip.main.speedtest_tll 40; uci_assign CFIP_SPEEDTEST_TL cf_ip.main.speedtest_tl ''; uci_assign CFIP_SPEEDTEST_THREADS cf_ip.main.speedtest_threads 200; uci_assign CFIP_SPEEDTEST_PING_COUNT cf_ip.main.speedtest_ping_count 3
-    uci_assign_bool CFIP_STOP_SERVICE cf_ip.main.stop_service 0; uci_assign CFIP_STARTUP_DELAY cf_ip.main.startup_delay ''; uci_assign CFIP_WORK_DIR cf_ip.main.work_dir /usr/bin
-    uci_assign CFIP_CRON_INTERVAL cf_ip.main.cron_interval 6h; uci_assign CFIP_CANDIDATE_BUDGET cf_ip.main.candidate_budget 128; uci_assign _cfg_tmp cf_ip.main.candidate_limit 8; uci_assign CFIP_PROBE_TOP_COUNT cf_ip.main.probe_top_count "$_cfg_tmp"; uci_assign CFIP_PROBE_CONCURRENCY cf_ip.main.probe_concurrency 4; uci_assign CFIP_PROBE_TIMEOUT cf_ip.main.probe_timeout 8; uci_assign CFIP_MEASUREMENT_TIMEOUT cf_ip.main.measurement_timeout 180; uci_assign CFIP_RECOVERY_TIMEOUT cf_ip.main.recovery_timeout 30; uci_assign CFIP_PROBE_BATCH_SIZE cf_ip.main.probe_batch_size 4; uci_assign CFIP_MAX_PROBE_COUNT cf_ip.main.max_probe_count "$CFIP_PROBE_TOP_COUNT"; uci_assign_bool CFIP_EARLY_STOP_ENABLED cf_ip.main.early_stop_enabled 1; uci_assign_bool CFIP_ADAPTIVE_MEASUREMENT_ENABLED cf_ip.main.adaptive_measurement_enabled 1; uci_assign CFIP_ADAPTIVE_MEASUREMENT_MODE cf_ip.main.adaptive_measurement_mode shadow; uci_assign CFIP_ADAPTIVE_TARGET_RATIO_PERCENT cf_ip.main.adaptive_target_ratio_percent 25; uci_assign CFIP_ADAPTIVE_MIN_PROBE_COUNT cf_ip.main.adaptive_min_probe_count 8; uci_assign CFIP_ADAPTIVE_EXPLORATION_RATIO_PERCENT cf_ip.main.adaptive_exploration_ratio_percent 10; uci_assign CFIP_ADAPTIVE_MIN_EVIDENCE cf_ip.main.adaptive_min_evidence 50; uci_assign CFIP_ADAPTIVE_EVIDENCE_WINDOW cf_ip.main.adaptive_evidence_window 100; uci_assign CFIP_ADAPTIVE_EVALUATION_MAX_AGE_SECONDS cf_ip.main.adaptive_evaluation_max_age_seconds 604800; uci_assign CFIP_ADAPTIVE_AUDIT_INTERVAL cf_ip.main.adaptive_audit_interval 20; uci_assign CFIP_ADAPTIVE_MAX_PROBE_COUNT cf_ip.main.adaptive_max_probe_count 60; uci_assign CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE cf_ip.main.adaptive_expansion_batch_size 8; CFIP_BUILTIN_SOURCES="$(cfip_configured_builtin_sources)"; uci_assign CFIP_SOURCE_POLICY cf_ip.main.source_policy balanced; uci_assign CFIP_GITHUB_MIRROR cf_ip.main.github_mirror ''; uci_assign_bool CFIP_VERBOSE cf_ip.main.verbose 0
-    uci_assign CFIP_PASSWALL_TARGET_DOMAIN cf_ip.passwall.target_domain ''; uci_assign CFIP_PASSWALL_NAME_SUFFIX cf_ip.passwall.name_suffix ' [CF-{n}]'; uci_assign CFIP_HOMEPROXY_TARGET_DOMAIN cf_ip.homeproxy.target_domain ''; uci_assign CFIP_PASSWALL2_TARGET_DOMAIN cf_ip.passwall2.target_domain ''
-    uci_assign CFIP_OPENCLASH_CONFIG cf_ip.openclash.config /etc/openclash/config/config.yaml; uci_assign CFIP_OPENCLASH_TARGET_DOMAIN cf_ip.openclash.target_domain ''; uci_assign CFIP_OPENCLASH_NAME_SUFFIX cf_ip.openclash.name_suffix ' [CF-{n}]'; uci_assign CFIP_OPENCLASH_TRANSPORT_FILTER cf_ip.openclash.transport_filter ''; uci_assign CFIP_OPENCLASH_BACKUP_COUNT cf_ip.openclash.backup_count 3
+    uci_assign CFIP_STARTUP_DELAY cf_ip.main.startup_delay ''; uci_assign CFIP_WORK_DIR cf_ip.main.work_dir /usr/bin    uci_assign CFIP_CRON_INTERVAL cf_ip.main.cron_interval 6h; uci_assign CFIP_CANDIDATE_BUDGET cf_ip.main.candidate_budget 128; uci_assign _cfg_tmp cf_ip.main.candidate_limit 8; uci_assign CFIP_PROBE_TOP_COUNT cf_ip.main.probe_top_count "$_cfg_tmp"; uci_assign CFIP_PROBE_CONCURRENCY cf_ip.main.probe_concurrency 4; uci_assign CFIP_PROBE_TIMEOUT cf_ip.main.probe_timeout 8; uci_assign CFIP_MEASUREMENT_TIMEOUT cf_ip.main.measurement_timeout 180; uci_assign CFIP_RECOVERY_TIMEOUT cf_ip.main.recovery_timeout 30; uci_assign CFIP_PROBE_BATCH_SIZE cf_ip.main.probe_batch_size 4; uci_assign CFIP_MAX_PROBE_COUNT cf_ip.main.max_probe_count "$CFIP_PROBE_TOP_COUNT"; uci_assign_bool CFIP_EARLY_STOP_ENABLED cf_ip.main.early_stop_enabled 1; uci_assign_bool CFIP_ADAPTIVE_MEASUREMENT_ENABLED cf_ip.main.adaptive_measurement_enabled 1; uci_assign CFIP_ADAPTIVE_MEASUREMENT_MODE cf_ip.main.adaptive_measurement_mode shadow; uci_assign CFIP_ADAPTIVE_TARGET_RATIO_PERCENT cf_ip.main.adaptive_target_ratio_percent 25; uci_assign CFIP_ADAPTIVE_MIN_PROBE_COUNT cf_ip.main.adaptive_min_probe_count 8; uci_assign CFIP_ADAPTIVE_EXPLORATION_RATIO_PERCENT cf_ip.main.adaptive_exploration_ratio_percent 10; uci_assign CFIP_ADAPTIVE_MIN_EVIDENCE cf_ip.main.adaptive_min_evidence 50; uci_assign CFIP_ADAPTIVE_EVIDENCE_WINDOW cf_ip.main.adaptive_evidence_window 100; uci_assign CFIP_ADAPTIVE_EVALUATION_MAX_AGE_SECONDS cf_ip.main.adaptive_evaluation_max_age_seconds 604800; uci_assign CFIP_ADAPTIVE_AUDIT_INTERVAL cf_ip.main.adaptive_audit_interval 20; uci_assign CFIP_ADAPTIVE_MAX_PROBE_COUNT cf_ip.main.adaptive_max_probe_count 60; uci_assign CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE cf_ip.main.adaptive_expansion_batch_size 8; CFIP_BUILTIN_SOURCES="$(cfip_configured_builtin_sources)"; uci_assign CFIP_SOURCE_POLICY cf_ip.main.source_policy balanced; uci_assign CFIP_GITHUB_MIRROR cf_ip.main.github_mirror ''; uci_assign_bool CFIP_VERBOSE cf_ip.main.verbose 0
+    uci_assign CFIP_VALIDATION_DOMAINS cf_ip.main.validation_domains ''
     uci_assign_bool CFIP_PUBLISH_ENABLED cf_ip.lan.enabled 0; uci_assign CFIP_PUBLISH_BIND cf_ip.lan.bind_address ''; uci_assign CFIP_PUBLISH_PORT cf_ip.lan.port 12345
-    uci_assign_bool CFIP_HOSTS_ENABLED cf_ip.hosts.enabled 0; uci_assign CFIP_HOSTS_IP_COUNT cf_ip.hosts.ip_count 1
+    uci_assign_bool CFIP_HOSTS_ENABLED cf_ip.hosts.enabled 0
     uci_assign_bool CFIP_RILL_ENABLED cf_ip.rill.enabled 0; uci_assign CFIP_RILL_MODE cf_ip.rill.mode shadow; CFIP_RILL_RUNTIME="${CFIP_RILL_RUNTIME_BIN:-/usr/bin/rill-runtime}"; uci_assign CFIP_RILL_STATE cf_ip.rill.state_file "$CFIP_STATUS_DIR/rill-state.json"; uci_assign CFIP_RILL_SAFE_TOP_K cf_ip.rill.safe_top_k 3; uci_assign CFIP_RILL_MIN_FEEDBACK_SAMPLES cf_ip.rill.min_feedback_samples 30; uci_assign CFIP_RILL_EVALUATION_MAX_AGE_SECONDS cf_ip.rill.evaluation_max_age_seconds 86400; uci_assign CFIP_RILL_EVALUATION_STALE_SECONDS cf_ip.rill.evaluation_stale_seconds 604800; uci_assign CFIP_RILL_TRAINING_MAX_AGE_SECONDS cf_ip.rill.training_max_age_seconds 604800; local delayed_minutes; uci_assign delayed_minutes cf_ip.rill.delayed_feedback_minutes 10; [[ "$delayed_minutes" =~ ^[1-9][0-9]*$ ]] || delayed_minutes=10; CFIP_RILL_DELAYED_FEEDBACK_SECONDS="$((delayed_minutes*60))"
     uci_assign_bool CFIP_REUSE_ENABLED cf_ip.main.reuse_enabled 1; uci_assign CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL cf_ip.main.max_full_optimize_interval 86400; uci_assign CFIP_REUSE_VALIDATION_TIMEOUT cf_ip.main.reuse_validation_timeout 5; uci_assign CFIP_REUSE_LOSS_LIMIT cf_ip.main.reuse_loss_limit 0.25; uci_assign CFIP_REUSE_TTFB_LIMIT cf_ip.main.reuse_ttfb_limit 3000; uci_assign CFIP_REUSE_TOTAL_LIMIT cf_ip.main.reuse_total_limit 5000; CFIP_REUSE_STATE_FILE="$CFIP_STATUS_DIR/reuse-policy.json"
     cfip_operational_apply_guardrails || true
@@ -153,7 +150,6 @@ reconcile_committed_context() {
 }
 
 validate_config() {
-    [[ "$CFIP_MODE" == none || "$CFIP_MODE" == passwall || "$CFIP_MODE" == passwall2 || "$CFIP_MODE" == openclash || "$CFIP_MODE" == homeproxy ]] || { cfip_json_error "invalid mode"; return 1; }
     [[ "$CFIP_IP_COUNT" =~ ^[1-9][0-9]*$ && "$CFIP_CANDIDATE_BUDGET" =~ ^[1-9][0-9]*$ && "$CFIP_PROBE_TOP_COUNT" =~ ^[1-9][0-9]*$ ]] || { cfip_json_error "invalid candidate count"; return 1; }
     ((CFIP_CANDIDATE_BUDGET >= 100 && CFIP_CANDIDATE_BUDGET <= 512)) || { cfip_json_error "candidate_budget must be 100..512"; return 1; }
     ((CFIP_PROBE_TOP_COUNT >= CFIP_IP_COUNT && CFIP_PROBE_TOP_COUNT <= 32 && CFIP_PROBE_TOP_COUNT <= CFIP_CANDIDATE_BUDGET)) || { cfip_json_error "probe_top_count must be between ip_count and min(32,candidate_budget)"; return 1; }
@@ -191,14 +187,13 @@ validate_config() {
     [[ -z "$CFIP_PUBLISH_BIND" || "$CFIP_PUBLISH_BIND" != 0.0.0.0 ]] || { cfip_json_error "LAN publisher may not bind 0.0.0.0"; return 1; }
     cfip_managed_work_dir_safe "$CFIP_WORK_DIR" || { cfip_json_error "work_dir must be root-owned /usr/bin or /usr/share/cf-ip"; return 1; }
     cfip_managed_rill_state_safe "$CFIP_RILL_STATE" || { cfip_json_error "rill state_file must stay under /etc/cf_ip and be root-owned/non-symlink"; return 1; }
-    cfip_managed_openclash_config_safe "$CFIP_OPENCLASH_CONFIG" || { cfip_json_error "openclash.config must be an existing root-owned/non-symlink file, or a new path under /etc/openclash"; return 1; }
     if [[ -n "${CFIP_RILL_RUNTIME_BIN:-}" ]]; then
         # Process-local test/qualification seam; never read from UCI.
         cfip_path_regular_root_safe "$CFIP_RILL_RUNTIME" || { cfip_json_error "rill runtime override must be an executable regular file"; return 1; }
     else
         [[ "$CFIP_RILL_RUNTIME" == /usr/bin/rill-runtime ]] || { cfip_json_error "rill runtime path is not package-managed"; return 1; }
     fi
-    if [[ "$CFIP_MODE" != none && "$CFIP_RILL_ENABLED" == true && ( "${1:-run}" == run || "${1:-run}" == save ) ]]; then
+    if [[ "$CFIP_RILL_ENABLED" == true && ( "${1:-run}" == run || "${1:-run}" == save ) ]]; then
         if ! cfip_rill_runtime_allowed; then
             case "$(cfip_rill_runtime_channel)" in
                 legacy-preview) cfip_json_error "Legacy rill-runtime-preview is installed; remove it and install Stable rill-runtime" ;;
@@ -216,39 +211,25 @@ validate_config() {
     fi
     to_cron "$schedule" >/dev/null || { cfip_json_error "invalid cron schedule"; return 1; }
     if [[ -n "$CFIP_GITHUB_MIRROR" ]]; then cfip_https_url_or_empty "$CFIP_GITHUB_MIRROR" || { cfip_json_error "github_mirror must use https"; return 1; }; [[ "$CFIP_GITHUB_MIRROR" == */ ]] || { cfip_json_error "github_mirror must end with /"; return 1; }; fi
-    # A disabled installation can be saved before a proxy is configured.
-    # Auxiliary/read-only operations must also work before proxy setup;
-    # execution, sync and apply stay strict.
-    local require_proxy=true
+    # The real verification targets no longer come from a proxy integration.
+    # They are an independent setting; without one there is nothing to verify
+    # against, so no candidate can be qualified and nothing may be published.
+    local require_targets=true
     case "${1:-run}" in
-        aux) require_proxy=false ;;
-        save) [[ "$CFIP_ENABLED" == false ]] && require_proxy=false ;;
+        aux) require_targets=false ;;
+        save) [[ "$CFIP_ENABLED" == false ]] && require_targets=false ;;
     esac
-    case "$CFIP_MODE" in
-      passwall)
-        if [[ "$require_proxy" == true || -n "$CFIP_PASSWALL_TARGET_DOMAIN" ]]; then
-          CFIP_TARGET_DOMAINS="$(cfip_normalize_domain_list "$CFIP_PASSWALL_TARGET_DOMAIN")" || { cfip_json_error "invalid or empty PassWall target_domain"; return 1; }
-        fi ;;
-      openclash)
-        if [[ "$require_proxy" == true && ! -f "$CFIP_OPENCLASH_CONFIG" ]]; then cfip_json_error "OpenClash config not found"; return 1; fi
-        if [[ "$require_proxy" == true || -n "$CFIP_OPENCLASH_TARGET_DOMAIN" ]]; then
-          CFIP_TARGET_DOMAINS="$(cfip_normalize_domain_list "$CFIP_OPENCLASH_TARGET_DOMAIN")" || { cfip_json_error "invalid or empty OpenClash target_domain"; return 1; }
-        fi ;;
-      homeproxy)
-        if [[ "$require_proxy" == true || -n "$CFIP_HOMEPROXY_TARGET_DOMAIN" ]]; then
-          CFIP_TARGET_DOMAINS="$(cfip_homeproxy_normalize_domain "$CFIP_HOMEPROXY_TARGET_DOMAIN")" || { cfip_json_error "HomeProxy requires exactly one valid target DNS hostname"; return 1; }
-          if [[ "$require_proxy" == true ]]; then
-            cfip_homeproxy_resolve_active_node "$CFIP_TARGET_DOMAINS" || { cfip_json_error "$CFIP_RECOVERY_ERROR"; return 1; }
-          fi
-        fi ;;
-      passwall2)
-        if [[ "$require_proxy" == true || -n "$CFIP_PASSWALL2_TARGET_DOMAIN" ]]; then
-          CFIP_TARGET_DOMAINS="$(cfip_pw2_normalize_target "$CFIP_PASSWALL2_TARGET_DOMAIN")" || { cfip_json_error "PassWall2 requires exactly one valid target DNS hostname"; return 1; }
-          if [[ "$require_proxy" == true ]]; then
-            cfip_pw2_resolve_target "$CFIP_TARGET_DOMAINS" || { cfip_json_error "$CFIP_RECOVERY_ERROR"; return 1; }
-          fi
-        fi ;;
-    esac
+    if [[ "$require_targets" == true ]]; then
+        CFIP_TARGET_DOMAINS="$(cfip_normalize_domain_list "$CFIP_VALIDATION_DOMAINS")" || { cfip_json_error "main.validation_domains must list at least one valid target domain"; return 1; }
+    else
+        CFIP_TARGET_DOMAINS="$(cfip_normalize_domain_list "$CFIP_VALIDATION_DOMAINS" 2>/dev/null || true)"
+        # An absent list is allowed here, a list of pure garbage is not: the user
+        # typed something, so it must survive normalisation or be refused.
+        if [[ -n "${CFIP_VALIDATION_DOMAINS//[[:space:]]/}" && -z "$CFIP_TARGET_DOMAINS" ]]; then
+            cfip_json_error "main.validation_domains must list at least one valid target domain"
+            return 1
+        fi
+    fi
 }
 
 acquire_lock() { cf_ip_writer_lock_acquire "$CFIP_RUNTIME_DIR"; }
@@ -261,7 +242,7 @@ cleanup_run_files(){
 }
 
 write_status() {
-    local active_run="$1" phase="$2" result="$3" error="${4:-}" candidates=0 input_count=0 eligible=0 selected=0 best='[]' rill='{}' adaptive='{}' transaction='{}' sources='[]' publisher='{}' decision='{}' probe_metrics='{}' source_policy='{}' reuse='{}' context='{}' evidence_aggregate='{}' operational='{}' proxy_service='{}' why='' previous='{}' last_completed='' status_now completed_at=''
+    local active_run="$1" phase="$2" result="$3" error="${4:-}" candidates=0 input_count=0 eligible=0 selected=0 best='[]' rill='{}' adaptive='{}' transaction='{}' sources='[]' publisher='{}' decision='{}' probe_metrics='{}' source_policy='{}' reuse='{}' context='{}' evidence_aggregate='{}' operational='{}' proxy_service='null' why='' previous='{}' last_completed='' status_now completed_at=''
     [[ -f "$CFIP_CANDIDATES_FILE" ]] && candidates="$(jq 'length' "$CFIP_CANDIDATES_FILE" 2>/dev/null || printf 0)"
     [[ -f "$CFIP_INPUT_POOL_FILE" ]] && input_count="$(jq 'length' "$CFIP_INPUT_POOL_FILE" 2>/dev/null || printf 0)"
     [[ -f "$CFIP_NATIVE_FILE" ]] && eligible="$(jq 'length' "$CFIP_NATIVE_FILE" 2>/dev/null || printf 0)"
@@ -277,18 +258,6 @@ write_status() {
     source_policy="$(cfip_source_policy_json 2>/dev/null || printf '{}')"
     [[ -f "${CFIP_REUSE_DECISION_FILE:-}" ]] && reuse="$(jq -c . "$CFIP_REUSE_DECISION_FILE" 2>/dev/null || printf '{}')"
     operational="$(cfip_operational_state_json 2>/dev/null || printf '{}')"
-    if [[ "$CFIP_MODE" == openclash ]]; then
-        proxy_service="$(jq -cn --argjson enabled "${CFIP_OPENCLASH_EXPECTED_ENABLED:-null}" --argjson speedtest "${CFIP_SPEEDTEST_COMPLETED:-false}" --argjson initiallyRunning "${CFIP_OPENCLASH_INITIAL_RUNNING:-false}" --argjson initiallyHealthy "${CFIP_OPENCLASH_INITIAL_HEALTHY:-false}" --argjson stoppedByCf "${CFIP_OPENCLASH_CF_STOPPED:-false}" --argjson fileWritten "${CFIP_OPENCLASH_FILE_WRITTEN:-false}" --argjson applied "${CFIP_OPENCLASH_SERVICE_APPLIED:-false}" --argjson deferred "${CFIP_OPENCLASH_DEFERRED:-false}" --argjson recoveryAttempted "${CFIP_OPENCLASH_RECOVERY_ATTEMPTED:-false}" --argjson recoveryVerified "${CFIP_OPENCLASH_RECOVERY_VERIFIED:-false}" --arg error "${CFIP_OPENCLASH_SERVICE_ERROR:-}" '{target:"openclash",expectedEnabled:$enabled,speedtestCompleted:$speedtest,initiallyRunning:$initiallyRunning,initiallyHealthy:$initiallyHealthy,stoppedByCf:$stoppedByCf,nodeFileWritten:$fileWritten,serviceApplied:($applied and $fileWritten),deferredUntilServiceStart:$deferred,recoveryAttempted:$recoveryAttempted,recoveryVerified:$recoveryVerified,error:(if $error=="" then null else $error end)}')"
-    elif [[ "$CFIP_MODE" == homeproxy && "$phase" == done ]]; then
-        local hp_maintenance=false hp_applied=false hp_method=none
-        local hp_node="${CFIP_HOMEPROXY_NODE_SECTION:-}" hp_candidate="$(jq -r '.[0].ip // empty' "${CFIP_SELECTED_FILE:-/dev/null}" 2>/dev/null)"
-        [[ "${CFIP_HOMEPROXY_MAINTENANCE_RESTARTED:-false}" == true ]] && { hp_maintenance=true; hp_applied=true; hp_method=maintenance_restart; }
-        proxy_service="$(jq -cn --arg node "$hp_node" --arg candidate "$hp_candidate" --argjson applied "$hp_applied" --argjson maintenance "$hp_maintenance" --arg method "$hp_method" '{target:"homeproxy",configurationPersisted:true,serviceApplied:$applied,applyPending:true,maintenanceRestarted:$maintenance,applicationMethod:$method,updatedNodeCount:(if $node=="" then 0 else 1 end),updatedNode:(if $node=="" then null else $node end),appliedCandidate:(if $candidate=="" then null else $candidate end),runtimeEgressVerified:false,restartCount:(if $maintenance then 1 else 0 end)}')"
-    elif [[ "$CFIP_MODE" == passwall2 && "$phase" == done ]]; then
-        local pw2_maintenance=false pw2_node="${CFIP_PW2_TARGET_NODE:-}" pw2_candidate="$(jq -r '.[0].ip // empty' "${CFIP_SELECTED_FILE:-/dev/null}" 2>/dev/null)"
-        [[ "${CFIP_PW2_MAINTENANCE_RESTARTED:-false}" == true ]] && pw2_maintenance=true
-        proxy_service="$(jq -cn --arg node "$pw2_node" --arg candidate "$pw2_candidate" --argjson maintenance "$pw2_maintenance" '{target:"passwall2",configurationPersisted:true,serviceApplied:false,applyPending:true,maintenanceRestarted:$maintenance,applicationMethod:"persisted_only",updatedNodeCount:(if $node=="" then 0 else 1 end),updatedNode:(if $node=="" then null else $node end),appliedCandidate:(if $candidate=="" then null else $candidate end),runtimeEgressVerified:false,restartCount:0}')"
-    fi
     why="$(cfip_operational_why_run 2>/dev/null || printf '')"
     if declare -F cfip_rill_context_json >/dev/null 2>&1; then context="$(cfip_rill_context_json 2>/dev/null || printf '{}')"; fi
     if declare -F cfip_rill_evidence_aggregate_json >/dev/null 2>&1; then evidence_aggregate="$(cfip_rill_evidence_aggregate_json 2>/dev/null || printf '{}')"; fi
@@ -298,24 +267,18 @@ write_status() {
     completed_at="$last_completed"
     if [[ "$active_run" == false && ("$phase" == done || "$phase" == failed) ]]; then completed_at="$(date -u -r "$status_now" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u '+%Y-%m-%dT%H:%M:%SZ')"; fi
     mkdir -p "$CFIP_STATUS_DIR"
-    local tar_ok=false jq_ok=false cfst_ok=false cfst_version="" passwall_installed=false passwall_running=false openclash_installed=false openclash_running=false homeproxy_env='{}' passwall2_env='{}'
+    local tar_ok=false jq_ok=false cfst_ok=false cfst_version=""
     command -v tar >/dev/null 2>&1 && tar_ok=true
     command -v jq >/dev/null 2>&1 && jq_ok=true
     [[ -x "$CFIP_WORK_DIR/cfst/cfst" ]] && cfst_ok=true
     cfst_version="$(cfip_cfst_version "$CFIP_WORK_DIR/cfst/cfst" 2>/dev/null || true)"
-    [[ -x "$CFIP_INIT_DIR/passwall" ]] && passwall_installed=true
-    [[ "$passwall_installed" == true ]] && cfip_service_running passwall status && passwall_running=true
-    [[ -x "$CFIP_INIT_DIR/openclash" ]] && openclash_installed=true
-    [[ "$openclash_installed" == true ]] && cfip_service_running openclash status && openclash_running=true
-    homeproxy_env="$(cfip_homeproxy_environment_json 2>/dev/null || printf '{}')"
-    passwall2_env="$(cfip_pw2_environment_json 2>/dev/null || printf '{}')"
     local recovery_remaining recovery_active
     recovery_remaining="$(cfip_recovery_remaining)"
     [[ "${CFIP_RECOVERY_ACTIVE:-false}" == true ]] && recovery_active=true || recovery_active=false
     local status_json
-    status_json="$(jq -en --argjson schemaVersion "$ENGINE_SCHEMA_VERSION" --argjson activeRun "$active_run" --argjson enabled "$CFIP_ENABLED" --argjson speedtestCompleted "${CFIP_SPEEDTEST_COMPLETED:-false}" --arg runId "$CFIP_RUN_ID" --arg requestId "${CFIP_RUN_REQUEST_ID:-}" --arg phase "$phase" --arg lastResult "$result" --arg error "$error" --arg mode "$CFIP_MODE" --arg ipType "$CFIP_IP_TYPE" --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" --arg version "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" --arg cfstVersion "$cfst_version" --argjson requested "$CFIP_IP_COUNT" --argjson candidates "$candidates" --argjson inputCount "$input_count" --argjson budget "$CFIP_CANDIDATE_BUDGET" --argjson eligible "$eligible" --argjson selected "$selected" --slurpfile best_input <(printf '%s\n' "$best") --slurpfile intelligence_input <(printf '%s\n' "$rill") --slurpfile adaptive_input <(printf '%s\n' "$adaptive") --slurpfile transaction_input <(printf '%s\n' "$transaction") --slurpfile sources_input <(printf '%s\n' "$sources") --slurpfile publisher_input <(printf '%s\n' "$publisher") --slurpfile decision_input <(printf '%s\n' "$decision") --slurpfile probeMetrics_input <(printf '%s\n' "$probe_metrics") --slurpfile sourcePolicy_input <(printf '%s\n' "$source_policy") --slurpfile context_input <(printf '%s\n' "$context") --slurpfile evidenceAggregate_input <(printf '%s\n' "$evidence_aggregate") --slurpfile operational_input <(printf '%s\n' "$operational") --slurpfile proxyService_input <(printf '%s\n' "$proxy_service") --argjson homeproxyEnv "$homeproxy_env" --argjson passwall2Env "$passwall2_env" --arg why "$why" --argjson tar "$tar_ok" --argjson jq "$jq_ok" --argjson cfst "$cfst_ok" --argjson pi "$passwall_installed" --argjson pr "$passwall_running" --argjson oi "$openclash_installed" --argjson openclashRunning "$openclash_running" --argjson recoveryRemaining "$recovery_remaining" --argjson recoveryActive "$recovery_active" --arg recoveryError "${CFIP_RECOVERY_ERROR:-}" --arg statusUpdatedAt "$(date -u -r "$status_now" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u '+%Y-%m-%dT%H:%M:%SZ')" --arg lastCompleted "$completed_at" '
+    status_json="$(jq -en --argjson schemaVersion "$ENGINE_SCHEMA_VERSION" --argjson activeRun "$active_run" --argjson enabled "$CFIP_ENABLED" --argjson speedtestCompleted "${CFIP_SPEEDTEST_COMPLETED:-false}" --arg runId "$CFIP_RUN_ID" --arg requestId "${CFIP_RUN_REQUEST_ID:-}" --arg phase "$phase" --arg lastResult "$result" --arg error "$error" --arg ipType "$CFIP_IP_TYPE" --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" --arg version "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" --arg cfstVersion "$cfst_version" --argjson requested "$CFIP_IP_COUNT" --argjson candidates "$candidates" --argjson inputCount "$input_count" --argjson budget "$CFIP_CANDIDATE_BUDGET" --argjson eligible "$eligible" --argjson selected "$selected" --slurpfile best_input <(printf '%s\n' "$best") --slurpfile intelligence_input <(printf '%s\n' "$rill") --slurpfile adaptive_input <(printf '%s\n' "$adaptive") --slurpfile transaction_input <(printf '%s\n' "$transaction") --slurpfile sources_input <(printf '%s\n' "$sources") --slurpfile publisher_input <(printf '%s\n' "$publisher") --slurpfile decision_input <(printf '%s\n' "$decision") --slurpfile probeMetrics_input <(printf '%s\n' "$probe_metrics") --slurpfile sourcePolicy_input <(printf '%s\n' "$source_policy") --slurpfile context_input <(printf '%s\n' "$context") --slurpfile evidenceAggregate_input <(printf '%s\n' "$evidence_aggregate") --slurpfile operational_input <(printf '%s\n' "$operational") --slurpfile proxyService_input <(printf '%s\n' "$proxy_service") --arg why "$why" --argjson tar "$tar_ok" --argjson jq "$jq_ok" --argjson cfst "$cfst_ok" --arg validationDomains "${CFIP_TARGET_DOMAINS:-}" --argjson recoveryRemaining "$recovery_remaining" --argjson recoveryActive "$recovery_active" --arg recoveryError "${CFIP_RECOVERY_ERROR:-}" --arg statusUpdatedAt "$(date -u -r "$status_now" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u '+%Y-%m-%dT%H:%M:%SZ')" --arg lastCompleted "$completed_at" '
       $intelligence_input[0] as $intelligence | $adaptive_input[0] as $adaptive | $sources_input[0] as $sources | $operational_input[0] as $operational | $evidenceAggregate_input[0] as $evidenceAggregate | $context_input[0] as $context | $transaction_input[0] as $transaction | $probeMetrics_input[0] as $probeMetrics | $decision_input[0] as $decision | $publisher_input[0] as $publisher | $sourcePolicy_input[0] as $sourcePolicy | $best_input[0] as $best | $proxyService_input[0] as $proxyService |
-      {schemaVersion:$schemaVersion,running:$enabled,enabled:$enabled,scheduled:$enabled,disabled:($enabled|not),active_run:$activeRun,jobRunning:$activeRun,speedtestCompleted:$speedtestCompleted,runId:$runId,requestId:(if $requestId=="" then null else $requestId end),phase:$phase,last_result:$lastResult,error:$error,mode:$mode,ip_type:$ipType,ip_count:$selected,requested_ip_count:$requested,speedtest_protocol:$protocol,best_ips:$best,script_version:$version,package_version:$packageVersion,cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),candidate_budget:$budget,measurement_input_count:$inputCount,candidate_count:$candidates,eligible_count:$eligible,degraded_candidate_count:($selected<$requested),probeMetrics:$probeMetrics,efficiency:$probeMetrics,sourcePolicy:$sourcePolicy,learningContext:$context,evidenceAggregate:$evidenceAggregate,adaptiveMeasurement:$adaptive,operationalHealth:$operational,whyThisRun:(if $why=="" then null else $why end),tar:$tar,jq:$jq,cfst_installed:$cfst,passwall_installed:$pi,passwall_running:$pr,openclash_installed:$oi,openclash_running:$openclashRunning,service:$proxyService,env:({tar:$tar,jq:$jq,cfst_installed:$cfst,passwall_installed:$pi,passwall_running:$pr,openclash_installed:$oi,openclash_running:$openclashRunning}+$homeproxyEnv+$passwall2Env),sources:$sources,publisher:$publisher,intelligence:$intelligence,decision:$decision,confidenceLevel:($decision.confidenceLevel // null),confidenceReasons:($decision.confidenceReasons // []),requestedMode:($decision.requestedMode // null),effectiveMode:($decision.effectiveMode // null),fallbackReason:($decision.fallbackReason // null),authorityActionId:($decision.authorityActionId // null),nativeRillTop1Agreement:($decision.nativeRillTop1Agreement // null),rillTop3Overlap:($decision.rillTop3Overlap // null),transaction:$transaction,recovery:{active:$recoveryActive,remaining:$recoveryRemaining,error:(if $recoveryError=="" then null else $recoveryError end)},status_updated_at:$statusUpdatedAt,last_completed_run_at:(if $lastCompleted=="" then null else $lastCompleted end),last_run:(if $lastCompleted=="" then null else $lastCompleted end)}')" || return $?
+      {schemaVersion:$schemaVersion,running:$enabled,enabled:$enabled,scheduled:$enabled,disabled:($enabled|not),active_run:$activeRun,jobRunning:$activeRun,speedtestCompleted:$speedtestCompleted,runId:$runId,requestId:(if $requestId=="" then null else $requestId end),phase:$phase,last_result:$lastResult,error:$error,ip_type:$ipType,ip_count:$selected,requested_ip_count:$requested,speedtest_protocol:$protocol,best_ips:$best,script_version:$version,package_version:$packageVersion,cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),candidate_budget:$budget,measurement_input_count:$inputCount,candidate_count:$candidates,eligible_count:$eligible,degraded_candidate_count:($selected<$requested),probeMetrics:$probeMetrics,efficiency:$probeMetrics,sourcePolicy:$sourcePolicy,learningContext:$context,evidenceAggregate:$evidenceAggregate,adaptiveMeasurement:$adaptive,operationalHealth:$operational,whyThisRun:(if $why=="" then null else $why end),tar:$tar,jq:$jq,cfst_installed:$cfst,service:$proxyService,env:{tar:$tar,jq:$jq,cfst_installed:$cfst},validationDomains:($validationDomains|split(",")|map(select(length>0))),sources:$sources,publisher:$publisher,intelligence:$intelligence,decision:$decision,confidenceLevel:($decision.confidenceLevel // null),confidenceReasons:($decision.confidenceReasons // []),requestedMode:($decision.requestedMode // null),effectiveMode:($decision.effectiveMode // null),fallbackReason:($decision.fallbackReason // null),authorityActionId:($decision.authorityActionId // null),nativeRillTop1Agreement:($decision.nativeRillTop1Agreement // null),rillTop3Overlap:($decision.rillTop3Overlap // null),transaction:$transaction,recovery:{active:$recoveryActive,remaining:$recoveryRemaining,error:(if $recoveryError=="" then null else $recoveryError end)},status_updated_at:$statusUpdatedAt,last_completed_run_at:(if $lastCompleted=="" then null else $lastCompleted end),last_run:(if $lastCompleted=="" then null else $lastCompleted end)}')" || return $?
     if [[ -s "${CFIP_REUSE_DECISION_FILE:-}" ]]; then
         status_json="$(jq -e --slurpfile reuse "$CFIP_REUSE_DECISION_FILE" '. + {reusePolicy: ($reuse[0] // {})}' <<<"$status_json")" || return $?
     fi
@@ -347,7 +310,7 @@ remember_history(){
     fallback="$(jq -r 'if has("fallbackUsed") then .fallbackUsed else "null" end' <<<"$metrics")"
     audit_run="$(jq -r '.auditRun // false' <<<"$metrics")"
     transaction_applied="$(jq -r 'if has("success") then (.success == true) else "null" end' <<<"$transaction")"
-    jq -cn --arg runId "$CFIP_RUN_ID" --arg result "$CFIP_LAST_RESULT" --arg mode "$CFIP_MODE" --arg policy "${CFIP_SOURCE_POLICY_EFFECTIVE:-${CFIP_SOURCE_POLICY:-balanced}}" --arg adaptiveRequestedMode "${CFIP_ADAPTIVE_MEASUREMENT_MODE:-}" --arg adaptiveEffectiveMode "$adaptive_effective" --arg adaptiveQualificationState "$(jq -r '.qualificationState // "null"' <<<"$adaptive")" --arg candidateRequestedMode "${CFIP_RILL_MODE:-}" --arg candidateEffectiveMode "$candidate_effective" --arg candidateQualificationState "$(jq -r '.state // .qualificationState // "null"' <<<"$qualification")" --arg contextFingerprint "$context" --argjson best "$best" --argjson plannedK "$planned" --argjson actualUniqueProbeCount "$actual" --argjson fullCandidateCount "$full" --argjson expansionCount "$expansion" --argjson fallbackUsed "$fallback" --argjson auditRun "$audit_run" --argjson transactionApplied "$transaction_applied" --argjson audit "$audit" --argjson measurementDurationMs "$(jq -r '.measurementDurationMs // "null"' <<<"$metrics")" --argjson probeDurationMs "$(jq -r '.probeDurationMs // "null"' <<<"$metrics")" '{schemaVersion:1,time:now,runId:$runId,result:$result,mode:$mode,sourcePolicy:$policy,bestIps:$best,proxyMode:$mode,adaptiveMode:(if $adaptiveEffectiveMode=="" then null else $adaptiveEffectiveMode end),candidateMode:(if $candidateEffectiveMode=="" then null else $candidateEffectiveMode end),adaptiveRequestedMode:(if $adaptiveRequestedMode=="" then null else $adaptiveRequestedMode end),candidateRequestedMode:(if $candidateRequestedMode=="" then null else $candidateRequestedMode end),adaptiveQualificationState:(if $adaptiveQualificationState=="null" then null else $adaptiveQualificationState end),candidateQualificationState:(if $candidateQualificationState=="null" then null else $candidateQualificationState end),contextFingerprint:(if $contextFingerprint=="" then null else $contextFingerprint end),fullCandidateCount:$fullCandidateCount,plannedK:$plannedK,actualUniqueProbeCount:$actualUniqueProbeCount,fallbackUsed:$fallbackUsed,expansionCount:$expansionCount,measurementDurationMs:$measurementDurationMs,transactionApplied:$transactionApplied,auditRun:$auditRun,winnerRecall:($audit.winnerRecall // null),topNRecall:($audit.topNRecall // null),severeMiss:($audit.severeMiss // null)}' >>"$CFIP_RUN_HISTORY"
+    jq -cn --arg runId "$CFIP_RUN_ID" --arg result "$CFIP_LAST_RESULT" --arg policy "${CFIP_SOURCE_POLICY_EFFECTIVE:-${CFIP_SOURCE_POLICY:-balanced}}" --arg adaptiveRequestedMode "${CFIP_ADAPTIVE_MEASUREMENT_MODE:-}" --arg adaptiveEffectiveMode "$adaptive_effective" --arg adaptiveQualificationState "$(jq -r '.qualificationState // "null"' <<<"$adaptive")" --arg candidateRequestedMode "${CFIP_RILL_MODE:-}" --arg candidateEffectiveMode "$candidate_effective" --arg candidateQualificationState "$(jq -r '.state // .qualificationState // "null"' <<<"$qualification")" --arg contextFingerprint "$context" --argjson best "$best" --argjson plannedK "$planned" --argjson actualUniqueProbeCount "$actual" --argjson fullCandidateCount "$full" --argjson expansionCount "$expansion" --argjson fallbackUsed "$fallback" --argjson auditRun "$audit_run" --argjson transactionApplied "$transaction_applied" --argjson audit "$audit" --argjson measurementDurationMs "$(jq -r '.measurementDurationMs // "null"' <<<"$metrics")" --argjson probeDurationMs "$(jq -r '.probeDurationMs // "null"' <<<"$metrics")" '{schemaVersion:1,time:now,runId:$runId,result:$result,sourcePolicy:$policy,bestIps:$best,adaptiveMode:(if $adaptiveEffectiveMode=="" then null else $adaptiveEffectiveMode end),candidateMode:(if $candidateEffectiveMode=="" then null else $candidateEffectiveMode end),adaptiveRequestedMode:(if $adaptiveRequestedMode=="" then null else $adaptiveRequestedMode end),candidateRequestedMode:(if $candidateRequestedMode=="" then null else $candidateRequestedMode end),adaptiveQualificationState:(if $adaptiveQualificationState=="null" then null else $adaptiveQualificationState end),candidateQualificationState:(if $candidateQualificationState=="null" then null else $candidateQualificationState end),contextFingerprint:(if $contextFingerprint=="" then null else $contextFingerprint end),fullCandidateCount:$fullCandidateCount,plannedK:$plannedK,actualUniqueProbeCount:$actualUniqueProbeCount,fallbackUsed:$fallbackUsed,expansionCount:$expansionCount,measurementDurationMs:$measurementDurationMs,transactionApplied:$transactionApplied,auditRun:$auditRun,winnerRecall:($audit.winnerRecall // null),topNRecall:($audit.topNRecall // null),severeMiss:($audit.severeMiss // null)}' >>"$CFIP_RUN_HISTORY"
     tail -n 100 "$CFIP_RUN_HISTORY" >"$CFIP_RUN_HISTORY.tmp" 2>/dev/null && mv "$CFIP_RUN_HISTORY.tmp" "$CFIP_RUN_HISTORY" || true
     declare -F cfip_operational_record_run >/dev/null 2>&1 && cfip_operational_record_run "${CFIP_OPERATIONAL_FINAL_EVENT:-completed-run}" "${CFIP_OPERATIONAL_FINAL_REASON:-$CFIP_LAST_RESULT}" || true
 }
@@ -363,7 +326,7 @@ ensure_cfst(){
 }
 
 run_cfst() {
-    local cfst="$CFIP_WORK_DIR/cfst/cfst" out="$CFIP_RUNTIME_DIR/cfst-$CFIP_RUN_ID.csv" input="$CFIP_CANDIDATE_INPUT_FILE" remaining rc=0 workdir=""
+    local cfst="$CFIP_WORK_DIR/cfst/cfst" out="$CFIP_RUNTIME_DIR/cfst-$CFIP_RUN_ID.csv" remaining rc=0
     local -a args
     [[ -x "$cfst" && -s "$CFIP_CANDIDATE_INPUT_FILE" ]] || return 1
     cfip_cfst_invocation_record
@@ -373,154 +336,18 @@ run_cfst() {
         [[ -n "$CFIP_SPEEDTEST_CFCOLO" ]] && args+=(-cfcolo "$CFIP_SPEEDTEST_CFCOLO")
     fi
     [[ -n "$CFIP_SPEEDTEST_TL" ]] && args+=(-tl "$CFIP_SPEEDTEST_TL")
-    if [[ "${CFIP_OPENCLASH_BYPASS_ACTIVE:-false}" == true ]]; then
-        workdir="$(mktemp -d "${TMPDIR:-/tmp}/cfip-probe-${CFIP_RUN_ID}.XXXXXX")" || return 1
-        chown "$CFIP_OPENCLASH_BYPASS_UID:$CFIP_OPENCLASH_BYPASS_GID" "$workdir" || { rm -rf "$workdir"; return 1; }
-        chmod 700 "$workdir"
-        input="$workdir/candidates.txt"
-        out="$workdir/cfst.csv"
-        cp "$CFIP_CANDIDATE_INPUT_FILE" "$input" && chown "$CFIP_OPENCLASH_BYPASS_UID:$CFIP_OPENCLASH_BYPASS_GID" "$input" && chmod 600 "$input" || { rm -rf "$workdir"; return 1; }
-        args=(-f "$input" "${args[@]:2}")
-    fi
     args+=(-o "$out")
-    remaining="$(cfip_deadline_remaining)"; ((remaining>0)) || { [[ -z "$workdir" ]] || rm -rf "$workdir"; return 124; }
-    if [[ "${CFIP_OPENCLASH_BYPASS_ACTIVE:-false}" == true ]]; then
-        cfip_openclash_measurement_bypass_assert || { [[ -z "$workdir" ]] || rm -rf "$workdir"; return 125; }
-        cfip_run_with_timeout "$remaining" start-stop-daemon -S -c \
-            "$CFIP_OPENCLASH_BYPASS_USER:$CFIP_OPENCLASH_BYPASS_GROUP" \
-            -x "$CFIP_PROBE_EXEC" -- "$cfst" "${args[@]}" >/dev/null 2>&1 || rc=$?
-    else
-        cfip_run_with_timeout "$remaining" "$cfst" "${args[@]}" >/dev/null 2>&1 || rc=$?
-    fi
-    if ((rc==124)); then [[ -z "$workdir" ]] || rm -rf "$workdir"; return 124; fi
-    if [[ "${CFIP_OPENCLASH_BYPASS_ACTIVE:-false}" == true ]] && ! cfip_openclash_measurement_bypass_assert; then
-        CFIP_OPENCLASH_SERVICE_ERROR="${CFIP_OPENCLASH_BYPASS_ERROR:-OpenClash bypass changed during CloudflareSpeedTest; measurements discarded}"
-        rm -rf "$workdir"
-        return 125
-    fi
-    [[ -s "$out" ]] || { [[ -z "$workdir" ]] || rm -rf "$workdir"; return 2; }
+    remaining="$(cfip_deadline_remaining)"; ((remaining>0)) || return 124
+    # probe-exec drops inherited proxy variables, so the speed test measures the
+    # candidates themselves instead of a configured forward proxy.
+    cfip_run_with_timeout "$remaining" "$CFIP_PROBE_EXEC" "$cfst" "${args[@]}" >/dev/null 2>&1 || rc=$?
+    if ((rc==124)); then return 124; fi
+    [[ -s "$out" ]] || return 2
     cfip_parse_cfst "$CFIP_CANDIDATES_FILE" "$CFIP_SPEEDTEST_PROTOCOL" "$CFIP_PROBE_TOP_COUNT" "$out:auto"
     local parse_rc=$?
-    if [[ -n "$workdir" ]]; then rm -rf "$workdir"; else rm -f "$out"; fi
+    rm -f "$out"
     ((parse_rc==0)) || return 3
     return 0
-}
-
-cfip_dns_maintenance_begin(){
-    [[ -x "$CFIP_DNS_GUARD_BIN" ]] || return 0
-    [[ "$CFIP_DNS_MAINTENANCE_ACTIVE" == true ]] && return 0
-    local txn_id="${CFIP_RUN_ID:-cf-ip-$$}"
-    txn_id="$(printf '%s' "$txn_id" | tr -cd 'A-Za-z0-9._:')"
-    [[ -n "$txn_id" ]] || txn_id="cf-ip-$$"
-    [[ "$CFIP_DNS_MAINTENANCE_TTL" =~ ^[1-9][0-9]{0,2}$ ]] && ((CFIP_DNS_MAINTENANCE_TTL <= 180)) || {
-        CFIP_DNS_MAINTENANCE_ERROR="invalid DNS maintenance lease TTL"
-        return 1
-    }
-    if ! "$CFIP_DNS_GUARD_BIN" --maintenance-begin "$txn_id" "$CFIP_DNS_MAINTENANCE_TTL" >/dev/null 2>&1; then
-        CFIP_DNS_MAINTENANCE_ERROR="DNS guard refused the bounded maintenance lease; OpenClash was not stopped"
-        return 1
-    fi
-    CFIP_DNS_MAINTENANCE_ID="$txn_id"
-    CFIP_DNS_MAINTENANCE_ACTIVE=true
-    CFIP_DNS_MAINTENANCE_RELEASE_ALLOWED=false
-    CFIP_DNS_MAINTENANCE_ERROR=""
-}
-
-cfip_dns_maintenance_end(){
-    [[ "$CFIP_DNS_MAINTENANCE_ACTIVE" == true ]] || return 0
-    if ! "$CFIP_DNS_GUARD_BIN" --maintenance-end "$CFIP_DNS_MAINTENANCE_ID" >/dev/null 2>&1; then
-        CFIP_DNS_MAINTENANCE_ERROR="DNS guard maintenance lease did not release cleanly; the owner-bound lease will still expire or fail closed"
-        return 1
-    fi
-    CFIP_DNS_MAINTENANCE_ACTIVE=false
-    CFIP_DNS_MAINTENANCE_ID=""
-    CFIP_DNS_MAINTENANCE_ERROR=""
-    CFIP_DNS_MAINTENANCE_RELEASE_ALLOWED=false
-}
-
-stop_service_for_measurement(){
-    if [[ "$CFIP_MODE" == openclash ]]; then
-        [[ "${CFIP_OPENCLASH_EXPECTED_ENABLED:-}" == 1 ]] || return 0
-        if [[ "${CFIP_OPENCLASH_MEASUREMENT_BYPASS_DISABLED:-false}" != true ]] && cfip_openclash_measurement_bypass_begin; then
-            cfip_log "OpenClash measurement bypass active: low-privilege uid=${CFIP_OPENCLASH_BYPASS_UID}, non-OpenClash-exempt gid=${CFIP_OPENCLASH_BYPASS_GID}, candidate TCP/443 only; no proxy restart"
-            return 0
-        fi
-        [[ "$CFIP_STOP_SERVICE" == true ]] || {
-            CFIP_OPENCLASH_SERVICE_ERROR="${CFIP_OPENCLASH_BYPASS_ERROR:-OpenClash measurement bypass is unavailable and stop_service is disabled}"
-            return 1
-        }
-        [[ -z "${CFIP_OPENCLASH_BYPASS_ERROR:-}" ]] || cfip_log "OpenClash measurement bypass unavailable; using explicit maintenance stop: $CFIP_OPENCLASH_BYPASS_ERROR"
-        [[ "$CFIP_STOP_SERVICE" == true ]] || return 0
-        CFIP_OPENCLASH_SERVICE_ERROR=""
-        if ! cfip_openclash_health_wait 10; then
-            CFIP_OPENCLASH_SERVICE_ERROR="OpenClash became unhealthy before stop; no node file was changed"
-            return 1
-        fi
-        cfip_dns_maintenance_begin || {
-            CFIP_OPENCLASH_SERVICE_ERROR="${CFIP_DNS_MAINTENANCE_ERROR:-DNS maintenance lease could not be acquired}"
-            return 1
-        }
-        cfip_stop_service openclash || {
-            if [[ "${CFIP_OPENCLASH_CF_STOPPED:-false}" == true ]]; then
-                CFIP_STOPPED_MODE=openclash
-            else
-                CFIP_DNS_MAINTENANCE_RELEASE_ALLOWED=true
-                cfip_dns_maintenance_end || cfip_log "$CFIP_DNS_MAINTENANCE_ERROR"
-            fi
-            return 1
-        }
-        CFIP_STOPPED_MODE=openclash
-        return 0
-    fi
-    if cfip_service_running "$CFIP_MODE" measurement; then
-        [[ "$CFIP_STOP_SERVICE" == true ]] || {
-            CFIP_MEASUREMENT_ERROR="${CFIP_MODE} online measurement bypass is not verified; refusing to measure through the running proxy. Enable the explicit maintenance stop option to accept a temporary outage"
-            return 1
-        }
-        CFIP_STOPPED_MODE="$CFIP_MODE"
-        cfip_stop_service "$CFIP_MODE" || return 1
-    fi
-}
-restore_stopped_service_if_needed(){
-    [[ -n "$CFIP_STOPPED_MODE" ]] || return 0
-    cfip_begin_recovery
-    local service="$CFIP_STOPPED_MODE" rc=0 old_config="${CFIP_OPENCLASH_RUNTIME_CONFIG:-}" old_target="${CFIP_OPENCLASH_TARGET_CONFIG:-}" old_provider="${CFIP_OPENCLASH_PROVIDER_NAME:-}"
-    [[ "$service" == openclash ]] && CFIP_OPENCLASH_RECOVERY_ATTEMPTED=true
-    cfip_restart_service "$service" recovery || rc=$?
-    if ((rc==0)); then
-        # A successful bounded start means the service is running again. Drop
-        # stop ownership before any DNS lease release attempt so an end failure
-        # can never make cleanup restart the already-running core a second time.
-        [[ "$service" != openclash ]] || { CFIP_STOPPED_MODE=""; CFIP_OPENCLASH_CF_STOPPED=false; }
-        if [[ "$service" == openclash ]]; then
-            cfip_openclash_capture_runtime && cfip_openclash_resolve_provider_target || rc=1
-            if ((rc==0)) && [[ "$CFIP_OPENCLASH_RUNTIME_CONFIG" != "$old_config" || "$CFIP_OPENCLASH_TARGET_CONFIG" != "$old_target" || "$CFIP_OPENCLASH_PROVIDER_NAME" != "$old_provider" ]]; then
-                CFIP_OPENCLASH_SERVICE_ERROR="OpenClash maintenance restart changed core config or provider identity"
-                rc=1
-            fi
-            if ((rc==0)); then
-                CFIP_OPENCLASH_SERVICE_APPLIED=true
-                CFIP_OPENCLASH_MAINTENANCE_RESTARTED=true
-                CFIP_DNS_MAINTENANCE_RELEASE_ALLOWED=true
-                cfip_dns_maintenance_end || {
-                    CFIP_OPENCLASH_SERVICE_ERROR="$CFIP_DNS_MAINTENANCE_ERROR"
-                    rc=1
-                }
-            fi
-        fi
-    fi
-    if ((rc==0)); then
-        CFIP_STOPPED_MODE=""
-    elif ((rc==124)); then
-        CFIP_RECOVERY_ERROR="${CFIP_OPENCLASH_SERVICE_ERROR:-RecoveryTimeout}"
-    else
-        CFIP_RECOVERY_ERROR="${CFIP_OPENCLASH_SERVICE_ERROR:-RecoveryRestartFailed}"
-    fi
-    return "$rc"
-}
-cfip_dns_maintenance_cleanup(){
-    [[ "${CFIP_DNS_MAINTENANCE_ACTIVE:-false}" == true && "${CFIP_DNS_MAINTENANCE_RELEASE_ALLOWED:-false}" == true && -z "${CFIP_STOPPED_MODE:-}" ]] || return 0
-    cfip_dns_maintenance_end
 }
 
 build_decision() {
@@ -629,26 +456,16 @@ select_assisted_candidates() {
     printf '%s\n' "$selected" | cfip_atomic_write "$CFIP_SELECTED_FILE" array
 }
 
+# The proxy transaction engine is gone: the only state a run can leave behind
+# is the Hosts block, and hosts.sh owns its own journal, readback and rollback.
+# This keeps the cleanup contract callable without inventing a second rollback.
 rollback_active_transaction() {
-    local recovery_rc=0
     [[ "${CFIP_CLEANUP_DONE:-false}" == true ]] && return 0
-    if [[ "${CFIP_OPENCLASH_BYPASS_ACTIVE:-false}" == true ]]; then
-        cfip_openclash_measurement_bypass_end || {
-            CFIP_RECOVERY_ERROR="${CFIP_OPENCLASH_BYPASS_ERROR:-temporary OpenClash measurement rule cleanup failed}"
-            recovery_rc=1
-        }
-    fi
-    if [[ -n "${CFIP_TXN_DIR:-}" && -d "${CFIP_TXN_DIR:-}" && "${CFIP_TXN_COMMITTED:-false}" != true ]]; then
-        cfip_txn_rollback "${CFIP_TXN_MODE:-$CFIP_MODE}" || recovery_rc=$?
-    fi
-    if [[ -n "$CFIP_STOPPED_MODE" ]]; then
-        restore_stopped_service_if_needed || recovery_rc=$?
-    fi
     CFIP_CLEANUP_DONE=true
-    return "$recovery_rc"
+    return 0
 }
 
-fail_run(){ local message="$1" recovery_rc=0; [[ -n "${CFIP_OPENCLASH_SERVICE_ERROR:-}" && "$message" != *"$CFIP_OPENCLASH_SERVICE_ERROR"* ]] && message="$message; $CFIP_OPENCLASH_SERVICE_ERROR"; CFIP_LAST_RESULT=error; CFIP_ERROR="$message"; CFIP_OPERATIONAL_FINAL_EVENT=run-failed; CFIP_OPERATIONAL_FINAL_REASON="$message"; rollback_active_transaction || recovery_rc=$?; [[ -n "$CFIP_RECOVERY_ERROR" && "$message" != *"$CFIP_RECOVERY_ERROR"* ]] && message="$message; $CFIP_RECOVERY_ERROR"; CFIP_OPERATIONAL_FINAL_REASON="$message"; remember_history || true; write_status false failed error "$message" || true; cfip_log "run failed: $message"; ((recovery_rc==0)) || return 1; return 1; }
+fail_run(){ local message="$1" recovery_rc=0; CFIP_LAST_RESULT=error; CFIP_ERROR="$message"; CFIP_OPERATIONAL_FINAL_EVENT=run-failed; CFIP_OPERATIONAL_FINAL_REASON="$message"; rollback_active_transaction || recovery_rc=$?; [[ -n "$CFIP_RECOVERY_ERROR" && "$message" != *"$CFIP_RECOVERY_ERROR"* ]] && message="$message; $CFIP_RECOVERY_ERROR"; CFIP_OPERATIONAL_FINAL_REASON="$message"; remember_history || true; write_status false failed error "$message" || true; cfip_log "run failed: $message"; ((recovery_rc==0)) || return 1; return 1; }
 # Capture the prior cache under the shared writer lock without replacing it:
 # the current-IP reuse gate must still inspect the previous successful result.
 capture_run_status() {
@@ -681,13 +498,9 @@ run_cleanup(){
     trap - EXIT INT TERM
     cfip_cancel_active_operation || true
     rollback_active_transaction || recovery_rc=$?
-    cfip_dns_maintenance_cleanup || {
-        CFIP_RECOVERY_ERROR="${CFIP_DNS_MAINTENANCE_ERROR:-DNS maintenance lease cleanup failed}"
-        recovery_rc=1
-    }
     if ((recovery_rc!=0)); then
         CFIP_RECOVERY_ERROR="${CFIP_RECOVERY_ERROR:-rollback or service restoration failed}"
-        cfip_log "RECOVERY REQUIRED: ${CFIP_RECOVERY_ERROR}; transaction snapshot retained at ${CFIP_TXN_DIR:-unknown}"
+        cfip_log "RECOVERY REQUIRED: ${CFIP_RECOVERY_ERROR}"
         ((rc==0)) && rc=1
     fi
     if ((rc != 0)) && [[ -n "${CFIP_RUN_ID:-}" ]]; then
@@ -704,15 +517,10 @@ run_cleanup(){
                 fi
             elif run_status_matches_start; then publish_failure=true
             else cfip_log "task status conflict: refusing to replace a changed or foreign observation for $CFIP_RUN_ID"; fi
-        elif [[ "${CFIP_MODE:-}" == openclash && -f "${CFIP_STATUS_FILE:-}" && ! -L "$CFIP_STATUS_FILE" ]] &&
-            jq -e --arg runId "$CFIP_RUN_ID" '.runId==$runId and .active_run==true' "$CFIP_STATUS_FILE" >/dev/null 2>&1; then
-            # Keep the existing recovery-only behavior outside full run_v2.
-            publish_failure=true
         fi
     fi
     if [[ "$publish_failure" == true ]]; then
-        if [[ "${CFIP_MODE:-}" == openclash ]]; then message="OpenClash run interrupted or failed (rc=$rc)"
-        else message="Run interrupted or failed (rc=$rc)"; fi
+        message="Run interrupted or failed (rc=$rc)"
         message="${recorded_error:-${CFIP_ERROR:-$message}}"
         if [[ -n "${CFIP_RECOVERY_ERROR:-}" && "$message" != *"$CFIP_RECOVERY_ERROR"* ]]; then message="$message; recovery: $CFIP_RECOVERY_ERROR"; fi
         write_status false failed error "$message" || cfip_log "failed to publish terminal task status for $CFIP_RUN_ID"
@@ -730,23 +538,6 @@ run_locked_entry(){
     trap run_signal_cleanup INT TERM
     if [[ "$needs_config" == true ]]; then load_config || return 1; fi
     "$@"
-}
-
-sync_recovery_failure(){
-    local message="$1" rc=0 recovery_required=false best='[]' service='null'
-    rollback_active_transaction || rc=$?
-    if ((rc!=0)); then
-        recovery_required=true
-        CFIP_RECOVERY_ERROR="${CFIP_RECOVERY_ERROR:-rollback or service restoration failed}"
-        cfip_log "RECOVERY REQUIRED: ${CFIP_RECOVERY_ERROR}; transaction snapshot retained at ${CFIP_TXN_DIR:-unknown}"
-    fi
-    [[ -z "${CFIP_RECOVERY_ERROR:-}" ]] || recovery_required=true
-    [[ -s "${CFIP_SELECTED_FILE:-}" ]] && best="$(jq '[.[].ip]' "$CFIP_SELECTED_FILE" 2>/dev/null || printf '[]')"
-    if [[ "${CFIP_MODE:-}" == openclash ]]; then
-        service="$(jq -cn --argjson enabled "${CFIP_OPENCLASH_EXPECTED_ENABLED:-null}" --argjson nodeFileWritten "${CFIP_OPENCLASH_FILE_WRITTEN:-false}" --argjson applied "${CFIP_OPENCLASH_SERVICE_APPLIED:-false}" --argjson deferred "${CFIP_OPENCLASH_DEFERRED:-false}" --argjson recoveryAttempted "${CFIP_OPENCLASH_RECOVERY_ATTEMPTED:-false}" --argjson recoveryVerified "${CFIP_OPENCLASH_RECOVERY_VERIFIED:-false}" --arg error "${CFIP_OPENCLASH_SERVICE_ERROR:-${CFIP_RECOVERY_ERROR:-}}" '{target:"openclash",expectedEnabled:$enabled,nodeFileWritten:$nodeFileWritten,serviceApplied:($applied and $nodeFileWritten),deferredUntilServiceStart:$deferred,recoveryAttempted:$recoveryAttempted,recoveryVerified:$recoveryVerified,error:(if $error=="" then null else $error end)}')"
-    fi
-    jq -cn --arg error "$message" --arg recovery "${CFIP_RECOVERY_ERROR:-}" --argjson committed "${CFIP_TXN_COMMITTED:-false}" --argjson speedtestCompleted "${CFIP_SPEEDTEST_COMPLETED:-false}" --argjson rolledBack "${CFIP_TXN_ROLLED_BACK:-false}" --argjson recoveryRequired "$recovery_required" --argjson best "$best" --argjson service "$service" '{success:false,error:$error,configurationCommitted:$committed,speedtestCompleted:$speedtestCompleted,rolledBack:$rolledBack,recoveryRequired:$recoveryRequired,recoveryError:(if $recovery=="" then null else $recovery end),best_ips:$best,service:$service}'
-    return 1
 }
 
 prepare_adaptive_final_selection() {
@@ -776,8 +567,7 @@ run_v2() {
     local reuse_allowed=true
     CFIP_RUN_ENTERED=false; CFIP_RUN_STATUS_CAPTURED=false; CFIP_ERROR=""
     CFIP_SPEEDTEST_COMPLETED=false
-    CFIP_OPENCLASH_EXPECTED_ENABLED=""; CFIP_OPENCLASH_INITIAL_RUNNING=false; CFIP_OPENCLASH_INITIAL_HEALTHY=false; CFIP_OPENCLASH_DEFERRED=false; CFIP_OPENCLASH_CF_STOPPED=false; CFIP_OPENCLASH_RECOVERY_ATTEMPTED=false; CFIP_OPENCLASH_RECOVERY_VERIFIED=false; CFIP_OPENCLASH_RESTART_ATTEMPTS=0; CFIP_OPENCLASH_FILE_WRITTEN=false; CFIP_OPENCLASH_SERVICE_APPLIED=false; CFIP_OPENCLASH_HOT_APPLIED=false; CFIP_OPENCLASH_MAINTENANCE_RESTARTED=false; CFIP_DNS_MAINTENANCE_ACTIVE=false; CFIP_DNS_MAINTENANCE_ID=""; CFIP_DNS_MAINTENANCE_ERROR=""; CFIP_DNS_MAINTENANCE_RELEASE_ALLOWED=false; CFIP_OPENCLASH_SERVICE_ERROR=""; CFIP_RECOVERY_ERROR=""
-    CFIP_HOMEPROXY_MAINTENANCE_RESTARTED=false; CFIP_PW2_MAINTENANCE_RESTARTED=false
+    CFIP_RECOVERY_ERROR=""
     load_config || return 1
     # The boot delay must not hold the writer lock: an auto-run waiting here is
     # not an active task, so a manual "Run now" must not be reported as busy.
@@ -791,25 +581,16 @@ run_v2() {
     capture_run_status || { cfip_json_error "failed to capture previous task status"; return 1; }
     acknowledge_run_start || { cfip_json_error "run startup acknowledgement failed"; return 1; }
     CFIP_RUN_ENTERED=true
-    [[ "$CFIP_MODE" == none ]] || reconcile_committed_context || { CFIP_ERROR="${CFIP_ERROR:-failed to establish Rill learning context}"; cfip_json_error "$CFIP_ERROR"; return 1; }
+    reconcile_committed_context || { CFIP_ERROR="${CFIP_ERROR:-failed to establish Rill learning context}"; cfip_json_error "$CFIP_ERROR"; return 1; }
     init_run_paths "$CFIP_RUN_ID" || { CFIP_ERROR="failed to initialize run workspace"; cfip_json_error "$CFIP_ERROR"; return 1; }
     cleanup_run_files
-    [[ "$CFIP_MODE" == none ]] || cfip_rill_process_pending_feedback || cfip_log "pending Rill feedback processing deferred"
+    cfip_rill_process_pending_feedback || cfip_log "pending Rill feedback processing deferred"
     CFIP_PHASE=preflight; CFIP_LAST_RESULT=running
-    if [[ "$CFIP_MODE" == openclash ]]; then
-        cfip_openclash_capture_state || { fail_run "${CFIP_OPENCLASH_SERVICE_ERROR:-OpenClash preflight failed}"; return 1; }
-        # Keep the CF task running normally when its target service is disabled.
-        [[ "$CFIP_OPENCLASH_DEFERRED" != true ]] || reuse_allowed=false
-    fi
-    if [[ "$reuse_allowed" == true && "$CFIP_MODE" != none ]] && cfip_reuse_try_current; then
-        # Reuse only revalidates the persisted candidate; it never applies it.
-        # Modes without a verified hot-apply path therefore remain a warning.
+    if [[ "$reuse_allowed" == true ]] && cfip_reuse_try_current; then
+        # Reuse only revalidates the persisted candidate; it never re-measures.
         local reuse_result=success
-        case "$CFIP_MODE" in
-            passwall|passwall2|homeproxy) reuse_result=warning ;;
-        esac
         CFIP_LAST_RESULT="$reuse_result"; CFIP_PHASE=done; CFIP_ERROR=""
-        cfip_hosts_publish_final "$CFIP_SELECTED_FILE" "$CFIP_RUN_ID" "$(cfip_reuse_config_fingerprint)" || cfip_log "Hosts synchronization failed after validated reuse; proxy state remains valid"
+        cfip_hosts_publish_final "$CFIP_SELECTED_FILE" "$CFIP_RUN_ID" "$(cfip_reuse_config_fingerprint)" "$CFIP_TARGET_DOMAINS" || cfip_log "Hosts synchronization failed after validated reuse; the validated result remains current"
         cfip_publish_result "$CFIP_SELECTED_FILE" || cfip_log "LAN result publisher update failed after validated reuse"
         CFIP_OPERATIONAL_FINAL_EVENT=reuse-success; CFIP_OPERATIONAL_FINAL_REASON=validated_current_ip
         remember_history
@@ -828,9 +609,7 @@ run_v2() {
     CFIP_MEASUREMENT_STARTED_AT="$(cfip_monotonic_seconds)"
     CFIP_MEASUREMENT_STARTED_MS="$(cfip_now_millis)"
     CFIP_MEASUREMENT_DEADLINE=$((CFIP_MEASUREMENT_STARTED_AT+CFIP_MEASUREMENT_TIMEOUT))
-    [[ "$CFIP_MODE" == none ]] || cfip_txn_prepare "$CFIP_MODE" || { fail_run "${CFIP_RECOVERY_ERROR:-${CFIP_OPENCLASH_SERVICE_ERROR:-failed to snapshot proxy configuration}}"; return 1; }
     write_status true "$CFIP_PHASE" "$CFIP_LAST_RESULT" ""
-    [[ "$CFIP_MODE" == none ]] || stop_service_for_measurement || { fail_run "${CFIP_OPENCLASH_SERVICE_ERROR:-${CFIP_MEASUREMENT_ERROR:-failed to stop proxy service before measurement}}"; return 1; }
     local cfstrc=0
     run_cfst || cfstrc=$?
     if ((cfstrc!=0)); then
@@ -838,27 +617,6 @@ run_v2() {
         return 1
     fi
     CFIP_SPEEDTEST_COMPLETED=true
-    if [[ "$CFIP_MODE" == none ]]; then
-        local selection eligible
-        selection="$(jq -ce 'sort_by(.cfstRank) | unique_by(.ip) | sort_by(.cfstRank) | select(length > 0)' "$CFIP_CANDIDATES_FILE")" ||
-            { fail_run "no valid CloudflareSpeedTest candidates"; return 1; }
-        printf '%s\n' "$selection" | cfip_atomic_write "$CFIP_NATIVE_FILE" array ||
-            { fail_run "failed to write ranked candidates"; return 1; }
-        jq -ce --argjson count "$CFIP_IP_COUNT" '.[:$count]' "$CFIP_NATIVE_FILE" >"$CFIP_SELECTED_FILE" ||
-            { fail_run "failed to write selected candidates"; return 1; }
-        eligible="$(jq 'length' "$CFIP_NATIVE_FILE")"
-        cfip_hosts_publish_final "$CFIP_SELECTED_FILE" "$CFIP_RUN_ID" "$(cfip_reuse_config_fingerprint)" ||
-            cfip_log "Hosts synchronization failed after standalone measurement"
-        cfip_publish_result "$CFIP_SELECTED_FILE" || cfip_log "LAN result publisher failed"
-        CFIP_LAST_RESULT=success; CFIP_PHASE=done
-        remember_history
-        write_status false done success ""
-        release_lock
-        trap - EXIT INT TERM
-        jq -cn --arg runId "$CFIP_RUN_ID" --argjson eligible "$eligible" --argjson requested "$CFIP_IP_COUNT" \
-            --slurpfile selected "$CFIP_SELECTED_FILE" '{success:true,runId:$runId,best_ips:[$selected[0][].ip],eligible:$eligible,requested:$requested,degraded:($eligible<$requested),speedtestCompleted:true,last_result:"success",service:{target:"none",serviceApplied:false}}'
-        return
-    fi
     CFIP_PHASE=probing
     write_status true "$CFIP_PHASE" "$CFIP_LAST_RESULT" ""
     cfip_rill_probe_priority "$CFIP_CANDIDATES_FILE" "$CFIP_PROBE_INPUT_FILE" || cp "$CFIP_CANDIDATES_FILE" "$CFIP_PROBE_INPUT_FILE"
@@ -890,12 +648,6 @@ run_v2() {
     CFIP_MEASUREMENT_DURATION_MS=$(( $(cfip_now_millis) - CFIP_MEASUREMENT_STARTED_MS )); ((CFIP_MEASUREMENT_DURATION_MS < 0)) && CFIP_MEASUREMENT_DURATION_MS=0
     cfip_adaptive_record_run_metrics "$CFIP_ADAPTIVE_PLAN_FILE" "$CFIP_PROBED_FILE" "$CFIP_PROBE_METRICS_FILE" || cfip_log "adaptive operational metrics unavailable"
     [[ "$(cfip_deadline_remaining)" -gt 0 ]] || { fail_run "measurement timeout during target probe"; return 1; }
-    if [[ "${CFIP_OPENCLASH_BYPASS_ACTIVE:-false}" == true ]]; then
-        cfip_openclash_measurement_bypass_end || {
-            fail_run "${CFIP_OPENCLASH_BYPASS_ERROR:-temporary OpenClash measurement bypass was lost; candidate results are invalid}"
-            return 1
-        }
-    fi
     CFIP_PHASE=ranking
     cfip_native_rank "$CFIP_PROBED_FILE" "$CFIP_NATIVE_FILE" || { fail_run "native ranking failed"; return 1; }
     eligible="$(jq 'length' "$CFIP_NATIVE_FILE")"
@@ -910,59 +662,28 @@ run_v2() {
     select_assisted_candidates
     build_decision
     prepare_adaptive_final_selection
-    if [[ ( "$CFIP_MODE" == passwall && "$CFIP_STOPPED_MODE" == passwall ) || ( "$CFIP_MODE" == passwall2 && "$CFIP_STOPPED_MODE" == passwall2 ) ]]; then
-        # PassWall has no verified hot-apply path. Restore the service with its
-        # old runtime configuration before changing UCI, so a later failure can
-        # roll back persistence without needing a proxy restart.
-        restore_stopped_service_if_needed || { fail_run "PassWall measurement maintenance restart could not be verified"; return 1; }
-        [[ "$CFIP_MODE" != passwall2 ]] || CFIP_PW2_MAINTENANCE_RESTARTED=true
-    fi
-    CFIP_PHASE=applying
-    local txrc=0 holdout_json='{}'
-    cfip_txn_apply "$CFIP_MODE" "$CFIP_SELECTED_FILE" || txrc=$?
-    if ((txrc!=0)); then
-        jq -cn --argjson rc "$txrc" --argjson rolledBack "${CFIP_TXN_ROLLED_BACK:-false}" --arg recovery "${CFIP_RECOVERY_ERROR:-}" '{success:false,rc:$rc,rolledBack:$rolledBack,recoveryVerified:($recovery==""),recoveryError:(if $recovery=="" then null else $recovery end)}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE" || true
-        jq -cn --arg ip "$(jq -r '.[0].ip // empty' "$CFIP_SELECTED_FILE")" '{schemaVersion:2,candidateOutcome:"unknown",hostOutcome:"failure",censored:true,reason:"host_transaction_failed",observedIp:$ip,decisionActionId:$ip}' | cfip_atomic_write "$CFIP_OUTCOME_FILE" || true
-        finalize_adaptive_audit false
-        fail_run "apply transaction failed (rc=$txrc)"
-        return 1
-    fi
-    if [[ -n "$CFIP_STOPPED_MODE" ]]; then
-        local maintenance_service="$CFIP_STOPPED_MODE"
-        restore_stopped_service_if_needed || { fail_run "$maintenance_service maintenance restart could not be verified"; return 1; }
-        [[ "$maintenance_service" != homeproxy ]] || CFIP_HOMEPROXY_MAINTENANCE_RESTARTED=true
-    else
-        CFIP_STOPPED_MODE=""
-    fi
+    # Authoritative re-verification runs before anything is published: the
+    # addresses about to be written must still reach every configured target.
     CFIP_PHASE=verifying
     CFIP_DECISION_ACTION_ID="$(jq -r '.authorityActionId // .selectedActionId // empty' "$CFIP_DECISION_FILE")"
-    if [[ "$CFIP_MODE" != passwall && "$CFIP_MODE" != passwall2 && "$CFIP_MODE" != homeproxy ]] && ! cfip_post_apply_probe "$CFIP_SELECTED_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" "$CFIP_OUTCOME_FILE"; then
+    if ! cfip_post_apply_probe "$CFIP_SELECTED_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" "$CFIP_OUTCOME_FILE"; then
         local validation_summary
         validation_summary="$(cfip_post_apply_failure_summary "$CFIP_OUTCOME_FILE" "$CFIP_PROBE_TIMEOUT" 2>/dev/null || true)"
         cfip_rill_queue_feedback "$CFIP_DECISION_FILE" "$CFIP_OUTCOME_FILE" || true
-        rollback_active_transaction || true
-        jq -cn --argjson rolledBack "${CFIP_TXN_ROLLED_BACK:-false}" --arg recovery "${CFIP_RECOVERY_ERROR:-}" '{success:false,reason:"post_apply_probe_failed",rolledBack:$rolledBack,recoveryVerified:($recovery==""),recoveryError:(if $recovery=="" then null else $recovery end)}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+        jq -cn --arg recovery "${CFIP_RECOVERY_ERROR:-}" '{success:false,reason:"pre_publication_probe_failed",rolledBack:false,recoveryVerified:($recovery==""),recoveryError:(if $recovery=="" then null else $recovery end)}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
         finalize_adaptive_audit false
-        fail_run "post-apply validation failed${validation_summary:+: $validation_summary}"
+        fail_run "pre-publication validation failed${validation_summary:+: $validation_summary}"
         return 1
     fi
-    if [[ "$CFIP_MODE" == passwall || "$CFIP_MODE" == passwall2 || "$CFIP_MODE" == homeproxy ]]; then
-        local outcome_reason=passwall_runtime_apply_unverified
-        [[ "$CFIP_MODE" != homeproxy ]] || outcome_reason=homeproxy_runtime_egress_unverified
-        [[ "$CFIP_MODE" != passwall2 ]] || outcome_reason=passwall2_apply_pending
-        jq -cn --arg reason "$outcome_reason" '{schemaVersion:2,candidateOutcome:"unknown",hostOutcome:"unknown",censored:true,reason:$reason}' | cfip_atomic_write "$CFIP_OUTCOME_FILE" || true
-    fi
-    CFIP_TXN_STATE=HEALTH_OK
-    CFIP_MEASUREMENT_DEADLINE=0
-    if ! cfip_txn_commit; then
-        rollback_active_transaction || true
-        jq -cn --argjson committed "${CFIP_TXN_COMMITTED:-false}" --argjson rolledBack "${CFIP_TXN_ROLLED_BACK:-false}" --arg recovery "${CFIP_RECOVERY_ERROR:-}" '{success:false,reason:"transaction_commit_failed",configurationCommitted:$committed,rolledBack:$rolledBack,recoveryVerified:($recovery==""),recoveryError:(if $recovery=="" then null else $recovery end)}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+    CFIP_PHASE=applying
+    if ! cfip_hosts_publish_final "$CFIP_SELECTED_FILE" "$CFIP_RUN_ID" "$(cfip_reuse_config_fingerprint)" "$CFIP_TARGET_DOMAINS"; then
+        jq -cn --arg reason "${CFIP_HOSTS_ERROR:-hosts_publication_failed}" '{success:false,reason:$reason,rolledBack:false,recoveryVerified:true}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
         finalize_adaptive_audit false
-        fail_run "${CFIP_RECOVERY_ERROR:-transaction commit failed}"
+        fail_run "Hosts publication failed${CFIP_HOSTS_ERROR:+: $CFIP_HOSTS_ERROR}"
         return 1
     fi
-    cfip_hosts_publish_final "$CFIP_SELECTED_FILE" "$CFIP_RUN_ID" "$(cfip_reuse_config_fingerprint)" || cfip_log "Hosts synchronization failed after committed proxy transaction; proxy state remains valid"
     jq -cn '{success:true,rolledBack:false,health:"validated"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+    CFIP_MEASUREMENT_DEADLINE=0
     holdout_json="$CFIP_RUNTIME_DIR/run-$CFIP_RUN_ID/holdout.json"
     if [[ "$(jq -r '.effectiveMode // empty' "$CFIP_DECISION_FILE" 2>/dev/null)" == assisted ]]; then
         if ! cfip_rill_holdout "$CFIP_DECISION_FILE" "$CFIP_NATIVE_FILE" "$CFIP_OUTCOME_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" "$holdout_json"; then
@@ -993,43 +714,6 @@ run_v2() {
     finalize_adaptive_audit true
     CFIP_OPERATIONAL_FINAL_EVENT=full-optimize-success; CFIP_OPERATIONAL_FINAL_REASON=full_optimize_completed
     local completion_notice="" completion_result=success service_json='null'
-    if [[ "$CFIP_MODE" == openclash ]]; then
-        local apply_method=none
-        [[ "$CFIP_OPENCLASH_HOT_APPLIED" == true ]] && apply_method=file_provider_put
-        [[ "$CFIP_OPENCLASH_MAINTENANCE_RESTARTED" == true ]] && apply_method=maintenance_restart
-        [[ "$CFIP_OPENCLASH_DEFERRED" == true ]] && apply_method=deferred_until_service_start
-        service_json="$(jq -cn --argjson enabled "$CFIP_OPENCLASH_EXPECTED_ENABLED" --argjson speedtest "$CFIP_SPEEDTEST_COMPLETED" --argjson bypassUsed "${CFIP_OPENCLASH_MEASUREMENT_BYPASS_USED:-false}" --argjson nodeFileWritten "$CFIP_OPENCLASH_FILE_WRITTEN" --argjson applied "$CFIP_OPENCLASH_SERVICE_APPLIED" --argjson hotApplied "$CFIP_OPENCLASH_HOT_APPLIED" --argjson maintenanceRestarted "$CFIP_OPENCLASH_MAINTENANCE_RESTARTED" --arg method "$apply_method" --argjson deferred "$CFIP_OPENCLASH_DEFERRED" --argjson recoveryAttempted "$CFIP_OPENCLASH_RECOVERY_ATTEMPTED" --argjson recoveryVerified "${CFIP_OPENCLASH_RECOVERY_VERIFIED:-false}" '{target:"openclash",expectedEnabled:$enabled,speedtestCompleted:$speedtest,measurementBypassUsed:$bypassUsed,nodeFileWritten:$nodeFileWritten,serviceApplied:($applied and $nodeFileWritten),hotApplied:$hotApplied,maintenanceRestarted:$maintenanceRestarted,applicationMethod:$method,deferredUntilServiceStart:$deferred,recoveryAttempted:$recoveryAttempted,recoveryVerified:$recoveryVerified}')"
-        if [[ "$CFIP_OPENCLASH_DEFERRED" == true ]]; then
-            completion_result=warning
-            completion_notice="Nodes updated; OpenClash is disabled and the changes will take effect after it is started"
-            CFIP_OPERATIONAL_FINAL_EVENT=nodes-updated-service-disabled; CFIP_OPERATIONAL_FINAL_REASON=openclash_disabled_pending
-        fi
-    elif [[ "$CFIP_MODE" == passwall ]]; then
-        local maintenance_restarted=false
-        [[ "${CFIP_TXN_ORIGINAL_RUNNING:-false}" == true && "${CFIP_SPEEDTEST_COMPLETED:-false}" == true && "$CFIP_STOP_SERVICE" == true ]] && maintenance_restarted=true
-        service_json="$(jq -cn --argjson running "${CFIP_TXN_ORIGINAL_RUNNING:-false}" --argjson maintenanceRestarted "$maintenance_restarted" '{target:"passwall",configurationPersisted:true,serviceApplied:false,applyPending:true,maintenanceRestarted:$maintenanceRestarted,runtimeEgressVerified:false}')"
-        completion_result=warning
-        completion_notice="PassWall configuration was written but the running service was not hot-applied; apply it with a separately managed PassWall restart"
-        CFIP_OPERATIONAL_FINAL_EVENT=passwall-config-persisted; CFIP_OPERATIONAL_FINAL_REASON=manual_apply_pending
-    elif [[ "$CFIP_MODE" == passwall2 ]]; then
-        local pw2_maintenance=false
-        [[ "${CFIP_PW2_MAINTENANCE_RESTARTED:-false}" == true ]] && pw2_maintenance=true
-        service_json="$(jq -cn --arg node "$CFIP_PW2_TARGET_NODE" --arg candidate "$(jq -r '.[0].ip // empty' "$CFIP_SELECTED_FILE")" --argjson maintenance "$pw2_maintenance" '{target:"passwall2",configurationPersisted:true,serviceApplied:false,applyPending:true,maintenanceRestarted:$maintenance,applicationMethod:"persisted_only",updatedNodeCount:1,updatedNode:$node,appliedCandidate:$candidate,runtimeEgressVerified:false,restartCount:0}')"
-        completion_result=warning
-        completion_notice="PassWall2 UCI was persisted to one active graph leaf; the running service was not reloaded and runtime egress is unverified. The update remains pending."
-        CFIP_OPERATIONAL_FINAL_EVENT=passwall2-config-persisted; CFIP_OPERATIONAL_FINAL_REASON=manual_apply_pending
-    elif [[ "$CFIP_MODE" == homeproxy ]]; then
-        local hp_maintenance=false hp_applied=false hp_method=none hp_restart_count=0
-        [[ "${CFIP_HOMEPROXY_MAINTENANCE_RESTARTED:-false}" == true ]] && { hp_maintenance=true; hp_applied=true; hp_method=maintenance_restart; hp_restart_count=1; }
-        service_json="$(jq -cn --arg node "$CFIP_HOMEPROXY_NODE_SECTION" --arg candidate "$(jq -r '.[0].ip // empty' "$CFIP_SELECTED_FILE")" --argjson applied "$hp_applied" --argjson maintenance "$hp_maintenance" --arg method "$hp_method" --argjson restartCount "$hp_restart_count" '{target:"homeproxy",configurationPersisted:true,serviceApplied:$applied,applyPending:true,maintenanceRestarted:$maintenance,applicationMethod:$method,updatedNodeCount:1,updatedNode:$node,appliedCandidate:$candidate,runtimeEgressVerified:false,restartCount:$restartCount}')"
-        completion_result=warning
-        if [[ "$hp_maintenance" == true ]]; then
-            completion_notice="HomeProxy was restored after the configured maintenance stop and loaded the persisted node; target-domain egress remains unverified."
-        else
-            completion_notice="HomeProxy UCI was persisted; the running service was not changed. Apply the node update through a separately managed HomeProxy action."
-        fi
-        CFIP_OPERATIONAL_FINAL_EVENT=homeproxy-config-persisted; CFIP_OPERATIONAL_FINAL_REASON=manual_apply_pending
-    fi
     CFIP_LAST_RESULT="$completion_result"; CFIP_PHASE=done; CFIP_ERROR="$completion_notice"
     remember_history
     write_status false done "$completion_result" "$completion_notice"
@@ -1039,31 +723,26 @@ run_v2() {
 }
 
 cmd_status(){
-    local version="" metadata work_dir cfst_installed=false passwall_installed=false passwall_running=false openclash_installed=false openclash_running=false homeproxy_env='{}' passwall2_env='{}'
+    local version="" metadata work_dir cfst_installed=false
     # Status must stay readable even when unrelated run configuration is invalid.
     work_dir="$(uci_get cf_ip.main.work_dir "$CFIP_WORK_DIR")"; [[ -n "$work_dir" ]] || work_dir=/usr/bin
     if [[ -x "$work_dir/cfst/cfst" ]]; then
         cfst_installed=true
         version="$(cfip_cfst_version "$work_dir/cfst/cfst" 2>/dev/null || true)"
     fi
-    [[ -x "$CFIP_INIT_DIR/passwall" ]] && passwall_installed=true
-    [[ "$passwall_installed" == true ]] && cfip_service_running passwall status && passwall_running=true
-    [[ -x "$CFIP_INIT_DIR/openclash" ]] && openclash_installed=true
-    [[ "$openclash_installed" == true ]] && cfip_service_running openclash status && openclash_running=true
-    homeproxy_env="$(cfip_homeproxy_environment_json 2>/dev/null || printf '{}')"
-    passwall2_env="$(cfip_pw2_environment_json 2>/dev/null || printf '{}')"
-    metadata="$(jq -cn --arg script "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" --argjson homeproxy "$homeproxy_env" --argjson passwall2 "$passwall2_env" \
+    metadata="$(jq -cn --arg script "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" \
       --argjson tar "$(command -v tar >/dev/null 2>&1 && printf true || printf false)" \
       --argjson jq "$(command -v jq >/dev/null 2>&1 && printf true || printf false)" \
       --argjson cfst "$cfst_installed" \
-      --argjson passwall "$passwall_installed" --argjson passwallRunning "$passwall_running" \
-      --argjson openclash "$openclash_installed" --argjson openclashRunning "$openclash_running" \
-      '{script_version:$script,package_version:$packageVersion,env:({tar:$tar,jq:$jq,cfst_installed:$cfst,passwall_installed:$passwall,passwall_running:$passwallRunning,openclash_installed:$openclash,openclash_running:$openclashRunning}+$homeproxy+$passwall2)}')" || return 1
+      '{script_version:$script,package_version:$packageVersion,env:{tar:$tar,jq:$jq,cfst_installed:$cfst}}')" || return 1
     if [[ -f "$CFIP_STATUS_FILE" ]]; then
         jq -es --argjson current "$metadata" --arg version "$version" '
           if length != 1 or (.[0]|type) != "object" then error("invalid status file") else .[0] end |
           . + ($current|del(.env)) + {
-            env:((if (.env|type)=="object" then .env else {} end) + $current.env),
+            env:((if (.env|type)=="object" then .env else {} end)
+                 | del(.passwall_installed,.passwall_running,.passwall2_installed,.passwall2_running,
+                       .homeproxy_installed,.homeproxy_running,.openclash_installed,.openclash_running)
+                 + $current.env),
             cfst_version:(if $version=="" then null else $version end)
           }' "$CFIP_STATUS_FILE" || { cfip_json_error "status file is empty or invalid"; return 1; }
         return
@@ -1071,12 +750,11 @@ cmd_status(){
     jq -cn --argjson current "$metadata" --arg cfstVersion "$version" '$current + {schemaVersion:2,running:false,enabled:false,active_run:false,phase:"idle",last_result:"unknown",best_ips:[],cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),intelligence:{available:false}}'
 }
 cmd_check_env(){
-    local legacy='{}' homeproxy_env='{}' passwall2_env='{}'
+    local legacy='{}'
     if [[ -x "$CFIP_LEGACY_BIN" ]]; then legacy="$("$CFIP_LEGACY_BIN" --check-env 2>/dev/null || printf '{}')"; fi
     jq -e 'type=="object"' <<<"$legacy" >/dev/null 2>&1 || legacy='{}'
-    homeproxy_env="$(cfip_homeproxy_environment_json 2>/dev/null || printf '{}')"
-    passwall2_env="$(cfip_pw2_environment_json 2>/dev/null || printf '{}')"
-    jq -cn --argjson legacy "$legacy" --argjson homeproxy "$homeproxy_env" --argjson passwall2 "$passwall2_env" '$legacy+$homeproxy+$passwall2'
+    # Drop any leftover proxy fields a legacy helper may still report.
+    jq -cn --argjson legacy "$legacy" '$legacy | del(.passwall_installed,.passwall_running,.openclash_installed,.openclash_running,.homeproxy,.passwall2)'
 }
 cmd_version(){ jq -cn --arg script "$SCRIPT_VERSION" --arg release "$PACKAGE_RELEASE" '{success:true,version:$script,script_version:$script,package_release:$release,package_version:($script+"-r"+$release),engine_schema:2,runtime_api_version:3}'; }
 cmd_clear_log(){ mkdir -p "${CFIP_LOG_FILE%/*}"; : >"$CFIP_LOG_FILE"; rm -rf "${CFIP_RUNTIME_DIR}/log_state" 2>/dev/null || true; jq -cn '{success:true,cleared:true}'; }
@@ -1100,7 +778,7 @@ cmd_hosts_disable(){
     local empty="$CFIP_RUNTIME_DIR/hosts-empty.$$.json"
     mkdir -p "$CFIP_RUNTIME_DIR" || return 1
     printf '[]\n' >"$empty"
-    CFIP_HOSTS_ENABLED=false cfip_hosts_apply_config "$empty" 1 false "$empty" "$empty" "$empty"
+    CFIP_HOSTS_ENABLED=false cfip_hosts_apply_config "$empty" false "$empty" "$empty" "$empty"
 }
 cmd_hosts_enable(){
     local enabled="$1"
@@ -1111,13 +789,18 @@ cmd_hosts_enable(){
     cfip_hosts_status_json
 }
 cmd_hosts_configure(){
-    local input="$1" domains="$CFIP_RUNTIME_DIR/hosts-input.$$.json" normalized="$CFIP_RUNTIME_DIR/hosts-normalized.$$.json" selected="$CFIP_RUNTIME_DIR/hosts-selected.$$.json" count enabled error
+    local input="$1" domains="$CFIP_RUNTIME_DIR/hosts-input.$$.json" normalized="$CFIP_RUNTIME_DIR/hosts-normalized.$$.json" selected="$CFIP_RUNTIME_DIR/hosts-selected.$$.json" enabled error
     [[ -f "$input" && ! -L "$input" ]] || { cfip_json_error "invalid Hosts configuration"; return 1; }
-    jq -e 'type=="object" and (.domains|type)=="array" and ((.ipCount|type)=="string" or (.ipCount|type)=="number")' "$input" >/dev/null 2>&1 || { cfip_json_error "invalid Hosts configuration"; return 1; }
-    jq -c '.domains' "$input" >"$domains" || return 1
-    count="$(jq -r '.ipCount|tostring' "$input")"
+    jq -e 'type=="object" and (.domains|type)=="array"' "$input" >/dev/null 2>&1 || { cfip_json_error "invalid Hosts configuration"; return 1; }
+    # Accept both the per-binding shape ({domain,count}) and the retired shared
+    # shape ({domains:[name],ipCount}); the latter maps losslessly onto one
+    # binding per name that keeps the same count.
+    jq -c '(.ipCount // 1 | tostring) as $shared
+        | [ .domains[]
+            | if type=="object" then {domain:(.domain|tostring),count:(.count|tostring)}
+              else {domain:(.|tostring),count:$shared} end ]' "$input" >"$domains" || return 1
     enabled="$(cfip_bool "$(uci -q get cf_ip.hosts.enabled 2>/dev/null || printf 0)")"
-    if cfip_hosts_configure "$domains" "$domains" "$count" "$enabled" "$normalized" "$selected"; then
+    if cfip_hosts_configure "$domains" "$domains" "$enabled" "$normalized" "$selected"; then
         rm -f "$domains" "$normalized" "$selected"; cfip_hosts_status_json
     else
         error="${CFIP_HOSTS_ERROR:-hosts_configuration_failed}"; rm -f "$domains" "$normalized" "$selected"
@@ -1189,104 +872,6 @@ cmd_rill_reset(){
     jq -cn --arg generation "$actual" --arg quarantine "$quarantine" '{success:true,reset:true,previousStateGeneration:($generation|tonumber),quarantinedState:(if $quarantine=="" then null else $quarantine end)}'
 }
 
-backup_id_valid(){ [[ "${1:-}" =~ ^[0-9]{14}([.][A-Za-z0-9_-]+)*$ ]]; }
-cfip_openclash_capture_backup_context(){
-    if cfip_openclash_capture_runtime; then
-        cfip_openclash_resolve_provider_target
-        return $?
-    fi
-    local enabled config
-    enabled="$(uci -q get openclash.config.enable 2>/dev/null)" || enabled=""
-    [[ "$enabled" == 0 ]] || { CFIP_OPENCLASH_SERVICE_ERROR="OpenClash runtime identity unavailable"; return 1; }
-    config="$(uci -q get openclash.config.config_path 2>/dev/null)" || config=""
-    cfip_managed_openclash_config_safe "$config" || { CFIP_OPENCLASH_SERVICE_ERROR="disabled OpenClash main config path is unavailable or unsafe"; return 1; }
-    CFIP_OPENCLASH_RUNTIME_CONFIG="$config"; CFIP_OPENCLASH_RUNTIME_ID=""
-    cfip_openclash_resolve_provider_target
-}
-cmd_oc_list_backups(){
-    load_config aux >/dev/null || return 1
-    if ! cfip_openclash_capture_backup_context; then
-        # Listing is read-only and must stay usable before OpenClash is
-        # configured. With OpenClash disabled there is no captured provider
-        # target, so there is nothing to enumerate yet.
-        local enabled
-        enabled="$(uci -q get openclash.config.enable 2>/dev/null)" || enabled=""
-        if [[ "$enabled" != 1 ]]; then
-            jq -cn '{success:true,backups:[]}'
-            return 0
-        fi
-        cfip_json_error "${CFIP_OPENCLASH_SERVICE_ERROR:-OpenClash file provider unavailable}"
-        return 1
-    fi
-    local config="$CFIP_OPENCLASH_TARGET_CONFIG" file id size timestamp
-    local -a backups=()
-    shopt -s nullglob
-    for file in "$config".bak.*; do
-        [ -f "$file" ] || continue
-        id="${file#${config}.bak.}"; backup_id_valid "$id" || continue
-        size="$(wc -c <"$file" 2>/dev/null || printf 0)"
-        timestamp="$(date -r "$file" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || printf '%s' "$id")"
-        backups+=("$(jq -cn --arg id "$id" --arg file "$file" --arg timestamp "$timestamp" --argjson size "$size" '{id:$id,file:$file,timestamp:$timestamp,size:$size}')")
-    done
-    shopt -u nullglob
-    if ((${#backups[@]})); then
-        printf '%s\n' "${backups[@]}" | jq -s --arg config "$config" '{success:true,config:$config,backups:sort_by(.timestamp)|reverse}'
-    else
-        jq -cn --arg config "$config" '{success:true,config:$config,backups:[]}'
-    fi
-}
-cmd_oc_restore_backup(){
-    load_config aux >/dev/null || return 1
-    cfip_openclash_capture_backup_context || { cfip_json_error "${CFIP_OPENCLASH_SERVICE_ERROR:-OpenClash file provider unavailable}"; return 1; }
-    local id="${1:-}" config="$CFIP_OPENCLASH_TARGET_CONFIG" backup pre file
-    backup_id_valid "$id" || { cfip_json_error "invalid backup id"; return 1; }
-    backup="$config.bak.$id"
-    if [ ! -f "$backup" ]; then
-        backup=""
-        shopt -s nullglob
-        for file in "$config.bak.$id".*; do [ -f "$file" ] && { backup="$file"; break; }; done
-        shopt -u nullglob
-    fi
-    [ -n "$backup" ] && [ -f "$backup" ] || { cfip_json_error "backup not found: $id"; return 1; }
-    [ -f "$config" ] || { cfip_json_error "OpenClash config not found"; return 1; }
-    if ! cfip_openclash_provider_document_valid "$backup" || ! cfip_openclash_provider_expected_names "$backup" >/dev/null; then
-        cfip_json_error "backup is not a provider-only document; legacy whole-config backups cannot be restored through the provider API"
-        return 1
-    fi
-    CFIP_MODE=openclash; CFIP_RUN_ID="$(cfip_generate_run_id)"; CFIP_SPEEDTEST_COMPLETED=false
-    cfip_txn_prepare openclash || { cfip_json_error "${CFIP_RECOVERY_ERROR:-${CFIP_OPENCLASH_SERVICE_ERROR:-failed to snapshot OpenClash config}}"; return 1; }
-    cfip_openclash_check_before_write || { sync_recovery_failure "${CFIP_OPENCLASH_SERVICE_ERROR:-OpenClash state changed}"; return 1; }
-    if ! cfip_txn_publish_openclash "$backup" pre-restore; then
-        sync_recovery_failure "${CFIP_OPENCLASH_SERVICE_ERROR:-failed to stage and publish restored config}"; return 1
-    fi
-    pre="$CFIP_TXN_BACKUP_FILE"
-    if [[ "$CFIP_OPENCLASH_EXPECTED_ENABLED" == 1 && "$CFIP_OPENCLASH_DEFERRED" != true ]]; then
-        if ! cfip_openclash_provider_refresh; then
-            cfip_txn_rollback openclash >/dev/null 2>&1 || true
-            cfip_json_error "${CFIP_OPENCLASH_SERVICE_ERROR:-OpenClash backup hot refresh failed; rollback was attempted without restart}"
-            return 1
-        fi
-        CFIP_OPENCLASH_SERVICE_APPLIED=true
-    fi
-    cfip_txn_commit || { sync_recovery_failure "backup restore commit failed"; return 1; }
-    jq -cn --arg restored "$backup" --arg pre "$pre" --argjson deferred "$CFIP_OPENCLASH_DEFERRED" --argjson applied "$CFIP_OPENCLASH_SERVICE_APPLIED" '{success:true,restored_from:$restored,pre_restore_backup:$pre,nodeFileWritten:true,serviceApplied:$applied,deferredUntilServiceStart:$deferred,last_result:(if $deferred then "warning" else "success" end),warning:(if $deferred then "Nodes updated; OpenClash is disabled and the changes will take effect after it is started" else null end)}'
-}
-cmd_oc_delete_backup(){
-    load_config aux >/dev/null || return 1
-    cfip_openclash_capture_backup_context || { cfip_json_error "${CFIP_OPENCLASH_SERVICE_ERROR:-OpenClash file provider unavailable}"; return 1; }
-    local id="${1:-}" config="$CFIP_OPENCLASH_TARGET_CONFIG" file
-    backup_id_valid "$id" || { cfip_json_error "invalid backup id"; return 1; }
-    local found=false
-    shopt -s nullglob
-    for file in "$config.bak.$id" "$config.bak.$id".*; do
-        [ -f "$file" ] || continue
-        found=true
-        rm -f "$file" || { shopt -u nullglob; cfip_json_error "failed to delete backup"; return 1; }
-    done
-    shopt -u nullglob
-    [ "$found" = true ] || { cfip_json_error "backup not found: $id"; return 1; }
-    jq -cn --arg id "$id" '{success:true,deleted:$id}'
-}
 cmd_source_refresh(){ load_config aux >/dev/null || return 1; CFIP_RUN_ID="$(cfip_generate_run_id)"; local d="$CFIP_RUNTIME_DIR/source-refresh-$CFIP_RUN_ID"; mkdir -p "$d"; CFIP_INPUT_POOL_FILE="$d/input-pool.json"; CFIP_CANDIDATE_INPUT_FILE="$d/cfst-input.txt"; CFIP_SOURCE_STATUS_FILE="$CFIP_RUNTIME_DIR/source-status.json"; cfip_prepare_candidate_pool "$CFIP_INPUT_POOL_FILE" "$CFIP_CANDIDATE_INPUT_FILE" "$CFIP_SOURCE_STATUS_FILE" || { cfip_json_error "no candidate IPs available"; rm -rf "$d"; return 1; }; jq -cn --argjson count "$(jq 'length' "$CFIP_INPUT_POOL_FILE")" --argjson sources "$(cat "$CFIP_SOURCE_STATUS_FILE")" '{success:true,candidate_count:$count,sources:$sources}'; rm -rf "$d"; }
 cmd_self_update(){ jq -cn '{success:false,error:"deprecated",message:"2.x application code is package-managed; upgrade via IPK/APK release"}'; return 1; }
 cmd_validate_config(){
@@ -1295,110 +880,8 @@ cmd_validate_config(){
         cfip_json_error "invalid staged candidate"
         return 1
     fi
-    CFIP_VALIDATE_CANDIDATE_JSON="$candidate" load_config save && jq -cn --arg mode "$CFIP_MODE" --arg schedule "$CFIP_CRON_INTERVAL" '{success:true,valid:true,mode:$mode,cron_interval:$schedule}'
+    CFIP_VALIDATE_CANDIDATE_JSON="$candidate" load_config save && jq -cn --arg schedule "$CFIP_CRON_INTERVAL" --arg domains "$CFIP_TARGET_DOMAINS" --argjson hostsEnabled "$CFIP_HOSTS_ENABLED" '{success:true,valid:true,cron_interval:$schedule,validation_domains:($domains|split(",")|map(select(length>0))),hosts_enabled:$hostsEnabled}'
 }
-cmd_sync(){
-    local mode="$1" txrc=0 restart_count=0
-    load_config >/dev/null || return 1
-    [[ "$mode" == passwall || "$mode" == passwall2 || "$mode" == openclash || "$mode" == homeproxy ]] || { cfip_json_error "invalid sync target"; return 1; }
-    CFIP_MODE="$mode"
-    case "$mode" in
-      passwall) CFIP_TARGET_DOMAINS="$(cfip_normalize_domain_list "$CFIP_PASSWALL_TARGET_DOMAIN")" || { cfip_json_error "invalid PassWall target_domain"; return 1; } ;;
-      openclash) CFIP_TARGET_DOMAINS="$(cfip_normalize_domain_list "$CFIP_OPENCLASH_TARGET_DOMAIN")" || { cfip_json_error "invalid OpenClash target_domain"; return 1; }; restart_count=0 ;;
-      homeproxy) CFIP_TARGET_DOMAINS="$(cfip_homeproxy_normalize_domain "$CFIP_HOMEPROXY_TARGET_DOMAIN")" || { cfip_json_error "invalid HomeProxy target_domain"; return 1; } ;;
-      passwall2) CFIP_TARGET_DOMAINS="$(cfip_pw2_normalize_target "$CFIP_PASSWALL2_TARGET_DOMAIN")" || { cfip_json_error "invalid PassWall2 target_domain"; return 1; } ;;
-    esac
-    [[ -f "$CFIP_STATUS_FILE" ]] || { cfip_json_error "no status"; return 1; }
-    init_run_paths
-    jq '[.best_ips[]?|{ip:.,family:(if contains(":") then "ipv6" else "ipv4" end)}]' "$CFIP_STATUS_FILE" >"$CFIP_SELECTED_FILE"
-    CFIP_MEASUREMENT_STARTED_AT="$(cfip_monotonic_seconds)"; CFIP_MEASUREMENT_DEADLINE=$((CFIP_MEASUREMENT_STARTED_AT+CFIP_MEASUREMENT_TIMEOUT))
-    cfip_txn_prepare "$mode" || { cfip_json_error "${CFIP_RECOVERY_ERROR:-${CFIP_OPENCLASH_SERVICE_ERROR:-failed to snapshot proxy configuration}}"; return 1; }
-    cfip_txn_apply "$mode" "$CFIP_SELECTED_FILE" || txrc=$?
-    if ((txrc!=0)); then CFIP_STOPPED_MODE=""; jq -cn --argjson rc "$txrc" --argjson rolledBack "${CFIP_TXN_ROLLED_BACK:-false}" --arg recovery "${CFIP_RECOVERY_ERROR:-}" '{success:false,error:"sync transaction failed",rc:$rc,rolledBack:$rolledBack,recoveryVerified:($recovery=="")}' ; return 1; fi
-    CFIP_STOPPED_MODE=""
-    if [[ "$mode" != passwall && "$mode" != passwall2 && "$mode" != homeproxy ]] && ! cfip_post_apply_probe "$CFIP_SELECTED_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" "$CFIP_OUTCOME_FILE"; then cfip_txn_rollback "$mode" >/dev/null 2>&1 || true; jq -cn --arg detail "$(cfip_post_apply_failure_summary "$CFIP_OUTCOME_FILE" "$CFIP_PROBE_TIMEOUT" 2>/dev/null || true)" --arg recovery "${CFIP_RECOVERY_ERROR:-}" --argjson rolledBack "${CFIP_TXN_ROLLED_BACK:-false}" '{success:false,error:("sync post-apply validation failed"+(if $detail=="" then "" else ": "+$detail end)),rolledBack:$rolledBack,recoveryVerified:($recovery=="")}' ; return 1; fi
-    if [[ "$mode" == passwall ]]; then jq -cn '{schemaVersion:2,candidateOutcome:"unknown",hostOutcome:"unknown",censored:true,reason:"passwall_runtime_apply_unverified"}' | cfip_atomic_write "$CFIP_OUTCOME_FILE" || true; fi
-    if [[ "$mode" == homeproxy ]]; then jq -cn '{schemaVersion:2,candidateOutcome:"unknown",hostOutcome:"unknown",censored:true,reason:"homeproxy_apply_pending"}' | cfip_atomic_write "$CFIP_OUTCOME_FILE" || true; fi
-    if [[ "$mode" == passwall2 ]]; then jq -cn '{schemaVersion:2,candidateOutcome:"unknown",hostOutcome:"unknown",censored:true,reason:"passwall2_apply_pending"}' | cfip_atomic_write "$CFIP_OUTCOME_FILE" || true; fi
-    CFIP_MEASUREMENT_DEADLINE=0
-    if ! cfip_txn_commit; then cfip_txn_rollback "$mode" >/dev/null 2>&1 || true; jq -cn --arg recovery "${CFIP_RECOVERY_ERROR:-}" --argjson rolledBack "${CFIP_TXN_ROLLED_BACK:-false}" '{success:false,error:"sync transaction commit failed",rolledBack:$rolledBack,recoveryVerified:($recovery=="")}' ; return 1; fi
-    if [[ "$mode" == passwall ]]; then
-        jq -cn --arg mode "$mode" '{success:true,synced:$mode,configurationPersisted:true,serviceApplied:false,applyPending:true,last_result:"warning",warning:"PassWall has no verified hot-apply path; the running service was not restarted",restartCount:0}'
-    elif [[ "$mode" == passwall2 ]]; then
-        jq -cn --arg mode "$mode" --arg node "$CFIP_PW2_TARGET_NODE" --arg ip "$(jq -r '.[0].ip // empty' "$CFIP_SELECTED_FILE")" '{success:true,synced:$mode,configurationPersisted:true,serviceApplied:false,applyPending:true,updatedNodeCount:1,updatedNode:$node,appliedCandidate:$ip,runtimeEgressVerified:false,last_result:"warning",warning:"Only the top candidate was persisted to one active PassWall2 graph leaf; the service was not reloaded or restarted",restartCount:0}'
-    elif [[ "$mode" == homeproxy ]]; then
-        jq -cn --arg mode "$mode" --arg section "$CFIP_HOMEPROXY_NODE_SECTION" --arg ip "$(jq -r '.[0].ip // empty' "$CFIP_SELECTED_FILE")" '{success:true,synced:$mode,configurationPersisted:true,serviceApplied:false,applyPending:true,updatedNodeCount:1,updatedNode:$section,appliedCandidate:$ip,runtimeEgressVerified:false,last_result:"warning",warning:"Only the active HomeProxy main node was updated to the top candidate; the service was not changed",restartCount:0}'
-    elif [[ "$CFIP_OPENCLASH_DEFERRED" == true ]]; then
-        jq -cn --arg mode "$mode" '{success:true,synced:$mode,configurationPersisted:true,serviceApplied:false,applyPending:true,applicationMethod:"deferred_until_service_start",last_result:"warning",warning:"OpenClash is disabled; provider changes take effect when it starts",restartCount:0}'
-    else
-        jq -cn --arg mode "$mode" --argjson applied "${CFIP_OPENCLASH_SERVICE_APPLIED:-false}" --argjson hot "${CFIP_OPENCLASH_HOT_APPLIED:-false}" --argjson restarts "$restart_count" '{success:true,synced:$mode,serviceApplied:$applied,hotApplied:$hot,maintenanceRestarted:false,applicationMethod:(if $hot then "file_provider_put" else "none" end),health:"validated",restartCount:$restarts}'
-    fi
-}
-cmd_sync_explicit(){
-    local mode="$1" external_selected="${2:-}" txrc=0
-    CFIP_SPEEDTEST_COMPLETED=false; CFIP_OPENCLASH_EXPECTED_ENABLED=""; CFIP_OPENCLASH_INITIAL_RUNNING=false; CFIP_OPENCLASH_INITIAL_HEALTHY=false; CFIP_OPENCLASH_DEFERRED=false; CFIP_OPENCLASH_CF_STOPPED=false; CFIP_OPENCLASH_RECOVERY_ATTEMPTED=false; CFIP_OPENCLASH_RECOVERY_VERIFIED=false; CFIP_OPENCLASH_RESTART_ATTEMPTS=0; CFIP_OPENCLASH_FILE_WRITTEN=false; CFIP_OPENCLASH_SERVICE_APPLIED=false; CFIP_OPENCLASH_HOT_APPLIED=false; CFIP_OPENCLASH_MAINTENANCE_RESTARTED=false; CFIP_OPENCLASH_SERVICE_ERROR=""; CFIP_RECOVERY_ERROR=""
-    load_config >/dev/null || return 1
-    [[ "$mode" == passwall || "$mode" == passwall2 || "$mode" == openclash || "$mode" == homeproxy ]] || { cfip_json_error "invalid sync target"; return 1; }
-    [[ -n "$external_selected" || -f "$CFIP_STATUS_FILE" ]] || { cfip_json_error "no status"; return 1; }
-    CFIP_MODE="$mode"
-    case "$mode" in
-      passwall) CFIP_TARGET_DOMAINS="$(cfip_normalize_domain_list "$CFIP_PASSWALL_TARGET_DOMAIN")" || { cfip_json_error "invalid or empty PassWall target_domain"; return 1; } ;;
-      openclash) [[ -f "$CFIP_OPENCLASH_CONFIG" ]] || { cfip_json_error "OpenClash config not found"; return 1; }; CFIP_TARGET_DOMAINS="$(cfip_normalize_domain_list "$CFIP_OPENCLASH_TARGET_DOMAIN")" || { cfip_json_error "invalid or empty OpenClash target_domain"; return 1; } ;;
-      homeproxy) CFIP_TARGET_DOMAINS="$(cfip_homeproxy_normalize_domain "$CFIP_HOMEPROXY_TARGET_DOMAIN")" || { cfip_json_error "invalid HomeProxy target_domain"; return 1; } ;;
-      passwall2) CFIP_TARGET_DOMAINS="$(cfip_pw2_normalize_target "$CFIP_PASSWALL2_TARGET_DOMAIN")" || { cfip_json_error "invalid PassWall2 target_domain"; return 1; } ;;
-    esac
-    init_run_paths
-    if [[ -n "$external_selected" ]]; then
-        [[ "$mode" == openclash && -f "$external_selected" && ! -L "$external_selected" ]] || { cfip_json_error "invalid external OpenClash selection"; return 1; }
-        jq -e 'type=="array" and length>0 and length<=64 and all(.[]; type=="object" and (.ip|type)=="string" and (.family=="ipv4" or .family=="ipv6") and .family==(if (.ip|contains(":")) then "ipv6" else "ipv4" end)) and ([.[].ip]|unique|length)==length' "$external_selected" >/dev/null 2>&1 || { cfip_json_error "external selection is malformed or contains duplicate candidates"; return 1; }
-        while IFS= read -r ip; do cfip_ip_family "$ip" >/dev/null || { cfip_json_error "external selection contains an invalid IP"; return 1; }; done < <(jq -r '.[].ip' "$external_selected")
-        cp "$external_selected" "$CFIP_SELECTED_FILE" || { cfip_json_error "failed to snapshot external OpenClash selection"; return 1; }
-    else
-        jq '[.best_ips[]?|{ip:.,family:(if contains(":") then "ipv6" else "ipv4" end)}]' "$CFIP_STATUS_FILE" >"$CFIP_SELECTED_FILE"
-    fi
-    CFIP_MEASUREMENT_STARTED_AT="$(cfip_monotonic_seconds)"; CFIP_MEASUREMENT_DEADLINE=$((CFIP_MEASUREMENT_STARTED_AT+CFIP_MEASUREMENT_TIMEOUT))
-    cfip_txn_prepare "$mode" || { cfip_json_error "${CFIP_RECOVERY_ERROR:-${CFIP_OPENCLASH_SERVICE_ERROR:-failed to snapshot proxy configuration}}"; return 1; }
-    if [[ -n "$external_selected" ]]; then
-        [[ "$CFIP_OPENCLASH_RUNTIME_CONFIG" == "$CFIP_BRIDGE_EXPECTED_CONFIG" ]] || { CFIP_OPENCLASH_SERVICE_ERROR="active OpenClash config does not match the standalone script config"; sync_recovery_failure "$CFIP_OPENCLASH_SERVICE_ERROR"; return 1; }
-    fi
-    if [[ "$mode" == openclash ]]; then
-        CFIP_OPENCLASH_RESTART_ATTEMPTS=0
-    fi
-    cfip_txn_apply "$mode" "$CFIP_SELECTED_FILE" || txrc=$?
-    if ((txrc!=0)); then sync_recovery_failure "sync transaction failed (rc=$txrc)"; return 1; fi
-    CFIP_STOPPED_MODE=""
-    if [[ "$mode" != passwall && "$mode" != passwall2 && "$mode" != homeproxy ]] && ! cfip_post_apply_probe "$CFIP_SELECTED_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" "$CFIP_OUTCOME_FILE"; then sync_recovery_failure "sync post-apply validation failed$(cfip_post_apply_failure_summary "$CFIP_OUTCOME_FILE" "$CFIP_PROBE_TIMEOUT" 2>/dev/null | sed 's/^/: /')"; return 1; fi
-    if [[ "$mode" == passwall ]]; then jq -cn '{schemaVersion:2,candidateOutcome:"unknown",hostOutcome:"unknown",censored:true,reason:"passwall_runtime_apply_unverified"}' | cfip_atomic_write "$CFIP_OUTCOME_FILE" || true; fi
-    if [[ "$mode" == homeproxy ]]; then jq -cn '{schemaVersion:2,candidateOutcome:"unknown",hostOutcome:"unknown",censored:true,reason:"homeproxy_apply_pending"}' | cfip_atomic_write "$CFIP_OUTCOME_FILE" || true; fi
-    if [[ "$mode" == passwall2 ]]; then jq -cn '{schemaVersion:2,candidateOutcome:"unknown",hostOutcome:"unknown",censored:true,reason:"passwall2_apply_pending"}' | cfip_atomic_write "$CFIP_OUTCOME_FILE" || true; fi
-    CFIP_MEASUREMENT_DEADLINE=0
-    if ! cfip_txn_commit; then sync_recovery_failure "sync transaction commit failed"; return 1; fi
-    if [[ "$mode" == openclash && "$CFIP_OPENCLASH_DEFERRED" == true ]]; then
-        jq -cn --arg message "Nodes updated; OpenClash is disabled and the changes will take effect after it is started" --argjson best "$(jq '[.[].ip]' "$CFIP_SELECTED_FILE")" '{success:true,synced:"openclash",speedtestCompleted:false,nodeFileWritten:true,serviceApplied:false,hotApplied:false,maintenanceRestarted:false,applicationMethod:"deferred_until_service_start",serviceState:"disabled_pending",best_ips:$best,last_result:"warning",warning:$message,restartCount:0}'
-    elif [[ "$mode" == openclash ]]; then
-        jq -cn --arg mode "$mode" --argjson applied "${CFIP_OPENCLASH_SERVICE_APPLIED:-true}" --argjson hot "${CFIP_OPENCLASH_HOT_APPLIED:-false}" --argjson deferred "${CFIP_OPENCLASH_DEFERRED:-false}" --argjson fileWritten "${CFIP_OPENCLASH_FILE_WRITTEN:-true}" --argjson restarts "${CFIP_OPENCLASH_RESTART_ATTEMPTS:-0}" '{success:true,synced:$mode,speedtestCompleted:false,nodeFileWritten:$fileWritten,serviceApplied:($applied and $fileWritten),hotApplied:$hot,maintenanceRestarted:false,applicationMethod:(if $deferred then "deferred_until_service_start" elif $hot then "file_provider_put" else "none" end),serviceState:(if $deferred then "disabled_pending" else "running_verified" end),health:"validated",last_result:(if $deferred then "warning" else "success" end),restartCount:$restarts}'
-    elif [[ "$mode" == homeproxy ]]; then
-        jq -cn --arg mode "$mode" --arg section "$CFIP_HOMEPROXY_NODE_SECTION" --arg ip "$(jq -r '.[0].ip // empty' "$CFIP_SELECTED_FILE")" '{success:true,synced:$mode,speedtestCompleted:false,configurationPersisted:true,serviceApplied:false,applyPending:true,updatedNodeCount:1,updatedNode:$section,appliedCandidate:$ip,runtimeEgressVerified:false,last_result:"warning",warning:"Only the active HomeProxy main node was updated to the top candidate; the service was not changed",restartCount:0}'
-    elif [[ "$mode" == passwall2 ]]; then
-        jq -cn --arg mode "$mode" --arg node "$CFIP_PW2_TARGET_NODE" --arg ip "$(jq -r '.[0].ip // empty' "$CFIP_SELECTED_FILE")" '{success:true,synced:$mode,speedtestCompleted:false,configurationPersisted:true,serviceApplied:false,applyPending:true,updatedNodeCount:1,updatedNode:$node,appliedCandidate:$ip,runtimeEgressVerified:false,last_result:"warning",warning:"Only the top candidate was persisted to one active PassWall2 graph leaf; the service was not reloaded or restarted",restartCount:0}'
-    else
-        jq -cn --arg mode "$mode" '{success:true,synced:$mode,configurationPersisted:true,serviceApplied:false,applyPending:true,last_result:"warning",warning:"PassWall has no verified hot-apply path; the running service was not restarted",restartCount:0}'
-    fi
-}
-cmd_apply_selected_bridge(){
-    local selected="$1" mode="$2" expected_config="$3" expected_domains="$4" expected_suffix="$5" expected_transport="$6" domains
-    [[ "$mode" == openclash && "$expected_config" == /* && -f "$expected_config" && ! -L "$expected_config" ]] || { cfip_json_error "invalid standalone OpenClash bridge context"; return 1; }
-    [[ -f "$selected" && ! -L "$selected" ]] || { cfip_json_error "invalid external OpenClash selection"; return 1; }
-    jq -e 'type=="array" and length>0 and length<=64 and all(.[]; type=="object" and (.ip|type)=="string" and (.family=="ipv4" or .family=="ipv6") and .family==(if (.ip|contains(":")) then "ipv6" else "ipv4" end)) and ([.[].ip]|unique|length)==length' "$selected" >/dev/null 2>&1 || { cfip_json_error "external selection is malformed or contains duplicate candidates"; return 1; }
-    load_config >/dev/null || return 1
-    domains="$(cfip_normalize_domain_list "$expected_domains")" || { cfip_json_error "invalid standalone OpenClash target domain"; return 1; }
-    [[ "$domains" == "$(cfip_normalize_domain_list "$CFIP_OPENCLASH_TARGET_DOMAIN")" ]] || { cfip_json_error "standalone and packaged OpenClash target domains differ"; return 1; }
-    [[ "$expected_suffix" == "$CFIP_OPENCLASH_NAME_SUFFIX" ]] || { cfip_json_error "standalone and packaged OpenClash name suffixes differ"; return 1; }
-    [[ "$expected_transport" == "$CFIP_OPENCLASH_TRANSPORT_FILTER" ]] || { cfip_json_error "standalone and packaged OpenClash transport filters differ"; return 1; }
-    CFIP_MODE=openclash; CFIP_TARGET_DOMAINS="$domains"; CFIP_BRIDGE_EXPECTED_CONFIG="$expected_config"
-    cmd_sync_explicit openclash "$selected"
-}
-
 cmd_refresh_env(){ [[ -x "$CFIP_LEGACY_BIN" ]] && "$CFIP_LEGACY_BIN" --refresh-env || cmd_check_env; }
 cmd_write_status(){
     load_config aux >/dev/null || return 1
@@ -1473,21 +956,14 @@ to_cron(){
 }
 
 usage(){ cat <<'EOF_U'
-Usage: cf-ip-auto [--run|--status|--check-env|--validate-config|--version|--read-log|--clear-log|--ip-history|--download-cfst|--source-status|--source-registry|--source-refresh|--publisher-status|--adaptive-status|--rill-self-check|--rill-diagnostics|--rill-reset [GENERATION]|--self-update|--sync MODE|--apply-selected FILE openclash CONFIG DOMAIN SUFFIX TRANSPORT|--write-status|--mark-stopped|--to-cron INTERVAL [CUSTOM]]
+Usage: cf-ip-auto [--run|--status|--check-env|--validate-config|--version|--read-log|--clear-log|--ip-history|--download-cfst|--source-status|--source-registry|--source-refresh|--publisher-status|--adaptive-status|--rill-self-check|--rill-diagnostics|--rill-reset [GENERATION]|--self-update|--write-status|--mark-stopped|--to-cron INTERVAL [CUSTOM]]
 EOF_U
 }
 
-cmd_sync(){ run_locked_entry true cmd_sync_explicit "$@"; }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-    if [[ "${1:-}" == "--apply-selected" ]]; then
-        shift
-        if (($# != 6)); then cfip_json_error "--apply-selected requires FILE MODE CONFIG DOMAIN SUFFIX TRANSPORT"; exit 2; fi
-        run_locked_entry true cmd_apply_selected_bridge "$@"
-        exit $?
-    fi
     action=""; arg=""; arg2=""; no_delay=false
-    while (($#)); do case "$1" in --run) action=run ;; --status) action=status ;; --check-env) action=check-env ;; --refresh-env) action=refresh-env ;; --validate-config) action=validate-config; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --version) action=version ;; --read-log) action=read-log ;; --clear-log) action=clear-log ;; --ip-history) action=ip-history ;; --download-cfst) action=download-cfst ;; --source-status) action=source-status ;; --source-registry) action=source-registry ;; --source-refresh) action=source-refresh ;; --publisher-status) action=publisher-status ;; --hosts-status) action=hosts-status ;; --hosts-sync) action=hosts-sync ;; --hosts-enable) action=hosts-enable; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --hosts-configure) action=hosts-configure ;; --hosts-disable) action=hosts-disable ;; --adaptive-status) action=adaptive-status ;; --rill-self-check) action=rill-self-check ;; --rill-diagnostics) action=rill-diagnostics ;; --rill-reset) action=rill-reset; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --self-update) action=self-update ;; --oc-list-backups) action=oc-list-backups ;; --oc-restore-backup) action=oc-restore-backup; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --oc-delete-backup) action=oc-delete-backup; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --write-status) action=write-status ;; --write-status-held) action=write-status-held ;; --mark-stopped) action=mark-stopped ;; --mark-stopped-held) action=mark-stopped-held ;; --no-delay) no_delay=true ;; --sync) action=sync; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --to-cron) action=to-cron; if (($# > 1)); then shift; arg="${1:-}"; fi; if (($# > 1)); then shift; arg2="${1:-}"; fi ;; -h|--help) usage; exit 0 ;; *) cfip_json_error "unexpected argument: $1"; exit 2 ;; esac; shift; done
+    while (($#)); do case "$1" in --run) action=run ;; --status) action=status ;; --check-env) action=check-env ;; --refresh-env) action=refresh-env ;; --validate-config) action=validate-config; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --version) action=version ;; --read-log) action=read-log ;; --clear-log) action=clear-log ;; --ip-history) action=ip-history ;; --download-cfst) action=download-cfst ;; --source-status) action=source-status ;; --source-registry) action=source-registry ;; --source-refresh) action=source-refresh ;; --publisher-status) action=publisher-status ;; --hosts-status) action=hosts-status ;; --hosts-sync) action=hosts-sync ;; --hosts-enable) action=hosts-enable; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --hosts-configure) action=hosts-configure ;; --hosts-disable) action=hosts-disable ;; --adaptive-status) action=adaptive-status ;; --rill-self-check) action=rill-self-check ;; --rill-diagnostics) action=rill-diagnostics ;; --rill-reset) action=rill-reset; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --self-update) action=self-update ;; --write-status) action=write-status ;; --write-status-held) action=write-status-held ;; --mark-stopped) action=mark-stopped ;; --mark-stopped-held) action=mark-stopped-held ;; --no-delay) no_delay=true ;; --to-cron) action=to-cron; if (($# > 1)); then shift; arg="${1:-}"; fi; if (($# > 1)); then shift; arg2="${1:-}"; fi ;; -h|--help) usage; exit 0 ;; *) cfip_json_error "unexpected argument: $1"; exit 2 ;; esac; shift; done
     [[ "$no_delay" == true ]] && CFIP_SKIP_STARTUP_DELAY=true
-    case "$action" in run|'') run_v2 ;; status) cmd_status ;; check-env) cmd_check_env ;; refresh-env) run_locked_entry false cmd_refresh_env ;; validate-config) cmd_validate_config "$arg" ;; version) cmd_version ;; read-log) cfip_read_log_json ;; clear-log) run_locked_entry false cmd_clear_log ;; ip-history) cmd_ip_history ;; download-cfst) run_locked_entry false cmd_download_cfst ;; source-status) cmd_source_status ;; source-registry) cmd_source_registry ;; source-refresh) run_locked_entry false cmd_source_refresh ;; publisher-status) cmd_publisher_status ;; hosts-status) cmd_hosts_status ;; hosts-sync) cmd_hosts_sync ;; hosts-enable) run_locked_entry false cmd_hosts_enable "$arg" ;; hosts-configure) arg="$(mktemp "${TMPDIR:-/tmp}/cfip-hosts-input.XXXXXX")" || exit 1; cat >"$arg" || exit 1; if run_locked_entry false cmd_hosts_configure "$arg"; then rc=0; else rc=$?; fi; rm -f "$arg"; exit "$rc" ;; hosts-disable) run_locked_entry false cmd_hosts_disable ;; adaptive-status) cmd_adaptive_status ;; rill-self-check) cmd_rill_self_check ;; rill-diagnostics) cmd_rill_diagnostics ;; rill-reset) run_locked_entry false cmd_rill_reset "$arg" ;; self-update) cmd_self_update ;; oc-list-backups) cmd_oc_list_backups "$arg" ;; oc-restore-backup) run_locked_entry false cmd_oc_restore_backup "$arg" ;; oc-delete-backup) run_locked_entry false cmd_oc_delete_backup "$arg" ;; sync) cmd_sync "$arg" ;; write-status) run_locked_entry false cmd_write_status ;; write-status-held) cmd_write_status ;; mark-stopped) run_locked_entry false cmd_mark_stopped ;; mark-stopped-held) cmd_mark_stopped ;; to-cron) to_cron "$arg" "$arg2" ;; *) usage; exit 2 ;; esac
+    case "$action" in run|'') run_v2 ;; status) cmd_status ;; check-env) cmd_check_env ;; refresh-env) run_locked_entry false cmd_refresh_env ;; validate-config) cmd_validate_config "$arg" ;; version) cmd_version ;; read-log) cfip_read_log_json ;; clear-log) run_locked_entry false cmd_clear_log ;; ip-history) cmd_ip_history ;; download-cfst) run_locked_entry false cmd_download_cfst ;; source-status) cmd_source_status ;; source-registry) cmd_source_registry ;; source-refresh) run_locked_entry false cmd_source_refresh ;; publisher-status) cmd_publisher_status ;; hosts-status) cmd_hosts_status ;; hosts-sync) cmd_hosts_sync ;; hosts-enable) run_locked_entry false cmd_hosts_enable "$arg" ;; hosts-configure) arg="$(mktemp "${TMPDIR:-/tmp}/cfip-hosts-input.XXXXXX")" || exit 1; cat >"$arg" || exit 1; if run_locked_entry false cmd_hosts_configure "$arg"; then rc=0; else rc=$?; fi; rm -f "$arg"; exit "$rc" ;; hosts-disable) run_locked_entry false cmd_hosts_disable ;; adaptive-status) cmd_adaptive_status ;; rill-self-check) cmd_rill_self_check ;; rill-diagnostics) cmd_rill_diagnostics ;; rill-reset) run_locked_entry false cmd_rill_reset "$arg" ;; self-update) cmd_self_update ;; write-status) run_locked_entry false cmd_write_status ;; write-status-held) cmd_write_status ;; mark-stopped) run_locked_entry false cmd_mark_stopped ;; mark-stopped-held) cmd_mark_stopped ;; to-cron) to_cron "$arg" "$arg2" ;; *) usage; exit 2 ;; esac
 fi

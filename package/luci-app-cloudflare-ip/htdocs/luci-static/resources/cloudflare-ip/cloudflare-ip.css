@@ -20,11 +20,6 @@
 .cfi-log-area.is-loading { font-style: italic; }
 .cfi-log-area.is-error { font-weight: bold; }
 .cfi-rill-diagnostics-loading { font-style: italic; }
-#view .cfi-hosts-domain-input {
-	width: 100%;
-	max-width: 48rem;
-	box-sizing: border-box;
-}
 #view .cfi-hosts-mappings {
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
@@ -32,6 +27,42 @@
 /* The manual sync action is a native cbi-value row, not a replacement save bar.
  * Only keep the long label from being clipped inside its native button. */
 #view .cfi-hosts-sync-button { white-space: normal; height: auto; }
+
+/* ===== Hosts status block and binding table =====
+ * Layout only: the three status items are ordinary info items inside one
+ * native section, and the table uses native header/row/cell classes. No theme
+ * name, colour, radius, height or shadow is set here - the theme owns skins. */
+#view .cbi-hosts-page .cfi-hosts-status-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 1em;
+	margin-block: .75em;
+}
+#view .cbi-hosts-page .cfi-hosts-status-item { min-width: 0; }
+#view .cbi-hosts-page .cfi-hosts-status-value,
+#view .cbi-hosts-page .cfi-hosts-row-meta {
+	display: flex; flex-wrap: wrap; align-items: baseline; gap: .35em .6em;
+}
+#view .cbi-hosts-page .cfi-hosts-status-key { margin-block-end: .35em; }
+#view .cbi-hosts-page .cfi-hosts-ip-list { overflow-wrap: anywhere; }
+#view .cbi-hosts-page .cfi-hosts-domain input { max-width: 100%; min-width: 0; }
+#view .cbi-hosts-page .cfi-hosts-mappings { max-height: 18rem; overflow: auto; }
+/* The empty-state row is one message, not a data cell: it must keep the full
+ * row width in both the desktop table layout and the stacked mobile layout,
+ * where the theme otherwise sizes a lone cell like a column. */
+#view .cbi-hosts-page .cfi-hosts-binding-table tr.placeholder > .td {
+	display: block; width: 100%; box-sizing: border-box;
+}
+@media (max-width: 768px) {
+	#view .cbi-hosts-page .cfi-hosts-status-grid { grid-template-columns: minmax(0, 1fr); gap: .65em; }
+	#view .cbi-hosts-page .cfi-hosts-status-item {
+		display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); gap: .5em;
+	}
+	#view .cbi-hosts-page .cfi-hosts-status-key { margin-block-end: 0; }
+}
+@media (max-width: 1024px) {
+	#view .cbi-hosts-page .cfi-hosts-binding-table .cfi-hosts-count { min-width: 8em; }
+}
 #maincontent #cfi-rill-diagnostics > h3 {
 	margin-bottom: calc(var(--spacing, .25rem) * 4);
 }
@@ -96,7 +127,6 @@
 
 /* ===== 原生表格滚动容器（例外 E21） ===== */
 .cfi-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.cfi-backup-list-scroll { max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; }
 /* 主题可能把 section 内的表格拉出容器（Vantage 用负侧边距把表格加宽，并带
  * !important），滚动容器会把这截裁掉：首列内边距被吃掉，单元格贴着卡片左缘，
  * 还多出一段横向滚动。容器内的表格把宽度和负边距交回容器。 */
@@ -105,7 +135,6 @@
 	margin-left: 0 !important;
 	margin-right: 0 !important;
 }
-#maincontent .cfi-table-scroll > table.cfi-openclash-backup-table { margin-bottom: 0 !important; }
 .cfi-table-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
 .cfi-source-status-table-wrap { margin-top: calc(var(--spacing, .25rem) * 3); }
 .cfi-inline-link { margin-block: calc(var(--spacing, .25rem) * 3) 0; }
@@ -118,8 +147,7 @@
 
 @media screen and (max-width: 1279px) {
 	/* Keep all plugin routes discoverable on narrow screens. The native LuCI
-	 * strip otherwise clips later tabs when a page is opened directly. The
-	 * installed OpenClash/PassWall forms need the full set visible below 1280px. */
+	 * strip otherwise clips later tabs when a page is opened directly. */
 	#tabmenu ul.tabs { flex-wrap: wrap; overflow-x: visible; }
 }
 
@@ -130,10 +158,6 @@
  * 被 V8 判为裁切；容器内把负边距收回。 */
 @media screen and (max-width: 600px) {
 	.cfi-table-scroll > table.table .tr { margin: 0; }
-	.cfi-backup-list-scroll { max-height: min(30rem, 75vh); }
-	/* Stacked LuCI cells already display each column's data-title. Hide this
-	 * narrow table header so its three headings do not collide above the rows. */
-	#maincontent .cfi-openclash-backup-table > thead { display: none; }
 }
 
 /* LuCI's mobile table layout already labels each stacked data cell. Keep the
@@ -141,7 +165,8 @@
  * visual flow where the four desktop columns are collapsed into two mobile
  * label/value pairs. The default header cells otherwise concatenate at 320px. */
 @media screen and (max-width: 700px) {
-#maincontent .cfi-source-status-table > thead {
+#maincontent .cfi-source-status-table > thead,
+#maincontent .cfi-hosts-binding-table > thead {
 		position: absolute;
 		width: 1px;
 		height: 1px;

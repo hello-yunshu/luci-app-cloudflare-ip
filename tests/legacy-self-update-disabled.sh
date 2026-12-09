@@ -34,10 +34,10 @@ cat >"$TMP/bin/uci" <<EOF
 case "\$3" in
   cf_ip.main.enabled) printf '%s\n' 1 ;;
   cf_ip.main.mode) printf '%s\n' passwall ;;
+  cf_ip.main.stop_service) printf '%s\n' 0 ;;
   cf_ip.main.ip_count) printf '%s\n' 1 ;;
   cf_ip.main.ip_type) printf '%s\n' ipv4 ;;
   cf_ip.main.speedtest_protocol) printf '%s\n' tcp ;;
-  cf_ip.main.stop_service) printf '%s\n' 0 ;;
   cf_ip.main.startup_delay) printf '%s\n' '' ;;
   cf_ip.main.auto_update) printf '%s\n' 1 ;;
   cf_ip.main.self_update_url) printf '%s\n' 'https://legacy.example/update.sh' ;;
@@ -46,6 +46,7 @@ case "\$3" in
   cf_ip.main.verbose) printf '%s\n' 0 ;;
   cf_ip.main.work_dir) printf '%s\n' '$TMP/blocked/work' ;;
   cf_ip.main.cron_interval) printf '%s\n' 6h ;;
+  cf_ip.main.validation_domains) printf '%s\n' example.com ;;
   cf_ip.passwall.target_domain) printf '%s\n' example.com ;;
   *) exit 0 ;;
 esac

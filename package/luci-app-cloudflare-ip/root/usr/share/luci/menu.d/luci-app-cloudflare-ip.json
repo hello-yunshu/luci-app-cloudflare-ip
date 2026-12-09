@@ -70,57 +70,5 @@
 			"type": "view",
 			"path": "cloudflare-ip/diagnostics"
 		}
-	},
-	"admin/services/cf_ip/openclash": {
-		"title": "OpenClash",
-		"order": 30,
-		"action": {
-			"type": "view",
-			"path": "cloudflare-ip/openclash"
-		},
-		"depends": {
-			"fs": {
-				"/etc/init.d/openclash": "executable"
-			}
-		}
-	},
-	"admin/services/cf_ip/passwall": {
-		"title": "PassWall",
-		"order": 40,
-		"action": {
-			"type": "view",
-			"path": "cloudflare-ip/passwall"
-		},
-		"depends": {
-			"fs": {
-				"/etc/init.d/passwall": "executable"
-			}
-		}
-	},
-	"admin/services/cf_ip/passwall2": {
-		"title": "PassWall2",
-		"order": 42,
-		"action": {
-			"type": "view",
-			"path": "cloudflare-ip/passwall2"
-		},
-		"depends": {
-			"fs": {
-				"/etc/init.d/passwall2": "executable"
-			}
-		}
-	},
-	"admin/services/cf_ip/homeproxy": {
-		"title": "HomeProxy",
-		"order": 45,
-		"action": {
-			"type": "view",
-			"path": "cloudflare-ip/homeproxy"
-		},
-		"depends": {
-			"fs": {
-				"/etc/init.d/homeproxy": "executable"
-			}
-		}
 	}
 }

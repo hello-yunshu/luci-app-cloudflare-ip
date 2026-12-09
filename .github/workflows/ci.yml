@@ -35,12 +35,9 @@ jobs:
         run: |
           set -euo pipefail
           bash tests/build-real-uci.sh "$RUNNER_TEMP/real-uci"
-          # Later contract steps (e.g. passwall2 persistence) require the same
-          # real libuci CLI, so publish its path for the rest of the job.
+          # Harness self-check: the isolated libuci CLI must behave like the
+          # packaged one before the UCI-dependent contracts below rely on it.
           echo "UCI_REAL_BIN=$RUNNER_TEMP/real-uci/uci-build/uci" >> "$GITHUB_ENV"
-          UCI_REAL_BIN="$RUNNER_TEMP/real-uci/uci-build/uci" bash tests/passwall-real-uci-rollback.sh
-          UCI_REAL_BIN="$RUNNER_TEMP/real-uci/uci-build/uci" bash tests/passwall-real-uci-faults.sh
-          UCI_REAL_BIN="$RUNNER_TEMP/real-uci/uci-build/uci" python3 tests/transaction-kill-journal.py
       - name: Shell syntax and lint
         shell: bash
         run: |
@@ -69,7 +66,6 @@ jobs:
           python3 tests/build-version-policy.py
           python3 tests/qualification-artifact-download.py
           python3 tests/stable-review.py
-          python3 tests/proxy-upstream-policy.py
           bash tests/release-channel-contract.sh
           bash tests/v2-prerelease-workflow-contract.sh
           bash tests/immutable-tag-contract.sh
@@ -111,38 +107,11 @@ jobs:
           python3 tests/apk-ownership-preflight.py
           python3 tests/package-prerm-failures.py
           bash tests/package-lifecycle.sh
-          bash tests/v2-transaction.sh
-          bash tests/openclash-rollback-external-conflict.sh
-          bash tests/openclash-transaction-write-failure.sh
-          bash tests/openclash-render-isolation.sh
-          bash tests/openclash-review-regressions.sh
-          bash tests/openclash-controller-credentials.sh
-          bash tests/openclash-document-boundary.sh
-          bash tests/openclash-async-startup.sh
-          bash tests/openclash-transform-unsupported.sh
-          bash tests/openclash-transform-section.sh
-          bash tests/openclash-yaml-boundary.sh
-          bash tests/openclash-readback-positive.sh
-          bash tests/openclash-restore-publication.sh
-          bash tests/openclash-pending-uci.sh
-          bash tests/openclash-restore-validation.sh
-          bash tests/openclash-service-guard.sh
-          bash tests/openclash-dns-maintenance-lease.sh
-          bash tests/openclash-provider-transaction.sh
-          bash tests/openclash-measurement-bypass.sh
-          bash tests/openclash-cfst-bypass-runner.sh
-          bash tests/passwall-measurement-policy.sh
-          bash tests/homeproxy-persistence-contract.sh
-          bash tests/passwall2-persistence-contract.sh
-          bash tests/standalone-passwall-policy.sh
           bash tests/observe-candidate-resolve.sh
-          bash tests/openclash-suffix-contract.sh
           bash tests/v2-candidate-budget.sh
           bash tests/v2-cfst-exact-input.sh
           bash tests/v2-measurement-deadline.sh
-          bash tests/service-running-timeout.sh
           bash tests/status-running-timeout.sh
-          bash tests/passwall-running-probe.sh
           bash tests/monotonic-deadline.sh
           bash tests/external-operation-timeout-tree.sh
           bash tests/watchdog-timer-cleanup.sh
@@ -194,7 +163,6 @@ jobs:
           bash tests/luci-staged-validation.sh
           bash tests/aux-rpc-disabled.sh
           bash tests/log-rotation.sh
-          bash tests/openclash-empty-fields.sh
           bash tests/installed-routing-contract.sh
           bash tests/disabled-cron-contract.sh
           bash tests/init-cron-preservation.sh
@@ -238,42 +206,24 @@ jobs:
           python3 -B tests/qualified-rill-artifacts.py
           jq empty docs/plans/rill/drift-decision.json
           bash tests/recovery-deadline.sh
-          bash tests/sync-single-restart.sh
-          bash tests/sync-stop-failure-cleanup.sh
           python3 tests/run-early-failure-status.py
           python3 tests/rpc-run-acknowledgement.py
           python3 tests/rpc-failure-matrix.py
           bash tests/rpc-readonly-policy.sh
           node tests/luci-refresh-error.cjs
           node tests/luci-status-observation.cjs
-          node tests/luci-overview-proxy-detection.cjs
-          node tests/luci-overview-apply-failure.cjs
+          node tests/luci-runtime-management-contract.cjs
           node tests/luci-view-bindings.cjs
           node tests/luci-runtime-action-busy.cjs
           node tests/rill-runtime-update-timeout.cjs
           node tests/luci-raw-error-contract.cjs
-          bash tests/openclash-rpc-contract.sh
-          bash tests/openclash-legacy-service-guard.sh
-          bash tests/openclash-reload-settle.sh
-          bash tests/openclash-external-selected-bridge.sh
-          bash tests/standalone-openclash-apply-guard.sh
-          bash tests/openclash-url-migration.sh
-          bash tests/openclash-ruby-precheck.sh
-          node tests/openclash-ruby-precheck.cjs
           bash tests/legacy-self-update-disabled.sh
           bash tests/package-uhttpd-boundary.sh
           python3 tests/writer-lock-recovery.py
           bash tests/shared-writer-lock.sh
           bash tests/status-stop-contract.sh
-          bash tests/transaction-commit-failure.sh
-          bash tests/transaction-prepare-faults.sh
-          bash tests/openclash-intended-mapping-negative.sh
           bash tests/security-contract.sh
           bash tests/cron-contract.sh
-          bash tests/transaction-signal-rollback.sh
-          bash tests/signal-child-tree-rollback.sh
-          bash tests/transaction-hard-deadline.sh
-          bash tests/openclash-protocol-eligibility.sh
           bash tests/rill-disabled-noexec.sh
           bash tests/rill-status-timeout.sh
           bash tests/scheduler-deterministic.sh
@@ -281,7 +231,6 @@ jobs:
           bash tests/special-address-contract.sh
           bash tests/ipv6-prefix-contract.sh
           bash tests/no-delay-contract.sh
-          bash tests/service-state-preservation.sh
           bash tests/semantic-config-validation.sh
           bash tests/adaptive-preprobe-feature-contract.sh
           bash tests/adaptive-scheduler-deterministic.sh
@@ -385,10 +334,7 @@ jobs:
       - name: Run 1.8.3 preservation contracts
         run: |
           set -euo pipefail
-          bash tests/openclash-xhttp-filter.sh
-          bash tests/openclash-protocol-matrix.sh
           bash tests/regex-ip-suffix.sh
-          bash tests/passwall-managed.sh
           bash tests/security-contract.sh
           for test in tests/legacy/*.sh; do
             case "$test" in *_helpers.sh) continue;; esac
@@ -1031,7 +977,6 @@ jobs:
       - name: RPC and LuCI dispatch contracts
         run: |
           set -euo pipefail
-          bash tests/legacy/rpc-roundtrip.sh
           bash tests/legacy/luci-static-contract.sh
           jq empty package/luci-app-cloudflare-ip/root/usr/share/luci/menu.d/luci-app-cloudflare-ip.json
           jq empty package/luci-app-cloudflare-ip/root/usr/share/rpcd/acl.d/luci-app-cloudflare-ip.json

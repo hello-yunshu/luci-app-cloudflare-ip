@@ -18,7 +18,6 @@ case "${1:-}" in
     get)
         case "${2:-}" in
             cf_ip.main.enabled) printf '0' ;;
-            cf_ip.main.mode) printf 'passwall' ;;
             cf_ip.main.ip_count) printf '4' ;;
             cf_ip.main.ip_type) printf 'ipv4' ;;
             cf_ip.main.speedtest_protocol) printf 'tcp' ;;
@@ -27,7 +26,6 @@ case "${1:-}" in
             cf_ip.main.speedtest_tll) printf '40' ;;
             cf_ip.main.speedtest_threads) printf '200' ;;
             cf_ip.main.speedtest_ping_count) printf '3' ;;
-            cf_ip.main.stop_service) printf '1' ;;
             cf_ip.main.work_dir) printf '%s' "/usr/bin" ;;
             cf_ip.main.cron_interval) printf '6h' ;;
             cf_ip.main.candidate_budget) printf '128' ;;
@@ -46,7 +44,7 @@ case "${1:-}" in
             cf_ip.main.reuse_loss_limit) printf '0.25' ;;
             cf_ip.main.reuse_ttfb_limit) printf '3000' ;;
             cf_ip.main.reuse_total_limit) printf '5000' ;;
-            cf_ip.passwall.target_domain) printf 'one.example' ;;
+            cf_ip.main.validation_domains) printf 'one.example' ;;
             cf_ip.rill.enabled) printf '0' ;;
             cf_ip.rill.mode) printf 'shadow' ;;
             cf_ip.rill.runtime) printf '/usr/bin/rill-runtime' ;;
@@ -91,36 +89,30 @@ for file in files:
 PY_SNAPSHOT
 }
 
-# A fresh/disabled installation has no proxy target yet. Saving it must not
-# require a runnable proxy, while enabling or actually running still must.
+# A fresh/disabled installation has no verification domain yet. Saving it must
+# not require one, while enabling or actually running still must.
 before_disabled_validation="$(snapshot_state)"
-for mode in passwall openclash; do
-    domain_key="cf_ip.${mode}.target_domain"
-    candidate="$(jq -cn --arg mode "$mode" --arg key "$domain_key" '{"cf_ip.main.enabled":"0","cf_ip.main.mode":$mode,($key):"","cf_ip.openclash.config":"/etc/openclash/config/config.yaml"}')"
-    disabled="$($BIN --validate-config "$candidate")" || { echo "disabled $mode save wrongly requires configured proxy: $disabled" >&2; exit 1; }
-    jq -e '.success == true and .valid == true' <<<"$disabled" >/dev/null
-    enabled="$(jq '. + {"cf_ip.main.enabled":"1"}' <<<"$candidate")"
-    if "$BIN" --validate-config "$enabled" >/dev/null 2>&1; then
-        echo "enabled $mode without proxy configuration was accepted" >&2; exit 1
-    fi
-    malformed="$(jq --arg key "$domain_key" '. + {($key):"bad;domain"}' <<<"$candidate")"
-    if "$BIN" --validate-config "$malformed" >/dev/null 2>&1; then
-        echo "disabled $mode malformed target was accepted" >&2; exit 1
-    fi
-    for action in --run --sync; do
-        args=("$action"); [[ "$action" == --sync ]] && args+=("$mode")
-        strict="$(CFIP_VALIDATE_CANDIDATE_JSON="$candidate" "$BIN" "${args[@]}" 2>&1)" && {
-            echo "actual $action accepted incomplete $mode configuration" >&2; exit 1
-        }
-        grep -Eq 'target_domain|OpenClash config not found' <<<"$strict"
-    done
-done
+absent="$(jq -cn '{"cf_ip.main.enabled":"0","cf_ip.main.validation_domains":""}')"
+disabled="$($BIN --validate-config "$absent")" || { echo "disabled save wrongly requires a verification domain: $disabled" >&2; exit 1; }
+jq -e '.success == true and .valid == true and (.validation_domains|length) == 0' <<<"$disabled" >/dev/null
+enabled="$(jq '. + {"cf_ip.main.enabled":"1"}' <<<"$absent")"
+if "$BIN" --validate-config "$enabled" >/dev/null 2>&1; then
+    echo 'enabled service without a verification domain was accepted' >&2; exit 1
+fi
+malformed="$(jq '. + {"cf_ip.main.validation_domains":"bad;domain"}' <<<"$absent")"
+if "$BIN" --validate-config "$malformed" >/dev/null 2>&1; then
+    echo 'disabled service with a malformed verification domain was accepted' >&2; exit 1
+fi
+strict="$(CFIP_VALIDATE_CANDIDATE_JSON="$absent" "$BIN" --run 2>&1)" && {
+    echo 'an actual run accepted a configuration without a verification domain' >&2; exit 1
+}
+grep -Eq 'validation_domains' <<<"$strict"
 [[ "$before_disabled_validation" == "$(snapshot_state)" ]] || { echo 'disabled validation/execution refusal changed persisted state' >&2; exit 1; }
-echo 'disabled staged settings permit absent proxies; enable/run and malformed targets remain rejected'
+echo 'disabled staged settings permit an absent verification domain; enable/run and malformed domains remain rejected'
 
 before_validation="$(snapshot_state)"
-staged="$($BIN --validate-config '{"cf_ip.passwall.target_domain":"two.example"}')"
-jq -e '.success == true and .valid == true' <<<"$staged" >/dev/null
+staged="$($BIN --validate-config '{"cf_ip.main.validation_domains":"two.example"}')"
+jq -e '.success == true and .valid == true and .validation_domains == ["two.example"]' <<<"$staged" >/dev/null
 after_validation="$(snapshot_state)"
 if [[ "$before_validation" != "$after_validation" ]]; then
     echo 'staged validation changed persisted Rill state or lineage' >&2

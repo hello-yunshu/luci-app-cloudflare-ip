@@ -8,7 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 RPC = Path(os.environ.get('CFIP_TEST_RPC', ROOT/'package/luci-app-cloudflare-ip/root/usr/libexec/rpcd/cf_ip'))
-METHODS = ['status','validate-config','check-env','refresh-env','speedtest-status','read-log','clear-log','ip-history','download-cfst','source-status','source-registry','source-refresh','publisher-status','adaptive-status','rill-self-check','rill-diagnostics','rill-reset','self-update','sync','oc-list-backups','oc-restore-backup','oc-delete-backup']
+METHODS = ['status','validate-config','check-env','refresh-env','speedtest-status','read-log','clear-log','ip-history','download-cfst','source-status','source-registry','source-refresh','publisher-status','adaptive-status','rill-self-check','rill-diagnostics','rill-reset','self-update']
 failures = []
 with tempfile.TemporaryDirectory(prefix='cfip-rpc-failure-') as directory:
     tmp = Path(directory)

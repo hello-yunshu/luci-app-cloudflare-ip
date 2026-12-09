@@ -11,6 +11,10 @@ CHANGED=false
 [ -f "$CONFIG" ] || exit 0
 # shellcheck source=common.sh
 . "${CFIP_LIB_DIR:-/usr/libexec/cf-ip}/common.sh"
+# Only the Hosts alias validator is reused here; sourcing the library is
+# side-effect free and keeps migration and runtime on one normaliser.
+# shellcheck source=hosts.sh
+. "${CFIP_LIB_DIR:-/usr/libexec/cf-ip}/hosts.sh"
 
 ensure_backup() {
     local stamp
@@ -29,6 +33,14 @@ set_value() {
     ensure_backup || return 1
     uci -q set "$key=$new" || return 1
     printf '%s\t%s\t%s\n' "$key" "$old" "$new" >>"$BACKUP_DIR/changes.tsv"
+    CHANGED=true
+}
+
+# Record a mutation that is not a simple `key=value` assignment.
+record_change() {
+    local key="$1" from="$2" to="$3"
+    ensure_backup || return 1
+    printf '%s\t%s\t%s\n' "$key" "$from" "$to" >>"$BACKUP_DIR/changes.tsv"
     CHANGED=true
 }
 
@@ -66,7 +78,6 @@ normalize_runtime_channel() {
 normalize_path cf_ip.rill.runtime /usr/bin/rill-runtime cfip_managed_runtime_path_safe
 normalize_path cf_ip.rill.state_file /etc/cf_ip/rill-state.json cfip_managed_rill_state_safe
 normalize_path cf_ip.main.work_dir /usr/bin cfip_managed_work_dir_safe
-normalize_path cf_ip.openclash.config /etc/openclash/config/config.yaml cfip_managed_openclash_config_safe
 normalize_runtime_channel
 
 # Keep values accepted by the legacy engine within the new safety bounds.
@@ -107,10 +118,42 @@ normalize_enum() {
 }
 normalize_enum cf_ip.main.ip_type "ipv4 ipv6 both" ipv4
 normalize_enum cf_ip.main.speedtest_protocol "tcp http" tcp
-normalize_enum cf_ip.main.mode "passwall passwall2 openclash homeproxy none" passwall
 normalize_enum cf_ip.main.source_policy "balanced official-heavy history-heavy diversity-heavy community-heavy" balanced
 normalize_enum cf_ip.main.adaptive_measurement_mode "off shadow guarded" shadow
 normalize_enum cf_ip.rill.mode "off shadow assisted" shadow
+
+# The real verification targets used to live in the selected proxy section.
+# Read exactly that section - never scan a proxy package's configuration - and
+# carry a valid target_domain list forward into the independent setting.
+legacy_mode="$(uci -q get cf_ip.main.mode 2>/dev/null)" || legacy_mode=""
+targets="$(uci -q get cf_ip.main.validation_domains 2>/dev/null)" || targets=""
+# Write the carried targets as a UCI list, one domain per entry: the LuCI field
+# is a DynamicList and a single comma-joined option would render as one row.
+write_domain_list() {
+    local key="$1" from="$2" words="$3" domain rc=0
+    ensure_backup || return 1
+    uci -q delete "$key" 2>/dev/null || true
+    for domain in ${words//,/ }; do
+        uci -q add_list "$key=$domain" || { rc=1; break; }
+    done
+    if ((rc != 0)); then
+        uci -q revert cf_ip 2>/dev/null || true
+        return 1
+    fi
+    record_change "$key" "$from" "${words//,/ }" || return 1
+}
+case "$legacy_mode" in
+    passwall|passwall2|openclash|homeproxy)
+        if [[ -z "$(cfip_normalize_domain_list "$targets" 2>/dev/null || true)" ]]; then
+            legacy_target="$(uci -q get "cf_ip.$legacy_mode.target_domain" 2>/dev/null)" || legacy_target=""
+            carried="$(cfip_normalize_domain_list "$legacy_target" 2>/dev/null || true)"
+            if [[ -n "$carried" ]]; then
+                write_domain_list cf_ip.main.validation_domains "$targets" "$carried"
+                targets="$carried"
+            fi
+        fi
+        ;;
+esac
 
 # Legacy values that would fail the new start validator.
 startup="$(uci -q get cf_ip.main.startup_delay 2>/dev/null)" || startup=""
@@ -174,7 +217,84 @@ fi
 if ! uci -q get cf_ip.hosts >/dev/null; then
     set_value cf_ip.hosts "" hosts || exit 1
     set_value cf_ip.hosts.enabled "" 0 || exit 1
-    set_value cf_ip.hosts.ip_count "" 1 || exit 1
+fi
+
+# The single shared `hosts.ip_count` cannot express per-domain counts. The old
+# list maps losslessly onto one binding per domain that keeps the same count,
+# including the historic `all` intent; conflicting duplicates cannot exist in a
+# UCI list, so nothing is guessed here. The old fields are only deleted once the
+# binding list has been persisted, and the upgrade backup still holds the
+# original bytes.
+migrate_hosts_bindings() {
+    local raw count binding=() domain norm seen rc=0 entry
+    [ -n "$(uci -q get cf_ip.hosts.binding 2>/dev/null || true)" ] && return 0
+    raw="$(uci -q get cf_ip.hosts.domains 2>/dev/null)" || raw=""
+    count="$(uci -q get cf_ip.hosts.ip_count 2>/dev/null)" || count=""
+    [[ "$count" =~ ^[1-9][0-9]*$ || "$count" == all ]] || count=1
+    if [ -z "$raw" ]; then
+        # No usable legacy list: retire the retired field so one active source
+        # remains, without inventing a binding.
+        uci -q delete cf_ip.hosts.ip_count 2>/dev/null && record_change cf_ip.hosts.ip_count "$count" "<deleted>" || true
+        return 0
+    fi
+    seen=" "
+    for domain in $raw; do
+        norm="$(cfip_hosts_normalize_one "$domain" 2>/dev/null)" || {
+            case $? in
+                2) continue ;;
+                *) logger -t cf_ip -p daemon.warn "dropped invalid legacy Hosts alias: $domain"; continue ;;
+            esac
+        }
+        [ -n "$norm" ] || continue
+        case "$seen" in *" $norm "*) continue ;; esac
+        seen="$seen$norm "
+        binding+=("$norm=$count")
+        ((${#binding[@]} <= CFIP_HOSTS_MAX_DOMAINS)) || { logger -t cf_ip -p daemon.warn "legacy Hosts alias list is longer than ${CFIP_HOSTS_MAX_DOMAINS}; the rest was dropped"; break; }
+    done
+    if ((${#binding[@]} == 0)); then
+        # Every legacy alias was refused by the validator. Writing an empty
+        # binding list and deleting the old fields would silently discard what
+        # the user typed, so keep the original list for a later correction.
+        logger -t cf_ip -p daemon.warn "legacy Hosts aliases were all invalid; keeping the original list instead of writing an empty binding set"
+        return 0
+    fi
+    ensure_backup || return 1
+    uci -q delete cf_ip.hosts.binding 2>/dev/null || true
+    for entry in "${binding[@]}"; do
+        uci -q add_list "cf_ip.hosts.binding=$entry" || { rc=1; break; }
+    done
+    if [ "$rc" -ne 0 ]; then
+        logger -t cf_ip -p daemon.err "failed to persist migrated Hosts bindings; keeping the legacy fields"
+        uci -q revert cf_ip 2>/dev/null || true
+        return 1
+    fi
+    record_change "cf_ip.hosts.binding" "$raw" "${binding[*]}" || return 1
+    uci -q delete cf_ip.hosts.domains 2>/dev/null || true
+    uci -q delete cf_ip.hosts.ip_count 2>/dev/null || true
+    return 0
+}
+migrate_hosts_bindings || exit 1
+
+# The four proxy sections and their two dead main options have no remaining
+# consumer. The original values stay readable in the upgrade backup.
+for key in cf_ip.main.stop_service cf_ip.main.mode cf_ip.passwall cf_ip.passwall2 cf_ip.homeproxy cf_ip.openclash; do
+    uci -q get "$key" >/dev/null 2>&1 || continue
+    old_value="$(uci -q get "$key" 2>/dev/null)" || old_value=""
+    ensure_backup || exit 1
+    uci -q delete "$key" || exit 1
+    printf '%s\t%s\t%s\n' "$key" "$old_value" "<deleted>" >>"$BACKUP_DIR/changes.tsv"
+    CHANGED=true
+done
+
+# A scheduled run without real verification targets could only publish
+# unverified candidates, so it is paused instead of silently downgraded. The
+# user re-enables it after configuring main.validation_domains.
+if [[ "$(cfip_bool "$(uci -q get cf_ip.main.enabled 2>/dev/null)")" == true ]]; then
+    targets="$(uci -q get cf_ip.main.validation_domains 2>/dev/null)" || targets=""
+    if [[ -z "$(cfip_normalize_domain_list "$targets" 2>/dev/null || true)" ]]; then
+        set_value cf_ip.main.enabled "1" "0"
+        logger -t cf_ip -p daemon.warn "cf_ip paused: set the real verification domains (main.validation_domains) and re-enable it"
+    fi
 fi
 
 # Restore the publisher section when the package manager keeps an older config.

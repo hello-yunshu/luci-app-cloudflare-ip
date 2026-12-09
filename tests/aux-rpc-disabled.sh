@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Auxiliary/read-only RPCs must work before a proxy is configured.
+# Auxiliary/read-only RPCs must work before anything is configured.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
@@ -10,14 +10,11 @@ cat >"$TMP/bin/uci" <<'UCI'
 args="$*"
 case "$args" in
   *"get cf_ip.main.enabled"*) echo 0 ;;
-  *"get cf_ip.main.mode"*) echo passwall ;;
+  *"get cf_ip.main.validation_domains"*) echo "" ;;
   *"get cf_ip.main.ip_count"*) echo 4 ;;
   *"get cf_ip.main.ip_type"*) echo ipv4 ;;
   *"get cf_ip.main.speedtest_protocol"*) echo tcp ;;
   *"get cf_ip.main.work_dir"*) echo /usr/bin ;;
-  *"get cf_ip.passwall.target_domain"*) echo "" ;;
-  *"get cf_ip.openclash.config"*) echo /etc/openclash/config/config.yaml ;;
-  *"get openclash.config.enable"*) echo 0 ;;
   *"get cf_ip.rill.enabled"*) echo 0 ;;
   *"get cf_ip.rill.state_file"*) echo /etc/cf_ip/rill-state.json ;;
   *"show cf_ip.main.builtin_sources"*) echo "cf_ip.main.builtin_sources=cloudflare-official-v4" ;;
@@ -40,5 +37,6 @@ run_cli --publisher-status | jq -e 'has("state")' >/dev/null
 run_cli --adaptive-status | jq -e '.success==true' >/dev/null
 run_cli --rill-diagnostics | jq -e '.success==true and .runtime.state=="disabled" and .runtime.protocolChannel==null and (.runtime.packageChannel|type=="string")' >/dev/null
 run_cli --rill-self-check | jq -e '.success==false and .status.state=="disabled" and .status.protocolChannel==null and (.status.packageChannel|type=="string")' >/dev/null
-run_cli --oc-list-backups | jq -e '.success==true' >/dev/null
-echo 'PASS auxiliary RPCs work with disabled/unconfigured proxy'
+# Hosts-backed auxiliary RPCs must answer too, even before any run happened.
+run_cli --hosts-status | jq -e '.success==true and .state=="disabled" and .canSync==false' >/dev/null
+echo 'PASS auxiliary RPCs work with the engine disabled and no verification domain configured'

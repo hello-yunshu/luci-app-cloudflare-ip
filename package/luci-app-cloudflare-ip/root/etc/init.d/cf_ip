@@ -247,12 +247,12 @@ reload_service() {
 
 validate_cf_ip() {
 	uci_validate_section cf_ip service main \
-		'enabled:bool' 'mode:string' 'ip_count:uinteger' \
+		'enabled:bool' 'ip_count:uinteger' 'validation_domains:string' \
 		'ip_type:string' 'speedtest_protocol:string' \
 		'speedtest_cfcolo:string' 'speedtest_dn:uinteger' \
 		'speedtest_dt:uinteger' 'speedtest_threads:uinteger' \
 		'speedtest_ping_count:uinteger' \
-		'speedtest_tll:uinteger' 'speedtest_tl:uinteger' 'stop_service:bool' \
+		'speedtest_tll:uinteger' 'speedtest_tl:uinteger' \
 		'startup_delay:string' 'auto_update:bool' \
 		'self_update_url:string' 'download_retries:uinteger' \
 		'download_retry_delay:uinteger' 'github_mirror:string' \
@@ -264,14 +264,6 @@ validate_cf_ip() {
 		'reuse_enabled:bool' 'max_full_optimize_interval:uinteger' \
 		'reuse_validation_timeout:uinteger' 'reuse_loss_limit:string' \
 		'reuse_ttfb_limit:uinteger' 'reuse_total_limit:uinteger'
-
-	uci_validate_section cf_ip passwall passwall \
-		'target_domain:string' 'name_suffix:string'
-
-	uci_validate_section cf_ip openclash openclash \
-		'config:string' 'target_domain:string' \
-		'name_suffix:string' 'transport_filter:string' \
-		'backup_count:uinteger'
 
 	uci_validate_section cf_ip rill rill \
 		'enabled:bool' 'mode:string' 'runtime:string' \

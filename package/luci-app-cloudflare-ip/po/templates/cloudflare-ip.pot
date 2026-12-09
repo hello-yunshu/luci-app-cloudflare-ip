@@ -781,84 +781,7 @@ msgstr ""
 msgid "Unable to reset learning state: %s"
 msgstr ""
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:21
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:46
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:526
-msgid "OpenClash"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:38
-msgid "OpenClash Not Found"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:39
-msgid ""
-"OpenClash is not installed. Please install OpenClash before using this "
-"feature."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:48
-msgid "OpenClash Settings"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:53
-msgid "Config File Path"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:54
-msgid "Path to the OpenClash YAML configuration file."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:59
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:39
-msgid "Target Domain"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:60
-msgid ""
-"Only OpenClash proxies whose server matches this domain will be updated. "
-"Comma-separated for multiple domains."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:65
-msgid "Proxy Name Suffix"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:66
-msgid ""
-"Suffix appended to the original proxy name. Placeholders: {n} = sequence "
-"number, {ip} = IP address. Leave empty to keep original names."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:70
-msgid "Transport Filter"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:71
-msgid ""
-"Only update proxies with the specified transport protocol. Comma-separated. "
-"Values: ws, grpc, xhttp, h2, http. Leave empty to update all supported "
-"proxies."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:76
-msgid "Backup Count"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:77
-msgid "Number of OpenClash config backups to keep."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:87
-msgid "Config Backups"
-msgstr ""
-
 msgid "Backup list loads when this section is reached."
-msgstr ""
-
-msgid ""
-"OpenClash is installed, but restoring a backup needs Ruby and the Psych YAML "
-"module."
 msgstr ""
 
 msgid "Ruby is not installed."
@@ -885,72 +808,12 @@ msgid ""
 "Backup creation, download and delete still work; only Restore is disabled."
 msgstr ""
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:94
-msgid ""
-"No backups available. Backups are created automatically when the config is "
-"updated."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:96
 msgid "Actions"
 msgstr ""
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:96
-msgid "Backup Time"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:96
-msgid "Size"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:118
-msgid "Confirm Restore"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:122
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:153
 msgid "Cancel"
 msgstr ""
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:127
-msgid "Please wait..."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:127
-msgid "Restoring..."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:131
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:138
-#, javascript-format
-msgid "Unable to restore backup: %s"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:133
-msgid "Backup restored successfully."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:141
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:145
-msgid "Restore"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:150
-msgid "Confirm Delete"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:160
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:166
-#, javascript-format
-msgid "Unable to delete backup: %s"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:162
-msgid "Backup deleted"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:169
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:173
 msgid "Delete"
 msgstr ""
 
@@ -1079,18 +942,6 @@ msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
 msgid "Cloudflare IP optimization service is enabled and scheduled."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
-msgid "Nodes updated; OpenClash is disabled and the changes will take effect after it is started"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
-msgid "OpenClash Apply Status"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
-msgid "OpenClash service applied and health verified."
 msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:321
@@ -1232,21 +1083,12 @@ msgstr ""
 msgid "Environment Detection"
 msgstr ""
 
-msgid "Proxy Software"
-msgstr ""
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:523
 msgid "tar"
 msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:524
 msgid "jq"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:525
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:9
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:32
-msgid "PassWall"
 msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:527
@@ -1264,35 +1106,6 @@ msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:614
 msgid "Refresh Environment"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:24
-msgid "PassWall Not Found"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:25
-msgid ""
-"PassWall is not installed. Please install PassWall before using this feature."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:34
-msgid "PassWall Settings"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:40
-msgid ""
-"Only PassWall nodes whose address equals this domain will be updated. Comma-"
-"separated for multiple domains."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:45
-msgid "Node Name Suffix"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:46
-msgid ""
-"Suffix appended to the original node name. Placeholders: {n} = sequence "
-"number, {ip} = IP address. Leave empty to keep original names."
 msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:24
@@ -1371,12 +1184,6 @@ msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:62
 msgid "None (No proxy service detected)"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:63
-msgid ""
-"PassWall or OpenClash is not installed. Please install one before using this "
-"service."
 msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:68
@@ -1578,12 +1385,6 @@ msgstr ""
 msgid "LAN Result Publisher"
 msgstr ""
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:42
-msgid ""
-"Optional compatibility output for other LAN tools. PassWall/OpenClash still "
-"use direct modification and do not need this."
-msgstr ""
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:44
 msgid "Enable LAN Publisher"
 msgstr ""
@@ -1675,9 +1476,6 @@ msgstr ""
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:74
 #, javascript-format
 msgid "Unable to refresh sources: %s"
-msgstr ""
-
-msgid "OpenClash service restored and health verified; new nodes were not applied."
 msgstr ""
 
 msgid "Service readiness check was cancelled."
@@ -1842,7 +1640,7 @@ msgstr ""
 msgid "Reset"
 msgstr ""
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js, package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
 msgid "Retry"
 msgstr ""
 
@@ -1883,16 +1681,8 @@ msgstr ""
 msgid "System Health"
 msgstr ""
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js
-msgid "The OpenClash environment check failed: %s"
-msgstr ""
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
 msgid "The source registry RPC failed: %s"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js
-msgid "Unable to check OpenClash environment"
 msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
@@ -1973,14 +1763,6 @@ msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
 msgid "Sources refreshed; candidate pool prepared. Unsaved edits were kept."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js
-msgid "Unable to check PassWall environment"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js
-msgid "The PassWall environment check failed: %s"
 msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
@@ -2147,23 +1929,8 @@ msgstr ""
 msgid "Diagnostics unavailable. Refresh the page or check the service status, then try again."
 msgstr ""
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js
-msgid "Unable to load OpenClash backups. Retry, or check that OpenClash is installed and its configuration path is valid."
-msgstr ""
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js
 msgid "Technical details"
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js
-#, javascript-format
-msgid "Restore the backup from %s? A backup of the current configuration will be created first."
-msgstr ""
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js
-#, javascript-format
-msgid "Delete the backup from %s? This cannot be undone."
 msgstr ""
 
 msgid "Check the service status and logs before starting another run."
@@ -2206,9 +1973,6 @@ msgid "Retry the page; the source rows below are unavailable until the RPC succe
 msgstr ""
 
 msgid "Retry the source registry check. If it keeps failing, open Logs & Records."
-msgstr ""
-
-msgid "Retry, or check that OpenClash is installed and its configuration path is valid."
 msgstr ""
 
 msgid "Source URL is invalid or insecure"
@@ -2304,9 +2068,6 @@ msgstr ""
 msgid "Unable to load IP history."
 msgstr ""
 
-msgid "Unable to load OpenClash backups."
-msgstr ""
-
 msgid "Unable to load source status."
 msgstr ""
 
@@ -2337,16 +2098,10 @@ msgstr ""
 msgid "Unknown state codes"
 msgstr ""
 
-msgid "OpenClash apply failed."
-msgstr ""
-
 msgid "Rolled back"
 msgstr ""
 
 msgid "New nodes did not pass the live check; the previous configuration was restored automatically."
-msgstr ""
-
-msgid "OpenClash is still running the last working nodes, so traffic is unaffected. This usually means a candidate IP could not finish its TLS handshake within the probe timeout."
 msgstr ""
 
 msgid "If the same IP fails again next run, raise Probe Timeout in Advanced settings or check the target domain."
@@ -2397,55 +2152,10 @@ msgstr ""
 msgid "Value"
 msgstr ""
 
-msgid "Allow Maintenance Stop for Speed Test"
-msgstr ""
-
-msgid "Allow a temporary proxy outage during measurement when no verified firewall bypass is available. Without this option, CFI fails closed instead of measuring through a running proxy. OpenClash uses its narrowly scoped runtime bypass when available."
-msgstr ""
-
-msgid "CFI writes PassWall UCI settings only; it does not hot-apply the running service. A separately managed PassWall restart is required, and runtime egress is not verified."
-msgstr ""
-
-msgid "PassWall Apply Status"
-msgstr ""
-
-msgid "PassWall settings were persisted, but the running service was not hot-applied. Apply them with a separately managed PassWall restart; runtime egress is unverified."
-msgstr ""
-
-msgid "HomeProxy"
-msgstr ""
-
-msgid "HomeProxy (unsupported installed version)"
-msgstr ""
-
-msgid "Installed HomeProxy version is not qualified for CFI persistence-only updates: %s"
-msgstr ""
-
-msgid "PassWall, OpenClash, or a qualified HomeProxy version is not installed. Please install a supported proxy before using this service."
-msgstr ""
-
-msgid "HomeProxy Update Target"
-msgstr ""
-
-msgid "Only the active ordinary SOCKS main_node whose address exactly matches this hostname is eligible. CFI writes only the top-ranked candidate to that one existing node; it never creates or copies nodes. The HomeProxy version and simple routing roles are checked again before every write."
-msgstr ""
-
 msgid "Application Behavior"
 msgstr ""
 
 msgid "Configuration Apply"
-msgstr ""
-
-msgid "CFI persists the node address only. With stop_service disabled, an active HomeProxy is not stopped and the update remains pending. If you explicitly enable the maintenance stop in Settings, CFI restores HomeProxy after measurement; service startup is recorded, but target-domain egress is still unverified. No hard restart fallback is used."
-msgstr ""
-
-msgid "Unable to check HomeProxy environment"
-msgstr ""
-
-msgid "HomeProxy version is not qualified for CFI updates: %s"
-msgstr ""
-
-msgid "CFI only accepts the exact HomeProxy package version qualified by its isolated runtime test. No node configuration was changed."
 msgstr ""
 
 msgid "not installed"
@@ -2454,58 +2164,10 @@ msgstr ""
 msgid "unknown"
 msgstr ""
 
-msgid "HomeProxy Apply Status"
-msgstr ""
-
-msgid "HomeProxy was restored after the configured maintenance stop and loaded the persisted top candidate for one active main_node; target-domain egress remains unverified."
-msgstr ""
-
-msgid "Only the top candidate was persisted to one active HomeProxy main_node. The running service was not changed; runtime egress is unverified and application is pending."
-msgstr ""
-
-msgid "No supported proxy service is available. Install PassWall, OpenClash, or a qualified HomeProxy version before using this service."
-msgstr ""
-
 msgid "Updated node: %s; candidate: %s."
 msgstr ""
 
-msgid "PassWall2"
-msgstr ""
-
-msgid "PassWall2 (unsupported installed version)"
-msgstr ""
-
-msgid "Unable to check PassWall2 environment"
-msgstr ""
-
-msgid "PassWall2 version is not qualified for CFI updates: %s"
-msgstr ""
-
-msgid "CFI accepts only the exact PassWall2 package version qualified by its isolated guest. No node configuration was changed."
-msgstr ""
-
 msgid "CFI parses the active global node and the complete static leaf/_shunt reference closure. It updates only one exact-matching SOCKS leaf using the top-ranked candidate. ACL roots, extra SOCKS services, chains, URLTest/balancing/interface nodes, batch nodes, unknown protocols, and invalid references fail closed."
-msgstr ""
-
-msgid "CFI persists the selected address only. It does not call PassWall2 reload, restart, stop, or start from the transaction adapter. With stop_service disabled, an active service fails measurement before changes. If you explicitly allow a maintenance stop, CFI restores the original service before persisting the new address; service apply and target-domain egress remain unverified."
-msgstr ""
-
-msgid "Only the top candidate was persisted to one active PassWall2 graph leaf. The service was not reloaded or restarted; runtime egress is unverified and application is pending."
-msgstr ""
-
-msgid "PassWall2 Apply Status"
-msgstr ""
-
-msgid "PassWall2 Update Target"
-msgstr ""
-
-msgid "The configured maintenance stop was recovered before the PassWall2 UCI write; the running service was not reloaded and the update remains pending."
-msgstr ""
-
-msgid "No supported proxy service is available. Install PassWall, PassWall2, OpenClash, or a qualified HomeProxy version before using this service."
-msgstr ""
-
-msgid "Installed PassWall2 version is not qualified for CFI persistence-only updates: %s"
 msgstr ""
 
 
@@ -3202,4 +2864,278 @@ msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "The Hosts mapping was not updated."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js
+msgid ""
+"Concurrent target-domain probes, bounded so a run cannot exceed its"
+" measurement deadline."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "%s mapped"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "%s/%s domains sampled"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"Add at least one domain, or disable Hosts in Basic Settings to remove"
+" the managed mappings."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Add domain"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Check details"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Current mappings"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Current mappings remain unchanged until the change is saved."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "DNS mismatch"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "Delete domain %s"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Domain"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "Domain %s"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Domain bindings"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"Each domain requests its own number of IPs from the shared optimization"
+" result. IPv4 and IPv6 share that number; when fewer addresses are"
+" available the domain receives all of them."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Enable Hosts in Basic Settings before synchronizing."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"Enable Hosts in Basic Settings to apply mappings. You can still edit"
+" the list while disabled."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"Hosts configuration saved. The mappings will be written when a"
+" compatible result is available."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Hosts mappings"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Insufficient IPs"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "Last DNS check: %s"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Last synchronization"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Local DNS check"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Mappings unreadable"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "More addresses"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"No compatible result is available yet; the next optimization run"
+" provides one."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"No current compatible result is available. Saving keeps the"
+" configuration and waits for the next optimization; it does not start a"
+" speed test."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "No domains configured"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "No managed mappings"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Not checked"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Not mapped"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Not verified"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "Number of optimized IPs for domain %s"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"Only the sampled domains and the selected address families were"
+" checked. This does not guarantee that every client or application uses"
+" these mappings."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Pending changes"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Previous mappings retained"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Sample check passed"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Save changes before synchronizing the current result."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Save the domain list before synchronizing the current result."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "The Hosts configuration was saved, but applying it failed: %s"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"The Hosts file was not updated. The saved optimization result and the"
+" domain list were kept, so the operation can be retried."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"The last verified mappings remain in the Hosts file until a new"
+" compatible optimization result is available. This operation did not"
+" expand them."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The managed mappings could not be read."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid ""
+"The mappings for %s remain in the Hosts file until this change is"
+" saved."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"The same domain is listed twice with different IP counts. Keep one"
+" entry per domain."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The update failed and the previous Hosts file contents were restored."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "Unable to save the Hosts configuration: %s"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Waiting for result"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Written"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid ""
+"The generic Rill Runtime is supplied by OpenWrt packaging. Cloudflare"
+" IP owns candidate validation, ranking policy and reward evidence; it"
+" no longer writes any proxy configuration."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Not configured"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Verification Domains"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Enter a hostname only, without a scheme or path."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Enter a valid DNS hostname."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Enter at least one verification domain."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid ""
+"Every candidate IP must reach each of these hosts over HTTPS. Use the"
+" real public hostnames your clients connect to, one per entry, without"
+" https:// or any path. Without at least one entry no candidate can be"
+" qualified and nothing is published."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "File Handling"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid ""
+"Optional read-only result endpoint for other LAN tools. CFI does not"
+" need it to update the Hosts file."
 msgstr ""

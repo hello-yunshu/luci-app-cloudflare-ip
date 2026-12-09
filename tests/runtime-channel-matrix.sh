@@ -11,13 +11,11 @@ cat >"$TMP/bin/uci" <<'UCI'
 args="$*"
 case "$args" in
   *"get cf_ip.main.enabled"*) echo 1 ;;
-  *"get cf_ip.main.mode"*) echo passwall ;;
+  *"get cf_ip.main.validation_domains"*) echo example.com ;;
   *"get cf_ip.main.ip_count"*) echo 4 ;;
   *"get cf_ip.main.ip_type"*) echo ipv4 ;;
   *"get cf_ip.main.speedtest_protocol"*) echo tcp ;;
   *"get cf_ip.main.work_dir"*) echo /usr/bin ;;
-  *"get cf_ip.passwall.target_domain"*) echo example.com ;;
-  *"get cf_ip.openclash.config"*) echo /etc/openclash/config/config.yaml ;;
   *"get cf_ip.rill.enabled"*) echo 1 ;;
   *"get cf_ip.rill.mode"*) echo shadow ;;
   *"get cf_ip.rill.state_file"*) echo /etc/cf_ip/rill-state.json ;;

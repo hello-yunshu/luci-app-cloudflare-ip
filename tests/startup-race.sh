@@ -29,7 +29,7 @@ set_config() {
 	uci -q set cf_ip.main.startup_delay="$delay"
 	uci -q set cf_ip.main.work_dir=/usr/share/cf-ip
 	uci -q set cf_ip.main.cfst_persist=0
-	uci -q set cf_ip.passwall.target_domain=example.com
+	uci -q set cf_ip.main.validation_domains=example.com
 	uci -q commit cf_ip
 }
 

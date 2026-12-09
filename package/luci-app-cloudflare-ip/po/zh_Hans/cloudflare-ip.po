@@ -786,89 +786,8 @@ msgstr "Rill 学习状态已重置。"
 msgid "Unable to reset learning state: %s"
 msgstr "无法重置学习状态：%s"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:21
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:46
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:526
-msgid "OpenClash"
-msgstr "OpenClash"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:38
-msgid "OpenClash Not Found"
-msgstr "未检测到 OpenClash"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:39
-msgid ""
-"OpenClash is not installed. Please install OpenClash before using this "
-"feature."
-msgstr "未安装 OpenClash。请先安装 OpenClash，再使用此功能。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:48
-msgid "OpenClash Settings"
-msgstr "OpenClash 设置"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:53
-msgid "Config File Path"
-msgstr "配置文件路径"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:54
-msgid "Path to the OpenClash YAML configuration file."
-msgstr "OpenClash YAML 配置文件路径。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:59
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:39
-msgid "Target Domain"
-msgstr "目标域名"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:60
-msgid ""
-"Only OpenClash proxies whose server matches this domain will be updated. "
-"Comma-separated for multiple domains."
-msgstr "仅更新 server 与该域名匹配的 OpenClash 代理。多个域名请用逗号分隔。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:65
-msgid "Proxy Name Suffix"
-msgstr "代理名称后缀"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:66
-msgid ""
-"Suffix appended to the original proxy name. Placeholders: {n} = sequence "
-"number, {ip} = IP address. Leave empty to keep original names."
-msgstr ""
-"追加到原始代理名称末尾的后缀。占位符：{n} = 序号，{ip} = IP 地址。留空则保留"
-"原名称。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:70
-msgid "Transport Filter"
-msgstr "传输协议过滤"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:71
-msgid ""
-"Only update proxies with the specified transport protocol. Comma-separated. "
-"Values: ws, grpc, xhttp, h2, http. Leave empty to update all supported "
-"proxies."
-msgstr ""
-"仅更新指定传输协议的代理节点。多个协议请用逗号分隔。可选值：ws、grpc、xhttp、"
-"h2、http。留空则更新所有支持的节点。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:76
-msgid "Backup Count"
-msgstr "备份数量"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:77
-msgid "Number of OpenClash config backups to keep."
-msgstr "OpenClash 配置备份保留数量。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:87
-msgid "Config Backups"
-msgstr "配置备份"
-
 msgid "Backup list loads when this section is reached."
 msgstr "滚动到此区域时加载备份列表。"
-
-msgid ""
-"OpenClash is installed, but restoring a backup needs Ruby and the Psych YAML "
-"module."
-msgstr "OpenClash 已安装，但恢复备份需要 Ruby 与 Psych YAML 模块。"
 
 msgid "Ruby is not installed."
 msgstr "未安装 Ruby。"
@@ -894,72 +813,12 @@ msgid ""
 "Backup creation, download and delete still work; only Restore is disabled."
 msgstr "备份创建、下载与删除仍可使用；仅“恢复”已被禁用。"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:94
-msgid ""
-"No backups available. Backups are created automatically when the config is "
-"updated."
-msgstr "暂无备份。更新配置时会自动创建备份。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:96
 msgid "Actions"
 msgstr "操作"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:96
-msgid "Backup Time"
-msgstr "备份时间"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:96
-msgid "Size"
-msgstr "大小"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:118
-msgid "Confirm Restore"
-msgstr "确认恢复"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:122
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:153
 msgid "Cancel"
 msgstr "取消"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:127
-msgid "Please wait..."
-msgstr "请稍候..."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:127
-msgid "Restoring..."
-msgstr "恢复中..."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:131
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:138
-#, javascript-format
-msgid "Unable to restore backup: %s"
-msgstr "无法恢复备份：%s"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:133
-msgid "Backup restored successfully."
-msgstr "备份恢复成功。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:141
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:145
-msgid "Restore"
-msgstr "恢复"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:150
-msgid "Confirm Delete"
-msgstr "确认删除"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:160
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:166
-#, javascript-format
-msgid "Unable to delete backup: %s"
-msgstr "无法删除备份：%s"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:162
-msgid "Backup deleted"
-msgstr "备份已删除"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:169
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js:173
 msgid "Delete"
 msgstr "删除"
 
@@ -1089,18 +948,6 @@ msgstr "服务已启用"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
 msgid "Cloudflare IP optimization service is enabled and scheduled."
 msgstr "CF 优选服务已启用并按计划运行。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
-msgid "Nodes updated; OpenClash is disabled and the changes will take effect after it is started"
-msgstr "节点已更新；OpenClash 当前已禁用，启动后生效。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
-msgid "OpenClash Apply Status"
-msgstr "OpenClash 应用状态"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
-msgid "OpenClash service applied and health verified."
-msgstr "OpenClash 已应用配置，核心与控制接口验证通过。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:321
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:74
@@ -1241,9 +1088,6 @@ msgstr "GitHub"
 msgid "Environment Detection"
 msgstr "环境检测"
 
-msgid "Proxy Software"
-msgstr "代理软件"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:523
 msgid "tar"
 msgstr "tar"
@@ -1251,12 +1095,6 @@ msgstr "tar"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:524
 msgid "jq"
 msgstr "jq"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:525
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:9
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:32
-msgid "PassWall"
-msgstr "PassWall"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:527
 msgid "CFST"
@@ -1274,37 +1112,6 @@ msgstr "无法刷新环境检测：%s"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:614
 msgid "Refresh Environment"
 msgstr "刷新环境检测"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:24
-msgid "PassWall Not Found"
-msgstr "未检测到 PassWall"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:25
-msgid ""
-"PassWall is not installed. Please install PassWall before using this feature."
-msgstr "未安装 PassWall。请先安装 PassWall，再使用此功能。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:34
-msgid "PassWall Settings"
-msgstr "PassWall 设置"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:40
-msgid ""
-"Only PassWall nodes whose address equals this domain will be updated. Comma-"
-"separated for multiple domains."
-msgstr "仅更新 address 等于该域名的 PassWall 节点。多个域名请用逗号分隔。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:45
-msgid "Node Name Suffix"
-msgstr "节点名称后缀"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js:46
-msgid ""
-"Suffix appended to the original node name. Placeholders: {n} = sequence "
-"number, {ip} = IP address. Leave empty to keep original names."
-msgstr ""
-"追加到原始节点名称末尾的后缀。占位符：{n} = 序号，{ip} = IP 地址。留空则保留"
-"原名称。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:24
 msgid "Settings"
@@ -1383,12 +1190,6 @@ msgstr "选择要更新的代理服务。"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:62
 msgid "None (No proxy service detected)"
 msgstr "无（未检测到代理服务）"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:63
-msgid ""
-"PassWall or OpenClash is not installed. Please install one before using this "
-"service."
-msgstr "未安装 PassWall 或 OpenClash。请先安装其中一个，再使用此服务。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:68
 msgid "IP Count"
@@ -1475,14 +1276,6 @@ msgid ""
 "Skip IPs with average latency above this value. Leave empty for no upper "
 "limit."
 msgstr "跳过平均延迟超过此值的 IP。留空表示不设上限。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:130
-msgid "Allow Maintenance Stop for Speed Test"
-msgstr "允许测速维护停服"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:131
-msgid "Allow a temporary proxy outage during measurement when no verified firewall bypass is available. Without this option, CFI fails closed instead of measuring through a running proxy. OpenClash uses its narrowly scoped runtime bypass when available."
-msgstr "没有经过验证的防火墙绕行方式时，允许测速期间暂时中断代理。关闭此项后，若代理正在运行且没有可用绕行，CFI 会失败关闭，不会经代理测速。OpenClash 在条件满足时会启用范围受限的临时绕行。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:135
 msgid "Keep CFST Across Upgrades"
@@ -1595,14 +1388,6 @@ msgstr "地址族"
 msgid "LAN Result Publisher"
 msgstr "局域网结果发布"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:42
-msgid ""
-"Optional compatibility output for other LAN tools. PassWall/OpenClash still "
-"use direct modification and do not need this."
-msgstr ""
-"为其他局域网工具提供可选的兼容输出。PassWall/OpenClash 仍直接修改配置，无需使"
-"用此项。"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:44
 msgid "Enable LAN Publisher"
 msgstr "启用局域网发布"
@@ -1698,9 +1483,6 @@ msgstr "来源已刷新，候选池已准备就绪。"
 #, javascript-format
 msgid "Unable to refresh sources: %s"
 msgstr "无法刷新来源：%s"
-
-msgid "OpenClash service restored and health verified; new nodes were not applied."
-msgstr "OpenClash 服务已恢复并通过健康验证；新节点未应用。"
 
 msgid "Service readiness check was cancelled."
 msgstr "服务就绪检查已取消。"
@@ -1864,7 +1646,7 @@ msgstr "请求模式 / 生效模式"
 msgid "Reset"
 msgstr "重置"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js, package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
 msgid "Retry"
 msgstr "重试"
 
@@ -1905,17 +1687,9 @@ msgstr "影子模式记录反事实证据，但不改变生产探测顺序。只
 msgid "System Health"
 msgstr "系统健康度"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js
-msgid "The OpenClash environment check failed: %s"
-msgstr "OpenClash 环境检查失败：%s"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
 msgid "The source registry RPC failed: %s"
 msgstr "来源注册表 RPC 调用失败：%s"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js
-msgid "Unable to check OpenClash environment"
-msgstr "无法检查 OpenClash 环境"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
 msgid "Unable to load source registry"
@@ -1996,14 +1770,6 @@ msgstr "不可用"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
 msgid "Sources refreshed; candidate pool prepared. Unsaved edits were kept."
 msgstr "来源已刷新，候选池已准备。未保存的编辑已保留。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js
-msgid "Unable to check PassWall environment"
-msgstr "无法检查 PassWall 环境"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/passwall.js
-msgid "The PassWall environment check failed: %s"
-msgstr "PassWall 环境检查失败：%s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "Unknown (environment check failed)"
@@ -2169,24 +1935,9 @@ msgstr "尚未运行"
 msgid "Diagnostics unavailable. Refresh the page or check the service status, then try again."
 msgstr "诊断信息暂不可用。请刷新页面或检查服务状态后重试。"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js
-msgid "Unable to load OpenClash backups. Retry, or check that OpenClash is installed and its configuration path is valid."
-msgstr "无法加载 OpenClash 备份。请重试，或检查 OpenClash 是否已安装且配置路径有效。"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js
 msgid "Technical details"
 msgstr "技术详情"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js
-#, javascript-format
-msgid "Restore the backup from %s? A backup of the current configuration will be created first."
-msgstr "从 %s 恢复备份？恢复前会先创建当前配置的备份。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/openclash.js
-#, javascript-format
-msgid "Delete the backup from %s? This cannot be undone."
-msgstr "删除 %s 的备份？此操作无法撤销。"
 
 msgid "Check the service status and logs before starting another run."
 msgstr "启动另一次运行前，请先检查服务状态与日志。"
@@ -2229,9 +1980,6 @@ msgstr "请刷新页面；RPC 成功前下方来源行不可用。"
 
 msgid "Retry the source registry check. If it keeps failing, open Logs & Records."
 msgstr "请重试来源注册表检测；若持续失败，请查看“日志与记录”。"
-
-msgid "Retry, or check that OpenClash is installed and its configuration path is valid."
-msgstr "请重试，或确认 OpenClash 已安装且配置路径有效。"
 
 msgid "Source URL is invalid or insecure"
 msgstr "来源 URL 无效或不安全"
@@ -2326,9 +2074,6 @@ msgstr "无法加载"
 msgid "Unable to load IP history."
 msgstr "无法加载 IP 历史。"
 
-msgid "Unable to load OpenClash backups."
-msgstr "无法加载 OpenClash 备份。"
-
 msgid "Unable to load source status."
 msgstr "无法加载来源状态。"
 
@@ -2359,17 +2104,11 @@ msgstr "无法更新 CFST。"
 msgid "Unknown state codes"
 msgstr "未知状态码"
 
-msgid "OpenClash apply failed."
-msgstr "OpenClash 应用失败。"
-
 msgid "Rolled back"
 msgstr "已回滚"
 
 msgid "New nodes did not pass the live check; the previous configuration was restored automatically."
 msgstr "新节点未通过实际访问校验，已自动回滚到上一次可用的配置。"
-
-msgid "OpenClash is still running the last working nodes, so traffic is unaffected. This usually means a candidate IP could not finish its TLS handshake within the probe timeout."
-msgstr "OpenClash 仍在运行上一次可用的节点，上网不受影响。通常是某个候选 IP 在探测超时时间内没能完成 TLS 握手。"
 
 msgid "If the same IP fails again next run, raise Probe Timeout in Advanced settings or check the target domain."
 msgstr "若下一轮同一个 IP 仍然失败，可在「高级设置」中调大探测超时，或检查目标域名。"
@@ -2416,50 +2155,11 @@ msgstr "请重试本页。若仍失败，请打开「日志与记录」。"
 msgid "Value"
 msgstr "值"
 
-msgid "CFI writes PassWall UCI settings only; it does not hot-apply the running service. A separately managed PassWall restart is required, and runtime egress is not verified."
-msgstr "CFI 只写入 PassWall UCI 配置，不会热应用到运行中的服务。需要另行管理并重启 PassWall；运行态出站尚未验证。"
-
-msgid "PassWall Apply Status"
-msgstr "PassWall 应用状态"
-
-msgid "PassWall settings were persisted, but the running service was not hot-applied. Apply them with a separately managed PassWall restart; runtime egress is unverified."
-msgstr "PassWall 配置已持久化，但未热应用到运行中的服务。请另行管理并重启 PassWall；运行态出站尚未验证。"
-
-msgid "HomeProxy"
-msgstr "HomeProxy"
-
-msgid "HomeProxy (unsupported installed version)"
-msgstr "HomeProxy（已安装但版本不受支持）"
-
-msgid "Installed HomeProxy version is not qualified for CFI persistence-only updates: %s"
-msgstr "已安装的 HomeProxy 版本未通过 CFI 仅持久化更新验证：%s"
-
-msgid "PassWall, OpenClash, or a qualified HomeProxy version is not installed. Please install a supported proxy before using this service."
-msgstr "未检测到 PassWall、OpenClash 或通过验证的 HomeProxy 版本。请先安装受支持的代理。"
-
-msgid "HomeProxy Update Target"
-msgstr "HomeProxy 更新目标"
-
-msgid "Only the active ordinary SOCKS main_node whose address exactly matches this hostname is eligible. CFI writes only the top-ranked candidate to that one existing node; it never creates or copies nodes. The HomeProxy version and simple routing roles are checked again before every write."
-msgstr "仅当活动普通 SOCKS main_node 的地址与此主机名完全一致时才可更新。CFI 只把排名第一的候选写入这一个已有节点，不会创建或复制节点。每次写入前都会重新检查 HomeProxy 版本和简单路由角色。"
-
 msgid "Application Behavior"
 msgstr "应用行为"
 
 msgid "Configuration Apply"
 msgstr "配置应用状态"
-
-msgid "CFI persists the node address only. With stop_service disabled, an active HomeProxy is not stopped and the update remains pending. If you explicitly enable the maintenance stop in Settings, CFI restores HomeProxy after measurement; service startup is recorded, but target-domain egress is still unverified. No hard restart fallback is used."
-msgstr "CFI 只持久化节点地址。关闭 stop_service 时不会停止运行中的 HomeProxy，更新会保持待应用。若在设置中明确启用维护停服，CFI 会在测量后恢复 HomeProxy；系统会记录服务恢复，但目标域名出站仍未经验证。不会使用硬重启回退。"
-
-msgid "Unable to check HomeProxy environment"
-msgstr "无法检查 HomeProxy 环境"
-
-msgid "HomeProxy version is not qualified for CFI updates: %s"
-msgstr "此 HomeProxy 版本未通过 CFI 更新验证：%s"
-
-msgid "CFI only accepts the exact HomeProxy package version qualified by its isolated runtime test. No node configuration was changed."
-msgstr "CFI 仅接受已通过隔离环境测试的精确 HomeProxy 软件包版本。未更改任何节点配置。"
 
 msgid "not installed"
 msgstr "未安装"
@@ -2467,59 +2167,11 @@ msgstr "未安装"
 msgid "unknown"
 msgstr "未知"
 
-msgid "HomeProxy Apply Status"
-msgstr "HomeProxy 应用状态"
-
-msgid "HomeProxy was restored after the configured maintenance stop and loaded the persisted top candidate for one active main_node; target-domain egress remains unverified."
-msgstr "维护停服后已恢复 HomeProxy，并加载写入活动 main_node 的排名第一候选；目标域名出站仍未经验证。"
-
-msgid "Only the top candidate was persisted to one active HomeProxy main_node. The running service was not changed; runtime egress is unverified and application is pending."
-msgstr "排名第一的候选仅已持久化到一个活动 HomeProxy main_node。运行中的服务未更改；实际出站未经验证，更新仍待应用。"
-
-msgid "No supported proxy service is available. Install PassWall, OpenClash, or a qualified HomeProxy version before using this service."
-msgstr "当前没有可用的受支持代理。请先安装 PassWall、OpenClash 或通过验证的 HomeProxy 版本。"
-
 msgid "Updated node: %s; candidate: %s."
 msgstr "已更新节点：%s；候选地址：%s。"
 
-msgid "PassWall2"
-msgstr "PassWall2"
-
-msgid "PassWall2 (unsupported installed version)"
-msgstr "PassWall2（已安装的版本不受支持）"
-
-msgid "Unable to check PassWall2 environment"
-msgstr "无法检查 PassWall2 环境"
-
-msgid "PassWall2 version is not qualified for CFI updates: %s"
-msgstr "PassWall2 版本未经 CFI 更新资格验证：%s"
-
-msgid "CFI accepts only the exact PassWall2 package version qualified by its isolated guest. No node configuration was changed."
-msgstr "CFI 仅接受在隔离虚拟机中通过验证的精确 PassWall2 软件包版本。没有修改节点配置。"
-
 msgid "CFI parses the active global node and the complete static leaf/_shunt reference closure. It updates only one exact-matching SOCKS leaf using the top-ranked candidate. ACL roots, extra SOCKS services, chains, URLTest/balancing/interface nodes, batch nodes, unknown protocols, and invalid references fail closed."
 msgstr "CFI 会解析当前全局节点及其完整的静态叶节点/_shunt 引用闭包。它只使用排名第一的候选更新一个精确匹配的 SOCKS 叶节点。ACL 根节点、额外 SOCKS 服务、链式节点、URLTest/负载均衡/接口节点、批量节点、未知协议和无效引用均会触发安全拒绝。"
-
-msgid "CFI persists the selected address only. It does not call PassWall2 reload, restart, stop, or start from the transaction adapter. With stop_service disabled, an active service fails measurement before changes. If you explicitly allow a maintenance stop, CFI restores the original service before persisting the new address; service apply and target-domain egress remain unverified."
-msgstr "CFI 仅持久化所选地址。事务适配器不会调用 PassWall2 reload、restart、stop 或 start。stop_service 关闭时，若服务正在运行，会在更改前拒绝测速。若显式允许维护停服，CFI 会先恢复原服务，再持久化新地址；服务是否应用及目标域名出站仍未验证。"
-
-msgid "Only the top candidate was persisted to one active PassWall2 graph leaf. The service was not reloaded or restarted; runtime egress is unverified and application is pending."
-msgstr "仅将排名第一的候选持久化到活动 PassWall2 节点图中的一个叶节点。服务未 reload 或 restart；运行态出站尚未验证，应用仍待处理。"
-
-msgid "PassWall2 Apply Status"
-msgstr "PassWall2 应用状态"
-
-msgid "PassWall2 Update Target"
-msgstr "PassWall2 更新目标"
-
-msgid "The configured maintenance stop was recovered before the PassWall2 UCI write; the running service was not reloaded and the update remains pending."
-msgstr "在写入 PassWall2 UCI 前，已恢复因维护操作而停止的服务；运行中服务未 reload，更新仍待应用。"
-
-msgid "No supported proxy service is available. Install PassWall, PassWall2, OpenClash, or a qualified HomeProxy version before using this service."
-msgstr "没有可用的受支持代理服务。请先安装 PassWall、PassWall2、OpenClash 或通过验证的 HomeProxy 版本。"
-
-msgid "Installed PassWall2 version is not qualified for CFI persistence-only updates: %s"
-msgstr "已安装的 PassWall2 版本未经 CFI 仅持久化更新资格验证：%s"
 
 
 msgid "Runtime management helper is not installed. Update CFI from the unified package feed to enable one-click management."
@@ -3216,3 +2868,281 @@ msgstr "配置已保存并应用。请到 Hosts 页面重试同步。"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "The Hosts mapping was not updated."
 msgstr "Hosts 映射未更新。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js
+msgid ""
+"Concurrent target-domain probes, bounded so a run cannot exceed its"
+" measurement deadline."
+msgstr "目标域名并发探测，数量受限以确保单次运行不会超出测量时限。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "%s mapped"
+msgstr "已映射 %s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "%s/%s domains sampled"
+msgstr "已抽样 %s/%s 个域名"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"Add at least one domain, or disable Hosts in Basic Settings to remove"
+" the managed mappings."
+msgstr "请至少添加一个域名；如需移除受管映射，请在基础设置中关闭 Hosts。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Add domain"
+msgstr "添加域名"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Check details"
+msgstr "查看详情"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Current mappings"
+msgstr "当前映射"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Current mappings remain unchanged until the change is saved."
+msgstr "在保存该更改之前，当前映射保持不变。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "DNS mismatch"
+msgstr "DNS 不一致"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "Delete domain %s"
+msgstr "删除域名 %s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Domain"
+msgstr "域名"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "Domain %s"
+msgstr "域名 %s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Domain bindings"
+msgstr "域名绑定"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"Each domain requests its own number of IPs from the shared optimization"
+" result. IPv4 and IPv6 share that number; when fewer addresses are"
+" available the domain receives all of them."
+msgstr "每个域名从共享的优选结果中各自取用其 IP 数量。IPv4 与 IPv6 共用该数量；地址不足时该域名获得全部可用地址。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Enable Hosts in Basic Settings before synchronizing."
+msgstr "请先在基础设置中开启 Hosts，再进行同步。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"Enable Hosts in Basic Settings to apply mappings. You can still edit"
+" the list while disabled."
+msgstr "在基础设置中开启 Hosts 后才会应用映射。关闭期间仍可编辑该列表。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"Hosts configuration saved. The mappings will be written when a"
+" compatible result is available."
+msgstr "Hosts 配置已保存。待有兼容的优选结果后才会写入映射。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Hosts mappings"
+msgstr "Hosts 映射"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Insufficient IPs"
+msgstr "IP 数量不足"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "Last DNS check: %s"
+msgstr "最近 DNS 校验：%s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Last synchronization"
+msgstr "最近同步"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Local DNS check"
+msgstr "本机 DNS 校验"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Mappings unreadable"
+msgstr "映射不可读"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "More addresses"
+msgstr "更多地址"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"No compatible result is available yet; the next optimization run"
+" provides one."
+msgstr "暂无兼容结果，下一次优选运行后会提供。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"No current compatible result is available. Saving keeps the"
+" configuration and waits for the next optimization; it does not start a"
+" speed test."
+msgstr "当前没有兼容的优选结果。保存仅保留配置并等待下一次优选，不会启动测速。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "No domains configured"
+msgstr "未配置域名"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "No managed mappings"
+msgstr "无受管映射"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Not checked"
+msgstr "未校验"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Not mapped"
+msgstr "未映射"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Not verified"
+msgstr "未验证"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "Number of optimized IPs for domain %s"
+msgstr "域名 %s 的优选 IP 数量"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"Only the sampled domains and the selected address families were"
+" checked. This does not guarantee that every client or application uses"
+" these mappings."
+msgstr "仅校验了被抽样的域名及所选地址族，不能保证每个客户端或应用都使用这些映射。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Pending changes"
+msgstr "待保存更改"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Previous mappings retained"
+msgstr "保留原有映射"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Sample check passed"
+msgstr "抽样校验通过"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Save changes before synchronizing the current result."
+msgstr "请先保存更改，再同步当前结果。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Save the domain list before synchronizing the current result."
+msgstr "请先保存域名列表，再同步当前结果。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "The Hosts configuration was saved, but applying it failed: %s"
+msgstr "Hosts 配置已保存，但应用失败：%s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"The Hosts file was not updated. The saved optimization result and the"
+" domain list were kept, so the operation can be retried."
+msgstr "Hosts 文件未更新。已保存的优选结果与域名列表均已保留，可重试该操作。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"The last verified mappings remain in the Hosts file until a new"
+" compatible optimization result is available. This operation did not"
+" expand them."
+msgstr "最近一次验证通过的映射会保留在 Hosts 文件中，直到出现新的兼容优选结果。本次操作未扩大映射范围。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The managed mappings could not be read."
+msgstr "无法读取受管映射。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid ""
+"The mappings for %s remain in the Hosts file until this change is"
+" saved."
+msgstr "在保存该更改之前，%s 的映射仍保留在 Hosts 文件中。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid ""
+"The same domain is listed twice with different IP counts. Keep one"
+" entry per domain."
+msgstr "同一域名以不同 IP 数量重复出现；每个域名只能保留一条。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The update failed and the previous Hosts file contents were restored."
+msgstr "更新失败，已恢复原有 Hosts 文件内容。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+#, javascript-format
+msgid "Unable to save the Hosts configuration: %s"
+msgstr "无法保存 Hosts 配置：%s"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Waiting for result"
+msgstr "等待结果"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Written"
+msgstr "已写入"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid ""
+"The generic Rill Runtime is supplied by OpenWrt packaging. Cloudflare"
+" IP owns candidate validation, ranking policy and reward evidence; it"
+" no longer writes any proxy configuration."
+msgstr ""
+"通用 Rill Runtime 由 OpenWrt 打包提供。Cloudflare IP"
+" 负责候选验证、排序策略与奖励证据；它不再写入任何代理配置。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Not configured"
+msgstr "未配置"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Verification Domains"
+msgstr "验证域名"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Enter a hostname only, without a scheme or path."
+msgstr "只填主机名，不要包含协议或路径。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Enter a valid DNS hostname."
+msgstr "请输入有效的 DNS 主机名。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Enter at least one verification domain."
+msgstr "请至少填写一个验证域名。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid ""
+"Every candidate IP must reach each of these hosts over HTTPS. Use the"
+" real public hostnames your clients connect to, one per entry, without"
+" https:// or any path. Without at least one entry no candidate can be"
+" qualified and nothing is published."
+msgstr ""
+"每个候选 IP 都必须通过 HTTPS 到达这些主机。请填写客户端实际连接的公共主机名，每行一个，不要带 https://"
+" 或任何路径。未填写任何条目时，无法验证任何候选，也不会发布结果。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "File Handling"
+msgstr "文件处理"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid ""
+"Optional read-only result endpoint for other LAN tools. CFI does not"
+" need it to update the Hosts file."
+msgstr "供其他局域网工具使用的可选只读结果端点。CFI 更新 Hosts 文件并不需要它。"

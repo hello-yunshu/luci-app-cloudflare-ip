@@ -13,20 +13,22 @@ include $(INCLUDE_DIR)/package.mk
 define Package/luci-app-cloudflare-ip
   SECTION:=luci
   CATEGORY:=LuCI
-  TITLE:=Cloudflare IP - Safe endpoint orchestration for PassWall/OpenClash on OpenWrt
+  TITLE:=Cloudflare IP - Validated Cloudflare endpoint selection for OpenWrt
   # uhttpd is only used by the optional LAN Result Publisher. Do not install a
   # second web server on nginx/lighttpd systems; the publisher fails closed and
   # reports a missing runtime when it is enabled without uhttpd.
-  DEPENDS:=+luci-base +bash +flock +curl +tar +jq +ca-bundle +ca-certificates +ruby-psych +ruby-json +rill-runtime-manager
+  DEPENDS:=+luci-base +bash +flock +curl +tar +jq +ca-bundle +ca-certificates +rill-runtime-manager
   PKGARCH:=all
 endef
 
 define Package/luci-app-cloudflare-ip/description
-OpenWrt plugin for automatically selecting the fastest Cloudflare IPs
-using CloudflareSpeedTest, and updating PassWall or OpenClash proxy
-configurations. Includes Native, Adaptive Measurement, Operational Health,
-and the optional Candidate Rill consumer integration. The Rill Runtime
-binary remains an independently packaged optional dependency.
+OpenWrt plugin that selects the fastest Cloudflare IPs with
+CloudflareSpeedTest, re-verifies every candidate against the real target
+domains over HTTPS, and publishes the result to the hosts file and an
+optional LAN endpoint. Includes Native ranking, Adaptive Measurement,
+Reuse policy, Operational Health, and the optional Candidate Rill consumer
+integration. The Rill Runtime binary remains an independently packaged
+optional dependency.
 endef
 
 define Package/luci-app-cloudflare-ip/conffiles
@@ -73,7 +75,7 @@ define Package/luci-app-cloudflare-ip/install
 	$(INSTALL_DIR) $(1)/usr/libexec/rpcd
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/rpcd/cf_ip $(1)/usr/libexec/rpcd/
 	$(INSTALL_DIR) $(1)/usr/libexec/cf-ip
-	for script in writer-lock.sh common.sh config.sh status.sh source.sh scheduler.sh cfst.sh observe.sh adaptive-measurement.sh context-policy.sh transaction.sh openclash-transform.sh openclash-readback.sh openclash-provider.sh openclash-bypass.sh homeproxy-transaction.sh passwall2-transaction.sh probe-exec publisher.sh rill-disabled.sh candidate-rill.sh reuse.sh operational-health.sh hosts.sh; do \
+	for script in writer-lock.sh common.sh config.sh status.sh source.sh scheduler.sh cfst.sh observe.sh adaptive-measurement.sh context-policy.sh probe-exec publisher.sh rill-disabled.sh candidate-rill.sh reuse.sh operational-health.sh hosts.sh; do \
 		$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/$$$$script $(1)/usr/libexec/cf-ip/; \
 	done
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/migrate-self-update-url.sh $(1)/usr/libexec/cf-ip/
@@ -88,8 +90,6 @@ define Package/luci-app-cloudflare-ip/install
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/htdocs/luci-static/resources/cloudflare-ip/*.js $(PKG_BUILD_DIR)/htdocs/luci-static/resources/cloudflare-ip/*.css $(1)/www/luci-static/resources/cloudflare-ip/
 	$(INSTALL_DIR) $(1)/usr/share/luci/menu.d
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/root/usr/share/luci/menu.d/luci-app-cloudflare-ip.json $(1)/usr/share/luci/menu.d/
-	$(INSTALL_DIR) $(1)/usr/lib/lua/luci/controller
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/root/usr/lib/lua/luci/controller/cloudflare-ip.lua $(1)/usr/lib/lua/luci/controller/
 	$(INSTALL_DIR) $(1)/usr/share/rpcd/acl.d
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/root/usr/share/rpcd/acl.d/luci-app-cloudflare-ip.json $(1)/usr/share/rpcd/acl.d/
 	$(INSTALL_DIR) $(1)/usr/lib/lua/luci/i18n

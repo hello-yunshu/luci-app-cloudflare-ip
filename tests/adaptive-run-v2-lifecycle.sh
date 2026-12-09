@@ -8,7 +8,7 @@ printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$TMP/bin/uci"; chmod +x "$TMP/bin
 export PATH="$TMP/bin:$PATH"
 export CFIP_LIB_DIR="$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip" CFIP_STATUS_DIR="$TMP/state" CFIP_RUNTIME_DIR="$TMP/runtime" CFIP_LOG_FILE="$TMP/log" CFIP_INIT_DIR="$TMP/init" CFIP_SKIP_STARTUP_DELAY=true
 mkdir -p "$CFIP_STATUS_DIR" "$CFIP_RUNTIME_DIR" "$CFIP_INIT_DIR"
-export CFIP_VALIDATE_CANDIDATE_JSON='{"cf_ip.main.enabled":"1","cf_ip.main.mode":"passwall","cf_ip.main.ip_count":"1","cf_ip.main.ip_type":"ipv4","cf_ip.main.speedtest_protocol":"tcp","cf_ip.main.measurement_timeout":"20","cf_ip.main.candidate_budget":"100","cf_ip.main.probe_top_count":"3","cf_ip.main.probe_concurrency":"1","cf_ip.main.probe_timeout":"1","cf_ip.main.probe_batch_size":"1","cf_ip.main.max_probe_count":"3","cf_ip.main.source_policy":"balanced","cf_ip.main.reuse_enabled":"0","cf_ip.main.stop_service":"0","cf_ip.main.cron_interval":"1h","cf_ip.main.adaptive_measurement_enabled":"1","cf_ip.main.adaptive_measurement_mode":"shadow","cf_ip.main.adaptive_target_ratio_percent":"50","cf_ip.main.adaptive_min_probe_count":"1","cf_ip.main.adaptive_exploration_ratio_percent":"0","cf_ip.main.adaptive_min_evidence":"1","cf_ip.main.adaptive_evidence_window":"2","cf_ip.main.adaptive_evaluation_max_age_seconds":"604800","cf_ip.main.adaptive_audit_interval":"2","cf_ip.main.adaptive_max_probe_count":"3","cf_ip.main.adaptive_expansion_batch_size":"1","cf_ip.passwall.target_domain":"one.example","cf_ip.rill.enabled":"0","cf_ip.rill.mode":"shadow"}'
+export CFIP_VALIDATE_CANDIDATE_JSON='{"cf_ip.main.enabled":"1","cf_ip.main.validation_domains":"one.example","cf_ip.main.ip_count":"1","cf_ip.main.ip_type":"ipv4","cf_ip.main.speedtest_protocol":"tcp","cf_ip.main.measurement_timeout":"20","cf_ip.main.candidate_budget":"100","cf_ip.main.probe_top_count":"3","cf_ip.main.probe_concurrency":"1","cf_ip.main.probe_timeout":"1","cf_ip.main.probe_batch_size":"1","cf_ip.main.max_probe_count":"3","cf_ip.main.source_policy":"balanced","cf_ip.main.reuse_enabled":"0","cf_ip.main.cron_interval":"1h","cf_ip.main.adaptive_measurement_enabled":"1","cf_ip.main.adaptive_measurement_mode":"shadow","cf_ip.main.adaptive_target_ratio_percent":"50","cf_ip.main.adaptive_min_probe_count":"1","cf_ip.main.adaptive_exploration_ratio_percent":"0","cf_ip.main.adaptive_min_evidence":"1","cf_ip.main.adaptive_evidence_window":"2","cf_ip.main.adaptive_evaluation_max_age_seconds":"604800","cf_ip.main.adaptive_audit_interval":"2","cf_ip.main.adaptive_max_probe_count":"3","cf_ip.main.adaptive_expansion_batch_size":"1","cf_ip.rill.enabled":"0","cf_ip.rill.mode":"shadow"}'
 
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2"
 ensure_cfst() { :; }
@@ -28,11 +28,6 @@ cfip_reuse_write_event() { :; }
 cfip_publish_result() { :; }
 write_status() { :; }
 remember_history() { :; }
-cfip_txn_prepare() { CFIP_TXN_DIR="$TMP/txn"; mkdir -p "$CFIP_TXN_DIR"; CFIP_TXN_MODE="$1"; CFIP_TXN_COMMITTED=false; }
-TXN_FAIL=false
-cfip_txn_apply() { [[ "$TXN_FAIL" == true ]] && return 9; :; }
-cfip_txn_commit() { CFIP_TXN_COMMITTED=true; CFIP_TXN_STATE=COMMITTED; CFIP_TXN_DIR=""; }
-cfip_txn_rollback() { :; }
 cfip_post_apply_probe() { local selected="$1"; jq -cn --arg ip "$(jq -r '.[0].ip' "$selected")" '{schemaVersion:2,validated:true,candidateOutcome:"success",hostOutcome:"success",censored:false,observedIp:$ip,decisionActionId:$ip,probes:[{ip:$ip,success:true,totalMs:40,ttfbMs:20}]}' >"$4"; }
 
 run_one() { run_v2 >/dev/null; ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1; }
@@ -67,13 +62,15 @@ test "$(jq -r '.effectiveAdaptiveMode' "$fourth/probe-metrics.json")" = shadow
 test "$(jq 'length' "$fourth/adaptive-probe-input.json")" = 3
 
 export CFIP_VALIDATE_CANDIDATE_JSON="$(printf '%s' "$CFIP_VALIDATE_CANDIDATE_JSON" | sed 's/"cf_ip.main.adaptive_audit_interval":"2"/"cf_ip.main.adaptive_audit_interval":"1"/')"
-TXN_FAIL=true
+# The authoritative publication is the only "applied" gate left: a failed Hosts
+# publication must keep the audit evidence unapplied.
+cfip_hosts_publish_final() { return 1; }
 if run_v2 >/dev/null; then
-    echo 'expected transaction failure did not occur' >&2
+    echo 'expected publication failure did not occur' >&2
     exit 1
 fi
 failed_run="$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)"
 test "$(jq -r '.transactionApplied' "$failed_run/adaptive-audit.json")" = false
 test "$(jq -r '.appliedCandidates | length' "$failed_run/adaptive-audit.json")" = 0
 
-echo 'run_v2 Adaptive lifecycle covered Shadow, audit, Guarded subset, fallback downgrade, and final applied evidence'
+echo 'run_v2 Adaptive lifecycle covered Shadow, audit, Guarded subset, fallback downgrade, applied evidence, and unapplied evidence on a failed publication'

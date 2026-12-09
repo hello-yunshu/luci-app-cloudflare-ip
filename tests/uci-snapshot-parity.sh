@@ -15,7 +15,7 @@ case "${1:-}" in
       cat <<'SNAP'
 cf_ip.main=main
 cf_ip.main.enabled='0'
-cf_ip.main.mode='it'\''s'
+cf_ip.main.work_dir='it'\''s'
 cf_ip.main.github_mirror=''
 cf_ip.main.name_suffix=' [CF-{n}]'
 SNAP
@@ -24,7 +24,7 @@ SNAP
     ;;
   get)
     case "${2:-}" in
-      cf_ip.main.mode) printf '%s' "it's" ;;
+      cf_ip.main.work_dir) printf '%s' "it's" ;;
       cf_ip.main.name_suffix) printf '%s' " [CF-{n}]" ;;
     esac
     exit 0
@@ -39,7 +39,6 @@ export CFIP_STATUS_DIR="$TMP/status" CFIP_RUNTIME_DIR="$TMP/runtime"
 # shellcheck disable=SC1090
 . "$ROOT/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2"
 load_config run >/dev/null 2>&1 || true
-test "$CFIP_MODE" = "it's" || { echo "mode mismatch: [$CFIP_MODE]" >&2; exit 1; }
-test "$CFIP_PASSWALL_NAME_SUFFIX" = " [CF-{n}]" || { echo "suffix mismatch: [$CFIP_PASSWALL_NAME_SUFFIX]" >&2; exit 1; }
+test "$CFIP_WORK_DIR" = "it's" || { echo "work_dir mismatch: [$CFIP_WORK_DIR]" >&2; exit 1; }
 test "$CFIP_GITHUB_MIRROR" = "" || { echo "empty option should keep its default: [$CFIP_GITHUB_MIRROR]" >&2; exit 1; }
 echo "PASS uci show snapshot decodes like uci get"

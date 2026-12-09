@@ -160,43 +160,21 @@ function makeEnvBadge(installed, label) {
 	return E('span', { 'class': 'label warning' }, '\u2718 ' + (label || _('Missing')));
 }
 
-function makePluginBadge(installed, running) {
-	if (typeof installed !== 'boolean')
-		return makeEnvBadge(null);
-	if (installed && typeof running !== 'boolean')
-		return E('span', { 'class': 'label' }, _('Installed (Status Unknown)'));
-	if (installed && running) {
-		return E('span', { 'class': 'label success' }, '\u2714 ' + _('Running'));
-	} else if (installed) {
-		return E('span', { 'class': 'label warning' }, '\u26A0 ' + _('Installed (Stopped)'));
-	}
-	return E('span', { 'class': 'label warning' }, '\u2718 ' + _('Not Installed'));
-}
 
 function buildEnvironmentTable(environment, cfstVersion) {
 	var table = E('table', { 'class': 'table cfi-env-table' });
 	var items = [
 		{ label: _('tar'), key: 'tar' },
 		{ label: _('jq'), key: 'jq' },
-		{ label: _('PassWall'), key: 'passwall_installed', plugin: true, runningKey: 'passwall_running' },
-		{ label: _('PassWall2'), key: 'passwall2_installed', plugin: true, runningKey: 'passwall2_running' },
-		{ label: _('HomeProxy'), key: 'homeproxy_installed', plugin: true, runningKey: 'homeproxy_running' },
-		{ label: _('OpenClash'), key: 'openclash_installed', plugin: true, runningKey: 'openclash_running' },
 		{ label: _('CFST'), key: 'cfst_installed', cfst: true }
 	];
-	var detectedProxy = false;
 
 	for (var i = 0; i < items.length; i++) {
 		var item = items[i];
 		var val = environment[item.key];
 		var badge;
 
-		if (item.plugin) {
-			if (val !== true)
-				continue;
-			detectedProxy = true;
-			badge = makePluginBadge(val, environment[item.runningKey]);
-		} else if (item.cfst) {
+		if (item.cfst) {
 			if (typeof val !== 'boolean') {
 				badge = makeEnvBadge(null);
 			} else if (val) {
@@ -212,13 +190,6 @@ function buildEnvironmentTable(environment, cfstVersion) {
 			E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, item.label),
 			E('td', { 'class': 'td' }, [badge])
 		]));
-	}
-
-	if (!detectedProxy) {
-		table.insertBefore(E('tr', { 'class': 'tr' }, [
-			E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Proxy Software')),
-			E('td', { 'class': 'td' }, [E('span', { 'class': 'label important' }, '\u2718 ' + _('Not Installed'))])
-		]), table.childNodes[2] || null);
 	}
 
 	return table;
@@ -285,7 +256,6 @@ return view.extend({
 		var running = data.running || false;
 		var lastRun = data.last_run ? utils.formatTimestamp(data.last_run) : '-';
 		var lastResult = data.last_result || '-';
-		var mode = data.mode || uci.get('cf_ip', 'main', 'mode') || '-';
 		var ipType = data.ip_type || uci.get('cf_ip', 'main', 'ip_type') || '-';
 		var ipCount = data.ip_count || 0;
 		var speedtestProtocol = data.speedtest_protocol || uci.get('cf_ip', 'main', 'speedtest_protocol') || '-';
@@ -293,7 +263,6 @@ return view.extend({
 		var cfstVersion = data.cfst_version || '-';
 		var scriptVersion = data.script_version || '-';
 		if (scriptVersion.charAt(0) === '@') scriptVersion = '-';
-		var error = data.error || '';
 
 		/* v2 idle status nests environment; legacy status exposes root fields. */
 		var environment = Object.assign({}, data, data.env || {});
@@ -477,9 +446,14 @@ return view.extend({
 
 		var infoTable = E('table', { 'class': 'table' });
 
+		var verifyTargets = uci.get('cf_ip', 'main', 'validation_domains');
+		if (!Array.isArray(verifyTargets))
+			verifyTargets = verifyTargets ? [ String(verifyTargets) ] : [];
 		infoTable.appendChild(E('tr', { 'class': 'tr' }, [
-			E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Mode')),
-			E('td', { 'class': 'td' }, mode === 'none' ? _('None') : mode)
+			E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Verification Domains')),
+			E('td', { 'class': 'td' }, verifyTargets.length
+				? verifyTargets.join(', ')
+				: E('span', { 'class': 'label important' }, '\u2718 ' + _('Not configured')))
 		]));
 
 		infoTable.appendChild(E('tr', { 'class': 'tr' }, [
@@ -509,66 +483,6 @@ return view.extend({
 			E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Last Result')),
 			E('td', { 'class': 'td' }, lastResultBadge)
 		]));
-		if (data.service && data.service.target === 'openclash') {
-			var serviceMessage;
-			if (data.service.deferredUntilServiceStart) {
-				serviceMessage = _('Nodes updated; OpenClash is disabled and the changes will take effect after it is started');
-			} else if (data.service.error || error) {
-				/* A post-apply failure already rolled back, so saying "apply
-				 * failed" alone leaves the user unsure whether the proxy is
-				 * still working. Explain the outcome, the likely cause and the
-				 * next action, and keep the raw reason under Technical details. */
-				var validationFailed = (data.transaction && data.transaction.reason === 'post_apply_probe_failed')
-					|| /post-apply validation failed/.test(String(error || ''));
-				if (validationFailed) {
-					serviceMessage = E('div', {}, [
-						E('p', {}, _('New nodes did not pass the live check; the previous configuration was restored automatically.')),
-						E('p', {}, _('OpenClash is still running the last working nodes, so traffic is unaffected. This usually means a candidate IP could not finish its TLS handshake within the probe timeout.')),
-						E('p', {}, _('If the same IP fails again next run, raise Probe Timeout in Advanced settings or check the target domain.')),
-						utils.technicalDetails(data.service.error || error)
-					]);
-				} else {
-					serviceMessage = E('div', {}, [
-						E('p', {}, _('OpenClash apply failed.')),
-						utils.technicalDetails(data.service.error || error)
-					]);
-				}
-			} else {
-				serviceMessage = data.service.serviceApplied ? _('OpenClash service applied and health verified.') :
-					(data.service.recoveryVerified ? _('OpenClash service restored and health verified; new nodes were not applied.') : '');
-			}
-			if (serviceMessage)
-				infoTable.appendChild(E('tr', { 'class': 'tr' }, [
-					E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('OpenClash Apply Status')),
-					E('td', { 'class': 'td' }, serviceMessage)
-				]));
-		} else if (data.service && data.service.target === 'passwall') {
-			infoTable.appendChild(E('tr', { 'class': 'tr' }, [
-				E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('PassWall Apply Status')),
-				E('td', { 'class': 'td' }, _('PassWall settings were persisted, but the running service was not hot-applied. Apply them with a separately managed PassWall restart; runtime egress is unverified.'))
-			]));
-		} else if (data.service && data.service.target === 'passwall2') {
-			var passwall2Message = data.service.maintenanceRestarted ?
-				_('The configured maintenance stop was recovered before the PassWall2 UCI write; the running service was not reloaded and the update remains pending.') :
-				_('Only the top candidate was persisted to one active PassWall2 graph leaf. The service was not reloaded or restarted; runtime egress is unverified and application is pending.');
-			if (data.service.updatedNodeCount === 1 && data.service.updatedNode && data.service.appliedCandidate)
-				passwall2Message += ' ' + _('Updated node: %s; candidate: %s.').format(data.service.updatedNode, data.service.appliedCandidate);
-			infoTable.appendChild(E('tr', { 'class': 'tr' }, [
-				E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('PassWall2 Apply Status')),
-				E('td', { 'class': 'td' }, passwall2Message)
-			]));
-		} else if (data.service && data.service.target === 'homeproxy') {
-			var homeproxyMessage = data.service.maintenanceRestarted ?
-				_('HomeProxy was restored after the configured maintenance stop and loaded the persisted top candidate for one active main_node; target-domain egress remains unverified.') :
-				_('Only the top candidate was persisted to one active HomeProxy main_node. The running service was not changed; runtime egress is unverified and application is pending.');
-			if (data.service.updatedNodeCount === 1 && data.service.updatedNode && data.service.appliedCandidate)
-				homeproxyMessage += ' ' + _('Updated node: %s; candidate: %s.').format(data.service.updatedNode, data.service.appliedCandidate);
-			infoTable.appendChild(E('tr', { 'class': 'tr' }, [
-				E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('HomeProxy Apply Status')),
-				E('td', { 'class': 'td' }, homeproxyMessage)
-			]));
-		}
-
 		var bestIpsText = bestIps.length > 0 ? bestIps.slice(0, 5).join(', ') + (bestIps.length > 5 ? ' ...' : '') : '-';
 		infoTable.appendChild(E('tr', { 'class': 'tr' }, [
 			E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Best IPs')),

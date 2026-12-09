@@ -19,11 +19,14 @@ cfip_reuse_state_json() {
     printf '%s\n' '{"schemaVersion":1,"lastFullOptimizeAt":0,"lastValidationAt":0,"validationSuccess":false,"configFingerprint":null,"reuseCount":0,"fullOptimizeCount":0,"savedProbes":null,"savedRuntimeSeconds":null,"validationProbeCount":0,"validationRuntimeSeconds":0,"fullOptimizeCandidates":[],"recent":[]}'
 }
 
+# Only the inputs that really change what a candidate has to satisfy belong in
+# the fingerprint: the real validation targets, address family, measure protocol
+# and source policy. Hosts aliases and counts are display-only, so editing them
+# never invalidates a validated result or resets learning.
 cfip_reuse_config_fingerprint() {
-    jq -cn --arg mode "$CFIP_MODE" --arg domains "${CFIP_TARGET_DOMAINS:-}" --arg ipType "$CFIP_IP_TYPE" \
-      --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" --arg pw "${CFIP_PASSWALL_TARGET_DOMAIN:-}" \
-      --arg oc "${CFIP_OPENCLASH_CONFIG:-}:${CFIP_OPENCLASH_TARGET_DOMAIN:-}:${CFIP_OPENCLASH_TRANSPORT_FILTER:-}" \
-      --arg policy "${CFIP_SOURCE_POLICY:-balanced}" '{mode:$mode,domains:$domains,ipType:$ipType,protocol:$protocol,passwall:$pw,openclash:$oc,sourcePolicy:$policy}' \
+    jq -cn --arg domains "${CFIP_TARGET_DOMAINS:-}" --arg ipType "$CFIP_IP_TYPE" \
+      --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" \
+      --arg policy "${CFIP_SOURCE_POLICY:-balanced}" '{domains:$domains,ipType:$ipType,protocol:$protocol,sourcePolicy:$policy}' \
       | sha256sum | awk '{print $1}'
 }
 

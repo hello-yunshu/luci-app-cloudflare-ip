@@ -61,22 +61,18 @@ cfip_probe_one() {
     ((timeout_s>remaining)) && timeout_s="$remaining"
     [[ "$family" == ipv6 ]] && resolve_ip="[$ip]"
     [[ "$family" == ipv6 ]] && proto=-6 || proto=-4
-    if [[ "${CFIP_OPENCLASH_BYPASS_ACTIVE:-false}" == true ]] && declare -F cfip_openclash_measurement_command >/dev/null 2>&1; then
-        raw="$(cfip_openclash_measurement_command curl -sS "$proto" --connect-timeout "$timeout_s" --max-time "$timeout_s" \
-            --resolve "${domain}:443:${resolve_ip}" "https://${domain}/" -o /dev/null \
-            -w '%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total}' 2>/dev/null)" || rc=$?
-    else
-        raw="$(curl -sS "$proto" --connect-timeout "$timeout_s" --max-time "$timeout_s" \
-            --resolve "${domain}:443:${resolve_ip}" "https://${domain}/" -o /dev/null \
-            -w '%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total}' 2>/dev/null)" || rc=$?
-    fi
+    # Every candidate is measured against the real validation target over HTTPS
+    # with the address pinned by --resolve. An environment proxy would silently
+    # turn that into "reachable through something else", so the common HTTP(S)
+    # proxy variables are dropped for this command only.
+    raw="$(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY -u no_proxy -u NO_PROXY \
+        curl -sS "$proto" --noproxy '*' --connect-timeout "$timeout_s" --max-time "$timeout_s" \
+        --resolve "${domain}:443:${resolve_ip}" "https://${domain}/" -o /dev/null \
+        -w '%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total}' 2>/dev/null)" || rc=$?
     local code=0 connect=0 tls=0 ttfb=0 total=0 success=false err=none
     if [[ -n "$raw" ]]; then IFS=',' read -r code connect tls ttfb total <<<"$raw"; fi
     if ((rc == 0)) && [[ "$code" =~ ^[0-9]+$ ]] && ((code >= 200 && code < 500)); then success=true; else
-        case "$rc" in 6) err=dns ;; 7) err=connect ;; 28) err=timeout ;; 35|51|60) err=tls ;; 124) err=measurement_budget ;; 125) err=measurement_bypass_lost ;; *) err=http_or_transport ;; esac
-    fi
-    if [[ "${CFIP_OPENCLASH_BYPASS_ACTIVE:-false}" == true ]] && ! cfip_openclash_measurement_bypass_assert; then
-        success=false; err=measurement_bypass_lost; rc=125
+        case "$rc" in 6) err=dns ;; 7) err=connect ;; 28) err=timeout ;; 35|51|60) err=tls ;; 124) err=measurement_budget ;; *) err=http_or_transport ;; esac
     fi
     jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" --arg err "$err" \
       --argjson success "$success" --argjson rc "$rc" --argjson code "${code:-0}" \
@@ -168,58 +164,11 @@ cfip_native_rank() {
       | to_entries | map(.value + {nativeRank:(.key+1)})' "$input" | cfip_atomic_write "$output"
 }
 
+# Authoritative re-verification of the exact addresses about to be published.
+# There is no intermediate service any more, so the outcome is decided by one
+# round of real HTTPS probes against every configured validation target.
 cfip_post_apply_probe() {
-    # Controller health can precede readiness of OpenClash's data path. Only
-    # a freshly applied service may settle; reuse validation remains immediate.
-    if [[ "${CFIP_MODE:-}" != openclash || "${CFIP_OPENCLASH_SERVICE_APPLIED:-false}" != true ]]; then
-        cfip_post_apply_probe_once "$@"
-        return $?
-    fi
-    local output="$4" started now original_deadline="${CFIP_MEASUREMENT_DEADLINE:-0}" attempt rc=1 delay remaining rounds='[]' tmp
-    local timeout_s="${3:-5}" ip_count domain_count probe_count settle_budget
-    # Settling is only useful when a retry can finish: a fixed window (was 30s)
-    # shrank to less than one worst-case round once every applied IP is probed
-    # against every target domain, so cfip_probe_one clamped the remaining
-    # probes and reported a timeout the node never had. Fund two worst-case
-    # rounds plus the backoff sleeps (2+4+8) instead.
-    [[ "$timeout_s" =~ ^[1-9][0-9]*$ ]] || timeout_s=5
-    ip_count="$(jq 'length' "$1" 2>/dev/null || printf 0)"
-    [[ "$ip_count" =~ ^[1-9][0-9]*$ ]] || ip_count=1
-    domain_count="$(awk -F',' '{ n=0; for (i=1;i<=NF;i++) if ($i!="") n++ } END { print (n>0?n:1) }' <<<"$2" 2>/dev/null)"
-    [[ "$domain_count" =~ ^[1-9][0-9]*$ ]] || domain_count=1
-    probe_count=$((ip_count*domain_count))
-    settle_budget=$((probe_count*timeout_s*2+14))
-    ((settle_budget>=30)) || settle_budget=30
-    ((settle_budget<=120)) || settle_budget=120
-    started="$(cfip_monotonic_seconds)" || return 1
-    local CFIP_MEASUREMENT_DEADLINE=$((started+settle_budget))
-    if ((original_deadline>0 && original_deadline<CFIP_MEASUREMENT_DEADLINE)); then
-        CFIP_MEASUREMENT_DEADLINE="$original_deadline"
-    fi
-    for attempt in 1 2 3 4; do
-        if cfip_post_apply_probe_once "$@"; then rc=0; else rc=$?; fi
-        ((rc==0 || rc==1)) || return "$rc"
-        [[ -s "$output" ]] || return "$rc"
-        now="$(cfip_monotonic_seconds)" || return 1
-        rounds="$(jq -cn --argjson rounds "$rounds" --argjson attempt "$attempt" --argjson elapsed "$((now-started))" --slurpfile result "$output" \
-            '$rounds + [{attempt:$attempt,elapsedSeconds:$elapsed,validated:($result[0].validated==true),failedCurlExits:([$result[0].probes[]? | select(.success!=true) | .curlExit]|unique)}]')" || return 1
-        ((rc!=0 && attempt<4)) || break
-        # A fresh route can reset, refuse a connection or time out while its
-        # data path settles. Never retry certificate/HTTP/budget errors or
-        # missing observations; success still requires every real probe.
-        jq -e '(.probes|length)>0 and any(.probes[]; .success!=true) and all(.probes[] | select(.success!=true); (.curlExit==35 and .tlsMs==0) or .curlExit==7 or .curlExit==28 or .curlExit==56)' "$output" >/dev/null 2>&1 || break
-        remaining="$(cfip_deadline_remaining)" || return 1
-        delay=$((1<<attempt))
-        # Starting a round the remaining budget cannot cover would let
-        # cfip_probe_one truncate the last probes into fake timeouts.
-        ((remaining >= probe_count*timeout_s + delay)) || break
-        sleep "$delay"
-    done
-    tmp="$(mktemp "${TMPDIR:-/tmp}/cfip-post-apply-settling.XXXXXX")" || return 1
-    if ! jq --argjson rounds "$rounds" --argjson budget "$settle_budget" --argjson probes "$probe_count" --argjson timeout "$timeout_s" '. + {serviceSettling:{scope:"fresh_openclash_apply",maxSeconds:$budget,roundBudgetSeconds:($probes*$timeout),rounds:$rounds}}' "$output" >"$tmp"; then rm -f "$tmp"; return 1; fi
-    if ! cfip_atomic_write "$output" <"$tmp"; then rm -f "$tmp"; return 1; fi
-    rm -f "$tmp"
-    return "$rc"
+    cfip_post_apply_probe_once "$@"
 }
 
 cfip_post_apply_probe_once() {

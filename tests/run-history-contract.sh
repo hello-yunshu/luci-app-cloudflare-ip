@@ -14,6 +14,6 @@ printf '%s\n' '{"effectiveMode":"shadow"}' >"$CFIP_DECISION_FILE"
 printf '%s\n' '{"success":true}' >"$CFIP_TXN_RESULT_FILE"
 remember_history
 row="$(tail -n1 "$CFIP_RUN_HISTORY")"
-jq -e '(.mode=="passwall") and (.proxyMode=="passwall") and (.adaptiveMode=="shadow") and (.candidateMode=="shadow") and (.fullCandidateCount==10) and (.plannedK==4) and (.actualUniqueProbeCount==4) and (.measurementDurationMs==123) and (.transactionApplied==true) and (.bestIps==["1.1.1.1"])' <<<"$row" >/dev/null
+jq -e '(.adaptiveMode=="shadow") and (.candidateMode=="shadow") and (has("mode")|not) and (has("proxyMode")|not) and (.adaptiveRequestedMode=="shadow") and (.candidateRequestedMode=="shadow") and (.adaptiveQualificationState=="qualified") and (.candidateQualificationState=="cold") and (.contextFingerprint==null) and (.expansionCount==0) and (.auditRun==false) and (.candidateMode=="shadow") and (.fullCandidateCount==10) and (.plannedK==4) and (.actualUniqueProbeCount==4) and (.measurementDurationMs==123) and (.transactionApplied==true) and (.bestIps==["1.1.1.1"])' <<<"$row" >/dev/null
 ! jq -e '.adaptiveMode=="passwall" or .candidateMode=="passwall"' <<<"$row" >/dev/null
-echo 'Recent run history additive field and mode separation contract passed'
+echo 'Recent run history keeps additive evidence fields and no longer records a proxy mode'

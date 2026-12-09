@@ -20,32 +20,32 @@ cat >"$TMP/bin/uci" <<'UCI'
 #!/bin/sh
 case "$*" in
   '-q show cf_ip') printf '%s\n' 'cf_ip.hosts=hosts' ;;
-  '-q get cf_ip.hosts.domains') printf '%s\n' 'api.cfi-gate.org' 'cdn.cfi-gate.org' ;;
+  '-q get cf_ip.hosts.binding') printf '%s\n' 'api.cfi-gate.org=1 cdn.cfi-gate.org=1' ;;
   *) exit 1 ;;
 esac
 UCI
 chmod +x "$TMP/bin/uci"
 export PATH="$TMP/bin:$PATH"
-printf '%s\n' '["api.cfi-gate.org","cdn.cfi-gate.org"]' >"$TMP/domains.json"
+printf '%s\n' '[{"domain":"api.cfi-gate.org","count":"1"},{"domain":"cdn.cfi-gate.org","count":"1"}]' >"$TMP/bindings.json"
 printf '%s\n' '[{"ip":"104.16.12.8","family":"ipv4"},{"ip":"2606:4700::6810:c08","family":"ipv6"}]' >"$TMP/selected.json"
 
 CFIP_HOSTS_ENABLED=true
-CFIP_HOSTS_IP_COUNT=1
 TEST_FINGERPRINT=trusted-context
+TARGETS='api.cfi-gate.org,cdn.cfi-gate.org'
 cfip_reuse_config_fingerprint() { printf '%s\n' "$TEST_FINGERPRINT"; }
-cfip_hosts_publish_final "$TMP/selected.json" run-trusted "$TEST_FINGERPRINT"
-jq -e '.runId=="run-trusted" and .contextFingerprint=="trusted-context" and (.ips|length)==2' "$CFIP_HOSTS_RESULT_FILE" >/dev/null
+cfip_hosts_publish_final "$TMP/selected.json" run-trusted "$TEST_FINGERPRINT" "$TARGETS"
+jq -e '.schemaVersion==2 and .verified==true and .runId=="run-trusted" and .contextFingerprint=="trusted-context" and (.ips|length)==2 and .targetDomains==["api.cfi-gate.org","cdn.cfi-gate.org"]' "$CFIP_HOSTS_RESULT_FILE" >/dev/null
 [[ "$(ls -ldn "$CFIP_HOSTS_RESULT_FILE" | awk '{print $1}')" == -rw------- ]]
 grep -Fqx '104.16.12.8 api.cfi-gate.org' "$CFIP_HOSTS_FILE"
 grep -Fqx '104.16.12.8 cdn.cfi-gate.org' "$CFIP_HOSTS_FILE"
 [[ "$(jq -r '.state' "$CFIP_HOSTS_STATUS_FILE")" == synced ]]
 first="$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')"
-cfip_hosts_publish_final "$TMP/selected.json" run-identical "$TEST_FINGERPRINT"
+cfip_hosts_publish_final "$TMP/selected.json" run-identical "$TEST_FINGERPRINT" "$TARGETS"
 [[ "$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" == "$first" ]]
 [[ "$(jq -r '.fileChanged' "$CFIP_HOSTS_STATUS_FILE")" == false ]]
 
 TEST_FINGERPRINT=changed-context
-cfip_hosts_apply_config "$TMP/domains.json" 1 true "$TMP/empty.json" "$TMP/apply-domains.json" "$TMP/apply-selected.json"
+cfip_hosts_apply_config "$TMP/bindings.json" true "$TMP/selected.json" "$TMP/apply-bindings.json" "$TMP/apply-selected.json"
 [[ "$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" == "$first" ]]
 jq -e '.state=="waiting" and .mappingStale==true and (.mappings|length)==2' "$CFIP_HOSTS_STATUS_FILE" >/dev/null
 

@@ -462,9 +462,9 @@ function requireSuccess(result) {
 
 function buildStagedCandidate() {
 	var sections = {
-		main: [ 'enabled', 'mode', 'ip_count', 'ip_type', 'speedtest_protocol', 'speedtest_cfcolo',
+		main: [ 'enabled', 'ip_count', 'validation_domains', 'ip_type', 'speedtest_protocol', 'speedtest_cfcolo',
 			'speedtest_dn', 'speedtest_dt', 'speedtest_threads', 'speedtest_ping_count', 'speedtest_tll',
-			'speedtest_tl', 'stop_service', 'startup_delay', 'work_dir', 'cron_interval', 'cron_custom',
+			'speedtest_tl', 'startup_delay', 'work_dir', 'cron_interval', 'cron_custom',
 			'cfst_persist', 'candidate_budget', 'probe_top_count', 'probe_concurrency', 'probe_timeout',
 			'measurement_timeout', 'recovery_timeout', 'probe_batch_size', 'max_probe_count',
 			'early_stop_enabled', 'source_policy', 'reuse_enabled', 'max_full_optimize_interval',
@@ -474,10 +474,7 @@ function buildStagedCandidate() {
 				'min_feedback_samples', 'delayed_feedback_minutes', 'evaluation_max_age_seconds',
 				'evaluation_stale_seconds', 'training_max_age_seconds' ],
 		lan: [ 'enabled', 'bind_address', 'port' ],
-		passwall: [ 'target_domain', 'name_suffix' ],
-		passwall2: [ 'target_domain' ],
-		homeproxy: [ 'target_domain' ],
-		openclash: [ 'config', 'target_domain', 'name_suffix', 'transport_filter', 'backup_count' ]
+		hosts: [ 'enabled', 'binding' ]
 	};
 	var candidate = {};
 	Object.keys(sections).forEach(function(section) {
@@ -539,7 +536,7 @@ function loadSharedCSS() {
 		var link = E('link', {
 			'id': 'cfi-shared-css',
 			'rel': 'stylesheet',
-			'href': L.resource('cloudflare-ip/cloudflare-ip.css') + '?v=@PKG_FULL_VERSION@&ui=cfi-native-hosts-footer-2'
+			'href': L.resource('cloudflare-ip/cloudflare-ip.css') + '?v=@PKG_FULL_VERSION@&ui=cfi-hosts-bindings-3'
 		});
 		document.head.appendChild(link);
 	}

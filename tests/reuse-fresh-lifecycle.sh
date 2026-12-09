@@ -28,9 +28,19 @@ load_config() {
     CFIP_MEASUREMENT_TIMEOUT=60 CFIP_RECOVERY_TIMEOUT=30 CFIP_PROBE_BATCH_SIZE=1 CFIP_MAX_PROBE_COUNT=1
     CFIP_EARLY_STOP_ENABLED=true CFIP_BUILTIN_SOURCES='cloudflare-official-v4' CFIP_SOURCE_POLICY=balanced
     CFIP_TARGET_DOMAINS='one.example' CFIP_PASSWALL_TARGET_DOMAIN=one.example
+    CFIP_HOSTS_FILE="$TMP/hosts" CFIP_HOSTS_RESULT_FILE="$CFIP_STATUS_DIR/hosts-result.json" CFIP_HOSTS_STATUS_FILE="$CFIP_STATUS_DIR/hosts-status.json"
+    CFIP_HOSTS_OWNERSHIP_FILE="$CFIP_STATUS_DIR/hosts-block.sha256" CFIP_HOSTS_PREIMAGE_FILE="$CFIP_STATUS_DIR/hosts-preimage" CFIP_HOSTS_PREIMAGE_META_FILE="$CFIP_STATUS_DIR/hosts-preimage.meta"
+    CFIP_HOSTS_ENABLED=false CFIP_VALIDATION_DOMAINS=one.example
     CFIP_RILL_ENABLED=false CFIP_RILL_MODE=off CFIP_RILL_SAFE_TOP_K=3 CFIP_RILL_MIN_FEEDBACK_SAMPLES=30 CFIP_RILL_DELAYED_FEEDBACK_SECONDS=600 CFIP_ADAPTIVE_MEASUREMENT_ENABLED=false CFIP_ADAPTIVE_MEASUREMENT_MODE=off CFIP_REUSE_ENABLED=true CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL=86400 CFIP_REUSE_VALIDATION_TIMEOUT=5 CFIP_REUSE_LOSS_LIMIT=0.25 CFIP_REUSE_TTFB_LIMIT=3000 CFIP_REUSE_TOTAL_LIMIT=5000
     return 0
 }
+# The engine runs in child shells here, and only functions are exported, so the
+# Hosts path/constant defaults have to travel with them.
+export CFIP_HOSTS_FILE CFIP_HOSTS_RESULT_FILE CFIP_HOSTS_STATUS_FILE CFIP_HOSTS_OWNERSHIP_FILE \
+    CFIP_HOSTS_PREIMAGE_FILE CFIP_HOSTS_PREIMAGE_META_FILE CFIP_HOSTS_ENABLED
+export CFIP_HOSTS_RESULT_SCHEMA=2 CFIP_HOSTS_MAX_DOMAINS=32 CFIP_HOSTS_MAX_COUNT=32
+export CFIP_HOSTS_BEGIN='# BEGIN CFI MANAGED HOSTS' CFIP_HOSTS_END='# END CFI MANAGED HOSTS'
+export CFIP_HOSTS_MAPPINGS_KNOWN=true
 acquire_lock() { return 0; }
 release_lock() { :; }
 cleanup_run_files() { :; }
@@ -91,9 +101,9 @@ test "$(wc -l <"$CFST_COUNT_FILE" | tr -d ' ')" -eq 1
 test "$(wc -l <"$POOL_COUNT_FILE" | tr -d ' ')" -eq 1
 test "$(wc -l <"$PROBE_COUNT_FILE" | tr -d ' ')" -eq 1
 jq -e '.fullOptimizeCount == 1 and .validationSuccess == true' "$CFIP_REUSE_STATE_FILE" >/dev/null
-# PassWall persists UCI without hot-applying the running service, so the
-# honest terminal state is a "warning" that still records the selected IP.
-jq -e '.last_result == "warning" and .phase == "done" and .best_ips == ["104.16.1.1"]' "$CFIP_STATUS_FILE" >/dev/null
+# Nothing proxy-specific can downgrade a validated run any more: the terminal
+# state is a plain success that still records the selected IP.
+jq -e '.last_result == "success" and .phase == "done" and .best_ips == ["104.16.1.1"]' "$CFIP_STATUS_FILE" >/dev/null
 
 CFIP_PROCESS_ID=B bash -c 'load_config; run_v2 >/dev/null'
 test "$(wc -l <"$CFST_COUNT_FILE" | tr -d ' ')" -eq 1

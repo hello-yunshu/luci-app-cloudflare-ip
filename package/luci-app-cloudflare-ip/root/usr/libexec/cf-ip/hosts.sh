@@ -21,6 +21,11 @@ CFIP_HOSTS_BEGIN='# BEGIN CFI MANAGED HOSTS'
 CFIP_HOSTS_END='# END CFI MANAGED HOSTS'
 CFIP_HOSTS_MAX_DOMAINS=32
 CFIP_HOSTS_MAX_LINE=253
+# Per-binding retained count. The legacy single `hosts.ip_count` accepted 1..20
+# from the UI while the engine always accepted any positive number; values above
+# this bound stay readable (see cfip_hosts_normalize_bindings) so an existing
+# configuration is never silently truncated, but new input stops here.
+CFIP_HOSTS_MAX_COUNT=32
 CFIP_HOSTS_DNS_CHECKED=0
 CFIP_HOSTS_DNS_TOTAL=0
 CFIP_HOSTS_DNS_CHECKED_AT=""
@@ -28,8 +33,16 @@ CFIP_HOSTS_DNS_RELOAD=skipped
 CFIP_HOSTS_FORCE_DNS_VERIFY=false
 CFIP_HOSTS_DNS_MAX_CHECK="${CFIP_HOSTS_DNS_MAX_CHECK:-8}"
 CFIP_HOSTS_DNS_TIMEOUT="${CFIP_HOSTS_DNS_TIMEOUT:-2}"
+# False when the live managed block could not be read; an unreadable file is not
+# the same evidence as "no mappings", and the UI must not print zero addresses.
+CFIP_HOSTS_MAPPINGS_KNOWN=true
+# Result snapshots written before per-binding counts were introduced carry no
+# proof of real-target verification, so they can never be published again.
+CFIP_HOSTS_RESULT_SCHEMA=2
 
 CFIP_HOSTS_ENABLED=false
+# Retained for the read-only legacy fallback in cfip_hosts_read_configured_bindings
+# and for status compatibility; per-domain counts live in the binding list.
 CFIP_HOSTS_IP_COUNT=1
 
 cfip_hosts_atomic_json() {
@@ -52,36 +65,82 @@ cfip_hosts_error() {
     jq -cn --arg state "${1:-failed}" --arg error "${2:-unknown}" '{success:false,state:$state,error:$error,observedAt:(now|floor)}' | cfip_hosts_atomic_json "$CFIP_HOSTS_STATUS_FILE"
 }
 
-cfip_hosts_normalize_domains() {
-    local input="$1" output="$2" domain label labels tmp
+# Validate and normalise a single Hosts alias. Prints the normalised name and
+# returns 0; returns 2 when the entry is blank after trimming (dropped by the
+# caller) and 1 with CFIP_HOSTS_ERROR set when the name is not usable.
+cfip_hosts_normalize_one() {
+    local domain="${1:-}" label labels
     local LC_ALL=C
-    [[ -s "$input" && "$(wc -c <"$input")" -le 16384 ]] || { CFIP_HOSTS_ERROR=domain_input_size; return 1; }
-    jq -e --argjson max "$CFIP_HOSTS_MAX_DOMAINS" 'type=="array" and length<=$max and all(.[];type=="string")' "$input" >/dev/null 2>&1 || {
-        CFIP_HOSTS_ERROR=domain_count; return 1;
-    }
-    jq -e 'all(.[];all(explode[]; .>=32 and (. < 127 or . > 159)))' "$input" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=domain_syntax; return 1; }
-    tmp="$(mktemp "${output}.tmp.XXXXXX")" || { CFIP_HOSTS_ERROR=temp_unavailable; return 1; }
-    : >"$tmp" || { rm -f "$tmp"; return 1; }
-    while IFS= read -r domain; do
-        domain="${domain#"${domain%%[![:space:]]*}"}"
-        domain="${domain%"${domain##*[![:space:]]}"}"
-        [[ -n "$domain" ]] || continue
-        domain="${domain,,}"
-        [[ "$domain" != *..* ]] || { rm -f "$tmp"; CFIP_HOSTS_ERROR=domain_syntax; return 1; }
-        [[ "$domain" != *. ]] || domain="${domain%.}"
-        ((${#domain}<=CFIP_HOSTS_MAX_LINE)) || { rm -f "$tmp"; CFIP_HOSTS_ERROR=domain_length; return 1; }
-        [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$ ]] || { rm -f "$tmp"; CFIP_HOSTS_ERROR=domain_syntax; return 1; }
-        labels="${domain//./ }"
-        for label in $labels; do ((${#label}<=63)) || { rm -f "$tmp"; CFIP_HOSTS_ERROR=domain_length; return 1; }; done
-        case "$domain" in
-            localhost|local|invalid|test|example|example.com|example.net|example.org|*.localhost|*.local|*.invalid|*.test|*.example|*.example.com|*.example.net|*.example.org|*.arpa|*.onion)
-                rm -f "$tmp"; CFIP_HOSTS_ERROR=reserved_domain; return 1 ;;
-        esac
-        if cfip_is_ipv4 "$domain" || cfip_is_ipv6 "$domain"; then rm -f "$tmp"; CFIP_HOSTS_ERROR=ip_literal_not_domain; return 1; fi
-        printf '%s\n' "$domain" >>"$tmp" || { rm -f "$tmp"; return 1; }
-    done < <(jq -r '.[]' "$input")
-    sort -u "$tmp" | jq -Rsc 'split("\n")|map(select(length>0))' >"$output" || { rm -f "$tmp"; CFIP_HOSTS_ERROR=invalid_domains; return 1; }
-    rm -f "$tmp"
+    domain="${domain#"${domain%%[![:space:]]*}"}"
+    domain="${domain%"${domain##*[![:space:]]}"}"
+    [[ -n "$domain" ]] || return 2
+    domain="${domain,,}"
+    [[ "$domain" != *..* ]] || { CFIP_HOSTS_ERROR=domain_syntax; return 1; }
+    [[ "$domain" != *. ]] || domain="${domain%.}"
+    ((${#domain}<=CFIP_HOSTS_MAX_LINE)) || { CFIP_HOSTS_ERROR=domain_length; return 1; }
+    [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$ ]] || { CFIP_HOSTS_ERROR=domain_syntax; return 1; }
+    labels="${domain//./ }"
+    for label in $labels; do ((${#label}<=63)) || { CFIP_HOSTS_ERROR=domain_length; return 1; }; done
+    case "$domain" in
+        localhost|local|invalid|test|example|example.com|example.net|example.org|*.localhost|*.local|*.invalid|*.test|*.example|*.example.com|*.example.net|*.example.org|*.onion)
+            CFIP_HOSTS_ERROR=reserved_domain; return 1 ;;
+        # A named alias inside home.arpa is an ordinary local connect target;
+        # the bare zone root and every other arpa/reverse name stay reserved.
+        arpa|home.arpa)
+            CFIP_HOSTS_ERROR=reserved_domain; return 1 ;;
+        *.home.arpa)
+            : ;;
+        *.arpa)
+            CFIP_HOSTS_ERROR=reserved_domain; return 1 ;;
+    esac
+    if cfip_is_ipv4 "$domain" || cfip_is_ipv6 "$domain"; then CFIP_HOSTS_ERROR=ip_literal_not_domain; return 1; fi
+    printf '%s' "$domain"
+}
+
+# Normalise an explicit domain -> retained-IP-count list. Input and output are
+# arrays of {"domain":"…","count":"…"|"all"} objects; `count` stays a string so
+# the historic `all` intent survives the whole pipeline. Duplicate names that
+# ask for the same count collapse (the old list was deduplicated too); duplicates
+# that disagree about the count are rejected instead of picking one arbitrarily.
+cfip_hosts_normalize_bindings() {
+    local input="$1" output="$2" staged domain count norm existing rc
+    local LC_ALL=C
+    [[ -s "$input" && "$(wc -c <"$input")" -le 32768 ]] || { CFIP_HOSTS_ERROR=domain_input_size; return 1; }
+    jq -e --argjson max "$CFIP_HOSTS_MAX_DOMAINS" '
+        type=="array" and length<=$max and
+        all(.[]; type=="object" and (.domain|type)=="string" and
+                  ((.count|type)=="string" or (.count|type)=="number"))
+    ' "$input" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=domain_count; return 1; }
+    jq -e 'all(.[]; ((.domain|explode)|all(.[]; .>=32 and (. < 127 or . > 159))))' "$input" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=domain_syntax; return 1; }
+    staged="$(mktemp "${output}.stage.XXXXXX")" || { CFIP_HOSTS_ERROR=temp_unavailable; return 1; }
+    : >"$staged" || { rm -f "$staged"; CFIP_HOSTS_ERROR=temp_unavailable; return 1; }
+    # \x01 is not IFS whitespace, so a leading separator keeps an empty domain
+    # field empty instead of shifting the count into it.
+    while IFS=$'\001' read -r domain count; do
+        count="$(printf '%s' "$count" | tr -d '[:space:]')"
+        if [[ "$count" != all ]]; then
+            if [[ "$count" =~ ^[1-9][0-9]*$ ]] && ((10#$count >= 1 && 10#$count <= CFIP_HOSTS_MAX_COUNT)); then
+                count="$((10#$count))"
+            else
+                rm -f "$staged"; CFIP_HOSTS_ERROR=invalid_ip_count; return 1
+            fi
+        fi
+        rc=0; norm="$(cfip_hosts_normalize_one "$domain")" || rc=$?
+        if ((rc==2)); then continue; fi
+        if ((rc!=0)); then rm -f "$staged"; return 1; fi
+        # Bound is 32 entries, so a linear lookup is cheaper than a hash and
+        # stays portable. A name may appear once: a repeat that agrees on the
+        # count collapses (the old list was deduplicated too), a repeat that
+        # disagrees is ambiguous and must be resolved by the user.
+        existing="$(awk -F'\t' -v d="$norm" '$1==d{print $2; exit}' "$staged")"
+        if [[ -n "$existing" ]]; then
+            [[ "$existing" == "$count" ]] && continue
+            rm -f "$staged"; CFIP_HOSTS_ERROR=duplicate_domain; return 1
+        fi
+        printf '%s\t%s\n' "$norm" "$count" >>"$staged" || { rm -f "$staged"; CFIP_HOSTS_ERROR=domain_input_size; return 1; }
+    done < <(jq -r '.[] | "\(.domain)\u0001\(.count)"' "$input")
+    jq -R 'split("\t")|{domain:.[0],count:.[1]}' "$staged" | jq -s '.' >"$output" || { rm -f "$staged"; CFIP_HOSTS_ERROR=invalid_domains; return 1; }
+    rm -f "$staged"
     [[ "$(jq 'length' "$output")" -le "$CFIP_HOSTS_MAX_DOMAINS" ]]
 }
 
@@ -104,7 +163,15 @@ cfip_hosts_validate_selection() {
 cfip_hosts_result_is_current() {
     local fp now at max_age
     [[ -f "$CFIP_HOSTS_RESULT_FILE" && ! -L "$CFIP_HOSTS_RESULT_FILE" ]] || return 1
-    jq -e 'type=="object" and .schemaVersion==1 and (.runId|type)=="string" and (.ips|type)=="array" and (.ips|length)>0 and (.contextFingerprint|type)=="string" and (.createdAt|type)=="number"' "$CFIP_HOSTS_RESULT_FILE" >/dev/null 2>&1 || return 1
+    # schemaVersion 2 snapshots record the real targets the candidates were
+    # verified against. Anything older may be a CFST-only ranking from the
+    # retired standalone mode and is never treated as trustworthy evidence.
+    jq -e --argjson schema "$CFIP_HOSTS_RESULT_SCHEMA" '
+        type=="object" and .schemaVersion==$schema and (.runId|type)=="string"
+        and (.ips|type)=="array" and (.ips|length)>0
+        and (.contextFingerprint|type)=="string" and (.createdAt|type)=="number"
+        and (.targetDomains|type)=="array" and (.targetDomains|length)>0
+        and .verified==true' "$CFIP_HOSTS_RESULT_FILE" >/dev/null 2>&1 || return 1
     fp="$(cfip_reuse_config_fingerprint)" || return 1
     [[ "$(jq -r '.contextFingerprint' "$CFIP_HOSTS_RESULT_FILE")" == "$fp" ]] || return 1
     at="$(jq -r '.createdAt' "$CFIP_HOSTS_RESULT_FILE")"; now="$(date +%s)"; max_age="${CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL:-86400}"
@@ -161,7 +228,7 @@ cfip_hosts_rollback_write() {
 }
 
 cfip_hosts_external_conflicts() {
-    local file="$1" domains_json="$2" output="$3"
+    local file="$1" bindings_json="$2" output="$3"
     awk -v b="$CFIP_HOSTS_BEGIN" -v e="$CFIP_HOSTS_END" '
       $0==b{s=1;next} $0==e{s=0;next} s{next}
       {
@@ -172,24 +239,54 @@ cfip_hosts_external_conflicts() {
         for(i=2;i<=NF;i++){name=tolower($i);sub(/\.$/,"",name);print name}
       }
     ' "$file" | sort -u >"$output.external" || return 1
-    jq --rawfile ext "$output.external" '($ext|split("\n")) as $all | map(. as $d | select(($all|index($d))!=null))' "$domains_json" >"$output" || return 1
+    jq --rawfile ext "$output.external" '
+        . as $bindings
+        | ($ext|split("\n")) as $all
+        | $bindings | map(. as $b | select(($all|index($b.domain))!=null))
+    ' "$bindings_json" >"$output" || return 1
     rm -f "$output.external"
 }
 
+# Build the exact (address, domain) plan for the current result pool. Every
+# binding takes its own top-N slice from the one shared, already-ranked pool;
+# the pool is never crossed with the domain list, so three bindings that ask for
+# 1/3/2 addresses out of [A,B,C,D] produce six pairs, not twelve.
+cfip_hosts_plan_from_pool() {
+    local bindings_json="$1" selected="$2" output="$3" pool n domain count
+    pool="$(jq 'length' "$selected")" || return 1
+    : >"$output.tmp" || return 1
+    while IFS=$'\001' read -r domain count; do
+        [[ -n "$domain" ]] || continue
+        if [[ "$count" == all ]]; then n="$pool"; else n=$((10#$count)); fi
+        ((n>pool)) && n="$pool"
+        ((n>0)) || continue
+        jq -r --argjson n "$n" --arg domain "$domain" '.[0:$n][] | "\(.ip)\t\($domain)"' "$selected" >>"$output.tmp" || { rm -f "$output.tmp"; return 1; }
+    done < <(jq -r '.[] | "\(.domain)\u0001\(.count)"' "$bindings_json")
+    jq -R 'split("\t")|select(length==2)|{ip:.[0],domain:.[1]}' "$output.tmp" | jq -s '.' >"$output" || { rm -f "$output.tmp"; return 1; }
+    rm -f "$output.tmp"
+}
+
+# Project the pairs that already exist in the live block onto the current
+# binding list: deleted domains disappear, a reduced count truncates in file
+# order, and addresses are never reused across domains.
+cfip_hosts_plan_from_block() {
+    local bindings_json="$1" old_pairs="$2" output="$3"
+    jq -c --argjson bindings "$(cat "$bindings_json")" '
+        . as $rows
+        | [ $bindings[]
+            | . as $b
+            | [ $rows[] | select(.domain == $b.domain) ]
+            | (if $b.count == "all" then . else .[0:($b.count|tonumber)] end)
+            | map({ip: .ip, domain: $b.domain}) ]
+        | add // []
+    ' "$old_pairs" >"$output"
+}
+
 cfip_hosts_render_block() {
-    local domains_json="$1" selected="$2" count="$3" output="$4" actual
-    local -a addresses=()
-    actual="$(jq 'length' "$selected")" || return 1
-    if [[ "$count" == all ]]; then count="$actual"; fi
-    [[ "$count" =~ ^[1-9][0-9]*$ ]] || return 1
-    ((count>actual)) && count="$actual"
-    while IFS= read -r ip; do addresses+=("$ip"); done < <(jq -r --argjson n "$count" '.[0:$n][].ip' "$selected")
+    local pairs_json="$1" output="$2"
     {
         printf '%s\n' "$CFIP_HOSTS_BEGIN"
-        local ip domain
-        for ip in "${addresses[@]}"; do
-            jq -r '.[]' "$domains_json" | while IFS= read -r domain; do printf '%s %s\n' "$ip" "$domain"; done
-        done
+        jq -r '.[] | "\(.ip) \(.domain)"' "$pairs_json"
         printf '%s\n' "$CFIP_HOSTS_END"
     } >"$output"
 }
@@ -305,44 +402,50 @@ cfip_hosts_recover_pending() {
 
 cfip_hosts_block_mappings() {
     local file="${CFIP_HOSTS_FILE:-}"
-    [[ -n "$file" && -f "$file" && ! -L "$file" ]] || { printf '[]\n'; return 0; }
+    CFIP_HOSTS_MAPPINGS_KNOWN=true
+    if [[ -z "$file" || ! -f "$file" || -L "$file" || ! -r "$file" ]]; then
+        CFIP_HOSTS_MAPPINGS_KNOWN=false
+        printf '[]\n'
+        return 0
+    fi
     awk -v b="$CFIP_HOSTS_BEGIN" -v e="$CFIP_HOSTS_END" '
       $0==b{s=1;next} $0==e{s=0;next}
       s && $0 !~ /^[[:space:]]*$/ && $0 !~ /^[[:space:]]*#/ {for(i=2;i<=NF;i++){name=tolower($i);sub(/\.$/,"",name);print $1 "\t" name}}
-    ' "$file" | jq -R 'split("\t")|select(length==2)|{ip:.[0],domain:.[1]}' | jq -s '.' 2>/dev/null || printf '[]\n'
+    ' "$file" | jq -R 'split("\t")|select(length==2)|{ip:.[0],domain:.[1]}' | jq -s '.' 2>/dev/null || {
+        CFIP_HOSTS_MAPPINGS_KNOWN=false
+        printf '[]\n'
+    }
 }
 
-# With no usable current result, still honour removals: keep only domains that
-# already have an old mapping, and drop deleted domains. New domains wait.
+# With no usable current result, still honour removals: keep only the exact
+# (address, domain) pairs that already exist for a still-bound domain, drop
+# deleted domains, and truncate a reduced count. Nothing is rebuilt from a
+# global address pool, so one domain's addresses can never leak into another.
 cfip_hosts_prune_stale_domains() {
-    local domains="$1" tempdir keep selected ips
+    local bindings="$1" tempdir plan old mappings
     [[ -f "$CFIP_HOSTS_FILE" && ! -L "$CFIP_HOSTS_FILE" ]] || return 0
     grep -Fqx "$CFIP_HOSTS_BEGIN" "$CFIP_HOSTS_FILE" || return 0
     cfip_hosts_check_structure "$CFIP_HOSTS_FILE" || { CFIP_HOSTS_ERROR=managed_block_malformed; return 1; }
+    mappings="$(cfip_hosts_block_mappings)"
+    [[ "$CFIP_HOSTS_MAPPINGS_KNOWN" == true ]] || { CFIP_HOSTS_ERROR=hosts_read_failed; return 1; }
     tempdir="$(mktemp -d "${CFIP_RUNTIME_DIR:-/tmp/cf_ip}/hosts-prune.XXXXXX")" || { CFIP_HOSTS_ERROR=temp_unavailable; return 1; }
-    cfip_hosts_block_mappings >"$tempdir/mappings.json"
-    jq '[.[].domain]|unique' "$tempdir/mappings.json" >"$tempdir/old-domains.json" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
-    keep="$tempdir/keep.json"
-    jq --slurpfile old "$tempdir/old-domains.json" 'map(. as $d | select(($old[0]|index($d))!=null))' "$domains" >"$keep" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
-    ips="$tempdir/ips.tsv"
-    : >"$ips"
-    while IFS= read -r ip; do
-        if cfip_is_ipv4 "$ip"; then printf 'ipv4\t%s\n' "$ip" >>"$ips"
-        elif cfip_is_ipv6 "$ip"; then printf 'ipv6\t%s\n' "$ip" >>"$ips"; fi
-    done < <(jq -r '.[].ip' "$tempdir/mappings.json" | sort -u)
-    selected="$tempdir/selected.json"
-    jq -R 'split("\t")|{family:.[0],ip:.[1]}' "$ips" | jq -s '.' >"$selected" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
-    cfip_hosts_update_file "$keep" "$selected" all || { rm -rf "$tempdir"; return 1; }
+    old="$tempdir/old.json"
+    printf '%s\n' "$mappings" >"$old" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
+    plan="$tempdir/plan.json"
+    cfip_hosts_plan_from_block "$bindings" "$old" "$plan" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
+    jq -c '[.[]|{ip:.ip,family:(if (.ip|contains(":")) then "ipv6" else "ipv4" end)}]|unique_by(.ip)' "$plan" >"$tempdir/selected.json" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
+    cfip_hosts_update_file "$bindings" "$tempdir/selected.json" "$plan" || { rm -rf "$tempdir"; return 1; }
     rm -rf "$tempdir"
 }
 
 cfip_hosts_update_file() {
-    local domains_json="$1" selected="$2" count="$3" tempdir current next conflicts selection
+    local bindings_json="$1" selected="$2" plan_override="${3:-}" tempdir current next conflicts selection plan
     CFIP_HOSTS_FILE_CHANGED=false
     CFIP_HOSTS_REFRESH_PENDING=false
     cfip_hosts_file_safe || { CFIP_HOSTS_ERROR=hosts_file_unsafe; return 1; }
-    jq -e 'type=="array" and all(.[]; type=="string")' "$domains_json" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=invalid_domains; return 1; }
+    jq -e 'type=="array" and all(.[]; type=="object" and (.domain|type)=="string" and ((.count|type)=="string" or (.count|type)=="number"))' "$bindings_json" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=invalid_domains; return 1; }
     jq -e 'type=="array"' "$selected" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=result_invalid; return 1; }
+    if [[ -n "$plan_override" ]]; then jq -e 'type=="array"' "$plan_override" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=result_invalid; return 1; }; fi
     cfip_hosts_recover_pending || return 1
     # A commit from a previous run may still owe a DNS reload.
     if cfip_hosts_refresh_pending; then CFIP_HOSTS_REFRESH_PENDING=true; fi
@@ -370,11 +473,24 @@ cfip_hosts_update_file() {
         cfip_hosts_validate_selection "$selected" "$selected_tsv" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=result_invalid; return 1; }
         jq -R 'split("\t")|{family:.[0],ip:.[1]}' "$selected_tsv" | jq -s '.' >"$selection" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=result_invalid; return 1; }
     fi
-    cfip_hosts_external_conflicts "$current" "$domains_json" "$conflicts" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=conflict_scan_failed; return 1; }
-    CFIP_HOSTS_CONFLICTS="$(cat "$conflicts")"
+    cfip_hosts_external_conflicts "$current" "$bindings_json" "$conflicts" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=conflict_scan_failed; return 1; }
+    # The status and the UI carry the conflicting names, not the binding records.
+    CFIP_HOSTS_CONFLICTS="$(jq -c '[.[].domain]' "$conflicts")"
     local allowed="$tempdir/allowed"
-    jq --slurpfile conflicts "$conflicts" 'map(. as $d | select(($conflicts[0]|index($d))==null))' "$domains_json" >"$allowed" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
-    cfip_hosts_render_block "$allowed" "$selection" "$count" "$tempdir/block" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
+    jq --slurpfile conflicts "$conflicts" 'map(. as $b | select(([$conflicts[0][].domain]|index($b.domain))==null))' "$bindings_json" >"$allowed" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
+    plan="$tempdir/plan.json"
+    if [[ -n "$plan_override" ]]; then
+        # A pruned plan is an exact projection of the live block; it may only
+        # drop rows, never invent an address for a domain.
+        jq --slurpfile allowed "$allowed" '
+            . as $plan
+            | [$allowed[0][].domain] as $ok
+            | $plan | map(. as $r | select(($ok|index($r.domain)) != null))
+        ' "$plan_override" >"$plan" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
+    else
+        cfip_hosts_plan_from_pool "$allowed" "$selection" "$plan" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
+    fi
+    cfip_hosts_render_block "$plan" "$tempdir/block" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
     awk -v b="$CFIP_HOSTS_BEGIN" -v e="$CFIP_HOSTS_END" -v block="$tempdir/block" '
       $0==b {while ((getline line < block)>0) print line; close(block); s=1; next}
       $0==e {s=0; next}
@@ -514,19 +630,21 @@ cfip_hosts_nslookup_query() {
     return "$rc"
 }
 
+# Compare the local resolver against the mapping that is actually in the live
+# managed block. Expectations are per domain and per address family: a binding
+# that requests three addresses is checked against its own three, and a family
+# that a binding does not use is not claimed as verified for it.
 cfip_hosts_dns_verify() {
-    local domains="${1:-/dev/null}" conflicts="${2:-[]}" server domain family response rc actual_v4 actual_v6
-    local checked=0 total=0 mismatch=false query_failed=false unverified=false failed_a failed_aaaa expected_v4 expected_v6 max_check timeout
-    local -a expected_ips=() domain_v4=() domain_v6=()
+    local bindings="${1:-/dev/null}" conflicts="${2:-[]}" server domain family response rc actual_v4 actual_v6
+    local checked=0 total=0 mismatch=false query_failed=false unverified=false failed_a failed_aaaa expected_v4 expected_v6 max_check timeout mappings
+    local -a domain_v4=() domain_v6=()
     CFIP_HOSTS_DNS_CHECKED=0; CFIP_HOSTS_DNS_TOTAL=0; CFIP_HOSTS_DNS_CHECKED_AT=""
     server="$(awk '$1=="nameserver"{print $2;exit}' /etc/resolv.conf 2>/dev/null || true)"
     [[ "$server" == 127.* || "$server" == ::1 ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
     command -v nslookup >/dev/null 2>&1 || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
-    while IFS= read -r ip; do [[ -n "$ip" ]] && expected_ips+=("$ip"); done < <(jq -r '.[]' <<<"${CFIP_HOSTS_APPLIED_IPS:-[]}")
-    ((${#expected_ips[@]})) || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
-    expected_v4="$(printf '%s\n' "${expected_ips[@]}" | while IFS= read -r ip; do cfip_is_ipv4 "$ip" && printf '%s\n' "$ip"; done | sort -u)"
-    expected_v6="$(printf '%s\n' "${expected_ips[@]}" | while IFS= read -r ip; do cfip_is_ipv6 "$ip" && cfip_expand_ipv6_hex "$ip"; done | sort -u)"
-    [[ -n "$expected_v4" || -n "$expected_v6" ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    mappings="$(cfip_hosts_block_mappings)"
+    [[ "$CFIP_HOSTS_MAPPINGS_KNOWN" == true ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    [[ "$(jq 'length' <<<"$mappings")" != 0 ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
     max_check="${CFIP_HOSTS_DNS_MAX_CHECK:-8}"; [[ "$max_check" =~ ^[1-9][0-9]*$ ]] || max_check=8
     timeout="${CFIP_HOSTS_DNS_TIMEOUT:-2}"; [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || timeout=2
     while IFS= read -r domain; do
@@ -535,6 +653,8 @@ cfip_hosts_dns_verify() {
         total=$((total+1))
         ((checked < max_check)) || continue
         checked=$((checked+1)); domain_v4=(); domain_v6=(); failed_a=false; failed_aaaa=false
+        expected_v4="$(jq -r --arg domain "$domain" '[.[]|select(.domain==$domain)|.ip]|unique[]' <<<"$mappings" | while IFS= read -r ip; do cfip_is_ipv4 "$ip" && printf '%s\n' "$ip"; done | sort -u)"
+        expected_v6="$(jq -r --arg domain "$domain" '[.[]|select(.domain==$domain)|.ip]|unique[]' <<<"$mappings" | while IFS= read -r ip; do cfip_is_ipv6 "$ip" && cfip_expand_ipv6_hex "$ip"; done | sort -u)"
         for family in A AAAA; do
             case "$family" in
                 A) [[ -n "$expected_v4" ]] || continue ;;
@@ -579,7 +699,7 @@ cfip_hosts_dns_verify() {
             actual_v6="$(printf '%s\n' "${domain_v6[@]}" | while IFS= read -r ip; do [[ -n "$ip" ]] && cfip_expand_ipv6_hex "$ip"; done | sort -u)"
             [[ "$actual_v6" == "$expected_v6" ]] || mismatch=true
         fi
-    done < <(jq -r '.[]' "$domains")
+    done < <(jq -r '.[].domain' "$bindings")
     CFIP_HOSTS_DNS_CHECKED="$checked"
     CFIP_HOSTS_DNS_TOTAL="$total"
     if ((checked==0)); then CFIP_HOSTS_DNS_STATE=unverified; return 0; fi
@@ -596,41 +716,54 @@ cfip_hosts_dns_refresh() {
     cfip_hosts_dns_verify "$domains" "$conflicts"
 }
 
-cfip_hosts_render_status() {
-    local state="$1" error="${2:-}" conflicts="${3:-[]}" domains="$4" mapped_domains='[]' mappings='[]'
-    local ips="${CFIP_HOSTS_APPLIED_IPS:-[]}" checked_at="${CFIP_HOSTS_DNS_CHECKED_AT:-}"
-    if [[ "$state" == synced || "$state" == conflict || "$state" == dns_mismatch || "$state" == verified ]]; then
-        mapped_domains="$(jq -cn --argjson domains "$(cat "$domains")" --argjson conflicts "$conflicts" '[ $domains[] as $d | select(($conflicts|index($d))==null) | $d ]')" || mapped_domains='[]'
-        mappings="$(jq -cn --argjson domains "$mapped_domains" --argjson ips "$ips" '[ $ips[] as $ip | $domains[] | {ip:$ip,domain:.} ]')" || mappings='[]'
-    fi
-    [[ -n "$error" || "${CFIP_HOSTS_DNS_STATE:-}" != refresh_failed ]] || error=dns_refresh_failed
-    jq -cn --arg state "$state" --arg error "$error" --argjson conflicts "$conflicts" --argjson domains "$(cat "$domains")" \
+# One status shape for every outcome. `mappings` is read back from the live
+# managed block (an exact projection), never rebuilt as addresses x domains, and
+# `mappedKnown` distinguishes "no mappings" from "the file could not be read".
+cfip_hosts_status_payload() {
+    local state="$1" error="${2:-}" conflicts="${3:-[]}" bindings="$4" mappings="${5:-[]}"
+    local ips mapped
+    ips="$(jq -c '[.[].ip]|unique' <<<"$mappings" 2>/dev/null || printf '[]')"
+    mapped="$(jq -c '[.[].domain]|unique' <<<"$mappings" 2>/dev/null || printf '[]')"
+    jq -cn --arg state "$state" --arg error "$error" --argjson conflicts "$conflicts" \
+      --argjson bindings "$(cat "$bindings")" \
       --arg updated "$(date +%s)" --argjson changed "${CFIP_HOSTS_FILE_CHANGED:-false}" --arg dns "${CFIP_HOSTS_DNS_STATE:-unverified}" \
-      --argjson ips "$ips" --argjson mappedDomains "$mapped_domains" --argjson mappings "$mappings" \
-      --arg requestedIpCount "${CFIP_HOSTS_IP_COUNT:-1}" \
-      --argjson checked "${CFIP_HOSTS_DNS_CHECKED:-0}" --argjson total "${CFIP_HOSTS_DNS_TOTAL:-0}" --arg checkedAt "$checked_at" \
+      --argjson ips "$ips" --argjson mappedDomains "$mapped" --argjson mappings "$mappings" \
+      --argjson mappedKnown "${CFIP_HOSTS_MAPPINGS_KNOWN:-true}" \
+      --argjson checked "${CFIP_HOSTS_DNS_CHECKED:-0}" --argjson total "${CFIP_HOSTS_DNS_TOTAL:-0}" --arg checkedAt "$CFIP_HOSTS_DNS_CHECKED_AT" \
       --argjson rolledBack "${CFIP_HOSTS_FILE_ROLLED_BACK:-false}" \
-      '{success:($state!="failed"),state:$state,error:(if $error=="" then null else $error end),conflicts:$conflicts,domains:$domains,mappedDomains:$mappedDomains,ips:$ips,mappings:$mappings,actualIpCount:($ips|length),requestedIpCount:(if $requestedIpCount=="all" then "all" else ($requestedIpCount|tonumber? // 1) end),fileChanged:$changed,rolledBack:$rolledBack,dnsState:$dns,dnsCheckedDomains:$checked,dnsTotalDomains:$total,dnsCheckedAt:(if $checkedAt=="" then null else ($checkedAt|tonumber? // null) end),updatedAt:($updated|tonumber)}' | cfip_hosts_atomic_json "$CFIP_HOSTS_STATUS_FILE"
+      '{success:($state!="failed"),state:$state,error:(if $error=="" then null else $error end),conflicts:$conflicts,
+        bindings:$bindings,domains:($bindings|map(.domain)),mappedDomains:$mappedDomains,ips:$ips,mappings:$mappings,
+        actualIpCount:($ips|length),mappedKnown:$mappedKnown,fileChanged:$changed,rolledBack:$rolledBack,dnsState:$dns,
+        dnsCheckedDomains:$checked,dnsTotalDomains:$total,dnsCheckedAt:(if $checkedAt=="" then null else ($checkedAt|tonumber? // null) end),updatedAt:($updated|tonumber)}'
+}
+
+cfip_hosts_render_status() {
+    local state="$1" error="${2:-}" conflicts="${3:-[]}" bindings="$4"
+    local mappings
+    mappings="$(cfip_hosts_block_mappings)"
+    [[ -n "$error" || "${CFIP_HOSTS_DNS_STATE:-}" != refresh_failed ]] || error=dns_refresh_failed
+    cfip_hosts_status_payload "$state" "$error" "$conflicts" "$bindings" "$mappings" \
+      | cfip_hosts_atomic_json "$CFIP_HOSTS_STATUS_FILE"
 }
 
 cfip_hosts_waiting_status() {
-    local reason="$1" domains="$2" previous='{}' mappings='[]' ips='[]' mapped='[]'
+    local reason="$1" bindings="$2" previous='{}' mappings='[]'
     if [[ -s "$CFIP_HOSTS_STATUS_FILE" ]] && jq -e 'type=="object"' "$CFIP_HOSTS_STATUS_FILE" >/dev/null 2>&1; then
         previous="$(cat "$CFIP_HOSTS_STATUS_FILE")"
     fi
     # Derive the visible mappings from the actual managed block, not from an
     # older status snapshot that may still list a deleted domain.
     mappings="$(cfip_hosts_block_mappings)"
-    ips="$(jq -c '[.[].ip]|unique' <<<"$mappings" 2>/dev/null || printf '[]')"
-    mapped="$(jq -c '[.[].domain]|unique' <<<"$mappings" 2>/dev/null || printf '[]')"
-    jq -cn --argjson old "$previous" --argjson domains "$(cat "$domains")" --arg reason "$reason" \
-      --argjson mappings "$mappings" --argjson ips "$ips" --argjson mapped "$mapped" \
-      '$old + {success:true,state:"waiting",error:(if $reason=="" then null else $reason end),domains:$domains,mappingStale:(($mappings|length)>0),canSync:false,mappings:$mappings,ips:$ips,mappedDomains:$mapped,actualIpCount:($ips|length),dnsState:"unverified",dnsCheckedDomains:0,dnsTotalDomains:0,dnsCheckedAt:null,fileChanged:false}' \
+    CFIP_HOSTS_DNS_CHECKED=0; CFIP_HOSTS_DNS_TOTAL=0; CFIP_HOSTS_DNS_CHECKED_AT=""
+    CFIP_HOSTS_DNS_STATE=unverified
+    cfip_hosts_status_payload waiting "$reason" '[]' "$bindings" "$mappings" \
+      | jq --argjson old "$previous" --argjson stale "$(jq 'length' <<<"$mappings" 2>/dev/null || printf 0)" \
+          '$old + . + {mappingStale:($stale>0),canSync:false,dnsState:"unverified",dnsCheckedDomains:0,dnsTotalDomains:0,dnsCheckedAt:null,fileChanged:false}' \
       | cfip_hosts_atomic_json "$CFIP_HOSTS_STATUS_FILE"
 }
 
 cfip_hosts_apply_config() {
-    local domains_json="$1" count="$2" enabled="$3" selected="$4" tmp_domains="$5" tmp_selected="$6" conflicts state previous_dns_state=unverified dns_rc=0
+    local bindings_json="$1" enabled="$2" selected="$3" tmp_bindings="$4" tmp_selected="$5" conflicts state previous_dns_state=unverified dns_rc=0
     CFIP_HOSTS_DNS_CHECKED=0; CFIP_HOSTS_DNS_TOTAL=0; CFIP_HOSTS_DNS_CHECKED_AT=""
     if [[ -s "$CFIP_HOSTS_STATUS_FILE" ]] && jq -e 'type=="object"' "$CFIP_HOSTS_STATUS_FILE" >/dev/null 2>&1; then
         previous_dns_state="$(jq -r '.dnsState // "unverified"' "$CFIP_HOSTS_STATUS_FILE" 2>/dev/null || printf unverified)"
@@ -638,48 +771,48 @@ cfip_hosts_apply_config() {
         CFIP_HOSTS_DNS_TOTAL="$(jq -r '.dnsTotalDomains // 0' "$CFIP_HOSTS_STATUS_FILE" 2>/dev/null || printf 0)"
         CFIP_HOSTS_DNS_CHECKED_AT="$(jq -r '.dnsCheckedAt // ""' "$CFIP_HOSTS_STATUS_FILE" 2>/dev/null || true)"
     fi
-    CFIP_HOSTS_ERROR=; CFIP_HOSTS_FILE_CHANGED=false; CFIP_HOSTS_FILE_ROLLED_BACK=false; CFIP_HOSTS_REFRESH_PENDING=false; CFIP_HOSTS_DNS_STATE=unverified; CFIP_HOSTS_APPLIED_IPS='[]'
+    CFIP_HOSTS_ERROR=; CFIP_HOSTS_FILE_CHANGED=false; CFIP_HOSTS_FILE_ROLLED_BACK=false; CFIP_HOSTS_REFRESH_PENDING=false; CFIP_HOSTS_DNS_STATE=unverified
     [[ "$enabled" == true ]] || {
         local has_managed_marker=false
-        printf '[]\n' >"$tmp_domains"; printf '[]\n' >"$tmp_selected"
+        printf '[]\n' >"$tmp_bindings"; printf '[]\n' >"$tmp_selected"
         # A fresh install with Hosts disabled has nothing to clean. Avoid even
         # attempting a system-file transaction in that default-off state.
         if [[ -f "$CFIP_HOSTS_FILE" && ! -L "$CFIP_HOSTS_FILE" && ( "${CFIP_HOSTS_TESTING:-0}" == 1 || "$CFIP_HOSTS_FILE" == /etc/hosts ) ]] && grep -Fqx "$CFIP_HOSTS_BEGIN" "$CFIP_HOSTS_FILE"; then
             has_managed_marker=true
         fi
         if [[ -e "$CFIP_HOSTS_OWNERSHIP_FILE" || -L "$CFIP_HOSTS_OWNERSHIP_FILE" || -e "$CFIP_HOSTS_PENDING_FILE" || -e "$CFIP_HOSTS_REFRESH_FILE" || -L "$CFIP_HOSTS_REFRESH_FILE" || "$has_managed_marker" == true ]]; then
-            cfip_hosts_update_file "$tmp_domains" "$tmp_selected" 1 || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
+            cfip_hosts_update_file "$tmp_bindings" "$tmp_selected" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
         fi
         if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true ]]; then cfip_hosts_dns_reload || dns_rc=$?; fi
         if ((dns_rc!=0)); then
             [[ "$CFIP_HOSTS_FILE_ROLLED_BACK" == true ]] && CFIP_HOSTS_FILE_CHANGED=false
-            cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" '[]' "$tmp_domains"
+            cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" '[]' "$tmp_bindings"
             return 1
         fi
         cfip_hosts_discard_preimage
         CFIP_HOSTS_DNS_CHECKED=0; CFIP_HOSTS_DNS_TOTAL=0; CFIP_HOSTS_DNS_CHECKED_AT=""
-        cfip_hosts_render_status disabled '' '[]' "$tmp_domains"
+        cfip_hosts_render_status disabled '' '[]' "$tmp_bindings"
         return 0
     }
-    cfip_hosts_normalize_domains "$domains_json" "$tmp_domains" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
-    if [[ "$(jq 'length' "$tmp_domains")" == 0 ]]; then
+    cfip_hosts_normalize_bindings "$bindings_json" "$tmp_bindings" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
+    if [[ "$(jq 'length' "$tmp_bindings")" == 0 ]]; then
         printf '[]\n' >"$tmp_selected"
-        cfip_hosts_update_file "$tmp_domains" "$tmp_selected" 1 || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
+        cfip_hosts_update_file "$tmp_bindings" "$tmp_selected" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
         if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true ]]; then cfip_hosts_dns_reload || dns_rc=$?; fi
         if ((dns_rc!=0)); then
             [[ "$CFIP_HOSTS_FILE_ROLLED_BACK" == true ]] && CFIP_HOSTS_FILE_CHANGED=false
-            cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" '[]' "$tmp_domains"
+            cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" '[]' "$tmp_bindings"
             return 1
         fi
         cfip_hosts_discard_preimage
         CFIP_HOSTS_DNS_CHECKED=0; CFIP_HOSTS_DNS_TOTAL=0; CFIP_HOSTS_DNS_CHECKED_AT=""
-        cfip_hosts_render_status waiting '' '[]' "$tmp_domains"
+        cfip_hosts_render_status waiting '' '[]' "$tmp_bindings"
         return 0
     fi
     if ! cfip_hosts_result_is_current; then
         # A stale or context-mismatched snapshot cannot replace the last
         # validated mapping, but explicit removals still apply immediately.
-        if ! cfip_hosts_prune_stale_domains "$tmp_domains"; then
+        if ! cfip_hosts_prune_stale_domains "$tmp_bindings"; then
             # A stale result cannot replace mappings, but a failed removal must
             # never be reported as a successful waiting state.
             cfip_hosts_error failed "${CFIP_HOSTS_ERROR:-no_current_result}"
@@ -689,12 +822,12 @@ cfip_hosts_apply_config() {
             cfip_hosts_dns_reload || dns_rc=$?
             if ((dns_rc!=0)); then
                 [[ "$CFIP_HOSTS_FILE_ROLLED_BACK" == true ]] && CFIP_HOSTS_FILE_CHANGED=false
-                cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" '[]' "$tmp_domains"
+                cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" '[]' "$tmp_bindings"
                 return 1
             fi
         fi
         cfip_hosts_discard_preimage
-        cfip_hosts_waiting_status no_current_result "$tmp_domains"
+        cfip_hosts_waiting_status no_current_result "$tmp_bindings"
         return 0
     fi
     jq -c '.ips' "$CFIP_HOSTS_RESULT_FILE" >"$tmp_selected" || { cfip_hosts_error failed result_invalid; return 1; }
@@ -702,27 +835,22 @@ cfip_hosts_apply_config() {
     cfip_hosts_validate_selection "$tmp_selected" "$valid" || { rm -f "$valid"; cfip_hosts_error failed result_invalid; return 1; }
     jq -R 'split("\t")|{family:.[0],ip:.[1]}' "$valid" | jq -s '.' >"$tmp_selected" || { rm -f "$valid"; cfip_hosts_error failed result_invalid; return 1; }
     rm -f "$valid"
-    local available
-    available="$(jq 'length' "$tmp_selected")"
-    [[ "$count" == all ]] && count="$available"
-    ((count>available)) && count="$available"
-    CFIP_HOSTS_APPLIED_IPS="$(jq -c --argjson n "$count" '[.[0:$n][].ip]' "$tmp_selected")"
-    cfip_hosts_update_file "$tmp_domains" "$tmp_selected" "$count" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
+    cfip_hosts_update_file "$tmp_bindings" "$tmp_selected" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
     conflicts="${CFIP_HOSTS_CONFLICTS:-[]}"
     jq -e 'type=="array" and all(.[];type=="string")' <<<"$conflicts" >/dev/null 2>&1 || { cfip_hosts_error failed conflict_scan_failed; return 1; }
     if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true ]]; then
         cfip_hosts_dns_reload || dns_rc=$?
         if ((dns_rc==0)) && [[ "$CFIP_HOSTS_DNS_RELOAD" == ok ]]; then
-            cfip_hosts_dns_verify "$tmp_domains" "$conflicts"
+            cfip_hosts_dns_verify "$tmp_bindings" "$conflicts"
         fi
     elif [[ "${CFIP_HOSTS_FORCE_DNS_VERIFY:-false}" == true ]]; then
-        cfip_hosts_dns_verify "$tmp_domains" "$conflicts"
+        cfip_hosts_dns_verify "$tmp_bindings" "$conflicts"
     else
         CFIP_HOSTS_DNS_STATE="$previous_dns_state"
     fi
     if ((dns_rc!=0)); then
         [[ "$CFIP_HOSTS_FILE_ROLLED_BACK" == true ]] && CFIP_HOSTS_FILE_CHANGED=false
-        cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" "$conflicts" "$tmp_domains"
+        cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" "$conflicts" "$tmp_bindings"
         return 1
     fi
     cfip_hosts_discard_preimage
@@ -730,35 +858,57 @@ cfip_hosts_apply_config() {
     [[ "$(jq 'length' <<<"$conflicts")" == 0 ]] || state=conflict
     [[ "$state" == conflict || "$CFIP_HOSTS_DNS_STATE" != mismatch ]] || state=dns_mismatch
     [[ "$state" == conflict || "$CFIP_HOSTS_DNS_STATE" != verified ]] || state=verified
-    cfip_hosts_render_status "$state" '' "$conflicts" "$tmp_domains"
+    cfip_hosts_render_status "$state" '' "$conflicts" "$tmp_bindings"
 }
 
-cfip_hosts_read_configured_domains() {
+cfip_hosts_read_configured_bindings() {
     local output="$1" raw
     # A missing section or option means an empty list. A config that cannot be
     # read at all must not silently clear existing mappings.
     uci -q show cf_ip >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=domain_read_failed; return 1; }
-    raw="$(uci -q get cf_ip.hosts.domains 2>/dev/null)" || raw=""
+    raw="$(uci -q get cf_ip.hosts.binding 2>/dev/null)" || raw=""
     # `uci get` may print list values space- or newline-separated depending on
-    # the uci version; validated domains never contain whitespace, so split both.
-    printf '%s\n' "$raw" | tr ' ' '\n' | jq -R 'select(length>0)' | jq -s '.' >"$output" || { CFIP_HOSTS_ERROR=domain_read_failed; return 1; }
+    # the uci version; `domain=count` never contains whitespace.
+    printf '%s\n' "$raw" | tr ' ' '\n' | jq -R 'select(length>0) | capture("^(?<domain>[^=]+)=(?<count>.+)$")' \
+        | jq -s '.' >"$output" || { CFIP_HOSTS_ERROR=domain_read_failed; return 1; }
+    if [[ "$(jq 'length' "$output")" != 0 ]]; then return 0; fi
+    # Read-only compatibility for a configuration that predates per-binding
+    # counts (or that a failed migration left behind): the old list shared one
+    # count across every domain, which maps losslessly onto one binding each.
+    # Nothing is written back from this path.
+    raw="$(uci -q get cf_ip.hosts.domains 2>/dev/null)" || raw=""
+    if [[ -n "$raw" ]]; then
+        local legacy_count
+        legacy_count="$(uci -q get cf_ip.hosts.ip_count 2>/dev/null || printf 1)"
+        [[ "$legacy_count" =~ ^[1-9][0-9]*$ || "$legacy_count" == all ]] || legacy_count=1
+        printf '%s\n' "$raw" | tr ' ' '\n' | jq -R --arg count "$legacy_count" \
+            'select(length>0) | {domain:.,count:$count}' | jq -s '.' >"$output" || { CFIP_HOSTS_ERROR=domain_read_failed; return 1; }
+    fi
+    return 0
 }
 
+# Record the verified pool for the next Hosts apply. This happens whether or not
+# Hosts is currently enabled: a disabled installation still keeps the validated
+# evidence, and turning Hosts on later does not require a new speed test.
 cfip_hosts_publish_final() {
-    local selected="$1" run_id="$2" fingerprint="$3" temp validated clean_selected
-    [[ "${CFIP_HOSTS_ENABLED:-false}" == true ]] || return 0
+    local selected="$1" run_id="$2" fingerprint="$3" target_domains="${4:-}" temp validated clean_selected
     temp="$(mktemp "${CFIP_HOSTS_RESULT_FILE}.tmp.XXXXXX")" || return 1
     validated="${temp}.validated"
     clean_selected="${validated}.json"
     jq -c '[.[]|{ip:.ip,family:.family}]' "$selected" >"$validated" && cfip_hosts_validate_selection "$validated" "${validated}.tsv" || { rm -f "$temp" "$validated" "$clean_selected" "${validated}.tsv"; return 1; }
     jq -R 'split("\t")|{family:.[0],ip:.[1]}' "${validated}.tsv" | jq -s '.' >"$clean_selected" || { rm -f "$temp" "$validated" "$clean_selected" "${validated}.tsv"; return 1; }
     [[ "$(cfip_reuse_config_fingerprint)" == "$fingerprint" ]] || { rm -f "$temp" "$validated" "$clean_selected" "${validated}.tsv"; return 1; }
-    jq -c --arg runId "$run_id" --arg fp "$fingerprint" '{schemaVersion:1,runId:$runId,contextFingerprint:$fp,createdAt:(now|floor),ips:[.[]|{ip:.ip,family:.family}]}' "$clean_selected" >"$temp" || { rm -f "$temp" "$validated" "$clean_selected" "${validated}.tsv"; return 1; }
+    jq -c --arg runId "$run_id" --arg fp "$fingerprint" --argjson schema "$CFIP_HOSTS_RESULT_SCHEMA" \
+        --arg targets "$target_domains" \
+        '{schemaVersion:$schema,runId:$runId,contextFingerprint:$fp,createdAt:(now|floor),verified:true,
+          targetDomains:($targets|split(",")|map(select(length>0))),ips:[.[]|{ip:.ip,family:.family}]}' \
+        "$clean_selected" >"$temp" || { rm -f "$temp" "$validated" "$clean_selected" "${validated}.tsv"; return 1; }
     rm -f "$validated" "$clean_selected" "${validated}.tsv"
     chmod 600 "$temp" && mv -f "$temp" "$CFIP_HOSTS_RESULT_FILE" || { rm -f "$temp"; return 1; }
-    local cfg_domains="$CFIP_RUNTIME_DIR/hosts-domains.json" domains="$CFIP_RUNTIME_DIR/hosts-domains.normalized.json" chosen="$CFIP_RUNTIME_DIR/hosts-selected.json"
-    cfip_hosts_read_configured_domains "$cfg_domains" || return 1
-    cfip_hosts_apply_config "$cfg_domains" "${CFIP_HOSTS_IP_COUNT:-1}" true "$selected" "$domains" "$chosen"
+    [[ "${CFIP_HOSTS_ENABLED:-false}" == true ]] || return 0
+    local cfg_bindings="$CFIP_RUNTIME_DIR/hosts-bindings.json" bindings="$CFIP_RUNTIME_DIR/hosts-bindings.normalized.json" chosen="$CFIP_RUNTIME_DIR/hosts-selected.json"
+    cfip_hosts_read_configured_bindings "$cfg_bindings" || return 1
+    cfip_hosts_apply_config "$cfg_bindings" true "$selected" "$bindings" "$chosen"
 }
 
 cfip_hosts_status_json() {
@@ -766,42 +916,45 @@ cfip_hosts_status_json() {
     if [[ -s "$CFIP_HOSTS_STATUS_FILE" ]] && jq -e 'type=="object"' "$CFIP_HOSTS_STATUS_FILE" >/dev/null 2>&1; then
         snapshot="$(cat "$CFIP_HOSTS_STATUS_FILE")"
     elif [[ "$CFIP_HOSTS_ENABLED" != true ]]; then
-        snapshot='{"success":true,"state":"disabled","domains":[],"ips":[],"conflicts":[],"dnsState":"unverified"}'
+        snapshot='{"success":true,"state":"disabled","bindings":[],"domains":[],"ips":[],"mappings":[],"conflicts":[],"dnsState":"unverified"}'
     else
-        snapshot='{"success":true,"state":"waiting","domains":[],"ips":[],"conflicts":[],"dnsState":"unverified"}'
+        snapshot='{"success":true,"state":"waiting","bindings":[],"domains":[],"ips":[],"mappings":[],"conflicts":[],"dnsState":"unverified"}'
     fi
     [[ "$CFIP_HOSTS_ENABLED" != true ]] || { cfip_hosts_result_is_current && current=true; }
     jq --argjson canSync "$current" '. + {canSync:$canSync}' <<<"$snapshot"
 }
 
 cfip_hosts_reconcile() {
-    local cfg_domains="$CFIP_RUNTIME_DIR/hosts-domains.json" domains="$CFIP_RUNTIME_DIR/hosts-domains.normalized.json" selected="$CFIP_RUNTIME_DIR/hosts-selected.json"
+    local cfg_bindings="$CFIP_RUNTIME_DIR/hosts-bindings.json" bindings="$CFIP_RUNTIME_DIR/hosts-bindings.normalized.json" selected="$CFIP_RUNTIME_DIR/hosts-selected.json"
     mkdir -p "$CFIP_RUNTIME_DIR" || return 1
     load_config aux >/dev/null || true
-    cfip_hosts_read_configured_domains "$cfg_domains" || { cfip_hosts_error failed "${CFIP_HOSTS_ERROR:-domain_read_failed}"; return 1; }
+    cfip_hosts_read_configured_bindings "$cfg_bindings" || { cfip_hosts_error failed "${CFIP_HOSTS_ERROR:-domain_read_failed}"; return 1; }
     CFIP_HOSTS_ENABLED="$(cfip_bool "$(uci -q get cf_ip.hosts.enabled 2>/dev/null || printf 0)")"
-    CFIP_HOSTS_IP_COUNT="$(uci -q get cf_ip.hosts.ip_count 2>/dev/null || printf 1)"
-    cfip_hosts_apply_config "$cfg_domains" "$CFIP_HOSTS_IP_COUNT" "$CFIP_HOSTS_ENABLED" "$selected" "$domains" "$selected"
+    cfip_hosts_apply_config "$cfg_bindings" "$CFIP_HOSTS_ENABLED" "$selected" "$bindings" "$selected"
 }
 
+# Persist the explicit domain -> count list. The list is replaced as a whole so
+# a deletion, rename or count change can never leave a stale second record for
+# the same normalised name behind, and the retired global fields are removed
+# from the active configuration (the upgrade backup keeps the original bytes).
 cfip_hosts_configure() {
-    local input="$1" domains="$2" count="$3" enabled="$4" normalized="$5" selected="$6" applied_domains
+    local input="$1" bindings="$2" enabled="$3" normalized="$4" selected="$5" applied_bindings entry
     CFIP_HOSTS_CONFIG_SAVED=false
-    cfip_hosts_normalize_domains "$input" "$normalized" || return 1
-    [[ "$count" == all || ( "$count" =~ ^[1-9][0-9]*$ && "$count" -le 20 ) ]] || { CFIP_HOSTS_ERROR=invalid_ip_count; return 1; }
+    cfip_hosts_normalize_bindings "$input" "$normalized" || return 1
     uci -q set cf_ip.hosts=hosts || { CFIP_HOSTS_ERROR=config_write_failed; return 1; }
+    uci -q delete cf_ip.hosts.binding || true
+    while IFS= read -r entry; do
+        [[ -n "$entry" ]] || continue
+        uci add_list "cf_ip.hosts.binding=$entry" || { uci -q revert cf_ip 2>/dev/null || true; CFIP_HOSTS_ERROR=config_write_failed; return 1; }
+    done < <(jq -r '.[] | "\(.domain)=\(.count)"' "$normalized")
     uci -q delete cf_ip.hosts.domains || true
-    local domain
-    while IFS= read -r domain; do
-        [[ -n "$domain" ]] || continue
-        uci add_list "cf_ip.hosts.domains=$domain" || { uci -q revert cf_ip 2>/dev/null || true; CFIP_HOSTS_ERROR=config_write_failed; return 1; }
-    done < <(jq -r '.[]' "$normalized")
-    uci -q set "cf_ip.hosts.ip_count=$count" && uci -q commit cf_ip || { uci -q revert cf_ip 2>/dev/null || true; CFIP_HOSTS_ERROR=config_commit_failed; return 1; }
+    uci -q delete cf_ip.hosts.ip_count || true
+    uci -q commit cf_ip || { uci -q revert cf_ip 2>/dev/null || true; CFIP_HOSTS_ERROR=config_commit_failed; return 1; }
     CFIP_HOSTS_CONFIG_SAVED=true
     load_config aux >/dev/null || true
-    applied_domains="${normalized}.applied"
-    CFIP_HOSTS_IP_COUNT="$count" CFIP_HOSTS_ENABLED="$enabled" cfip_hosts_apply_config "$normalized" "$count" "$enabled" "$selected" "$applied_domains" "$selected"
+    applied_bindings="${normalized}.applied"
+    CFIP_HOSTS_ENABLED="$enabled" cfip_hosts_apply_config "$normalized" "$enabled" "$selected" "$applied_bindings" "$selected"
     local apply_rc=$?
-    rm -f "$applied_domains"
+    rm -f "$applied_bindings"
     return "$apply_rc"
 }

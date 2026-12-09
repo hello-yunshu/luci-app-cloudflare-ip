@@ -1,7 +1,9 @@
 config service 'main'
 	option enabled '0'
-	option mode 'passwall'
 	option ip_count '4'
+	# Real verification targets every candidate must reach over HTTPS. They are
+	# independent of the Hosts aliases below and never derived from a proxy.
+	option validation_domains ''
 	option ip_type 'ipv4'
 	option speedtest_protocol 'tcp'
 	option speedtest_cfcolo ''
@@ -11,7 +13,6 @@ config service 'main'
 	option speedtest_ping_count '3'
 	option speedtest_tll '40'
 	option speedtest_tl ''
-	option stop_service '0'
 	option startup_delay ''
 	option auto_update '0'
 	# Deprecated: legacy self-update is disabled; kept for migration compatibility.
@@ -74,21 +75,4 @@ config lan 'lan'
 
 config hosts 'hosts'
 	option enabled '0'
-	option ip_count '1'
-
-config passwall 'passwall'
-	option target_domain ''
-	option name_suffix ' [CF-{n}]'
-
-config passwall2 'passwall2'
-	option target_domain ''
-
-config homeproxy 'homeproxy'
-	option target_domain ''
-
-config openclash 'openclash'
-	option config '/etc/openclash/config/config.yaml'
-	option target_domain ''
-	option name_suffix ' [CF-{n}]'
-	option transport_filter ''
-	option backup_count '3'
+	# Per-domain binding list: every entry is `domain=count`.

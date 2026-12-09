@@ -96,7 +96,7 @@ return view.extend({
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'probe_concurrency', _('Probe Concurrency'),
-			_('Concurrent target-domain probes, bounded to protect the proxy-off window.'));
+			_('Concurrent target-domain probes, bounded so a run cannot exceed its measurement deadline.'));
 		o.datatype = 'range(1,16)';
 		o.default = '4';
 		o.rmempty = false;

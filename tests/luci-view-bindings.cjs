@@ -38,7 +38,7 @@ function E(tag, attrs, children) {
   const view=new Function('view','form','uci','rpc','ui','utils','E','_',source)(
    {extend:x=>x},form,{get(){}}, {declare:()=>()=>Promise.resolve({})},{},utils,E,x=>x);
   await view.render([{}, {presets:[]}, {sources:[]}]);
-  const expected=name==='intelligence'?['source_policy','probe_batch_size','max_probe_count','early_stop_enabled','adaptive_measurement_enabled','adaptive_measurement_mode','_endpoint','_health_state']: name==='sources'?['candidate_budget','builtin_sources']:['mode','bind_address','port'];
+  const expected=name==='intelligence'?['source_policy','probe_batch_size','max_probe_count','early_stop_enabled','adaptive_measurement_enabled','adaptive_measurement_mode','_endpoint','_health_state']: name==='sources'?['candidate_budget','builtin_sources']:['bind_address','port'];
   assert.deepEqual([...publisherOptions],name==='settings'?['enabled','bind_address','port','_paths']:[],name+' has incorrect LAN publisher bindings');
   for(const field of expected)assert(visibleOptions.has(field),name+' has no packaged config section for '+field);
   if(name==='intelligence')for(const field of ['_health_summary','_health_state'])assert.equal(options[field].cfgvalue(),'Unknown','missing health evidence reported healthy');

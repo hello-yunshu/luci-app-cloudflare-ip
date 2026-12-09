@@ -5,27 +5,13 @@
 'require uci';
 'require cloudflare-ip/utils as utils';
 
-function rpcFailure(error) {
-	return { _rpcError: true, error: (error && (error.message || error)) || _('Unknown') };
-}
-
 return view.extend({
 	load: function() {
-		return Promise.all([
-			uci.load('cf_ip'),
-			utils.callCheckEnv().catch(rpcFailure)
-		]);
+		return uci.load('cf_ip');
 	},
 
 	render: function(data) {
 		utils.loadSharedCSS();
-		var env = data[1] || {};
-		var envError = env._rpcError;
-		var passwallInstalled = env.passwall_installed || false;
-		var passwall2Supported = env.passwall2_supported || false;
-		var openclashInstalled = env.openclash_installed || false;
-		var homeproxySupported = env.homeproxy_supported || false;
-
 		var m, s, o;
 		var hostsEnabledInitial = uci.get('cf_ip', 'hosts', 'enabled') || '0';
 		var desiredHostsEnabled = null;
@@ -78,33 +64,24 @@ return view.extend({
 		o.placeholder = '6h';
 		o.depends('cron_interval', 'custom');
 
-		o = s.option(form.ListValue, 'mode', _('Mode'),
-			_('Select which proxy service to update.'));
-		o.value('none', _('None'));
-		if (passwallInstalled)
-			o.value('passwall', 'PassWall');
-		if (passwall2Supported)
-			o.value('passwall2', 'PassWall2');
-		if (openclashInstalled)
-			o.value('openclash', 'OpenClash');
-		if (homeproxySupported)
-			o.value('homeproxy', 'HomeProxy');
-		var storedMode = uci.get('cf_ip', 'main', 'mode');
-		if (env.homeproxy_installed && !homeproxySupported)
-			o.value('homeproxy', _('HomeProxy (unsupported installed version)'));
-		if (env.passwall2_installed && !passwall2Supported)
-			o.value('passwall2', _('PassWall2 (unsupported installed version)'));
-		if (envError) {
-			if (['passwall', 'passwall2', 'openclash', 'homeproxy'].indexOf(storedMode) !== -1)
-				o.value(storedMode, _('Unknown (environment check failed)'));
-			o.description = _('Unable to check the proxy environment. Retry from Overview and expand the technical details there.');
-		} else if (env.homeproxy_installed && !homeproxySupported) {
-			o.description = _('Installed HomeProxy version is not qualified for CFI persistence-only updates: %s').format(env.homeproxy_version || _('unknown'));
-		} else if (env.passwall2_installed && !passwall2Supported) {
-			o.description = _('Installed PassWall2 version is not qualified for CFI persistence-only updates: %s').format(env.passwall2_version || _('unknown'));
-		}
-		o.default = 'none';
+		// The real verification targets are an independent setting: every
+		// candidate is probed against exactly these hosts over HTTPS. They are
+		// never derived from a proxy package, and the Hosts aliases below are a
+		// separate list of local names.
+		o = s.option(form.DynamicList, 'validation_domains', _('Verification Domains'),
+			_('Every candidate IP must reach each of these hosts over HTTPS. Use the real public hostnames your clients connect to, one per entry, without https:// or any path. Without at least one entry no candidate can be qualified and nothing is published.'));
+		o.placeholder = 'www.cloudflare.com';
 		o.rmempty = false;
+		o.validate = function(section_id, value) {
+			var domain = String(value == null ? '' : value).trim().toLowerCase().replace(/\.$/, '');
+			if (!domain)
+				return _('Enter at least one verification domain.');
+			if (domain.indexOf('://') !== -1 || domain.indexOf('/') !== -1)
+				return _('Enter a hostname only, without a scheme or path.');
+			if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/.test(domain))
+				return _('Enter a valid DNS hostname.');
+			return true;
+		};
 
 		s = m.section(form.TypedSection, 'hosts', _('Hosts'));
 		s.anonymous = true;
@@ -119,7 +96,7 @@ return view.extend({
 		};
 
 		s = m.section(form.TypedSection, 'lan', _('LAN Result Publisher'),
-			_('Optional compatibility output for other LAN tools. PassWall/OpenClash still use direct modification and do not need this.'));
+			_('Optional read-only result endpoint for other LAN tools. CFI does not need it to update the Hosts file.'));
 		s.anonymous = true;
 
 		o = s.option(form.Flag, 'enabled', _('Enable LAN Publisher'));
@@ -205,13 +182,8 @@ return view.extend({
 		o.placeholder = '200';
 		o.rmempty = true;
 
-		s = m.section(form.TypedSection, 'service', _('Service Handling'));
+		s = m.section(form.TypedSection, 'service', _('File Handling'));
 		s.anonymous = true;
-
-		o = s.option(form.Flag, 'stop_service', _('Allow Maintenance Stop for Speed Test'),
-			_('Allow a temporary proxy outage during measurement when no verified firewall bypass is available. Without this option, CFI fails closed instead of measuring through a running proxy. OpenClash uses its narrowly scoped runtime bypass when available.'));
-		o.default = '0';
-		o.rmempty = false;
 
 		o = s.option(form.Flag, 'cfst_persist', _('Keep CFST Across Upgrades'),
 			_('Preserve CFST binary during OpenWrt sysupgrade so it survives system upgrades.'));
@@ -225,14 +197,6 @@ return view.extend({
 		// saved, validated, applied and confirmed; never from option.write().
 		this.handlePostConfirm = commitHostsToggle;
 
-		return utils.renderWithFooter(m.render().then(function(node) {
-			if (envError)
-				node.appendChild(utils.errorPanel(
-					_('Unable to check the proxy environment.'),
-					_('The proxy selection may be incomplete until the environment check succeeds.'),
-					env.error
-				));
-			return node;
-		}), utils.FOOTER_OPTIONS);
+		return utils.renderWithFooter(m.render(), utils.FOOTER_OPTIONS);
 	}
 });

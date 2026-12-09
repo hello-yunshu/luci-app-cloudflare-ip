@@ -27,22 +27,20 @@ function row(root,label){const found=find(root,node=>node.tag==='tr'&&node.child
  for(const label of ['tar','jq','CFST']){
   assert.match(row(root,label),/Unknown/);assert.doesNotMatch(row(root,label),/Missing|Not Installed|Stopped/);
  }
- for(const label of ['PassWall','PassWall2','HomeProxy','OpenClash'])assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===label),undefined);
- assert.match(row(root,'Proxy Software'),/✘ Not Installed/);
+ for(const label of ['PassWall','PassWall2','HomeProxy','OpenClash','Proxy Software'])assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===label),undefined);
  const malformed={running:false,env:{tar:'false',jq:null,passwall_installed:'false',openclash_installed:true,cfst_installed:'false'}};
  root=makeView(malformed).render(malformed);
  for(const label of ['tar','jq','CFST'])assert.match(row(root,label),/Unknown/);
- assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])==='PassWall'),undefined);
- assert.match(row(root,'OpenClash'),/Installed \(Status Unknown\)/);
+ for(const label of ['PassWall','PassWall2','HomeProxy','OpenClash','Proxy Software'])assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===label),undefined);
  const known={running:false,env:{tar:true,jq:false,passwall_installed:true,passwall_running:false,openclash_installed:true,openclash_running:true,cfst_installed:false}};
  root=makeView(known).render(known);
  assert.match(row(root,'tar'),/Installed/);assert.match(row(root,'jq'),/Missing/);
- assert.match(row(root,'PassWall'),/Installed \(Stopped\)/);assert.match(row(root,'OpenClash'),/Running/);assert.match(row(root,'CFST'),/Not Installed/);
+ assert.match(row(root,'CFST'),/Not Installed/);
+ for(const label of ['PassWall','PassWall2','HomeProxy','OpenClash','Proxy Software'])assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===label),undefined);
  const button=find(root,node=>node.tag==='button'&&text(node).includes('Refresh Environment'));
  await button.attrs.click.call(button);
  assert.match(row(root,'tar'),/Installed/);
  for(const label of ['jq','CFST'])assert.match(row(root,label),/Unknown/);
- for(const label of ['PassWall','PassWall2','HomeProxy','OpenClash'])assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===label),undefined);
- assert.match(row(root,'Proxy Software'),/✘ Not Installed/);
- console.log('PASS actual Overview load preserves unknown dependency state and hides unknown proxies before and after refresh');
+ for(const label of ['PassWall','PassWall2','HomeProxy','OpenClash','Proxy Software'])assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===label),undefined);
+ console.log('PASS actual Overview load preserves unknown dependency state and ignores retired proxy fields before and after refresh');
 })().catch(error=>{console.error(error);process.exitCode=1;});

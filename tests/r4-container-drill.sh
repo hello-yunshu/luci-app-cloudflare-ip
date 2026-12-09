@@ -200,10 +200,10 @@ status_ok() { # container [expected-version]
 }
 
 set_drill_config() {
-	docker exec "$1" sh -c 'umask 0022; uci -q set cf_ip.main.enabled=1; uci -q set cf_ip.main.ip_count=5; uci -q set cf_ip.passwall.target_domain=example.com; uci -q commit cf_ip'
+	docker exec "$1" sh -c 'umask 0022; uci -q set cf_ip.main.enabled=1; uci -q set cf_ip.main.ip_count=5; uci -q set cf_ip.main.validation_domains=example.com; uci -q commit cf_ip'
 }
 config_sha() { docker exec "$1" sh -c 'sha256sum /etc/config/cf_ip | cut -d" " -f1'; }
-config_values() { docker exec "$1" sh -c 'echo "count=$(uci -q get cf_ip.main.ip_count) domain=$(uci -q get cf_ip.passwall.target_domain)"'; }
+config_values() { docker exec "$1" sh -c 'echo "count=$(uci -q get cf_ip.main.ip_count) domain=$(uci -q get cf_ip.main.validation_domains)"'; }
 config_preserved() { # container before-sha
 	local now
 	now="$(config_sha "$1")"

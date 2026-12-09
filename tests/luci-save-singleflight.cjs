@@ -80,7 +80,7 @@ const view={root:{isConnected:true},handleSave:()=>{saveCalls++;return saved;}};
  assert.equal(button.disabled,true);
  finishConfirm(0);await confirming;confirmGate=null;
  assert.equal(notices.length,beforeConfirmNotices+1);assert.equal(button.disabled,false);
- for(const page of ['settings','advanced','passwall','openclash','sources','intelligence']) {
+ for(const page of ['settings','advanced','sources','intelligence']) {
   const viewSource=fs.readFileSync(path.join(__dirname,'../package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip',page+'.js'),'utf8');
   assert.match(viewSource,/utils\.createHandleSave\(m, this\)/);
   assert.match(viewSource,/utils\.createHandleSaveApply\(m, this\)/);
