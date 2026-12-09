@@ -29,21 +29,9 @@
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
-#view .cfi-hosts-actions {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--spacing, .25rem);
-}
-#view .cfi-hosts-actions > button { margin: 0; }
+/* The manual sync action is a native cbi-value row, not a replacement save bar.
+ * Only keep the long label from being clipped inside its native button. */
 #view .cfi-hosts-sync-button { white-space: normal; height: auto; }
-@media (max-width: 600px) {
-	#view .cfi-hosts-sync-button {
-		flex: 1 1 100%;
-		width: 100%;
-		min-width: 0;
-	}
-}
 #maincontent #cfi-rill-diagnostics > h3 {
 	margin-bottom: calc(var(--spacing, .25rem) * 4);
 }
@@ -176,6 +164,14 @@
 .cfi-error-details > summary,
 .cfi-source-error summary,
 #view .alert-message details > summary { display: flex; align-items: center; min-height: 32px; }
+
+/* Only separate a technical-details disclosure from an immediately following
+ * action button (e.g. Retry). The spacing lives on the button so standalone
+ * disclosures and the Logs page's technical details keep their native layout. */
+#view .cfi-error-details + .cbi-button,
+#view .cfi-error-details + button {
+	margin-top: calc(var(--spacing, .25rem) * 3);
+}
 
 @media screen and (max-width: 420px) {
 	.cfi-stats-grid { grid-template-columns: 1fr; }

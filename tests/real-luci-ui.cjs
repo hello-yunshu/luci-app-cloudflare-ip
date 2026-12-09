@@ -34,12 +34,12 @@ const copy = language === 'zh_cn' ? {
 	refreshSources: '刷新来源', clearLogs: '清除日志', cancel: '取消',
 	candidateCount: 'CFST 候选 IP 数量', refreshSuccess: '来源已刷新，候选池已准备。未保存的编辑已保留。',
 	refreshFailure: '无法刷新来源。', registryError: '无法加载来源注册表', retry: '重试',
-	hostsTitle: 'Hosts', hostsToggle: '启用 Hosts 域名优选', hostDomains: '目标域名', save: '保存', reset: '重置', hostSaved: 'Hosts 配置已保存。'
+	hostsTitle: 'Hosts', hostsToggle: '启用 Hosts 域名优选', hostDomains: '目标域名', hostSaved: 'Hosts 配置已保存。'
 } : {
 	refreshSources: 'Refresh Sources', clearLogs: 'Clear Logs', cancel: 'Cancel',
 	candidateCount: 'CFST Candidate IP Count', refreshSuccess: 'Sources refreshed; candidate pool prepared. Unsaved edits were kept.',
 	refreshFailure: 'Unable to refresh sources.', registryError: 'Unable to load source registry', retry: 'Retry',
-	hostsTitle: 'Hosts', hostsToggle: 'Enable Hosts Domain Optimization', hostDomains: 'Target domains', save: 'Save', reset: 'Reset', hostSaved: 'Hosts configuration saved.'
+	hostsTitle: 'Hosts', hostsToggle: 'Enable Hosts Domain Optimization', hostDomains: 'Target domains', hostSaved: 'Hosts configuration saved.'
 };
 if (!['en', 'zh_cn'].includes(language)) throw new Error('Unsupported CFIP_UI_LANG: ' + language);
 const sha = arg('sha', process.env.CFIP_UI_SHA || execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim());
@@ -110,11 +110,11 @@ async function run() {
 		await hostsInput.waitFor({ timeout: 10000 });
 		const originalHosts = await hostsInput.inputValue();
 		await hostsInput.fill('unsaved.example.org');
-		await page.getByRole('button', { name: copy.reset }).first().click();
+		await page.locator('.cbi-page-actions .cbi-button-reset').first().click();
 		if (await hostsInput.inputValue() !== originalHosts)
 			throw new Error('Hosts reset did not restore the saved draft');
 		await hostsInput.fill('cfi-ui-gate-codex.org');
-		await page.getByRole('button', { name: copy.save }).click();
+		await page.locator('.cbi-page-actions .cbi-button-save').first().click();
 		await page.getByText(copy.hostSaved, { exact: true }).waitFor({ timeout: 30000 });
 		const persistedHosts = dockerExec('uci -q get cf_ip.hosts.domains || true').trim().split(/\s+/).filter(Boolean);
 		if (!persistedHosts.includes('cfi-ui-gate-codex.org'))

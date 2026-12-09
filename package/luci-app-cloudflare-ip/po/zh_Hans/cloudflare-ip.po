@@ -3042,6 +3042,14 @@ msgid "Sync current optimized result"
 msgstr "同步现有优选结果"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Manual synchronization"
+msgstr "手动同步"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Apply the latest compatible optimization result to the saved domain list."
+msgstr "把最近一次兼容的优选结果应用到已保存的域名列表。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "All available"
 msgstr "全部可用"
 
