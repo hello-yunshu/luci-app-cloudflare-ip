@@ -436,20 +436,31 @@ cfip_hosts_update_file() {
 }
 
 cfip_hosts_dns_reload() {
-    local pids pid count=0 cmdline conf
+    local pids pid daemon_pid="" count=0 argv0 prog cmdline conf
     CFIP_HOSTS_DNS_RELOAD=skipped
     pids="$(pidof dnsmasq 2>/dev/null || true)"
     [[ -n "$pids" ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    # OpenWrt 25.12 starts dnsmasq inside a ujail sandbox, so pidof also matches the
+    # wrapper (/sbin/ujail -n dnsmasq ... -- /usr/sbin/dnsmasq ...). Identify the
+    # daemon by its own argv[0] and ignore the wrapper: counting the sandbox as a
+    # second instance skipped the reload and pinned the state to unverified.
     for pid in $pids; do
         [[ -r "/proc/$pid/cmdline" ]] || continue
+        argv0="$(tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | head -n 1)"
+        prog="${argv0%% *}"
+        [[ "${prog##*/}" == dnsmasq ]] || continue
         count=$((count+1))
+        daemon_pid="$pid"
     done
-    if ((count!=1)); then CFIP_HOSTS_DNS_STATE=unverified; return 0; fi
-    pid="${pids%% *}"
-    [[ -r "/proc/$pid/cmdline" ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    if ((count!=1)) || [[ -z "$daemon_pid" ]]; then CFIP_HOSTS_DNS_STATE=unverified; return 0; fi
+    pid="$daemon_pid"
     cmdline="$(tr '\0' ' ' <"/proc/$pid/cmdline")"
     [[ "$cmdline" == *dnsmasq* && "$cmdline" != *--no-hosts* && "$cmdline" != *' -h '* ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
     conf="$(printf '%s\n' "$cmdline" | sed -n 's/.*--conf-file=\([^ ]*\).*/\1/p')"
+    if [[ -z "$conf" ]]; then
+        # procd passes the configuration with the short -C form.
+        conf="$(printf '%s\n' "$cmdline" | sed -n 's/.* -C \([^ ]*\).*/\1/p')"
+    fi
     if [[ -n "$conf" ]]; then
         [[ -r "$conf" ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
         grep -Eq '^[[:space:]]*(no-hosts|no-hosts=)[[:space:]]*$' "$conf" && { CFIP_HOSTS_DNS_STATE=unverified; return 0; }

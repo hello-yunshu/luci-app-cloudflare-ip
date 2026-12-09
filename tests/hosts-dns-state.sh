@@ -8,7 +8,8 @@ source "$PKG/root/usr/libexec/cf-ip/common.sh"
 
 TMP="$(mktemp -d)"
 DNSMASQ_TEST_PID=""
-trap '[[ -z "$DNSMASQ_TEST_PID" ]] || command kill "$DNSMASQ_TEST_PID" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+WRAPPER_TEST_PID=""
+trap '[[ -z "$DNSMASQ_TEST_PID" ]] || command kill "$DNSMASQ_TEST_PID" 2>/dev/null || true; [[ -z "$WRAPPER_TEST_PID" ]] || command kill "$WRAPPER_TEST_PID" 2>/dev/null || true; rm -rf "$TMP"' EXIT
 
 bash -c 'exec -a "dnsmasq $0" /bin/bash -c "while :; do sleep 60; done"' "--conf-file=$TMP/dnsmasq.conf" &
 DNSMASQ_TEST_PID=$!
@@ -185,5 +186,19 @@ CFIP_HOSTS_APPLIED_IPS='[]' cfip_hosts_apply_config "$TMP/f01d-empty.json" 1 fal
     "$TMP/f01d-empty.json" "$TMP/f01d-out.json" "$TMP/f01d-out-selected.json" || fail 'second disable sync failed'
 [[ ! -s "$TMP/kill-calls" ]] || fail 'disable cleanup refreshed twice'
 ! grep -Fq 'CFI MANAGED HOSTS' "$TMP/f01d-hosts" || fail 'disable cleanup left the managed block'
+
+# OpenWrt 25.12 runs dnsmasq inside a ujail sandbox, so pidof lists the wrapper as
+# well. The wrapper must not be counted as a second instance, and the HUP must still
+# reach the daemon when the wrapper is listed first.
+bash -c 'exec -a "/sbin/ujail -n dnsmasq -- /usr/sbin/dnsmasq" /bin/bash -c "while :; do sleep 60; done"' &
+WRAPPER_TEST_PID=$!
+pidof() { printf '%s %s\n' "$WRAPPER_TEST_PID" "$DNSMASQ_TEST_PID"; }
+printf '\n' >"$TMP/dnsmasq.conf"
+: >"$TMP/kill-calls"
+CFIP_HOSTS_DNS_STATE=""
+cfip_hosts_dns_refresh "$TMP/domains.json" '[]' || fail 'ujail wrapper probe failed'
+[[ "$CFIP_HOSTS_DNS_STATE" == verified ]] || fail "ujail wrapper was reported as $CFIP_HOSTS_DNS_STATE"
+hups="$(wc -l <"$TMP/kill-calls" | tr -d ' ')"
+[[ "$hups" == 1 ]] || fail "ujail wrapper expected one HUP to the daemon, got $hups"
 
 echo 'PASS DNS parsing, double-stack match, mismatch, timeout, no-hosts, verify-only, honest cleanup failure, per-domain failure isolation and one-shot refresh recovery'
