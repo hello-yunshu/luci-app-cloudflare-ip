@@ -3117,3 +3117,69 @@ msgid ""
 msgstr ""
 "Optional read-only result endpoint for other LAN tools. CFI does not"
 " need it to update the Hosts file."
+
+msgid "%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked."
+msgstr "%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked."
+
+msgid "%s sampled domain(s) did not complete every expected A/AAAA comparison, so this is not a verified pass."
+msgstr "%s sampled domain(s) did not complete every expected A/AAAA comparison, so this is not a verified pass."
+
+msgid "Application failed"
+msgstr "Application failed"
+
+msgid "Enter a domain in every remaining row, or delete the rows explicitly before saving. Deleting all rows removes only CFI-managed mappings."
+msgstr "Enter a domain in every remaining row, or delete the rows explicitly before saving. Deleting all rows removes only CFI-managed mappings."
+
+msgid "External conflict"
+msgstr "External conflict"
+
+msgid "Hosts configuration saved with an application or DNS warning. Review the status above; existing external entries were preserved."
+msgstr "Hosts configuration saved with an application or DNS warning. Review the status above; existing external entries were preserved."
+
+msgid "Last operation"
+msgstr "Last operation"
+
+msgid "Mapping state unknown"
+msgstr "Mapping state unknown"
+
+msgid "Partial: conflicts"
+msgstr "Partial: conflicts"
+
+msgid "RPC failure"
+msgstr "RPC failure"
+
+msgid "Saved value needs correction"
+msgstr "Saved value needs correction"
+
+msgid "The Hosts application failed. The verified optimization result and saved domain list were kept; this is not a candidate-quality failure. Inspect the error before retrying."
+msgstr "The Hosts application failed. The verified optimization result and saved domain list were kept; this is not a candidate-quality failure. Inspect the error before retrying."
+
+msgid "The domain rows are empty. Enter a domain, or delete every row explicitly to remove the managed mappings."
+msgstr "The domain rows are empty. Enter a domain, or delete every row explicitly to remove the managed mappings."
+
+msgid "The legacy Hosts IP count is invalid. Correct it in the domain list; the original configuration and mappings were kept."
+msgstr "The legacy Hosts IP count is invalid. Correct it in the domain list; the original configuration and mappings were kept."
+
+msgid "The live managed block could not be read. CFI is not showing an empty mapping list and will not remove or rebuild it from unknown state. Check the Hosts file, its permissions and CFI service access before retrying."
+msgstr "The live managed block could not be read. CFI is not showing an empty mapping list and will not remove or rebuild it from unknown state. Check the Hosts file, its permissions and CFI service access before retrying."
+
+msgid "The saved Hosts binding list contains an invalid entry. Correct or remove that entry before saving; existing mappings were left unchanged."
+msgstr "The saved Hosts binding list contains an invalid entry. Correct or remove that entry before saving; existing mappings were left unchanged."
+
+msgid "The update failed and rollback could not be verified. Do not assume the file is unchanged; inspect it and the retained recovery journal before retrying."
+msgstr "The update failed and rollback could not be verified. Do not assume the file is unchanged; inspect it and the retained recovery journal before retrying."
+
+msgid "This historical request is %s, while Basic Settings currently retains %s IPs. The shared pool is never expanded silently; reduce this value or adjust IP Count deliberately."
+msgstr "This historical request is %s, while Basic Settings currently retains %s IPs. The shared pool is never expanded silently; reduce this value or adjust IP Count deliberately."
+
+msgid "Unable to refresh Hosts status: %s. The displayed mapping evidence is stale or unknown; retry after checking the service."
+msgstr "Unable to refresh Hosts status: %s. The displayed mapping evidence is stale or unknown; retry after checking the service."
+
+msgid "Written; DNS differs"
+msgstr "Written; DNS differs"
+
+msgid "Last successful Hosts write/synchronization: %s"
+msgstr "Last successful Hosts write/synchronization: %s"
+
+msgid "The previous DNS sample belongs to a different mapping and is not current for the addresses shown now."
+msgstr "The previous DNS sample belongs to a different mapping and is not current for the addresses shown now."

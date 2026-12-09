@@ -93,7 +93,10 @@ jobs:
           bash tests/hosts-dns-state.sh
           bash tests/hosts-result-publish.sh
           bash tests/hosts-regressions.sh
+          bash tests/hosts-config-safety.sh
+          bash tests/measurement-path-evidence.sh
           bash tests/hosts-real-uci.sh
+          node tests/luci-hosts-bindings.cjs
           sh tests/publisher-lan-policy.sh
           bash tests/publisher-init-errors.sh
           bash tests/publisher-status-honesty.sh
@@ -298,6 +301,7 @@ jobs:
               opkg update >/dev/null 2>&1
               opkg install bash jq >/dev/null 2>&1
               bash tests/managed-path-policy.sh
+              bash tests/hosts-migration-lifecycle.sh
               bash tests/legacy-start-status.sh
               bash tests/runtime-channel-matrix.sh
             '

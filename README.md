@@ -26,8 +26,9 @@
 ## 快速开始
 
 1. 打开 LuCI **服务 → Cloudflare IP 优选**，安装或检查 CloudflareSpeedTest。
-2. 配置候选来源和测试协议。若要更新节点，选择已安装且版本受支持的 PassWall、PassWall2、OpenClash 或 HomeProxy，并填写代理节点使用的 Cloudflare 域名。
-3. 手动运行一次，检查测速、目标域名验证和应用日志，再开启定时运行。新安装默认禁止为测速自动停服。
+2. 在基本设置中填写 **真实验证域名**（`main.validation_domains`）。这是每个候选 IP 必须通过 HTTPS 验证的目标，不是 Hosts 别名，也不再从 PassWall/OpenClash 等第三方配置自动读取。
+3. 如需让本机 DNS 使用优选地址，在 Hosts 页配置别名及每个域名请求的 IP 数量。Hosts 别名可以与验证目标不同；CFI 只修改 `# BEGIN/END CFI MANAGED HOSTS` 之间的自有记录。
+4. 手动运行一次，检查测速、真实目标验证、结果快照与 Hosts 应用状态，再开启定时运行。旧代理模式升级后会暂停自动优选；请自行确认节点连接域名和验证目标后再显式启用，CFI 不会修改第三方代理配置。
 
 ## 文档
 

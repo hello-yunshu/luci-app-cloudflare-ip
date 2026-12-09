@@ -3146,3 +3146,69 @@ msgid ""
 "Optional read-only result endpoint for other LAN tools. CFI does not"
 " need it to update the Hosts file."
 msgstr "供其他局域网工具使用的可选只读结果端点。CFI 更新 Hosts 文件并不需要它。"
+
+msgid "%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked."
+msgstr "%s 个已配置域名在受管 block 中尚无地址，未计入已完成 DNS 检查。"
+
+msgid "%s sampled domain(s) did not complete every expected A/AAAA comparison, so this is not a verified pass."
+msgstr "%s 个抽样域名未完成全部预期的 A/AAAA 比较，因此不能判定为验证通过。"
+
+msgid "Application failed"
+msgstr "应用失败"
+
+msgid "Enter a domain in every remaining row, or delete the rows explicitly before saving. Deleting all rows removes only CFI-managed mappings."
+msgstr "请为每个保留行输入域名，或在保存前明确删除这些行。删除全部行只会移除 CFI 管理的映射。"
+
+msgid "External conflict"
+msgstr "外部冲突"
+
+msgid "Hosts configuration saved with an application or DNS warning. Review the status above; existing external entries were preserved."
+msgstr "Hosts 配置已保存，但存在应用或 DNS 警告。请查看上方状态；外部已有条目均已保留。"
+
+msgid "Last operation"
+msgstr "最近操作"
+
+msgid "Mapping state unknown"
+msgstr "映射状态未知"
+
+msgid "Partial: conflicts"
+msgstr "部分完成：存在冲突"
+
+msgid "RPC failure"
+msgstr "RPC 调用失败"
+
+msgid "Saved value needs correction"
+msgstr "已保存的值需要修正"
+
+msgid "The Hosts application failed. The verified optimization result and saved domain list were kept; this is not a candidate-quality failure. Inspect the error before retrying."
+msgstr "Hosts 应用失败。已验证的优选结果和已保存域名列表均保留；这不是候选质量失败。请检查错误后重试。"
+
+msgid "The domain rows are empty. Enter a domain, or delete every row explicitly to remove the managed mappings."
+msgstr "域名为空。请输入域名，或明确删除全部行以移除受管映射。"
+
+msgid "The legacy Hosts IP count is invalid. Correct it in the domain list; the original configuration and mappings were kept."
+msgstr "旧版 Hosts IP 数量无效。请在域名列表中修正；原配置和映射均已保留。"
+
+msgid "The live managed block could not be read. CFI is not showing an empty mapping list and will not remove or rebuild it from unknown state. Check the Hosts file, its permissions and CFI service access before retrying."
+msgstr "无法读取实时受管 block。CFI 不会将其显示为空映射列表，也不会在未知状态下删除或重建。请检查 Hosts 文件、权限及 CFI 服务访问后重试。"
+
+msgid "The saved Hosts binding list contains an invalid entry. Correct or remove that entry before saving; existing mappings were left unchanged."
+msgstr "已保存的 Hosts 绑定列表包含无效条目。请在保存前修正或删除该条目；现有映射保持不变。"
+
+msgid "The update failed and rollback could not be verified. Do not assume the file is unchanged; inspect it and the retained recovery journal before retrying."
+msgstr "更新失败且无法验证回滚结果。不要假定文件未改变；重试前请检查文件和保留的恢复日志。"
+
+msgid "This historical request is %s, while Basic Settings currently retains %s IPs. The shared pool is never expanded silently; reduce this value or adjust IP Count deliberately."
+msgstr "此历史请求为 %s，而基本设置当前保留 %s 个 IP。系统不会暗地扩充共享结果池；请降低该值，或有意识地调整 IP 数量。"
+
+msgid "Unable to refresh Hosts status: %s. The displayed mapping evidence is stale or unknown; retry after checking the service."
+msgstr "无法刷新 Hosts 状态：%s。当前显示的映射证据已过期或未知；请检查服务后重试。"
+
+msgid "Written; DNS differs"
+msgstr "已写入；DNS 不一致"
+
+msgid "Last successful Hosts write/synchronization: %s"
+msgstr "最近一次成功写入/同步 Hosts：%s"
+
+msgid "The previous DNS sample belongs to a different mapping and is not current for the addresses shown now."
+msgstr "此前的 DNS 抽样属于另一组映射，不能代表当前显示的地址。"

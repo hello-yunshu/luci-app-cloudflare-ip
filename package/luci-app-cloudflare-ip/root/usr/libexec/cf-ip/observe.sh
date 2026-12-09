@@ -57,7 +57,7 @@ cfip_probe_one() {
     local ip="$1" domain="$2" family="$3" timeout_s="${4:-5}" resolve_ip proto rc=0 raw remaining
     resolve_ip="$ip"
     remaining="$(cfip_deadline_remaining 2>/dev/null || printf 86400)"
-    ((remaining>0)) || { jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" '{schemaVersion:1,ip:$ip,domain:$domain,family:$family,success:false,errorClass:"measurement_budget",curlExit:124,httpCode:0,connectMs:0,tlsMs:0,ttfbMs:0,totalMs:0}'; return 0; }
+    ((remaining>0)) || { jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" '{schemaVersion:1,ip:$ip,domain:$domain,family:$family,success:false,errorClass:"measurement_budget",curlExit:124,httpCode:0,connectMs:0,tlsMs:0,ttfbMs:0,totalMs:0,remoteIp:"",expectedIp:$ip,pathEvidence:"unavailable",pathInterventionSuspected:false}'; return 0; }
     ((timeout_s>remaining)) && timeout_s="$remaining"
     [[ "$family" == ipv6 ]] && resolve_ip="[$ip]"
     [[ "$family" == ipv6 ]] && proto=-6 || proto=-4
@@ -68,20 +68,127 @@ cfip_probe_one() {
     raw="$(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY -u no_proxy -u NO_PROXY \
         curl -sS "$proto" --noproxy '*' --connect-timeout "$timeout_s" --max-time "$timeout_s" \
         --resolve "${domain}:443:${resolve_ip}" "https://${domain}/" -o /dev/null \
-        -w '%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total}' 2>/dev/null)" || rc=$?
-    local code=0 connect=0 tls=0 ttfb=0 total=0 success=false err=none
-    if [[ -n "$raw" ]]; then IFS=',' read -r code connect tls ttfb total <<<"$raw"; fi
-    if ((rc == 0)) && [[ "$code" =~ ^[0-9]+$ ]] && ((code >= 200 && code < 500)); then success=true; else
+        -w '%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip}' 2>/dev/null)" || rc=$?
+    local code=0 connect=0 tls=0 ttfb=0 total=0 remote_ip='' success=false err=none
+    local path_evidence=unavailable path_blocked=false expected_ip="$ip" normalized_remote normalized_expected
+    if [[ -n "$raw" ]]; then IFS=',' read -r code connect tls ttfb total remote_ip <<<"$raw"; fi
+    if [[ -n "$remote_ip" ]]; then
+        path_evidence=connected-address
+        normalized_remote="$remote_ip"; normalized_expected="$expected_ip"
+        if declare -F cfip_expand_ipv6_hex >/dev/null 2>&1; then
+            normalized_remote="$(cfip_expand_ipv6_hex "$remote_ip" 2>/dev/null || printf '%s' "$remote_ip")"
+            normalized_expected="$(cfip_expand_ipv6_hex "$expected_ip" 2>/dev/null || printf '%s' "$expected_ip")"
+        else
+            normalized_remote="$(printf '%s' "$remote_ip" | tr '[:upper:]' '[:lower:]')"
+            normalized_expected="$(printf '%s' "$expected_ip" | tr '[:upper:]' '[:lower:]')"
+        fi
+        if [[ "$normalized_remote" != "$normalized_expected" ]]; then
+            path_blocked=true
+            success=false
+            err=measurement_path_intervention
+        fi
+    fi
+    if [[ "$path_blocked" != true ]] && ((rc == 0)) && [[ "$code" =~ ^[0-9]+$ ]] && ((code >= 200 && code < 500)); then success=true; elif [[ "$path_blocked" != true ]]; then
         case "$rc" in 6) err=dns ;; 7) err=connect ;; 28) err=timeout ;; 35|51|60) err=tls ;; 124) err=measurement_budget ;; *) err=http_or_transport ;; esac
     fi
     jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" --arg err "$err" \
+      --arg remote_ip "$remote_ip" --arg expected_ip "$expected_ip" --arg path_evidence "$path_evidence" \
+      --argjson path_blocked "$path_blocked" \
       --argjson success "$success" --argjson rc "$rc" --argjson code "${code:-0}" \
       --argjson connect "$(awk -v x="${connect:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
       --argjson tls "$(awk -v x="${tls:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
       --argjson ttfb "$(awk -v x="${ttfb:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
       --argjson total "$(awk -v x="${total:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
       '{schemaVersion:1,ip:$ip,domain:$domain,family:$family,success:$success,errorClass:$err,curlExit:$rc,httpCode:$code,
-        connectMs:$connect,tlsMs:$tls,ttfbMs:$ttfb,totalMs:$total}'
+        connectMs:$connect,tlsMs:$tls,ttfbMs:$ttfb,totalMs:$total,remoteIp:$remote_ip,expectedIp:$expected_ip,
+        pathEvidence:$path_evidence,pathInterventionSuspected:$path_blocked}'
+}
+
+cfip_probe_record_path_blocked() {
+    local record="$1" result
+    result="$(jq -r '
+      def intervention: .pathInterventionSuspected==true or .errorClass=="measurement_path_intervention";
+      def inspectable: has("success") or has("pathEvidence") or has("pathInterventionSuspected") or
+        has("remoteIp") or has("expectedIp") or has("curlExit") or has("httpCode") or has("errorClass");
+      if type=="object" and intervention then true
+      elif type=="object" and inspectable then false
+      else error("invalid probe record") end' <<<"$record" 2>/dev/null)" || return 2
+    [[ "$result" == true ]] && return 0
+    [[ "$result" == false ]] && return 1
+    return 2
+}
+
+# Return 0 when any record/probe reports intervention, 1 for valid JSON with
+# no such report (including unavailable evidence), and 2 for a missing file,
+# malformed JSON, or invalid record shape. Accept one probe, candidate arrays,
+# and post-apply outcomes. Return 1 never proves the network path was direct.
+cfip_probe_records_path_blocked() {
+    local file="$1" result
+    [[ -f "$file" ]] || return 2
+    result="$(jq -r '
+      def intervention: .pathInterventionSuspected==true or .errorClass=="measurement_path_intervention";
+      def inspectable: has("success") or has("pathEvidence") or has("pathInterventionSuspected") or
+        has("remoteIp") or has("expectedIp") or has("curlExit") or has("httpCode") or has("errorClass");
+      def blocked:
+        if type=="object" and intervention then true
+        elif type=="object" and inspectable then false
+        else error("invalid probe record") end;
+      def record_blocked:
+        if type!="object" then error("invalid candidate record")
+        elif intervention then true
+        elif has("probes") then
+          if (.probes|type)!="array" then error("invalid probes")
+          else [.probes[]|blocked]|any end
+        elif inspectable then false
+        else error("unrecognizable probe record") end;
+      if type=="array" then any(.[]; record_blocked) else record_blocked end' "$file" 2>/dev/null)" || return 2
+    [[ "$result" == true ]] && return 0
+    [[ "$result" == false ]] && return 1
+    return 2
+}
+
+# Read-only, deliberately narrow check for local OUTPUT redirection that can
+# affect HTTPS measurement even when curl's remote_ip remains the original
+# candidate. Return 0 = relevant rule found and not excluded, 1 = no such sign
+# (this does NOT prove a direct path), 2 = rule inventory unreadable.
+cfip_measurement_path_rule_suspected() {
+    local found=1 output rc=0
+    # Test/qualification seam only; production never sets this from UCI.
+    if [[ -n "${CFIP_MEASUREMENT_RULE_FIXTURE:-}" ]]; then
+        output="$CFIP_MEASUREMENT_RULE_FIXTURE"
+        if [[ "$output" == *"-A OUTPUT "* && "$output" == *"--dport 443"* && "$output" == *"-j REDIRECT"* ]]; then return 0; fi
+        return 1
+    fi
+    if command -v nft >/dev/null 2>&1; then
+        output="$(nft list ruleset 2>/dev/null)" || rc=$?
+        if ((rc==0)); then
+            if awk '
+                /^[[:space:]]*chain[[:space:]]+[^[:space:]]+[[:space:]]*\{/ {out=0; redir=0; https=0}
+                /hook[[:space:]]+output/ {out=1}
+                out && /redirect|dnat/ {redir=1}
+                out && /dport[[:space:]]+443|dport[[:space:]]+\{[^}]*443/ {https=1}
+                /^[[:space:]]*\}/ {
+                    if (out && redir && https) found=1
+                    out=0; redir=0; https=0
+                }
+                END{exit found?0:1}
+            ' <<<"$output"; then found=0; fi
+            ((found==0)) && return 0
+        fi
+        # Permission/table-unavailable alone is not proof of contamination;
+        # continue to iptables-save if present, otherwise report no sign. The
+        # probe's connected-address check still provides positive evidence.
+    fi
+    if command -v iptables-save >/dev/null 2>&1; then
+        output="$(iptables-save -t nat 2>/dev/null)" || rc=$?
+        if ((rc!=0)); then return 2; fi
+        while IFS= read -r line; do
+            [[ "$line" == -A\ OUTPUT\ * ]] || continue
+            [[ "$line" == *-j\ REDIRECT* || "$line" == *-j\ DNAT* ]] || continue
+            if [[ "$line" == *--dport\ 443* || "$line" == *--dports\ *443* ]]; then return 0; fi
+        done <<<"$output"
+    fi
+    return 1
 }
 
 cfip_probe_candidate_record() {

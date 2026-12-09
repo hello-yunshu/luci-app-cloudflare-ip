@@ -830,6 +830,10 @@ cfip_rill_shadow_observe() {
         probe_rc=0; probe="$(cfip_probe_one "$selected" "$domain" "$family" "$timeout_s")" || probe_rc=$?
         ((probe_rc==0)) || return 1
         jq -e 'type=="object" and (.ip|type)=="string" and (.domain|type)=="string" and (.success|type)=="boolean" and (.connectMs|type)=="number" and (.tlsMs|type)=="number" and (.ttfbMs|type)=="number" and (.totalMs|type)=="number"' <<<"$probe" >/dev/null 2>&1 || return 1
+        if declare -F cfip_probe_record_path_blocked >/dev/null 2>&1 && cfip_probe_record_path_blocked "$probe"; then
+            jq -cn '{feedbackEligible:false,observationUnavailable:true,reason:"measurement_path_intervention",candidateOutcome:"unknown",hostOutcome:"unknown",censored:true}' >"$output"
+            return 2
+        fi
         probes="$(jq -cn --argjson a "$probes" --argjson p "$probe" --argjson loss "$(jq -r 'if (.lossRate|type)=="number" then .lossRate else null end' <<<"$candidate")" --argjson throughput "$(jq -r '.downloadMBps // 0' <<<"$candidate")" '$a+[$p+{lossRate:$loss,candidateLossRate:$loss,downloadMBps:$throughput}]')"; [[ "$(jq -r '.success' <<<"$probe")" == true ]] || all_ok=false
     done
     (( $(jq 'length' <<<"$probes") == expected_domains && expected_domains > 0 )) || return 1
@@ -888,6 +892,10 @@ cfip_rill_holdout() (
     for domain in "${domain_list[@]}"; do
         [[ -n "$domain" ]] || continue
         probe="$(cfip_probe_one "$native" "$domain" "$family" "$holdout_timeout")" || { probe_unavailable=true; continue; }
+        if cfip_probe_record_path_blocked "$probe"; then
+            jq -cn '{performed:false,reason:"measurement_path_intervention",feedbackEligible:false,holdoutFailure:false,comparison:"unavailable",censored:true}' | cfip_atomic_write "$output"
+            return 2
+        fi
         error_class="$(jq -r '.errorClass // empty' <<<"$probe" 2>/dev/null || printf '')"
         if [[ "$error_class" == measurement_budget || "$error_class" == evaluation_budget_exhausted ]]; then
             budget_unavailable=true
@@ -1069,6 +1077,10 @@ cfip_rill_refresh_delayed_observation() {
     for domain in "${domain_list[@]}"; do
         [[ -n "$domain" ]] || continue
         probe="$(cfip_probe_one "$selected" "$domain" "$family" "${CFIP_RILL_DELAYED_PROBE_TIMEOUT:-5}")" || return 1
+        if cfip_probe_record_path_blocked "$probe"; then
+            jq -cn '{schemaVersion:2,validated:false,feedbackEligible:false,observationUnavailable:true,censored:true,reason:"measurement_path_intervention",candidateOutcome:"unknown",hostOutcome:"unknown"}' >"$output"
+            return 2
+        fi
         probes="$(jq -cn --argjson a "$probes" --argjson p "$probe" --argjson loss "$loss" --argjson throughput "$throughput" '$a+[$p+{lossRate:$loss,candidateLossRate:$loss,downloadMBps:$throughput}]')"
         [[ "$(jq -r '.success' <<<"$probe")" == true ]] || all_ok=false
     done
@@ -1138,7 +1150,22 @@ cfip_rill_process_pending_feedback() {
         domains="$(jq -r '.domains // empty' <<<"$item")"
         if [[ -n "$domains" ]]; then
             refreshed_outcome="$(mktemp "${TMPDIR:-/tmp}/cfip-rill-refreshed-outcome.XXXXXX")"
-            if cfip_rill_refresh_delayed_observation "$tmp_decision" "$tmp_outcome" "$domains" "$refreshed_outcome"; then mv "$refreshed_outcome" "$tmp_outcome"; else rm -f "$refreshed_outcome"; fi
+            if cfip_rill_refresh_delayed_observation "$tmp_decision" "$tmp_outcome" "$domains" "$refreshed_outcome"; then mv "$refreshed_outcome" "$tmp_outcome"; else
+                refresh_rc=$?
+                if ((refresh_rc==2)) && jq -e '.reason=="measurement_path_intervention" and .feedbackEligible==false' "$refreshed_outcome" >/dev/null 2>&1; then
+                    cfip_rill_record_delayed_counter delayedRejected
+                    cfip_log "Rill delayed feedback suppressed: measurement_path_intervention"
+                    rm -f "$refreshed_outcome" "$tmp_decision" "$tmp_outcome"
+                    continue
+                fi
+                rm -f "$refreshed_outcome"
+            fi
+        fi
+        if declare -F cfip_probe_records_path_blocked >/dev/null 2>&1 && cfip_probe_records_path_blocked "$tmp_outcome"; then
+            cfip_rill_record_delayed_counter delayedRejected
+            cfip_log "Rill delayed feedback suppressed: measurement_path_intervention"
+            rm -f "$tmp_decision" "$tmp_outcome"
+            continue
         fi
         feedback_rc=0
         CFIP_RILL_PROCESSING_DELAYED=true

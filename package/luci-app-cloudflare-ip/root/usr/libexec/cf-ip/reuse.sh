@@ -56,9 +56,9 @@ cfip_reuse_hard_gate_reason() {
     [[ "$last_full" =~ ^[0-9]+$ && $last_full -gt 0 ]] || { printf 'no_completed_full_optimize'; return 0; }
     ((now-last_full <= CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL)) || { printf 'full_optimize_interval_expired'; return 0; }
     [[ "$last_validation" =~ ^[0-9]+$ && $last_validation -gt 0 && "$(jq -r '.validationSuccess // false' <<<"$state")" == true ]] || { printf 'previous_validation_failed'; return 0; }
-    # A warning still records a completed measurement; it means the proxy
-    # configuration is persisted but not hot-applied, so current-IP reuse stays
-    # valid. Anything else (failed/cancelled/running) is a failed recent run.
+    # A warning still records a completed candidate validation (for example a
+    # Hosts/DNS or LAN publishing warning), so current-IP reuse remains valid.
+    # Anything else (failed/cancelled/running) is a failed recent run.
     [[ "$(jq -r '.last_result // "unknown"' "$CFIP_STATUS_FILE")" == success \
         || "$(jq -r '.last_result // "unknown"' "$CFIP_STATUS_FILE")" == warning ]] \
         || { printf 'recent_run_failed'; return 0; }
@@ -88,12 +88,21 @@ cfip_reuse_try_current() {
     CFIP_REUSE_ATTEMPTED=true
     cp "$current" "$CFIP_SELECTED_FILE"
     probe_output="$(mktemp "${TMPDIR:-/tmp}/cfip-reuse-outcome.XXXXXX")" || { rm -f "$current"; return 1; }
-    if ! cfip_post_apply_probe "$current" "$CFIP_TARGET_DOMAINS" "$CFIP_REUSE_VALIDATION_TIMEOUT" "$probe_output"; then
+    if ! cfip_post_apply_probe "$current" "$CFIP_TARGET_DOMAINS" "$CFIP_REUSE_VALIDATION_TIMEOUT" "$probe_output" \
+        && { ! declare -F cfip_probe_records_path_blocked >/dev/null 2>&1 || ! cfip_probe_records_path_blocked "$probe_output"; }; then
         CFIP_REUSE_FALLBACK_REASON=current_validation_failed
         cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
         cfip_reuse_write_event reuse-failure "$CFIP_REUSE_FALLBACK_REASON"
         declare -F cfip_operational_record_event >/dev/null 2>&1 && cfip_operational_record_event reuse-failure "$CFIP_REUSE_FALLBACK_REASON" validation_failure
         rm -f "$current" "$probe_output"; return 1
+    fi
+    if declare -F cfip_probe_records_path_blocked >/dev/null 2>&1 && cfip_probe_records_path_blocked "$probe_output"; then
+        CFIP_REUSE_FALLBACK_REASON=measurement_path_intervention
+        CFIP_MEASUREMENT_PATH_BLOCKED=true
+        cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
+        cfip_log "reuse validation suppressed: observed connection address differs from the pinned candidate; no reuse success or feedback was recorded"
+        rm -f "$current" "$probe_output"
+        return 1
     fi
     if ! jq -e --argjson loss "$CFIP_REUSE_LOSS_LIMIT" --argjson ttfb "$CFIP_REUSE_TTFB_LIMIT" --argjson total "$CFIP_REUSE_TOTAL_LIMIT" \
       'all(.probes[]; .success==true and (.lossRate|type)=="number" and .lossRate<=$loss and (.ttfbMs//999999)<=$ttfb and (.totalMs//999999)<=$total)' "$probe_output" >/dev/null 2>&1; then

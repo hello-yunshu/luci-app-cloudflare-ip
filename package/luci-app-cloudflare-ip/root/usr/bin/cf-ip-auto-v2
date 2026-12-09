@@ -242,7 +242,7 @@ cleanup_run_files(){
 }
 
 write_status() {
-    local active_run="$1" phase="$2" result="$3" error="${4:-}" candidates=0 input_count=0 eligible=0 selected=0 best='[]' rill='{}' adaptive='{}' transaction='{}' sources='[]' publisher='{}' decision='{}' probe_metrics='{}' source_policy='{}' reuse='{}' context='{}' evidence_aggregate='{}' operational='{}' proxy_service='null' why='' previous='{}' last_completed='' status_now completed_at=''
+    local active_run="$1" phase="$2" result="$3" error="${4:-}" candidates=0 input_count=0 eligible=0 selected=0 best='[]' rill='{}' adaptive='{}' transaction='{}' sources='[]' publisher='{}' decision='{}' probe_metrics='{}' source_policy='{}' reuse='{}' context='{}' evidence_aggregate='{}' operational='{}' why='' previous='{}' last_completed='' status_now completed_at=''
     [[ -f "$CFIP_CANDIDATES_FILE" ]] && candidates="$(jq 'length' "$CFIP_CANDIDATES_FILE" 2>/dev/null || printf 0)"
     [[ -f "$CFIP_INPUT_POOL_FILE" ]] && input_count="$(jq 'length' "$CFIP_INPUT_POOL_FILE" 2>/dev/null || printf 0)"
     [[ -f "$CFIP_NATIVE_FILE" ]] && eligible="$(jq 'length' "$CFIP_NATIVE_FILE" 2>/dev/null || printf 0)"
@@ -276,9 +276,9 @@ write_status() {
     recovery_remaining="$(cfip_recovery_remaining)"
     [[ "${CFIP_RECOVERY_ACTIVE:-false}" == true ]] && recovery_active=true || recovery_active=false
     local status_json
-    status_json="$(jq -en --argjson schemaVersion "$ENGINE_SCHEMA_VERSION" --argjson activeRun "$active_run" --argjson enabled "$CFIP_ENABLED" --argjson speedtestCompleted "${CFIP_SPEEDTEST_COMPLETED:-false}" --arg runId "$CFIP_RUN_ID" --arg requestId "${CFIP_RUN_REQUEST_ID:-}" --arg phase "$phase" --arg lastResult "$result" --arg error "$error" --arg ipType "$CFIP_IP_TYPE" --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" --arg version "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" --arg cfstVersion "$cfst_version" --argjson requested "$CFIP_IP_COUNT" --argjson candidates "$candidates" --argjson inputCount "$input_count" --argjson budget "$CFIP_CANDIDATE_BUDGET" --argjson eligible "$eligible" --argjson selected "$selected" --slurpfile best_input <(printf '%s\n' "$best") --slurpfile intelligence_input <(printf '%s\n' "$rill") --slurpfile adaptive_input <(printf '%s\n' "$adaptive") --slurpfile transaction_input <(printf '%s\n' "$transaction") --slurpfile sources_input <(printf '%s\n' "$sources") --slurpfile publisher_input <(printf '%s\n' "$publisher") --slurpfile decision_input <(printf '%s\n' "$decision") --slurpfile probeMetrics_input <(printf '%s\n' "$probe_metrics") --slurpfile sourcePolicy_input <(printf '%s\n' "$source_policy") --slurpfile context_input <(printf '%s\n' "$context") --slurpfile evidenceAggregate_input <(printf '%s\n' "$evidence_aggregate") --slurpfile operational_input <(printf '%s\n' "$operational") --slurpfile proxyService_input <(printf '%s\n' "$proxy_service") --arg why "$why" --argjson tar "$tar_ok" --argjson jq "$jq_ok" --argjson cfst "$cfst_ok" --arg validationDomains "${CFIP_TARGET_DOMAINS:-}" --argjson recoveryRemaining "$recovery_remaining" --argjson recoveryActive "$recovery_active" --arg recoveryError "${CFIP_RECOVERY_ERROR:-}" --arg statusUpdatedAt "$(date -u -r "$status_now" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u '+%Y-%m-%dT%H:%M:%SZ')" --arg lastCompleted "$completed_at" '
-      $intelligence_input[0] as $intelligence | $adaptive_input[0] as $adaptive | $sources_input[0] as $sources | $operational_input[0] as $operational | $evidenceAggregate_input[0] as $evidenceAggregate | $context_input[0] as $context | $transaction_input[0] as $transaction | $probeMetrics_input[0] as $probeMetrics | $decision_input[0] as $decision | $publisher_input[0] as $publisher | $sourcePolicy_input[0] as $sourcePolicy | $best_input[0] as $best | $proxyService_input[0] as $proxyService |
-      {schemaVersion:$schemaVersion,running:$enabled,enabled:$enabled,scheduled:$enabled,disabled:($enabled|not),active_run:$activeRun,jobRunning:$activeRun,speedtestCompleted:$speedtestCompleted,runId:$runId,requestId:(if $requestId=="" then null else $requestId end),phase:$phase,last_result:$lastResult,error:$error,ip_type:$ipType,ip_count:$selected,requested_ip_count:$requested,speedtest_protocol:$protocol,best_ips:$best,script_version:$version,package_version:$packageVersion,cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),candidate_budget:$budget,measurement_input_count:$inputCount,candidate_count:$candidates,eligible_count:$eligible,degraded_candidate_count:($selected<$requested),probeMetrics:$probeMetrics,efficiency:$probeMetrics,sourcePolicy:$sourcePolicy,learningContext:$context,evidenceAggregate:$evidenceAggregate,adaptiveMeasurement:$adaptive,operationalHealth:$operational,whyThisRun:(if $why=="" then null else $why end),tar:$tar,jq:$jq,cfst_installed:$cfst,service:$proxyService,env:{tar:$tar,jq:$jq,cfst_installed:$cfst},validationDomains:($validationDomains|split(",")|map(select(length>0))),sources:$sources,publisher:$publisher,intelligence:$intelligence,decision:$decision,confidenceLevel:($decision.confidenceLevel // null),confidenceReasons:($decision.confidenceReasons // []),requestedMode:($decision.requestedMode // null),effectiveMode:($decision.effectiveMode // null),fallbackReason:($decision.fallbackReason // null),authorityActionId:($decision.authorityActionId // null),nativeRillTop1Agreement:($decision.nativeRillTop1Agreement // null),rillTop3Overlap:($decision.rillTop3Overlap // null),transaction:$transaction,recovery:{active:$recoveryActive,remaining:$recoveryRemaining,error:(if $recoveryError=="" then null else $recoveryError end)},status_updated_at:$statusUpdatedAt,last_completed_run_at:(if $lastCompleted=="" then null else $lastCompleted end),last_run:(if $lastCompleted=="" then null else $lastCompleted end)}')" || return $?
+    status_json="$(jq -en --argjson schemaVersion "$ENGINE_SCHEMA_VERSION" --argjson activeRun "$active_run" --argjson enabled "$CFIP_ENABLED" --argjson speedtestCompleted "${CFIP_SPEEDTEST_COMPLETED:-false}" --arg runId "$CFIP_RUN_ID" --arg requestId "${CFIP_RUN_REQUEST_ID:-}" --arg phase "$phase" --arg lastResult "$result" --arg error "$error" --arg ipType "$CFIP_IP_TYPE" --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" --arg version "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" --arg cfstVersion "$cfst_version" --argjson requested "$CFIP_IP_COUNT" --argjson candidates "$candidates" --argjson inputCount "$input_count" --argjson budget "$CFIP_CANDIDATE_BUDGET" --argjson eligible "$eligible" --argjson selected "$selected" --slurpfile best_input <(printf '%s\n' "$best") --slurpfile intelligence_input <(printf '%s\n' "$rill") --slurpfile adaptive_input <(printf '%s\n' "$adaptive") --slurpfile transaction_input <(printf '%s\n' "$transaction") --slurpfile sources_input <(printf '%s\n' "$sources") --slurpfile publisher_input <(printf '%s\n' "$publisher") --slurpfile decision_input <(printf '%s\n' "$decision") --slurpfile probeMetrics_input <(printf '%s\n' "$probe_metrics") --slurpfile sourcePolicy_input <(printf '%s\n' "$source_policy") --slurpfile context_input <(printf '%s\n' "$context") --slurpfile evidenceAggregate_input <(printf '%s\n' "$evidence_aggregate") --slurpfile operational_input <(printf '%s\n' "$operational") --arg why "$why" --argjson tar "$tar_ok" --argjson jq "$jq_ok" --argjson cfst "$cfst_ok" --arg validationDomains "${CFIP_TARGET_DOMAINS:-}" --argjson recoveryRemaining "$recovery_remaining" --argjson recoveryActive "$recovery_active" --arg recoveryError "${CFIP_RECOVERY_ERROR:-}" --arg statusUpdatedAt "$(date -u -r "$status_now" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u '+%Y-%m-%dT%H:%M:%SZ')" --arg lastCompleted "$completed_at" '
+      $intelligence_input[0] as $intelligence | $adaptive_input[0] as $adaptive | $sources_input[0] as $sources | $operational_input[0] as $operational | $evidenceAggregate_input[0] as $evidenceAggregate | $context_input[0] as $context | $transaction_input[0] as $transaction | $probeMetrics_input[0] as $probeMetrics | $decision_input[0] as $decision | $publisher_input[0] as $publisher | $sourcePolicy_input[0] as $sourcePolicy | $best_input[0] as $best |
+      {schemaVersion:$schemaVersion,running:$enabled,enabled:$enabled,scheduled:$enabled,disabled:($enabled|not),active_run:$activeRun,jobRunning:$activeRun,speedtestCompleted:$speedtestCompleted,runId:$runId,requestId:(if $requestId=="" then null else $requestId end),phase:$phase,last_result:$lastResult,error:$error,ip_type:$ipType,ip_count:$selected,requested_ip_count:$requested,speedtest_protocol:$protocol,best_ips:$best,script_version:$version,package_version:$packageVersion,cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),candidate_budget:$budget,measurement_input_count:$inputCount,candidate_count:$candidates,eligible_count:$eligible,degraded_candidate_count:($selected<$requested),probeMetrics:$probeMetrics,efficiency:$probeMetrics,sourcePolicy:$sourcePolicy,learningContext:$context,evidenceAggregate:$evidenceAggregate,adaptiveMeasurement:$adaptive,operationalHealth:$operational,whyThisRun:(if $why=="" then null else $why end),tar:$tar,jq:$jq,cfst_installed:$cfst,env:{tar:$tar,jq:$jq,cfst_installed:$cfst},validationDomains:($validationDomains|split(",")|map(select(length>0))),sources:$sources,publisher:$publisher,intelligence:$intelligence,decision:$decision,confidenceLevel:($decision.confidenceLevel // null),confidenceReasons:($decision.confidenceReasons // []),requestedMode:($decision.requestedMode // null),effectiveMode:($decision.effectiveMode // null),fallbackReason:($decision.fallbackReason // null),authorityActionId:($decision.authorityActionId // null),nativeRillTop1Agreement:($decision.nativeRillTop1Agreement // null),rillTop3Overlap:($decision.rillTop3Overlap // null),transaction:$transaction,recovery:{active:$recoveryActive,remaining:$recoveryRemaining,error:(if $recoveryError=="" then null else $recoveryError end)},status_updated_at:$statusUpdatedAt,last_completed_run_at:(if $lastCompleted=="" then null else $lastCompleted end),last_run:(if $lastCompleted=="" then null else $lastCompleted end)}')" || return $?
     if [[ -s "${CFIP_REUSE_DECISION_FILE:-}" ]]; then
         status_json="$(jq -e --slurpfile reuse "$CFIP_REUSE_DECISION_FILE" '. + {reusePolicy: ($reuse[0] // {})}' <<<"$status_json")" || return $?
     fi
@@ -584,20 +584,39 @@ run_v2() {
     reconcile_committed_context || { CFIP_ERROR="${CFIP_ERROR:-failed to establish Rill learning context}"; cfip_json_error "$CFIP_ERROR"; return 1; }
     init_run_paths "$CFIP_RUN_ID" || { CFIP_ERROR="failed to initialize run workspace"; cfip_json_error "$CFIP_ERROR"; return 1; }
     cleanup_run_files
+    # Delayed observations can be redirected too; do not turn such a probe into
+    # a positive/negative reward for the candidate.
+    CFIP_MEASUREMENT_PATH_BLOCKED=false
+    CFIP_MEASUREMENT_PATH_REASON=""
+    if cfip_measurement_path_rule_suspected; then
+        CFIP_MEASUREMENT_PATH_BLOCKED=true
+        CFIP_MEASUREMENT_PATH_REASON=measurement_path_rule_intervention
+        fail_run "a local OUTPUT DNAT/REDIRECT rule affects HTTPS measurement and could not be excluded; no new result or learning evidence was published. Confirm or disable the transparent proxy/policy route yourself"
+        return 1
+    fi
     cfip_rill_process_pending_feedback || cfip_log "pending Rill feedback processing deferred"
     CFIP_PHASE=preflight; CFIP_LAST_RESULT=running
     if [[ "$reuse_allowed" == true ]] && cfip_reuse_try_current; then
         # Reuse only revalidates the persisted candidate; it never re-measures.
-        local reuse_result=success
+        local reuse_result=success reuse_notice="" hosts_applied=false
         CFIP_LAST_RESULT="$reuse_result"; CFIP_PHASE=done; CFIP_ERROR=""
-        cfip_hosts_publish_final "$CFIP_SELECTED_FILE" "$CFIP_RUN_ID" "$(cfip_reuse_config_fingerprint)" "$CFIP_TARGET_DOMAINS" || cfip_log "Hosts synchronization failed after validated reuse; the validated result remains current"
-        cfip_publish_result "$CFIP_SELECTED_FILE" || cfip_log "LAN result publisher update failed after validated reuse"
+        if ! cfip_hosts_publish_final "$CFIP_SELECTED_FILE" "$CFIP_RUN_ID" "$(cfip_reuse_config_fingerprint)" "$CFIP_TARGET_DOMAINS"; then
+            fail_run "could not persist the validated reuse result"
+            return 1
+        fi
+        if [[ "${CFIP_HOSTS_ENABLED:-false}" != true || "${CFIP_HOSTS_APPLY_RC:-0}" == 0 ]]; then hosts_applied=true; fi
+        if [[ -n "${CFIP_HOSTS_APPLY_WARNING:-}" ]]; then
+            reuse_result=warning
+            reuse_notice="Hosts: $CFIP_HOSTS_APPLY_WARNING; validated result snapshot was kept"
+            cfip_log "$reuse_notice"
+        fi
+        cfip_publish_result "$CFIP_SELECTED_FILE" || { reuse_result=warning; reuse_notice="${reuse_notice:+$reuse_notice; }LAN result publisher update failed"; cfip_log "LAN result publisher update failed after validated reuse"; }
         CFIP_OPERATIONAL_FINAL_EVENT=reuse-success; CFIP_OPERATIONAL_FINAL_REASON=validated_current_ip
         remember_history
-        write_status false done "$reuse_result" ""
+        write_status false done "$reuse_result" "$reuse_notice"
         release_lock
         trap - EXIT INT TERM
-        jq -cn --arg runId "$CFIP_RUN_ID" --arg result "$reuse_result" --argjson best "$(jq '[.[].ip]' "$CFIP_SELECTED_FILE")" --argjson requested "$CFIP_IP_COUNT" '{success:true,runId:$runId,best_ips:$best,eligible:($best|length),requested:$requested,reused:true,last_result:$result,speedtestCompleted:false,nodeFileWritten:false,serviceApplied:false,degraded:(($best|length)<$requested)}'
+        jq -cn --arg runId "$CFIP_RUN_ID" --arg result "$reuse_result" --arg notice "$reuse_notice" --argjson hostsApplied "$hosts_applied" --argjson best "$(jq '[.[].ip]' "$CFIP_SELECTED_FILE")" --argjson requested "$CFIP_IP_COUNT" '{success:true,runId:$runId,best_ips:$best,eligible:($best|length),requested:$requested,reused:true,last_result:$result,speedtestCompleted:false,hostsApplied:$hostsApplied,warning:(if $notice=="" then null else $notice end),degraded:(($best|length)<$requested)}'
         return 0
     fi
     write_status true "$CFIP_PHASE" "$CFIP_LAST_RESULT" ""
@@ -605,6 +624,21 @@ run_v2() {
     ensure_cfst || { fail_run "failed to prepare CloudflareSpeedTest"; return 1; }
     cfip_prepare_candidate_pool "$CFIP_INPUT_POOL_FILE" "$CFIP_CANDIDATE_INPUT_FILE" "$CFIP_SOURCE_STATUS_FILE" || { fail_run "no candidate IPs available from enabled sources/cache"; return 1; }
     write_status true "$CFIP_PHASE" "$CFIP_LAST_RESULT" ""
+    # One inexpensive CFST-path diagnostic. A transport failure is not proof of
+    # interception and is left to the normal candidate gates; an observed
+    # different connected address is unambiguous evidence for this attempt.
+    local path_probe_ip path_probe_family path_probe_record
+    path_probe_ip="$(jq -r '.[0].ip // empty' "$CFIP_INPUT_POOL_FILE" 2>/dev/null || true)"
+    path_probe_family="$(jq -r '.[0].family // empty' "$CFIP_INPUT_POOL_FILE" 2>/dev/null || true)"
+    if [[ -n "$path_probe_ip" && -n "$CFIP_TARGET_DOMAINS" ]]; then
+        [[ "$path_probe_family" == ipv6 ]] || path_probe_family=ipv4
+        path_probe_record="$(cfip_probe_one "$path_probe_ip" "${CFIP_TARGET_DOMAINS%%,*}" "$path_probe_family" "$CFIP_PROBE_TIMEOUT")" || true
+        if cfip_probe_record_path_blocked "$path_probe_record"; then
+            CFIP_MEASUREMENT_PATH_BLOCKED=true; CFIP_MEASUREMENT_PATH_REASON=measurement_path_intervention
+            fail_run "measurement path intervention before CFST: observed connection address differs from the pinned candidate; no ranking, learning evidence or publication was accepted"
+            return 1
+        fi
+    fi
     CFIP_PHASE=measuring
     CFIP_MEASUREMENT_STARTED_AT="$(cfip_monotonic_seconds)"
     CFIP_MEASUREMENT_STARTED_MS="$(cfip_now_millis)"
@@ -638,12 +672,20 @@ run_v2() {
         # pre-probe pool once, rank that result, and use it for selection.
         cfip_probe_candidates "$CFIP_PROBE_INPUT_FILE" "$CFIP_PROBED_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" || audit_rc=$?
         [[ -s "$CFIP_PROBED_FILE" ]] || printf '[]\n' | cfip_atomic_write "$CFIP_PROBED_FILE"
-        cfip_adaptive_update_runtime "" "$(jq '.selectedK' "$CFIP_ADAPTIVE_PLAN_FILE")" 0
-        cfip_rill_update_history "$CFIP_PROBED_FILE" || cfip_log "candidate history update deferred"
     else
         cfip_adaptive_probe "$CFIP_PROBE_INPUT_FILE" "$CFIP_PROBED_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" "$CFIP_IP_COUNT" "$CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE" "$CFIP_ADAPTIVE_MAX_PROBE_COUNT" "$CFIP_ADAPTIVE_PLAN_FILE" "$CFIP_PROBE_METRICS_FILE" "$CFIP_ADAPTIVE_EFFECTIVE_MODE" || { fail_run "candidate probing failed"; return 1; }
-        cfip_rill_update_history "$CFIP_PROBED_FILE" || cfip_log "candidate history update deferred"
     fi
+    if cfip_probe_records_path_blocked "$CFIP_PROBED_FILE"; then
+        CFIP_MEASUREMENT_PATH_BLOCKED=true; CFIP_MEASUREMENT_PATH_REASON=measurement_path_intervention
+        jq -cn '{success:false,reason:"measurement_path_intervention",snapshotSaved:false,hostsApplied:false,rolledBack:false,recoveryVerified:true}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+        finalize_adaptive_audit false
+        fail_run "measurement path intervention during candidate probe: observed address differs from the pinned candidate; no history, reward, qualification or Hosts publication was written"
+        return 1
+    fi
+    if [[ "$CFIP_ADAPTIVE_AUDIT_DUE" == true ]]; then
+        cfip_adaptive_update_runtime "" "$(jq '.selectedK' "$CFIP_ADAPTIVE_PLAN_FILE")" 0
+    fi
+    cfip_rill_update_history "$CFIP_PROBED_FILE" || cfip_log "candidate history update deferred"
     CFIP_ADAPTIVE_PROBE_DURATION_MS=$(( $(cfip_now_millis) - CFIP_ADAPTIVE_PROBE_STARTED_MS )); ((CFIP_ADAPTIVE_PROBE_DURATION_MS < 0)) && CFIP_ADAPTIVE_PROBE_DURATION_MS=0
     CFIP_MEASUREMENT_DURATION_MS=$(( $(cfip_now_millis) - CFIP_MEASUREMENT_STARTED_MS )); ((CFIP_MEASUREMENT_DURATION_MS < 0)) && CFIP_MEASUREMENT_DURATION_MS=0
     cfip_adaptive_record_run_metrics "$CFIP_ADAPTIVE_PLAN_FILE" "$CFIP_PROBED_FILE" "$CFIP_PROBE_METRICS_FILE" || cfip_log "adaptive operational metrics unavailable"
@@ -666,7 +708,16 @@ run_v2() {
     # addresses about to be written must still reach every configured target.
     CFIP_PHASE=verifying
     CFIP_DECISION_ACTION_ID="$(jq -r '.authorityActionId // .selectedActionId // empty' "$CFIP_DECISION_FILE")"
-    if ! cfip_post_apply_probe "$CFIP_SELECTED_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" "$CFIP_OUTCOME_FILE"; then
+    local publication_probe_rc=0
+    cfip_post_apply_probe "$CFIP_SELECTED_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" "$CFIP_OUTCOME_FILE" || publication_probe_rc=$?
+    if cfip_probe_records_path_blocked "$CFIP_OUTCOME_FILE"; then
+        CFIP_MEASUREMENT_PATH_BLOCKED=true; CFIP_MEASUREMENT_PATH_REASON=measurement_path_intervention
+        jq -cn '{success:false,reason:"measurement_path_intervention",snapshotSaved:false,hostsApplied:false,rolledBack:false,recoveryVerified:true}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+        finalize_adaptive_audit false
+        fail_run "measurement path intervention: observed connection address differs from the pinned candidate; no result, learning evidence or Hosts mapping was published. Check transparent proxy/DNAT/policy routing manually"
+        return 1
+    fi
+    if ((publication_probe_rc!=0)); then
         local validation_summary
         validation_summary="$(cfip_post_apply_failure_summary "$CFIP_OUTCOME_FILE" "$CFIP_PROBE_TIMEOUT" 2>/dev/null || true)"
         cfip_rill_queue_feedback "$CFIP_DECISION_FILE" "$CFIP_OUTCOME_FILE" || true
@@ -676,13 +727,30 @@ run_v2() {
         return 1
     fi
     CFIP_PHASE=applying
+    local hosts_saved=false hosts_applied=false completion_notice="" completion_result=success
     if ! cfip_hosts_publish_final "$CFIP_SELECTED_FILE" "$CFIP_RUN_ID" "$(cfip_reuse_config_fingerprint)" "$CFIP_TARGET_DOMAINS"; then
-        jq -cn --arg reason "${CFIP_HOSTS_ERROR:-hosts_publication_failed}" '{success:false,reason:$reason,rolledBack:false,recoveryVerified:true}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
-        finalize_adaptive_audit false
-        fail_run "Hosts publication failed${CFIP_HOSTS_ERROR:+: $CFIP_HOSTS_ERROR}"
-        return 1
+        if [[ "${CFIP_HOSTS_SNAPSHOT_SAVED:-false}" == true ]]; then
+            hosts_saved=true
+            completion_notice="Hosts application failed: ${CFIP_HOSTS_APPLY_WARNING:-${CFIP_HOSTS_ERROR:-unknown}}; the verified result snapshot was kept"
+            cfip_log "$completion_notice"
+        else
+            jq -cn --arg reason "${CFIP_HOSTS_ERROR:-hosts_result_snapshot_failed}" '{success:false,reason:$reason,snapshotSaved:false,rolledBack:false,recoveryVerified:true}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+            finalize_adaptive_audit false
+            fail_run "could not persist the validated result${CFIP_HOSTS_ERROR:+: $CFIP_HOSTS_ERROR}"
+            return 1
+        fi
+    else
+        hosts_saved=true
     fi
-    jq -cn '{success:true,rolledBack:false,health:"validated"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+    if [[ "${CFIP_HOSTS_ENABLED:-false}" != true || "${CFIP_HOSTS_APPLY_RC:-0}" == 0 ]]; then hosts_applied=true; fi
+    if [[ -z "$completion_notice" && -n "${CFIP_HOSTS_APPLY_WARNING:-}" ]]; then
+        completion_notice="Hosts: $CFIP_HOSTS_APPLY_WARNING"
+    fi
+    if [[ "$hosts_applied" == true ]]; then
+        jq -cn --argjson snapshotSaved "$hosts_saved" '{success:true,snapshotSaved:$snapshotSaved,hostsApplied:true,rolledBack:false,health:"validated"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+    else
+        jq -cn --arg reason "${CFIP_HOSTS_APPLY_WARNING:-hosts_apply_failed}" --argjson snapshotSaved "$hosts_saved" --argjson rolledBack "${CFIP_HOSTS_FILE_ROLLED_BACK:-false}" '{success:false,reason:$reason,snapshotSaved:$snapshotSaved,hostsApplied:false,rolledBack:$rolledBack,recoveryVerified:true}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+    fi
     CFIP_MEASUREMENT_DEADLINE=0
     holdout_json="$CFIP_RUNTIME_DIR/run-$CFIP_RUN_ID/holdout.json"
     if [[ "$(jq -r '.effectiveMode // empty' "$CFIP_DECISION_FILE" 2>/dev/null)" == assisted ]]; then
@@ -694,7 +762,7 @@ run_v2() {
     fi
     cfip_reuse_write_event full-optimize-success full_optimize_completed 0 0 "$CFIP_SELECTED_FILE" || cfip_log "reuse policy state update deferred"
     CFIP_PHASE=publishing
-    cfip_publish_result "$CFIP_SELECTED_FILE" || cfip_log "LAN result publisher failed; network selection remains valid"
+    cfip_publish_result "$CFIP_SELECTED_FILE" || { completion_notice="${completion_notice:+$completion_notice; }LAN result publisher failed"; cfip_log "LAN result publisher failed; network selection remains valid"; }
     CFIP_PHASE=feedback
     local feedback_file="$CFIP_OUTCOME_FILE" shadow_outcome=""
     if [[ "$(jq -r '.effectiveMode // empty' "$CFIP_DECISION_FILE" 2>/dev/null)" == shadow && -s "$CFIP_RILL_FILE" && -n "$(jq -r '.selectedActionId // empty' "$CFIP_DECISION_FILE")" && "$(jq -r '.selectedActionId // empty' "$CFIP_DECISION_FILE")" != "$(jq -r '.authorityActionId // empty' "$CFIP_DECISION_FILE")" ]]; then
@@ -711,15 +779,18 @@ run_v2() {
         cfip_rill_record_evidence "$CFIP_DECISION_FILE" "$feedback_file" "$(cat "$holdout_json" 2>/dev/null || printf '{}')" || cfip_log "Rill evidence store update deferred"
         cfip_rill_queue_feedback "$CFIP_DECISION_FILE" "$feedback_file" "$CFIP_TARGET_DOMAINS" || cfip_log "Rill delayed feedback queue unavailable"
     fi
-    finalize_adaptive_audit true
+    # Candidate observations are valid independently of Hosts file application.
+    # Adaptive's "applied" evidence, however, must not claim a file update that
+    # failed; it receives the real Hosts outcome while audit records persist.
+    finalize_adaptive_audit "$hosts_applied"
     CFIP_OPERATIONAL_FINAL_EVENT=full-optimize-success; CFIP_OPERATIONAL_FINAL_REASON=full_optimize_completed
-    local completion_notice="" completion_result=success service_json='null'
+    [[ -z "$completion_notice" ]] || completion_result=warning
     CFIP_LAST_RESULT="$completion_result"; CFIP_PHASE=done; CFIP_ERROR="$completion_notice"
     remember_history
     write_status false done "$completion_result" "$completion_notice"
     release_lock
     trap - EXIT INT TERM
-    jq -cn --arg runId "$CFIP_RUN_ID" --arg result "$completion_result" --arg notice "$completion_notice" --argjson speedtestCompleted "$CFIP_SPEEDTEST_COMPLETED" --argjson service "$service_json" --argjson best "$(jq '[.[].ip]' "$CFIP_SELECTED_FILE")" --argjson eligible "$eligible" --argjson requested "$CFIP_IP_COUNT" --argjson measured "$(jq 'length' "$CFIP_INPUT_POOL_FILE")" '{success:true,runId:$runId,best_ips:$best,measurement_input_count:$measured,eligible:$eligible,requested:$requested,degraded:($eligible<$requested),speedtestCompleted:$speedtestCompleted,last_result:$result,service:$service,warning:(if $notice=="" then null else $notice end)}'
+    jq -cn --arg runId "$CFIP_RUN_ID" --arg result "$completion_result" --arg notice "$completion_notice" --argjson speedtestCompleted "$CFIP_SPEEDTEST_COMPLETED" --argjson hostsSaved "$hosts_saved" --argjson hostsApplied "$hosts_applied" --argjson best "$(jq '[.[].ip]' "$CFIP_SELECTED_FILE")" --argjson eligible "$eligible" --argjson requested "$CFIP_IP_COUNT" --argjson measured "$(jq 'length' "$CFIP_INPUT_POOL_FILE")" '{success:true,runId:$runId,best_ips:$best,measurement_input_count:$measured,eligible:$eligible,requested:$requested,degraded:($eligible<$requested),speedtestCompleted:$speedtestCompleted,hostsSaved:$hostsSaved,hostsApplied:$hostsApplied,last_result:$result,warning:(if $notice=="" then null else $notice end)}'
 }
 
 cmd_status(){
@@ -795,10 +866,15 @@ cmd_hosts_configure(){
     # Accept both the per-binding shape ({domain,count}) and the retired shared
     # shape ({domains:[name],ipCount}); the latter maps losslessly onto one
     # binding per name that keeps the same count.
+    jq -e '(.ipCount == null or ((.ipCount|type)=="string" or (.ipCount|type)=="number"))
+        and all(.domains[]; if type=="object"
+            then (.domain|type)=="string" and ((.count|type)=="string" or (.count|type)=="number")
+            else type=="string" end)' "$input" >/dev/null 2>&1 \
+        || { CFIP_HOSTS_ERROR=invalid_domains; cfip_json_error "invalid_domains"; return 1; }
     jq -c '(.ipCount // 1 | tostring) as $shared
         | [ .domains[]
-            | if type=="object" then {domain:(.domain|tostring),count:(.count|tostring)}
-              else {domain:(.|tostring),count:$shared} end ]' "$input" >"$domains" || return 1
+            | if type=="object" then {domain:.domain,count:(.count|tostring)}
+              else {domain:.,count:$shared} end ]' "$input" >"$domains" || return 1
     enabled="$(cfip_bool "$(uci -q get cf_ip.hosts.enabled 2>/dev/null || printf 0)")"
     if cfip_hosts_configure "$domains" "$domains" "$enabled" "$normalized" "$selected"; then
         rm -f "$domains" "$normalized" "$selected"; cfip_hosts_status_json

@@ -121,7 +121,10 @@ if [ -x /etc/init.d/cf_ip ]; then
 	/etc/init.d/cf_ip enable || { echo "cf_ip enable failed" >&2; exit 1; }
 fi
 if [ "$(uci -q get cf_ip.hosts.enabled 2>/dev/null)" = 1 ] && [ -x /usr/bin/cf-ip-auto ]; then
-	/usr/bin/cf-ip-auto --hosts-sync >/dev/null || { echo "cf-ip Hosts state reconciliation failed" >&2; exit 1; }
+	# Migration has already validated the new binding schema. An unreadable
+	# or partially migrated configuration must not reach reconciliation as an
+	# empty list and remove the existing managed block.
+	/usr/bin/cf-ip-auto --hosts-sync >/dev/null || { echo "cf-ip Hosts state reconciliation failed; existing mappings were not replaced by an empty fallback" >&2; exit 1; }
 fi
 # Do not rewrite the global LuCI language here: this package only ships its
 # own zh-cn catalog and must not change another package's configuration.

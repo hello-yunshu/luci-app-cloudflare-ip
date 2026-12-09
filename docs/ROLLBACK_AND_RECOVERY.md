@@ -77,6 +77,43 @@ endpoints. A state file whose feature width no longer matches the runtime is
 likewise quarantined as `feature_width_mismatch` or
 `invalid_or_legacy_snapshot`.
 
+## 2.1 Hosts-only migration and rollback
+
+The managed-config migration keeps the original `/etc/config/cf_ip` bytes in a
+new directory named `/etc/cf_ip/backups/pre-upgrade-<timestamp>.<pid>/` and a
+human-readable `changes.tsv`. Invalid mixed legacy aliases, more than 32
+unique domains, or an invalid historical count stop the migration before old
+fields are deleted; correct those values or restore the saved file.
+
+To roll back only the CFI configuration after stopping the scheduled run:
+
+```sh
+/etc/init.d/cf_ip stop
+cp -p /etc/config/cf_ip /etc/config/cf_ip.before-rollback
+cp -p /etc/cf_ip/backups/pre-upgrade-<timestamp>.<pid>/cf_ip /etc/config/cf_ip
+uci commit cf_ip
+rm -f /etc/cf_ip/managed-config-migration.proxy-pause-v1
+```
+
+The pause marker is one-shot for the old proxy-mode migration. Removing it is
+only appropriate when deliberately restoring/replaying that migration; after
+a normal explicit re-enable, leave it in place so package reinstalls do not
+pause the schedule again.
+
+The Hosts block has a separate transaction: `hosts-preimage`,
+`hosts-preimage.meta`, `hosts-transaction`, and `hosts-transaction.refresh`
+under `/etc/cf_ip`. Do not delete these files after a failed update or rollback
+conflict. CFI retries provable recovery on the next normal Hosts entry; if the
+file changed externally it stops and preserves both the current file and
+journal. A trusted `hosts-result.json` is independent from `/etc/hosts`: an
+application failure does not erase the validated snapshot, and a stale or
+schema-1 cache is never used to overwrite current mappings.
+
+An old-proxy `txn-*` directory under `/tmp/cf_ip` containing UCI/YAML/state
+snapshots blocks managed-config migration until its recovery is resolved.
+CFI does not delete that journal and does not restore the removed proxy
+adapters during upgrade.
+
 ## 3. After a failed upgrade or ENOSPC
 
 1. Free space first (`df -k /usr`); restoring into a full filesystem fails the

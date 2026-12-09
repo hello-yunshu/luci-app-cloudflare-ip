@@ -3,12 +3,29 @@
 # config is copied to /etc/cf_ip/backups before the first mutation.
 set -u
 
-CONFIG=/etc/config/cf_ip
+CONFIG=${CFIP_UCI_CONFIG:-/etc/config/cf_ip}
 BACKUP_ROOT=${CFIP_STATUS_DIR:-/etc/cf_ip}/backups
+MIGRATION_STATE=${CFIP_STATUS_DIR:-/etc/cf_ip}/managed-config-migration
 BACKUP_DIR=""
 CHANGED=false
+# Upgrade-only pause marker. It is written in the same UCI commit as the
+# enabled=0 change, so a later package reinstall does not pause a config the
+# user deliberately re-enabled after reviewing the new validation targets.
+PAUSE_MARKER="$MIGRATION_STATE.proxy-pause-v1"
+PROXY_PAUSE_PENDING=false
 
 [ -f "$CONFIG" ] || exit 0
+# A leftover old-proxy transaction directory is not safe to delete or ignore:
+# the removed runtime adapters cannot finish its recovery. Block migration and
+# leave every snapshot/journal in place for manual recovery. Current Hosts
+# journals live under /etc/cf_ip and are intentionally not matched here.
+for legacy_txn in "${CFIP_RUNTIME_DIR:-/tmp/cf_ip}"/txn-*; do
+    [ -d "$legacy_txn" ] || continue
+    if find "$legacy_txn" -maxdepth 1 -type f \( -name '*.uci' -o -name '*.yaml' -o -name '*.json' -o -name '*.state' -o -name '*.enable' \) -print -quit 2>/dev/null | grep -q .; then
+        logger -t cf_ip -p daemon.err "legacy proxy transaction recovery is unresolved: $legacy_txn; upgrade configuration migration blocked, journal retained"
+        exit 1
+    fi
+done
 # shellcheck source=common.sh
 . "${CFIP_LIB_DIR:-/usr/libexec/cf-ip}/common.sh"
 # Only the Hosts alias validator is reused here; sourcing the library is
@@ -126,6 +143,7 @@ normalize_enum cf_ip.rill.mode "off shadow assisted" shadow
 # Read exactly that section - never scan a proxy package's configuration - and
 # carry a valid target_domain list forward into the independent setting.
 legacy_mode="$(uci -q get cf_ip.main.mode 2>/dev/null)" || legacy_mode=""
+legacy_proxy_mode=""
 targets="$(uci -q get cf_ip.main.validation_domains 2>/dev/null)" || targets=""
 # Write the carried targets as a UCI list, one domain per entry: the LuCI field
 # is a DynamicList and a single comma-joined option would render as one row.
@@ -144,6 +162,7 @@ write_domain_list() {
 }
 case "$legacy_mode" in
     passwall|passwall2|openclash|homeproxy)
+        legacy_proxy_mode="$legacy_mode"
         if [[ -z "$(cfip_normalize_domain_list "$targets" 2>/dev/null || true)" ]]; then
             legacy_target="$(uci -q get "cf_ip.$legacy_mode.target_domain" 2>/dev/null)" || legacy_target=""
             carried="$(cfip_normalize_domain_list "$legacy_target" 2>/dev/null || true)"
@@ -215,7 +234,9 @@ fi
 # Package upgrades preserve the existing UCI file. LuCI needs this section
 # to render the Hosts switch even when the feature is disabled.
 if ! uci -q get cf_ip.hosts >/dev/null; then
-    set_value cf_ip.hosts "" hosts || exit 1
+    ensure_backup || exit 1
+    uci -q set cf_ip.hosts=hosts || exit 1
+    record_change cf_ip.hosts "" "<created>" || exit 1
     set_value cf_ip.hosts.enabled "" 0 || exit 1
 fi
 
@@ -226,37 +247,59 @@ fi
 # binding list has been persisted, and the upgrade backup still holds the
 # original bytes.
 migrate_hosts_bindings() {
-    local raw count binding=() domain norm seen rc=0 entry
-    [ -n "$(uci -q get cf_ip.hosts.binding 2>/dev/null || true)" ] && return 0
-    raw="$(uci -q get cf_ip.hosts.domains 2>/dev/null)" || raw=""
-    count="$(uci -q get cf_ip.hosts.ip_count 2>/dev/null)" || count=""
-    [[ "$count" =~ ^[1-9][0-9]*$ || "$count" == all ]] || count=1
-    if [ -z "$raw" ]; then
-        # No usable legacy list: retire the retired field so one active source
-        # remains, without inventing a binding.
-        uci -q delete cf_ip.hosts.ip_count 2>/dev/null && record_change cf_ip.hosts.ip_count "$count" "<deleted>" || true
+    local raw count count_rc=0 binding=() domain norm seen rc=0 entry norm_rc
+    if [ -n "$(uci -q get cf_ip.hosts.binding 2>/dev/null || true)" ]; then
+        # A new-format list is already authoritative. Validate it strictly;
+        # malformed tokens must block deletion of legacy fields and postinst
+        # Hosts reconciliation rather than being silently ignored.
+        local check_json="${TMPDIR:-/tmp}/cfip-migration-bindings.$$.json"
+        if ! cfip_hosts_read_configured_bindings "$check_json"; then
+            logger -t cf_ip -p daemon.err "new Hosts binding configuration is invalid; migration paused: ${CFIP_HOSTS_ERROR:-invalid}"
+            rm -f "$check_json" "$check_json.norm"
+            return 1
+        fi
+        rm -f "$check_json" "$check_json.norm" "$check_json.uci-values"*
         return 0
+    fi
+    raw="$(uci -q get cf_ip.hosts.domains 2>/dev/null)" || raw=""
+    count="$(uci -q get cf_ip.hosts.ip_count 2>/dev/null)" || count_rc=$?
+    if ((count_rc!=0)); then count=""; fi
+    if [ -z "$raw" ]; then
+        # No legacy domains: an old count alone carries no mapping intent.
+        if [ -n "$count" ]; then
+            ensure_backup || return 1
+            uci -q delete cf_ip.hosts.ip_count 2>/dev/null && record_change cf_ip.hosts.ip_count "$count" "<deleted>" || true
+        fi
+        return 0
+    fi
+    if ((count_rc!=0)); then
+        # Absent ip_count used to mean the old default of 1. A present but
+        # unreadable/empty value is not silently replaced.
+        count=1
+    elif [ -z "$count" ] || { [ "$count" != all ] && ! [[ "$count" =~ ^[1-9][0-9]{0,9}$ ]]; }; then
+        logger -t cf_ip -p daemon.err "legacy Hosts ip_count='$count' is invalid; keeping domains and count for correction"
+        return 1
     fi
     seen=" "
     for domain in $raw; do
-        norm="$(cfip_hosts_normalize_one "$domain" 2>/dev/null)" || {
-            case $? in
-                2) continue ;;
-                *) logger -t cf_ip -p daemon.warn "dropped invalid legacy Hosts alias: $domain"; continue ;;
-            esac
-        }
+        norm_rc=0; norm="$(cfip_hosts_normalize_one "$domain" 2>/dev/null)" || norm_rc=$?
+        if ((norm_rc==2)); then continue; fi
+        if ((norm_rc!=0)); then
+            logger -t cf_ip -p daemon.err "legacy Hosts alias '$domain' is invalid; keeping original list instead of dropping it"
+            return 1
+        fi
         [ -n "$norm" ] || continue
         case "$seen" in *" $norm "*) continue ;; esac
         seen="$seen$norm "
+        if ((${#binding[@]} >= CFIP_HOSTS_MAX_DOMAINS)); then
+            logger -t cf_ip -p daemon.err "legacy Hosts alias list exceeds ${CFIP_HOSTS_MAX_DOMAINS}; keeping all original records for correction"
+            return 1
+        fi
         binding+=("$norm=$count")
-        ((${#binding[@]} <= CFIP_HOSTS_MAX_DOMAINS)) || { logger -t cf_ip -p daemon.warn "legacy Hosts alias list is longer than ${CFIP_HOSTS_MAX_DOMAINS}; the rest was dropped"; break; }
     done
     if ((${#binding[@]} == 0)); then
-        # Every legacy alias was refused by the validator. Writing an empty
-        # binding list and deleting the old fields would silently discard what
-        # the user typed, so keep the original list for a later correction.
-        logger -t cf_ip -p daemon.warn "legacy Hosts aliases were all invalid; keeping the original list instead of writing an empty binding set"
-        return 0
+        logger -t cf_ip -p daemon.err "legacy Hosts aliases contain no non-empty name; keeping the original list"
+        return 1
     fi
     ensure_backup || return 1
     uci -q delete cf_ip.hosts.binding 2>/dev/null || true
@@ -268,12 +311,18 @@ migrate_hosts_bindings() {
         uci -q revert cf_ip 2>/dev/null || true
         return 1
     fi
-    record_change "cf_ip.hosts.binding" "$raw" "${binding[*]}" || return 1
+    # Persist new bindings and delete legacy fields as one UCI transaction.
+    # record_change is only the external audit log; a failure here must not
+    # claim that deletion was committed.
+    if ! record_change "cf_ip.hosts.binding" "$raw" "${binding[*]}"; then
+        uci -q revert cf_ip 2>/dev/null || true
+        return 1
+    fi
     uci -q delete cf_ip.hosts.domains 2>/dev/null || true
     uci -q delete cf_ip.hosts.ip_count 2>/dev/null || true
     return 0
 }
-migrate_hosts_bindings || exit 1
+migrate_hosts_bindings || { uci -q revert cf_ip 2>/dev/null || true; exit 1; }
 
 # The four proxy sections and their two dead main options have no remaining
 # consumer. The original values stay readable in the upgrade backup.
@@ -294,19 +343,37 @@ if [[ "$(cfip_bool "$(uci -q get cf_ip.main.enabled 2>/dev/null)")" == true ]]; 
     if [[ -z "$(cfip_normalize_domain_list "$targets" 2>/dev/null || true)" ]]; then
         set_value cf_ip.main.enabled "1" "0"
         logger -t cf_ip -p daemon.warn "cf_ip paused: set the real verification domains (main.validation_domains) and re-enable it"
+    elif [[ -n "$legacy_proxy_mode" && ! -e "$PAUSE_MARKER" ]]; then
+        set_value cf_ip.main.enabled "1" "0"
+        PROXY_PAUSE_PENDING=true
+        logger -t cf_ip -p daemon.warn "cf_ip paused after retiring $legacy_proxy_mode: configure the node connection domain yourself, verify main.validation_domains, then explicitly re-enable automatic optimization; third-party proxy settings were not changed"
     fi
 fi
 
 # Restore the publisher section when the package manager keeps an older config.
 if ! uci -q get cf_ip.lan >/dev/null; then
-    set_value cf_ip.lan "" lan || exit 1
+    ensure_backup || exit 1
+    uci -q set cf_ip.lan=lan || exit 1
+    record_change cf_ip.lan "" "<created>" || exit 1
     set_value cf_ip.lan.enabled "" 0 || exit 1
     set_value cf_ip.lan.port "" 12345 || exit 1
 fi
 
 if [[ "$CHANGED" == true ]]; then
-    uci -q commit cf_ip || exit 1
+    if [[ "$PROXY_PAUSE_PENDING" == true ]]; then
+        mkdir -p "${PAUSE_MARKER%/*}" || exit 1
+        : >"$PAUSE_MARKER" || { logger -t cf_ip -p daemon.err "cannot record proxy migration pause marker"; exit 1; }
+    fi
+    if ! uci -q commit cf_ip; then
+        [[ "$PROXY_PAUSE_PENDING" != true ]] || rm -f "$PAUSE_MARKER"
+        exit 1
+    fi
     logger -t cf_ip -p daemon.warn "legacy configuration migrated; backup=$BACKUP_DIR"
     printf '%s\n' "$BACKUP_DIR"
+elif [[ "$PROXY_PAUSE_PENDING" == true ]]; then
+    # Defensive: a pause request with no other changed value still needs its
+    # one-time marker even though there is no UCI commit to perform.
+    mkdir -p "${PAUSE_MARKER%/*}" || exit 1
+    : >"$PAUSE_MARKER" || exit 1
 fi
 exit 0

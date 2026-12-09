@@ -8,19 +8,40 @@
 var callHostsStatus = rpc.declare({ object: 'cf_ip', method: 'hosts-status', expect: { '': {} } });
 var callHostsConfigure = rpc.declare({ object: 'cf_ip', method: 'hosts-configure', params: [ 'domains' ], expect: { '': {} } });
 var callHostsSync = rpc.declare({ object: 'cf_ip', method: 'hosts-sync', expect: { '': {} } });
+var legacyFallback = false;
 
 /* The saved domain -> count list is the only active source; it is stored as the
- * `cf_ip.hosts.binding` list where each entry is `domain=count`. Reading it here
- * keeps unsaved edits and the applied configuration visibly separate. */
+ * `cf_ip.hosts.binding` list where each entry is `domain=count`. During the
+ * read-only migration window the old shared domain list is still shown rather
+ * than presenting a deceptive empty list that could be saved as a deletion. */
 function savedBindings() {
 	var raw = uci.get('cf_ip', 'hosts', 'binding');
+	var out = [];
+	legacyFallback = false;
+	if (raw == null || raw === '' || (Array.isArray(raw) && raw.length === 0)) {
+		raw = uci.get('cf_ip', 'hosts', 'domains');
+		if (raw != null && raw !== '' && (!Array.isArray(raw) || raw.length)) {
+			legacyFallback = true;
+			var legacyCount = String(uci.get('cf_ip', 'hosts', 'ip_count') || '1');
+			if (!/^[1-9][0-9]{0,9}$/.test(legacyCount) && legacyCount !== 'all')
+				legacyCount = '';
+			if (!Array.isArray(raw))
+				raw = String(raw).split(/\s+/);
+			raw.forEach(function(domain) {
+				if (String(domain).trim())
+					out.push({ domain: String(domain), count: legacyCount, legacy: true });
+			});
+			return out;
+		}
+	}
 	if (!Array.isArray(raw))
 		raw = (raw != null && raw !== '') ? [ String(raw) ] : [];
-	var out = [];
 	raw.forEach(function(entry) {
 		var text = String(entry), at = text.indexOf('=');
-		if (at <= 0)
+		if (at <= 0 || at === text.length - 1) {
+			out.push({ domain: text, count: '', invalid: true });
 			return;
+		}
 		out.push({ domain: text.slice(0, at), count: text.slice(at + 1) });
 	});
 	return out;
@@ -61,6 +82,9 @@ function errorLabel(code) {
 		ip_literal_not_domain: _('Enter a DNS hostname instead of an IP address.'),
 		invalid_ip_count: _('The IP count is invalid.'),
 		domain_read_failed: _('The Hosts domain list could not be read; existing mappings were left unchanged.'),
+		domain_config_invalid: _('The saved Hosts binding list contains an invalid entry. Correct or remove that entry before saving; existing mappings were left unchanged.'),
+		legacy_count_invalid: _('The legacy Hosts IP count is invalid. Correct it in the domain list; the original configuration and mappings were kept.'),
+		empty_binding_list: _('The domain rows are empty. Enter a domain, or delete every row explicitly to remove the managed mappings.'),
 		hosts_file_unsafe: _('The system Hosts file is a link, special file, mounted file, or unavailable; CFI left it unchanged.'),
 		hosts_read_failed: _('CFI could not read the Hosts file.'),
 		hosts_metadata_unavailable: _('CFI could not read the Hosts file permissions or ownership; the file was left unchanged.'),
@@ -99,8 +123,8 @@ function writeState(state) {
 	case 'waiting':  return [ _('Waiting for result'), 'warning' ];
 	case 'verified': return [ _('Written'), 'success' ];
 	case 'synced':   return [ _('Written'), 'success' ];
-	case 'conflict': return [ _('Written'), 'success' ];
-	case 'dns_mismatch': return [ _('Written'), 'success' ];
+	case 'conflict': return [ _('Partial: conflicts'), 'warning' ];
+	case 'dns_mismatch': return [ _('Written; DNS differs'), 'warning' ];
 	default:         return [ _('Unknown'), '' ];
 	}
 }
@@ -141,19 +165,23 @@ function renderStatus(status, enabled) {
 	if (Number(state.dnsCheckedDomains) > 0 && Number(state.dnsTotalDomains) > 0)
 		dnsValue.push(E('span', {}, _('%s/%s domains sampled').format(state.dnsCheckedDomains, state.dnsTotalDomains)));
 
-	if (state.state === 'waiting' && state.mappingStale)
+	if (state.mappedKnown === false)
+		written = [ _('Mapping state unknown'), 'warning' ];
+	else if (state.state === 'waiting' && state.mappingStale)
 		written = [ _('Previous mappings retained'), 'warning' ];
 
 	section.appendChild(E('div', { 'class': 'cfi-hosts-status-grid', 'role': 'status' }, [
 		statusItem(_('Hosts mappings'), [ label(written[0], written[1]) ]),
 		statusItem(_('Local DNS check'), dnsValue),
-		statusItem(_('Last synchronization'), [ E('span', {}, formatTime(state.updatedAt)) ])
+		statusItem(_('Last operation'), [ E('span', {}, formatTime(state.updatedAt)) ])
 	]));
 
 	if (!enabled)
 		section.appendChild(E('p', {}, [ _('Enable Hosts in Basic Settings to apply mappings. You can still edit the list while disabled.'), ' ',
 			E('a', { 'href': '/cgi-bin/luci/admin/services/cf_ip/settings' }, _('Open Basic Settings')) ]));
-	if (state.state === 'waiting' && state.mappingStale)
+	if (state.mappedKnown === false)
+		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The live managed block could not be read. CFI is not showing an empty mapping list and will not remove or rebuild it from unknown state. Check the Hosts file, its permissions and CFI service access before retrying.')));
+	else if (state.state === 'waiting' && state.mappingStale)
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The last verified mappings remain in the Hosts file until a new compatible optimization result is available. This operation did not expand them.')));
 	else if (state.state === 'waiting')
 		section.appendChild(E('p', {}, _('No current compatible result is available. Saving keeps the configuration and waits for the next optimization; it does not start a speed test.')));
@@ -163,8 +191,10 @@ function renderStatus(status, enabled) {
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('These names already exist outside the CFI block and were left unchanged: %s').format(state.conflicts.join(', '))));
 	if (state.rolledBack)
 		section.appendChild(E('p', { 'class': 'alert-message important' }, _('The update failed and the previous Hosts file contents were restored.')));
+	else if (state.state === 'failed' && state.rollbackFailed)
+		section.appendChild(E('p', { 'class': 'alert-message important' }, _('The update failed and rollback could not be verified. Do not assume the file is unchanged; inspect it and the retained recovery journal before retrying.')));
 	if (state.state === 'failed')
-		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The Hosts file was not updated. The saved optimization result and the domain list were kept, so the operation can be retried.')));
+		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The Hosts application failed. The verified optimization result and saved domain list were kept; this is not a candidate-quality failure. Inspect the error before retrying.')));
 	if (state.dnsState === 'mismatch')
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The local DNS response does not match the CFI-managed mappings. The Hosts entries were kept; check whether the active DNS service reads /etc/hosts.')));
 	else if (state.dnsState === 'unverified' && state.state !== 'disabled')
@@ -173,8 +203,16 @@ function renderStatus(status, enabled) {
 	/* Scope disclaimers are reference material, so they fold away. Risk
 	 * statements above stay visible. */
 	var details = [];
-	if (state.dnsCheckedAt)
+	if (state.dnsCheckedAt && (!state.dnsMappingFingerprint || state.dnsMappingFingerprint === state.mappingFingerprint))
 		details.push(E('p', {}, _('Last DNS check: %s').format(formatTime(state.dnsCheckedAt))));
+	else if (state.dnsCheckedAt)
+		details.push(E('p', {}, _('The previous DNS sample belongs to a different mapping and is not current for the addresses shown now.')));
+	if (state.lastSuccessAt)
+		details.push(E('p', {}, _('Last successful Hosts write/synchronization: %s').format(formatTime(state.lastSuccessAt))));
+	if (Number(state.dnsUnmappedDomains) > 0)
+		details.push(E('p', {}, _('%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked.').format(state.dnsUnmappedDomains)));
+	if (Number(state.dnsCheckedDomains) > Number(state.dnsCompletedDomains))
+		details.push(E('p', {}, _('%s sampled domain(s) did not complete every expected A/AAAA comparison, so this is not a verified pass.').format(Number(state.dnsCheckedDomains) - Number(state.dnsCompletedDomains))));
 	if (state.ips && state.ips.length) {
 		var hasV4 = false, hasV6 = false;
 		state.ips.forEach(function(ip) {
@@ -219,10 +257,22 @@ return view.extend({
 		var ceiling = countCeiling();
 		var root = E('div', { 'class': 'cbi-hosts-page' });
 
-		var saved = savedBindings().map(function(row) { return { domain: row.domain, count: String(row.count) }; });
-		var draft = saved.map(function(row) { return { domain: row.domain, count: row.count }; });
+		var rowSequence = 0;
+		function makeRow(row) {
+			return { id: 'hosts-row-' + (++rowSequence), domain: row.domain, count: String(row.count), invalid: !!row.invalid, legacy: !!row.legacy };
+		}
+		function rowsFromSaved() {
+			return savedBindings().map(makeRow);
+		}
+		var saved = rowsFromSaved();
+		saved.forEach(function(row) { row.savedId = row.id; });
+		var draft = saved.map(function(row) {
+			var copy = makeRow(row);
+			copy.savedId = row.savedId;
+			return copy;
+		});
 		var actual = (status.mappings || []).map(function(row) { return { ip: row.ip, domain: row.domain }; });
-		var mappingsKnown = status.mappedKnown !== false;
+		var mappingsKnown = status.mappedKnown === true;
 		var busy = false;
 
 		var statusNode = renderStatus(status, enabled);
@@ -253,13 +303,16 @@ return view.extend({
 		function detail(title, children) {
 			return E('details', {}, [ E('summary', {}, title), children ]);
 		}
+		function savedRowFor(row) {
+			return row.savedId ? saved.find(function(candidate) { return candidate.id === row.savedId; }) : null;
+		}
 		function isDirty() {
 			if (draft.length !== saved.length)
 				return true;
-			for (var i = 0; i < draft.length; i++)
-				if (normalized(draft[i].domain) !== normalized(saved[i].domain) || String(draft[i].count) !== String(saved[i].count))
-					return true;
-			return false;
+			return draft.some(function(row) {
+				var original = savedRowFor(row);
+				return !original || normalized(row.domain) !== normalized(original.domain) || String(row.count) !== String(original.count);
+			});
 		}
 		function notify(message, warn) {
 			notice.replaceChildren(E('p', { 'class': 'alert-message ' + (warn ? 'warning' : 'info') }, message));
@@ -280,13 +333,18 @@ return view.extend({
 			raw.textContent = mappingsKnown ? (lines.join('\n') || _('No managed mappings')) : _('The managed mappings could not be read.');
 		}
 		function optionsFor(count) {
-			var max = ceiling, values = [], n;
-			if (count !== 'all' && /^[1-9][0-9]*$/.test(String(count)))
-				max = Math.max(max, Number(count));
-			for (n = 1; n <= max; n++)
+			// Only the new-input range is generated. A historical value above
+			// the current bound is a single selected option with a warning;
+			// never build a select containing millions of entries.
+			var values = [], n;
+			for (n = 1; n <= ceiling; n++)
 				values.push(String(n));
 			if (count === 'all')
 				values.push('all');
+			else if (/^[1-9][0-9]{3,9}$/.test(String(count)) || Number(count) > ceiling)
+				values.push(String(count));
+			if (values.indexOf(String(count)) < 0 && count !== '')
+				values.push(String(count));
 			return values;
 		}
 		/* Row evidence is derived from the live managed block, never from the
@@ -294,12 +352,12 @@ return view.extend({
 		 * domain as verified, and an unreadable file is not "zero addresses". */
 		function renderMapping(row, index, host) {
 			var name = normalized(row.domain);
-			var savedRow = saved[index];
+			var savedRow = savedRowFor(row);
 			var changed = !savedRow || normalized(savedRow.domain) !== name || String(savedRow.count) !== String(row.count);
 			var ips = actual.filter(function(x) { return normalized(x.domain) === name; }).map(function(x) { return x.ip; });
 			var orphan = null;
 			if (!ips.length && savedRow && normalized(savedRow.domain) !== name) {
-				var claimed = draft.some(function(other, otherIndex) { return otherIndex !== index && normalized(other.domain) === normalized(savedRow.domain); });
+				var claimed = draft.some(function(other) { return other.id !== row.id && normalized(other.domain) === normalized(savedRow.domain); });
 				if (!claimed) {
 					var previous = actual.filter(function(x) { return normalized(x.domain) === normalized(savedRow.domain); }).map(function(x) { return x.ip; });
 					if (previous.length)
@@ -316,15 +374,23 @@ return view.extend({
 			}
 			else {
 				meta.push(E('span', {}, _('%s mapped').format(ips.length)));
-				if (savedRow && normalized(savedRow.domain) === name) {
-					if (savedRow.count !== 'all' && ips.length < Number(savedRow.count))
+				if (savedRow && normalized(savedRow.domain) === name && !changed) {
+					if (savedRow.count !== 'all' && /^[1-9][0-9]*$/.test(String(savedRow.count)) && ips.length < Math.min(Number(savedRow.count), ceiling))
 						meta.push(label(_('Insufficient IPs'), 'warning'));
+					else if (status.state === 'failed')
+						meta.push(label(_('Application failed'), 'warning'));
+					else if (status.state === 'conflict' && (status.conflicts || []).indexOf(name) >= 0)
+						meta.push(label(_('External conflict'), 'warning'));
 					else
 						meta.push(label(_('Written'), 'success'));
 				}
 			}
 			if (changed)
 				meta.push(label(_('Pending changes'), ''));
+			if (row.invalid || (savedRow && savedRow.count === ''))
+				meta.push(label(_('Saved value needs correction'), 'warning'));
+			if (/^[1-9][0-9]{3,9}$/.test(String(row.count)) && Number(row.count) > ceiling)
+				children.push(E('div', { 'class': 'cbi-value-description' }, _('This historical request is %s, while Basic Settings currently retains %s IPs. The shared pool is never expanded silently; reduce this value or adjust IP Count deliberately.').format(row.count, ceiling)));
 			children.push(E('div', { 'class': 'cfi-hosts-row-meta' }, meta));
 			if (ips.length) {
 				var visible = ips.slice(0, 3).map(function(ip) { return E('div', {}, ip); });
@@ -349,6 +415,8 @@ return view.extend({
 				return;
 			}
 			draft.forEach(function(row, index) {
+				if (!row.savedId && savedRowFor(row))
+					row.savedId = row.id;
 				var nameInput = E('input', {
 					'type': 'text', 'class': 'cbi-input-text', 'spellcheck': 'false', 'value': row.domain,
 					'aria-label': _('Domain %s').format(index + 1)
@@ -422,7 +490,7 @@ return view.extend({
 		function applyStatus(next) {
 			status = next || {};
 			actual = (status.mappings || []).map(function(row) { return { ip: row.ip, domain: row.domain }; });
-			mappingsKnown = status.mappedKnown !== false;
+			mappingsKnown = status.mappedKnown === true;
 			var replacement = renderStatus(status, enabled);
 			statusNode.replaceWith(replacement);
 			statusNode = replacement;
@@ -431,7 +499,11 @@ return view.extend({
 			refreshSync();
 		}
 		function refreshStatus() {
-			return callHostsStatus().then(function(next) { applyStatus(next); }).catch(function() {});
+			return callHostsStatus().then(function(next) { applyStatus(next); }).catch(function(error) {
+				var unavailable = { _rpcError: true, error: error, mappedKnown: false };
+				applyStatus(unavailable);
+				notify(_('Unable to refresh Hosts status: %s. The displayed mapping evidence is stale or unknown; retry after checking the service.').format((error && error.message) || error || _('RPC failure')), true);
+			});
 		}
 		function collect() {
 			return draft.map(function(row) {
@@ -442,19 +514,40 @@ return view.extend({
 			if (busy)
 				return Promise.resolve();
 			var payload = collect();
-			if (!payload.length) {
-				notify(_('Add at least one domain, or disable Hosts in Basic Settings to remove the managed mappings.'), true);
+			if (draft.length && payload.some(function(row) { return !row.domain; })) {
+				notify(_('Enter a domain in every remaining row, or delete the rows explicitly before saving. Deleting all rows removes only CFI-managed mappings.'), true);
 				return Promise.resolve();
 			}
 			setBusy(true);
 			return callHostsConfigure(payload).then(function(result) {
 				if (!result || result.success !== true)
 					throw new Error(errorLabel((result && result.error) || 'unknown'));
-				saved = payload.map(function(row) { return { domain: row.domain, count: row.count }; });
-				draft = saved.map(function(row) { return { domain: row.domain, count: row.count }; });
+				// The backend normalizes case/trailing dots, deduplicates equal
+				// records and returns the bindings actually read back. Rebuild
+				// identities from that response rather than assuming the raw
+				// payload was persisted byte-for-byte.
+				var persisted = Array.isArray(result.bindings) ? result.bindings : payload;
+				saved = persisted.map(function(row) {
+					var original = draft.find(function(candidate) {
+						return normalized(candidate.domain) === normalized(row.domain);
+					});
+					var made = makeRow({ domain: row.domain, count: String(row.count) });
+					made.savedId = original ? original.savedId : made.id;
+					return made;
+				});
+				saved.forEach(function(row) { if (!row.savedId) row.savedId = row.id; });
+				draft = saved.map(function(row) {
+					var copy = makeRow(row);
+					copy.savedId = row.savedId;
+					return copy;
+				});
 				applyStatus(result);
 				if (result.configurationSaved === true && result.configurationError)
 					notify(_('The Hosts configuration was saved, but applying it failed: %s').format(errorLabel(result.configurationError)), true);
+				else if (result.state === 'failed')
+					notify(_('The Hosts configuration was saved, but applying it failed: %s').format(errorLabel(result.error)), true);
+				else if (result.state === 'conflict' || result.state === 'dns_mismatch')
+					notify(_('Hosts configuration saved with an application or DNS warning. Review the status above; existing external entries were preserved.'), true);
 				else if (result.state === 'waiting')
 					notify(_('Hosts configuration saved. The mappings will be written when a compatible result is available.'), false);
 				else
@@ -467,7 +560,11 @@ return view.extend({
 		function reset() {
 			if (busy)
 				return Promise.resolve();
-			draft = saved.map(function(row) { return { domain: row.domain, count: row.count }; });
+			draft = saved.map(function(row) {
+				var copy = makeRow(row);
+				copy.savedId = row.savedId;
+				return copy;
+			});
 			renderRows();
 			refreshSync();
 			notice.replaceChildren();

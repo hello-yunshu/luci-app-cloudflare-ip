@@ -20,12 +20,14 @@ cfip_prepare_candidate_pool() {
 run_cfst() { printf '%s\n' '[{"ip":"1.1.1.1","family":"ipv4","cfstRank":1},{"ip":"1.1.1.2","family":"ipv4","cfstRank":2},{"ip":"1.1.1.3","family":"ipv4","cfstRank":3}]' >"$CFIP_CANDIDATES_FILE"; }
 cfip_rill_probe_priority() { cp "$1" "$2"; }
 probe_fixture() { jq 'map(. + {eligible:true,lossRate:0,downloadMBps:20,probes:[{errorClass:"none"}],probeSummary:{probeCount:1,successCount:1,totalMs:40,ttfbMs:20}})' "$1" >"$2"; }
+eval "$(declare -f load_config | sed '1s/load_config/original_load_config/')"
+load_config() { original_load_config "$@"; [[ "${CFIP_TEST_FORCE_HOSTS:-0}" == 1 ]] && CFIP_HOSTS_ENABLED=true || true; }
 cfip_probe_candidates() { probe_fixture "$1" "$2"; }
 cfip_probe_candidates_batched() { probe_fixture "$1" "$2"; }
 cfip_rill_update_history() { :; }
 cfip_reuse_try_current() { return 1; }
 cfip_reuse_write_event() { :; }
-cfip_publish_result() { :; }
+cfip_publish_result() { touch "$TMP/lan-published"; }
 write_status() { :; }
 remember_history() { :; }
 cfip_post_apply_probe() { local selected="$1"; jq -cn --arg ip "$(jq -r '.[0].ip' "$selected")" '{schemaVersion:2,validated:true,candidateOutcome:"success",hostOutcome:"success",censored:false,observedIp:$ip,decisionActionId:$ip,probes:[{ip:$ip,success:true,totalMs:40,ttfbMs:20}]}' >"$4"; }
@@ -65,7 +67,7 @@ export CFIP_VALIDATE_CANDIDATE_JSON="$(printf '%s' "$CFIP_VALIDATE_CANDIDATE_JSO
 # The authoritative publication is the only "applied" gate left: a failed Hosts
 # publication must keep the audit evidence unapplied.
 cfip_hosts_publish_final() { return 1; }
-if run_v2 >/dev/null; then
+if (run_v2) >/dev/null; then
     echo 'expected publication failure did not occur' >&2
     exit 1
 fi
@@ -73,4 +75,50 @@ failed_run="$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)"
 test "$(jq -r '.transactionApplied' "$failed_run/adaptive-audit.json")" = false
 test "$(jq -r '.appliedCandidates | length' "$failed_run/adaptive-audit.json")" = 0
 
-echo 'run_v2 Adaptive lifecycle covered Shadow, audit, Guarded subset, fallback downgrade, applied evidence, and unapplied evidence on a failed publication'
+# A durable snapshot plus a Hosts application failure is a partial success,
+# not a candidate-quality failure: LAN publishing still runs and Adaptive is
+# explicitly unapplied. Snapshot persistence failure remains a hard error.
+rm -f "$TMP/lan-published"
+CFIP_TEST_FORCE_HOSTS=1
+cfip_hosts_publish_final() { CFIP_HOSTS_SNAPSHOT_SAVED=true; CFIP_HOSTS_APPLY_RC=1; CFIP_HOSTS_APPLY_WARNING=managed_block_edited; return 0; }
+warning_output="$(run_v2)"
+warning_run="$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)"
+jq -e '.success==true and .last_result=="warning" and .hostsSaved==true and .hostsApplied==false and (.warning|contains("managed_block_edited"))' <<<"$warning_output" >/dev/null
+test -f "$TMP/lan-published"
+test "$(jq -r '.transactionApplied' "$warning_run/adaptive-audit.json")" = false
+test "$(jq -r '.appliedCandidates | length' "$warning_run/adaptive-audit.json")" = 0
+jq -e '.success==false and .hostsApplied==false and .snapshotSaved==true' "$warning_run/transaction.json" >/dev/null
+
+# LAN publication is independently best-effort after a verified full run: its
+# failure must not erase the durable snapshot or turn a Hosts application
+# success into a candidate-quality failure.
+rm -f "$TMP/lan-published"
+cfip_hosts_publish_final() { CFIP_HOSTS_SNAPSHOT_SAVED=true; CFIP_HOSTS_APPLY_RC=0; CFIP_HOSTS_APPLY_WARNING=""; return 0; }
+cfip_publish_result() { return 1; }
+lan_warning_output="$(run_v2)"
+jq -e '.success==true and .last_result=="warning" and .hostsSaved==true and .hostsApplied==true and (.warning|contains("LAN result publisher failed"))' <<<"$lan_warning_output" >/dev/null
+cfip_publish_result() { touch "$TMP/lan-published"; }
+
+cfip_hosts_publish_final() { CFIP_HOSTS_SNAPSHOT_SAVED=false; return 1; }
+if (run_v2) >/dev/null; then
+    echo 'expected snapshot persistence failure to remain a hard error' >&2
+    exit 1
+fi
+
+# Known path intervention in the main probe stops before history learning and
+# result publication; it must not be recorded as candidate quality evidence.
+rm -f "$TMP/history-updated" "$TMP/hosts-published"
+CFIP_TEST_FORCE_HOSTS=0
+cfip_rill_update_history() { touch "$TMP/history-updated"; }
+cfip_hosts_publish_final() { touch "$TMP/hosts-published"; return 0; }
+blocked_probe='[{"ip":"1.1.1.1","family":"ipv4","eligible":false,"success":false,"errorClass":"measurement_path_intervention","pathInterventionSuspected":true,"probes":[{"success":false,"errorClass":"measurement_path_intervention","pathInterventionSuspected":true}]}]'
+cfip_probe_candidates() { jq -n --argjson rows "$blocked_probe" '$rows' >"$2"; }
+cfip_probe_candidates_batched() { jq -n --argjson rows "$blocked_probe" '$rows' >"$2"; }
+if (run_v2) >/dev/null 2>&1; then
+    echo 'expected measurement path intervention to fail the run' >&2
+    exit 1
+fi
+test ! -e "$TMP/history-updated"
+test ! -e "$TMP/hosts-published"
+
+echo 'run_v2 Adaptive lifecycle covered Shadow, audit, Guarded subset, fallback downgrade, applied/unapplied evidence, partial Hosts success, independent LAN failure, hard snapshot failure and path-intervention quarantine'
