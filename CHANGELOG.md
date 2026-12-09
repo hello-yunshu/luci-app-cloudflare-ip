@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.2-r4
+
+- 同步 Rill Runtime 限定契约：稳定线仍为 1.5.6，限定构建从 `stable-main-a2fb93a` 前进到 `stable-main-50175cd`，OpenWrt 包为 `78ba109` 的 `1.5.6-r11`，对应 `qualify.yml` 运行 `45984125953` 通过（schema 4）。包内兼容声明 `minVersion` 仍为 1.5.6，无需改动。
+- 该变更只影响发布校验所依据的运行时身份，不改变 Cloudflare IP 主包功能；按仓库规则随一个 release 发布，以确保 tag、限定清单与包复用同一份契约。
+
 ## 2.7.2-r3
 
 - 修复 OpenWrt 25.12 上 Hosts 的 DNS 校验始终显示「DNS 尚未验证」：dnsmasq 运行在 ujail 沙箱里，`pidof dnsmasq` 会同时列出沙箱外壳和守护进程，旧逻辑把它当成两个实例而跳过校验与 `SIGHUP` 重载。现在按进程自身的 argv[0] 识别真正的 dnsmasq 并排除外壳，重载照常发出。
