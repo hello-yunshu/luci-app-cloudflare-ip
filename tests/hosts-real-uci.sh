@@ -23,27 +23,38 @@ uci_real set cf_ip.hosts=hosts
 uci_real set cf_ip.hosts.enabled=1
 
 # No option: an empty list, not a read failure.
-cfip_hosts_read_configured_domains "$TMP/none.json" || fail 'missing option treated as read failure'
+cfip_hosts_read_configured_bindings "$TMP/none.json" || fail 'missing option treated as read failure'
 jq -e '.==[]' "$TMP/none.json" >/dev/null || fail 'missing option was not empty'
 
 # One domain.
-uci_real add_list cf_ip.hosts.domains=api.example.org
+uci_real add_list cf_ip.hosts.domains=api.cfi-gate.org
 uci_real commit cf_ip
-cfip_hosts_read_configured_domains "$TMP/one.json" || fail 'single domain read failed'
-jq -e '.==["api.example.org"]' "$TMP/one.json" >/dev/null || fail 'single domain mismatch'
+cfip_hosts_read_configured_bindings "$TMP/one.json" || fail 'single domain read failed'
+jq -e '.==[{"domain":"api.cfi-gate.org","count":"1"}]' "$TMP/one.json" >/dev/null || fail 'single domain mismatch'
 
 # Multiple domains are stored on one `uci show` line and `uci get` may return
 # them whitespace-separated; they must not be decoded as one name.
-uci_real add_list cf_ip.hosts.domains=cdn.example.org
+uci_real add_list cf_ip.hosts.domains=cdn.cfi-gate.org
 uci_real commit cf_ip
-cfip_hosts_read_configured_domains "$TMP/many.json" || fail 'multi-domain read failed'
-jq -e '.==["api.example.org","cdn.example.org"]' "$TMP/many.json" >/dev/null || fail 'multi-domain list was mangled'
+cfip_hosts_read_configured_bindings "$TMP/many.json" || fail 'multi-domain read failed'
+jq -e 'map(.domain)==["api.cfi-gate.org","cdn.cfi-gate.org"] and all(.count=="1")' "$TMP/many.json" >/dev/null || fail 'multi-domain list was mangled'
+
+# The authoritative per-domain list preserves normalisation and historical
+# over-capacity counts without rewriting them during a read.
+uci_real delete cf_ip.hosts.domains 2>/dev/null || true
+uci_real delete cf_ip.hosts.ip_count 2>/dev/null || true
+uci_real delete cf_ip.hosts.binding 2>/dev/null || true
+uci_real add_list cf_ip.hosts.binding='Mixed.CFI-GATE.ORG=123'
+uci_real add_list cf_ip.hosts.binding='two.cfi-gate.org=all'
+uci_real commit cf_ip
+cfip_hosts_read_configured_bindings "$TMP/bindings.json" || fail 'new binding list read failed'
+jq -e 'length==2 and .[0]=={"domain":"mixed.cfi-gate.org","count":"123"} and .[1]=={"domain":"two.cfi-gate.org","count":"all"}' "$TMP/bindings.json" >/dev/null || fail 'new binding list was normalised incorrectly'
 
 # A broken UCI read must not clear an existing output file.
-printf '%s\n' '["sentinel.example.org"]' >"$TMP/keep.json"
+printf '%s\n' '["sentinel.cfi-gate.org"]' >"$TMP/keep.json"
 uci() { return 1; }
-if cfip_hosts_read_configured_domains "$TMP/keep.json"; then fail 'read failure reported success'; fi
-[[ "$(cat "$TMP/keep.json")" == '["sentinel.example.org"]' ]] || fail 'read failure cleared the list'
+if cfip_hosts_read_configured_bindings "$TMP/keep.json"; then fail 'read failure reported success'; fi
+[[ "$(cat "$TMP/keep.json")" == '["sentinel.cfi-gate.org"]' ]] || fail 'read failure cleared the list'
 uci() { uci_real "$@"; }
 
 echo 'PASS real UCI single/multi-domain decoding and read-failure handling'

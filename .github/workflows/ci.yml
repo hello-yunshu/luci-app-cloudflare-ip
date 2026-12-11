@@ -95,6 +95,7 @@ jobs:
           bash tests/hosts-regressions.sh
           bash tests/hosts-config-safety.sh
           bash tests/measurement-path-evidence.sh
+          bash tests/rill-observation-path-censor.sh
           bash tests/hosts-real-uci.sh
           node tests/luci-hosts-bindings.cjs
           sh tests/publisher-lan-policy.sh

@@ -33,7 +33,7 @@ MIGRATE="$CFIP_LIB_DIR/migrate-managed-config.sh"
 fail() { echo "FAIL: $*" >&2; uci show cf_ip >&2 2>/dev/null || true; cat "$TMP/migration.err" >&2 2>/dev/null || true; exit 1; }
 reset_config() {
     uci -q revert cf_ip 2>/dev/null || true
-    rm -f /etc/config/cf_ip /tmp/.uci/cf_ip "$TMP/state"/managed-config-migration.proxy-pause-v1
+    rm -f /etc/config/cf_ip /tmp/.uci/cf_ip
     : >/etc/config/cf_ip
     uci set cf_ip.main=main
     uci set cf_ip.hosts=hosts
@@ -135,4 +135,35 @@ uci commit cf_ip
 run_migration || fail 'disabled migration failed'
 [[ "$(uci -q get cf_ip.main.enabled)" == 0 ]] || fail 'disabled default was changed'
 
-echo 'PASS real UCI migration: all/N/historical counts, invalid and >32 preservation, proxy pause idempotence, none/disabled and backup'
+# A commit failure must restore the exact pre-run config, and a retry after
+# clearing the injected failure can complete without losing records.
+reset_config
+uci set cf_ip.main.enabled=1
+uci set cf_ip.main.mode=passwall
+uci set cf_ip.passwall=passwall
+uci set cf_ip.passwall.target_domain='commit.cfi-gate.org'
+uci set cf_ip.hosts.domains='commit.cfi-gate.org'
+uci set cf_ip.hosts.ip_count=2
+uci commit cf_ip
+cp -p /etc/config/cf_ip "$TMP/commit-before"
+mkdir -p "$TMP/bin"
+REAL_UCI="$(command -v uci)"
+cat >"$TMP/bin/uci" <<UCI
+#!/bin/sh
+if [ "\${CFIP_TEST_FAIL_UCI_COMMIT:-0}" = 1 ]; then
+    for arg in "\$@"; do [ "\$arg" = commit ] && exit 23; done
+fi
+exec "$REAL_UCI" "\$@"
+UCI
+chmod +x "$TMP/bin/uci"
+if PATH="$TMP/bin:$PATH" CFIP_TEST_FAIL_UCI_COMMIT=1 bash "$MIGRATE" >"$TMP/commit-fail.out" 2>"$TMP/commit-fail.err"; then
+    fail 'injected UCI commit failure was ignored'
+fi
+cmp -s "$TMP/commit-before" /etc/config/cf_ip || fail 'commit failure did not restore original config bytes'
+[[ "$(uci -q get cf_ip.main.mode)" == passwall ]] || fail 'commit failure lost original mode'
+[[ "$(uci -q get cf_ip.hosts.domains)" == 'commit.cfi-gate.org' ]] || fail 'commit failure lost legacy aliases'
+run_migration || fail 'retry after commit failure failed'
+[[ "$(uci -q get cf_ip.main.enabled)" == 0 ]] || fail 'successful retry did not pause old proxy mode'
+[[ "$(uci -q get cf_ip.hosts.binding)" == 'commit.cfi-gate.org=2' ]] || fail 'successful retry lost count'
+
+echo 'PASS real UCI migration: all/N/historical counts, invalid and >32 preservation, commit-failure restore, proxy pause idempotence, none/disabled and backup'

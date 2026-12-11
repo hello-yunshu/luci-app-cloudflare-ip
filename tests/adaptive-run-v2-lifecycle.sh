@@ -76,18 +76,18 @@ test "$(jq -r '.transactionApplied' "$failed_run/adaptive-audit.json")" = false
 test "$(jq -r '.appliedCandidates | length' "$failed_run/adaptive-audit.json")" = 0
 
 # A durable snapshot plus a Hosts application failure is a partial success,
-# not a candidate-quality failure: LAN publishing still runs and Adaptive is
-# explicitly unapplied. Snapshot persistence failure remains a hard error.
+# not a candidate-quality failure: LAN publishing still runs and Adaptive keeps
+# the accepted decision while recording the failed Hosts state separately.
 rm -f "$TMP/lan-published"
 CFIP_TEST_FORCE_HOSTS=1
 cfip_hosts_publish_final() { CFIP_HOSTS_SNAPSHOT_SAVED=true; CFIP_HOSTS_APPLY_RC=1; CFIP_HOSTS_APPLY_WARNING=managed_block_edited; return 0; }
 warning_output="$(run_v2)"
 warning_run="$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)"
-jq -e '.success==true and .last_result=="warning" and .hostsSaved==true and .hostsApplied==false and (.warning|contains("managed_block_edited"))' <<<"$warning_output" >/dev/null
+jq -e '.success==true and .last_result=="warning" and .hostsSaved==true and .hostsApplied==false and .hostsApplyState=="failed" and (.warning|contains("managed_block_edited"))' <<<"$warning_output" >/dev/null
 test -f "$TMP/lan-published"
-test "$(jq -r '.transactionApplied' "$warning_run/adaptive-audit.json")" = false
-test "$(jq -r '.appliedCandidates | length' "$warning_run/adaptive-audit.json")" = 0
-jq -e '.success==false and .hostsApplied==false and .snapshotSaved==true' "$warning_run/transaction.json" >/dev/null
+test "$(jq -r '.transactionApplied' "$warning_run/adaptive-audit.json")" = true
+test "$(jq -r '.hostsApplyState' "$warning_run/adaptive-audit.json")" = failed
+jq -e '.success==false and .hostsApplyState=="failed" and .snapshotSaved==true' "$warning_run/transaction.json" >/dev/null
 
 # LAN publication is independently best-effort after a verified full run: its
 # failure must not erase the durable snapshot or turn a Hosts application
@@ -121,4 +121,50 @@ fi
 test ! -e "$TMP/history-updated"
 test ! -e "$TMP/hosts-published"
 
-echo 'run_v2 Adaptive lifecycle covered Shadow, audit, Guarded subset, fallback downgrade, applied/unapplied evidence, partial Hosts success, independent LAN failure, hard snapshot failure and path-intervention quarantine'
+# R3: normal candidate probing and ranking succeed, but the authoritative final
+# recheck reports intervention. No late history, Adaptive qualification or
+# publication may survive from this polluted run.
+cfip_probe_candidates() { probe_fixture "$1" "$2"; }
+cfip_probe_candidates_batched() { probe_fixture "$1" "$2"; }
+rm -f "$TMP/history-updated" "$TMP/hosts-published" "$TMP/lan-published"
+evidence_before="$(jq 'length' "$CFIP_STATUS_DIR/adaptive-measurement-evidence.json" 2>/dev/null || printf 0)"
+cfip_post_apply_probe() {
+    jq -cn '{schemaVersion:2,validated:false,candidateOutcome:"unknown",hostOutcome:"unknown",censored:true,reason:"measurement_path_intervention",probes:[{success:false,errorClass:"measurement_path_intervention",pathInterventionSuspected:true}]}' >"$4"
+}
+if (run_v2) >/dev/null 2>&1; then
+    echo 'expected final-recheck intervention to fail the run' >&2
+    exit 1
+fi
+test ! -e "$TMP/history-updated"
+test ! -e "$TMP/hosts-published"
+test ! -e "$TMP/lan-published"
+evidence_after="$(jq 'length' "$CFIP_STATUS_DIR/adaptive-measurement-evidence.json" 2>/dev/null || printf 0)"
+test "$evidence_after" = "$evidence_before"
+final_blocked_run="$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)"
+jq -e '.auditCensored==true and .auditComplete==false and .transactionApplied==false' "$final_blocked_run/adaptive-audit.json" >/dev/null
+cfip_post_apply_probe() { local selected="$1"; jq -cn --arg ip "$(jq -r '.[0].ip' "$selected")" '{schemaVersion:2,validated:true,candidateOutcome:"success",hostOutcome:"success",censored:false,observedIp:$ip,decisionActionId:$ip,probes:[{ip:$ip,success:true,totalMs:40,ttfbMs:20}]}' >"$4"; }
+
+# R1: Reuse intervention is terminal for this run; a later healthy candidate
+# probe must not fall through to CFST/FULL_OPTIMIZE or publish anything.
+CFIP_REUSE_ENABLED=true
+cfip_reuse_hard_gate_reason() { return 1; }
+cfip_reuse_try_current() {
+    CFIP_REUSE_FALLBACK_REASON=measurement_path_intervention
+    CFIP_MEASUREMENT_PATH_BLOCKED=true
+    return 1
+}
+cfip_reuse_record_decision() { :; }
+cfip_rill_process_pending_feedback() { :; }
+ensure_cfst() { touch "$TMP/cfst-started"; return 0; }
+rm -f "$TMP/cfst-started" "$TMP/history-updated" "$TMP/hosts-published" "$TMP/lan-published"
+if (run_v2) >/dev/null 2>&1; then
+    echo 'expected Reuse intervention to stop the run' >&2
+    exit 1
+fi
+test ! -e "$TMP/cfst-started"
+test ! -e "$TMP/history-updated"
+test ! -e "$TMP/hosts-published"
+test ! -e "$TMP/lan-published"
+jq -e '.reason=="measurement_path_intervention" and .snapshotSaved==false' "$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)/transaction.json" >/dev/null
+
+echo 'run_v2 Adaptive lifecycle covered Shadow, audit, Guarded subset, fallback downgrade, applied/unapplied evidence, partial Hosts success, independent LAN failure, hard snapshot failure, final-recheck and Reuse path quarantine'

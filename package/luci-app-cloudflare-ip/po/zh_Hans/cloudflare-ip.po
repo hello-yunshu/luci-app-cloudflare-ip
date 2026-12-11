@@ -3212,3 +3212,15 @@ msgstr "最近一次成功写入/同步 Hosts：%s"
 
 msgid "The previous DNS sample belongs to a different mapping and is not current for the addresses shown now."
 msgstr "此前的 DNS 抽样属于另一组映射，不能代表当前显示的地址。"
+
+msgid "%s/%s mapped"
+msgstr "已映射 %s/%s"
+
+msgid "Application state unknown"
+msgstr "应用状态未知"
+
+msgid "Reload the page and confirm the saved Hosts configuration before synchronizing."
+msgstr "请重新加载页面并确认已保存的 Hosts 配置，再进行同步。"
+
+msgid "The Hosts configuration may have been saved, but its saved list could not be read back (%s). The submitted rows remain in the form; reload the page and confirm them before saving or deleting again."
+msgstr "Hosts 配置可能已保存，但无法读回已保存列表（%s）。提交的行仍保留在表单中；请重新加载页面确认后再保存或删除。"

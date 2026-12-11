@@ -1,0 +1,48 @@
+#!/bin/sh
+# apk-tools 3 runs pre-commit before unpacking and treats a non-zero hook as a
+# fatal transaction error (unlike package pre/post scripts, whose failure is
+# logged but does not roll back the transaction). The hook receives no package
+# list, so inspect the immediate apk parent process arguments.
+[ "${1:-}" = pre-commit ] || exit 0
+
+runtime_dir="${CFIP_RUNTIME_DIR:-/tmp/cf_ip}"
+has_txn=0
+for txn in "$runtime_dir"/txn-*; do
+    if [ -e "$txn" ] || [ -L "$txn" ]; then has_txn=1; break; fi
+done
+[ "$has_txn" -eq 1 ] || exit 0
+
+parent_ppid="$(awk '/^PPid:/{print $2}' "/proc/$PPID/status" 2>/dev/null || true)"
+apk_pid="$PPID"
+[ -n "$parent_ppid" ] || exit 0
+exe_name() { readlink "/proc/$1/exe" 2>/dev/null | sed 's#.*/##'; }
+if [ "$(exe_name "$apk_pid")" != apk ]; then
+    if [ "$(exe_name "$parent_ppid")" = apk ]; then
+        apk_pid="$parent_ppid"
+    else
+        exit 0
+    fi
+fi
+
+args="$(tr '\0' '\n' <"/proc/$apk_pid/cmdline" 2>/dev/null || true)"
+[ -n "$args" ] || exit 0
+# Only inspect package-manager arguments; never scan unrelated files.
+explicit_cfi=0
+uncertain_upgrade=0
+while IFS= read -r arg; do
+    case "$arg" in
+        *luci-app-cloudflare-ip*) explicit_cfi=1 ;;
+        upgrade|fix) uncertain_upgrade=1 ;;
+    esac
+done <<EOF
+$args
+EOF
+
+if [ "$explicit_cfi" -eq 0 ] && [ "$uncertain_upgrade" -eq 0 ]; then
+    # A direct `apk add nano` cannot replace CFI. Do not block unrelated work.
+    exit 0
+fi
+
+echo "cf-ip: unresolved legacy proxy transaction under $runtime_dir; refusing this APK commit before package files are replaced" >&2
+echo "cf-ip: resolve it with the previous package; the journal was retained" >&2
+exit 1

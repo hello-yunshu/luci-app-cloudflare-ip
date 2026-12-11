@@ -3183,3 +3183,15 @@ msgstr "Last successful Hosts write/synchronization: %s"
 
 msgid "The previous DNS sample belongs to a different mapping and is not current for the addresses shown now."
 msgstr "The previous DNS sample belongs to a different mapping and is not current for the addresses shown now."
+
+msgid "%s/%s mapped"
+msgstr "%s/%s mapped"
+
+msgid "Application state unknown"
+msgstr "Application state unknown"
+
+msgid "Reload the page and confirm the saved Hosts configuration before synchronizing."
+msgstr "Reload the page and confirm the saved Hosts configuration before synchronizing."
+
+msgid "The Hosts configuration may have been saved, but its saved list could not be read back (%s). The submitted rows remain in the form; reload the page and confirm them before saving or deleting again."
+msgstr "The Hosts configuration may have been saved, but its saved list could not be read back (%s). The submitted rows remain in the form; reload the page and confirm them before saving or deleting again."

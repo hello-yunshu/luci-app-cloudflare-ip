@@ -140,6 +140,7 @@ cfip_probe_records_path_blocked() {
           if (.probes|type)!="array" then error("invalid probes")
           else [.probes[]|blocked]|any end
         elif inspectable then false
+        elif has("ip") then false
         else error("unrecognizable probe record") end;
       if type=="array" then any(.[]; record_blocked) else record_blocked end' "$file" 2>/dev/null)" || return 2
     [[ "$result" == true ]] && return 0
@@ -149,45 +150,136 @@ cfip_probe_records_path_blocked() {
 
 # Read-only, deliberately narrow check for local OUTPUT redirection that can
 # affect HTTPS measurement even when curl's remote_ip remains the original
-# candidate. Return 0 = relevant rule found and not excluded, 1 = no such sign
-# (this does NOT prove a direct path), 2 = rule inventory unreadable.
+# candidate. Return 0 = a correlated rule was found, 1 = no such sign (this does
+# NOT prove a direct path), 2 = a rule inventory was unreadable. Parsing is
+# rule-local: a chain's dport-443 match and another rule's REDIRECT are never
+# combined. OUTPUT jumps are followed only while every jump rule permits 443.
+cfip_measurement_parse_iptables_nat() {
+    awk '
+        function permits443(line) {
+            if (line ~ /(^|[[:space:]])-p[= ]udp([[:space:]]|$)/) return 0
+            if (line ~ /--dport[= ]/) return (line ~ /--dport[= ]443([[:space:]]|$)/)
+            if (line ~ /--dports[= ]/) {
+                if (line ~ /--dports[= ]443([,[:space:]]|$)/) return 1
+                if (line ~ /--dports[= ][^[:space:]]*,443([,[:space:]]|$)/) return 1
+                return 0
+            }
+            return 1
+        }
+        function redirects(line) {
+            return line ~ /(^|[[:space:]])-j[= ]REDIRECT([[:space:]]|$)/ ||
+                   line ~ /(^|[[:space:]])-j[= ]DNAT([[:space:]]|$)/
+        }
+        function jump_target(line,   i, n, f) {
+            n=split(line, f, /[[:space:]]+/)
+            for (i=1; i<n; i++)
+                if (f[i]=="-j" || f[i]=="--jump" || f[i]=="jump" || f[i]=="goto") return f[i+1]
+            return ""
+        }
+        /^:/ { chain=substr($1, 2); known[chain]=1; next }
+        /^-A[[:space:]]/ {
+            chain=$2
+            line=$0
+            sub(/^-A[[:space:]]+[^[:space:]]+[[:space:]]*/, "", line)
+            rule[++nr]=chain SUBSEP line
+        }
+        END {
+            for (i=1; i<=nr; i++) {
+                split(rule[i], parts, SUBSEP)
+                if (parts[1]=="OUTPUT" && permits443(parts[2])) {
+                    if (redirects(parts[2])) { found=1; break }
+                    target=jump_target(parts[2])
+                    if (target!="" && known[target] && target!="OUTPUT") queued[++qn]=target
+                }
+            }
+            for (qi=1; qi<=qn && !found; qi++) {
+                chain=queued[qi]
+                if (seen[chain]++) continue
+                for (i=1; i<=nr; i++) {
+                    split(rule[i], parts, SUBSEP)
+                    if (parts[1]!=chain || !permits443(parts[2])) continue
+                    if (redirects(parts[2])) { found=1; break }
+                    target=jump_target(parts[2])
+                    if (target!="" && known[target] && !seen[target]) queued[++qn]=target
+                }
+            }
+            exit(found ? 0 : 1)
+        }'
+}
+
+cfip_measurement_parse_nft_ruleset() {
+    awk '
+        function permits443(line) {
+            if (line ~ /(^|[[:space:]])udp([[:space:]]|$)/ && line !~ /tcp/) return 0
+            if (line ~ /dport[[:space:]]/) {
+                if (line ~ /dport[[:space:]]+443([^0-9]|$)/) return 1
+                if (line ~ /dport[[:space:]]+\{[^}]*443([^0-9}]|$)/) return 1
+                return 0
+            }
+            return 1
+        }
+        function redirects(line) { return line ~ /(^|[[:space:]])(redirect|dnat)([[:space:]]|$)/ }
+        function jump_target(line,   i, n, f) {
+            n=split(line, f, /[[:space:]]+/)
+            for (i=1; i<n; i++)
+                if (f[i]=="jump" || f[i]=="goto") return f[i+1]
+            return ""
+        }
+        /chain[[:space:]]+[^[:space:]]+[[:space:]]*\{/ { chain=$2; known[chain]=1; next }
+        /hook[[:space:]]+output/ { output[chain]=1; next }
+        /^[[:space:]]*\}/ { chain=""; next }
+        chain!="" { rule[++nr]=chain SUBSEP $0 }
+        END {
+            for (i=1; i<=nr; i++) {
+                split(rule[i], parts, SUBSEP)
+                if (!output[parts[1]] || !permits443(parts[2])) continue
+                if (redirects(parts[2])) { found=1; break }
+                target=jump_target(parts[2])
+                if (target!="") reachable[target]=1
+            }
+            changed=1
+            while (changed && !found) {
+                changed=0
+                for (chain in reachable) {
+                    if (seen[chain]) continue
+                    seen[chain]=1; changed=1
+                    for (i=1; i<=nr; i++) {
+                        split(rule[i], parts, SUBSEP)
+                        if (parts[1]!=chain || !permits443(parts[2])) continue
+                        if (redirects(parts[2])) { found=1; break }
+                        target=jump_target(parts[2])
+                        if (target!="" && !reachable[target]) reachable[target]=1
+                    }
+                }
+            }
+            exit(found ? 0 : 1)
+        }'
+}
+
 cfip_measurement_path_rule_suspected() {
-    local found=1 output rc=0
-    # Test/qualification seam only; production never sets this from UCI.
+    local output rc=0 attempted=0 failed=0
+    # Test seams feed the real parsers; production never sets these from UCI.
     if [[ -n "${CFIP_MEASUREMENT_RULE_FIXTURE:-}" ]]; then
-        output="$CFIP_MEASUREMENT_RULE_FIXTURE"
-        if [[ "$output" == *"-A OUTPUT "* && "$output" == *"--dport 443"* && "$output" == *"-j REDIRECT"* ]]; then return 0; fi
-        return 1
+        cfip_measurement_parse_iptables_nat <<<"$CFIP_MEASUREMENT_RULE_FIXTURE"
+        return $?
+    fi
+    if [[ -n "${CFIP_MEASUREMENT_NFT_FIXTURE:-}" ]]; then
+        cfip_measurement_parse_nft_ruleset <<<"$CFIP_MEASUREMENT_NFT_FIXTURE"
+        return $?
     fi
     if command -v nft >/dev/null 2>&1; then
-        output="$(nft list ruleset 2>/dev/null)" || rc=$?
-        if ((rc==0)); then
-            if awk '
-                /^[[:space:]]*chain[[:space:]]+[^[:space:]]+[[:space:]]*\{/ {out=0; redir=0; https=0}
-                /hook[[:space:]]+output/ {out=1}
-                out && /redirect|dnat/ {redir=1}
-                out && /dport[[:space:]]+443|dport[[:space:]]+\{[^}]*443/ {https=1}
-                /^[[:space:]]*\}/ {
-                    if (out && redir && https) found=1
-                    out=0; redir=0; https=0
-                }
-                END{exit found?0:1}
-            ' <<<"$output"; then found=0; fi
-            ((found==0)) && return 0
-        fi
-        # Permission/table-unavailable alone is not proof of contamination;
-        # continue to iptables-save if present, otherwise report no sign. The
-        # probe's connected-address check still provides positive evidence.
+        attempted=1
+        if output="$(nft list ruleset 2>/dev/null)"; then
+            if cfip_measurement_parse_nft_ruleset <<<"$output"; then return 0; fi
+        else failed=1; fi
     fi
     if command -v iptables-save >/dev/null 2>&1; then
-        output="$(iptables-save -t nat 2>/dev/null)" || rc=$?
-        if ((rc!=0)); then return 2; fi
-        while IFS= read -r line; do
-            [[ "$line" == -A\ OUTPUT\ * ]] || continue
-            [[ "$line" == *-j\ REDIRECT* || "$line" == *-j\ DNAT* ]] || continue
-            if [[ "$line" == *--dport\ 443* || "$line" == *--dports\ *443* ]]; then return 0; fi
-        done <<<"$output"
+        attempted=1
+        if output="$(iptables-save -t nat 2>/dev/null)"; then
+            if cfip_measurement_parse_iptables_nat <<<"$output"; then return 0; fi
+        else failed=1; fi
     fi
+    if ((attempted && failed)); then return 2; fi
     return 1
 }
 

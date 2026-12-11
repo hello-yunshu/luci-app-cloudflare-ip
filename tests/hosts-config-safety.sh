@@ -121,4 +121,33 @@ cfip_hosts_publish_final "$TMP/selected.json" run-snapshot fp 'api.cfi-gate.org'
 [[ "$CFIP_HOSTS_SNAPSHOT_SAVED" == true && "$CFIP_HOSTS_APPLY_RC" == 1 ]] || fail 'snapshot/apply outcomes not separated'
 jq -e '.verified==true and .runId=="run-snapshot"' "$CFIP_HOSTS_RESULT_FILE" >/dev/null || fail 'trusted snapshot was not retained'
 
-echo "PASS Hosts config safety ($UCI_KIND UCI), strict negatives, historical count, unknown mappings and snapshot/apply separation"
+# R4: command substitution must preserve each validator's specific error in
+# the parent, and a later success must clear the previous failure.
+normalize_error() {
+    local domain="$1" expected_rc="$2" expected_error="$3" rc=0 output
+    output="$(cfip_hosts_normalize_one "$domain")" || rc=$?
+    [[ "$rc" == "$expected_rc" ]] || fail "normalize rc=$rc expected $expected_rc for $domain"
+    if ((expected_rc==0)); then
+        [[ "$output" == "$expected_error" ]] || fail "normalize output=$output expected $expected_error"
+    else
+        [[ "$output" == "$expected_error" ]] || fail "error output '$output' expected $expected_error for $domain"
+    fi
+}
+normalize_error 'API.CFI-GATE.ORG.' 0 'api.cfi-gate.org'
+normalize_error '' 2 ''
+normalize_error '   ' 2 ''
+normalize_error 'bad name.cfi-gate.org' 1 domain_syntax
+normalize_error 'localhost' 1 reserved_domain
+normalize_error '104.16.132.229' 1 ip_literal_not_domain
+normalize_error 'x.local' 1 reserved_domain
+normalize_error 'printer.home.arpa' 0 'printer.home.arpa'
+long_domain="$(printf 'a%.0s' $(seq 1 470)).cfi-gate.org"
+normalize_error "$long_domain" 1 domain_length
+printf '%s\n' '[{"domain":"api.cfi-gate.org","count":"1"},{"domain":"API.CFI-GATE.ORG.","count":"2"}]' >"$TMP/duplicate.json"
+if cfip_hosts_normalize_bindings "$TMP/duplicate.json" "$TMP/duplicate.norm.json"; then fail 'conflicting duplicate accepted'; fi
+[[ "$CFIP_HOSTS_ERROR" == duplicate_domain ]] || fail "duplicate error lost: $CFIP_HOSTS_ERROR"
+printf '%s\n' '[{"domain":"api.cfi-gate.org","count":"1"}]' >"$TMP/valid-after-error.json"
+cfip_hosts_normalize_bindings "$TMP/valid-after-error.json" "$TMP/valid-after-error.norm.json" || fail 'valid normalization after error failed'
+[[ -z "$CFIP_HOSTS_ERROR" ]] || fail "successful normalization retained old error: $CFIP_HOSTS_ERROR"
+
+echo "PASS Hosts config safety ($UCI_KIND UCI), strict negatives, validator errors, historical count, unknown mappings and snapshot/apply separation"

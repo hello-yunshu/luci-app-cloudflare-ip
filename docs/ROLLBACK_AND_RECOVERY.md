@@ -82,8 +82,11 @@ likewise quarantined as `feature_width_mismatch` or
 The managed-config migration keeps the original `/etc/config/cf_ip` bytes in a
 new directory named `/etc/cf_ip/backups/pre-upgrade-<timestamp>.<pid>/` and a
 human-readable `changes.tsv`. Invalid mixed legacy aliases, more than 32
-unique domains, or an invalid historical count stop the migration before old
-fields are deleted; correct those values or restore the saved file.
+unique domains, or an invalid historical count abort the whole migration and
+restore the pre-run UCI file and pending delta. The original legacy fields and
+the existing managed Hosts block remain in place. Correct the reported values,
+then rerun the migration/package configuration; do not delete the old fields
+manually as a substitute for a successful migration.
 
 To roll back only the CFI configuration after stopping the scheduled run:
 
@@ -92,13 +95,11 @@ To roll back only the CFI configuration after stopping the scheduled run:
 cp -p /etc/config/cf_ip /etc/config/cf_ip.before-rollback
 cp -p /etc/cf_ip/backups/pre-upgrade-<timestamp>.<pid>/cf_ip /etc/config/cf_ip
 uci commit cf_ip
-rm -f /etc/cf_ip/managed-config-migration.proxy-pause-v1
 ```
 
-The pause marker is one-shot for the old proxy-mode migration. Removing it is
-only appropriate when deliberately restoring/replaying that migration; after
-a normal explicit re-enable, leave it in place so package reinstalls do not
-pause the schedule again.
+Old proxy mode is paused in the same UCI transaction that removes `main.mode`.
+A later migration therefore sees no old mode and does not pause a configuration
+the user explicitly re-enabled. There is no external pause marker to remove.
 
 The Hosts block has a separate transaction: `hosts-preimage`,
 `hosts-preimage.meta`, `hosts-transaction`, and `hosts-transaction.refresh`
@@ -109,10 +110,28 @@ journal. A trusted `hosts-result.json` is independent from `/etc/hosts`: an
 application failure does not erase the validated snapshot, and a stale or
 schema-1 cache is never used to overwrite current mappings.
 
-An old-proxy `txn-*` directory under `/tmp/cf_ip` containing UCI/YAML/state
-snapshots blocks managed-config migration until its recovery is resolved.
-CFI does not delete that journal and does not restore the removed proxy
+A surviving old-proxy `txn-*` directory under `/tmp/cf_ip` must be resolved
+before upgrade. Run `/usr/libexec/cf-ip/upgrade-preflight` first; it exits
+non-zero and retains every journal when one is present. Inspect the old
+UCI/YAML/state snapshots and finish or verify recovery with the previous package
+version. Only after the transaction is provably settled should its directory be
+archived away. CFI neither deletes the journal nor restores the removed proxy
 adapters during upgrade.
+
+APK 3.0.5 does **not** roll back an unpack when a package pre/post script exits
+non-zero. Its `/etc/apk/commit_hooks.d/` `pre-commit` hook does abort before
+package files are replaced, so current packages install
+`50-cf-ip-upgrade`. That hook checks explicit CFI package arguments and
+conservatively blocks `apk upgrade`/`apk fix` when a journal exists; unrelated
+transactions such as `apk add nano` are not blocked. Managed-config migration
+and package preinst retain defensive checks for IPK and older package managers.
+
+The r2 release did not contain this APK commit hook. Therefore the first
+r2 -> newer APK upgrade cannot be protected retroactively by the new package:
+**run `upgrade-preflight` before that first direct `apk add`/`apk upgrade`.**
+If an unresolved journal is discovered only after an APK package script fails,
+stop further upgrades, keep the journal and restore the previous package/files
+from backup as described below.
 
 ## 3. After a failed upgrade or ENOSPC
 

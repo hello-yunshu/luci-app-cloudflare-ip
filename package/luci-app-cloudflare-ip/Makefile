@@ -80,6 +80,9 @@ define Package/luci-app-cloudflare-ip/install
 	done
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/migrate-self-update-url.sh $(1)/usr/libexec/cf-ip/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/migrate-managed-config.sh $(1)/usr/libexec/cf-ip/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/upgrade-preflight $(1)/usr/libexec/cf-ip/
+	$(INSTALL_DIR) $(1)/etc/apk/commit_hooks.d
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/etc/apk/commit_hooks.d/50-cf-ip-upgrade $(1)/etc/apk/commit_hooks.d/
 	$(INSTALL_DIR) $(1)/usr/share/cf-ip
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/root/usr/share/cf-ip/candidate-rill-feature-schema-v2.json $(1)/usr/share/cf-ip/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/root/usr/share/cf-ip/rill-runtime-compat.json $(1)/usr/share/cf-ip/
@@ -102,6 +105,14 @@ define Package/luci-app-cloudflare-ip/preinst
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
 [ ! -x /etc/init.d/cf_ip ] || /etc/init.d/cf_ip stop || { echo "cf_ip stop failed; refusing package upgrade" >&2; exit 1; }
 [ ! -x /etc/init.d/cf_ip_publisher ] || /etc/init.d/cf_ip_publisher stop || { echo "cf_ip_publisher stop failed; refusing package upgrade" >&2; exit 1; }
+# Check the old proxy transaction journals before the package manager replaces
+# their recovery code. The old writer removed a transaction only after commit
+# or successful rollback, so any surviving directory must be resolved manually.
+for legacy_txn in "$${CFIP_RUNTIME_DIR:-/tmp/cf_ip}"/txn-*; do
+	[ -e "$$legacy_txn" ] || [ -L "$$legacy_txn" ] || continue
+	echo "unresolved legacy proxy transaction: $$legacy_txn; refusing upgrade and retaining the journal for manual recovery" >&2
+	exit 1
+done
 exit 0
 endef
 

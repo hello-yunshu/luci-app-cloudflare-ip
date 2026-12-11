@@ -123,4 +123,41 @@ fi
 CFIP_MEASUREMENT_RULE_FIXTURE='-A OUTPUT -p tcp --dport 443 -j REDIRECT --to-ports 7890' \
     bash -c 'source "$1"; cfip_measurement_path_rule_suspected' _ "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/observe.sh"
 
-echo 'PASS measurement path evidence: match, mismatch, legacy unavailable, aggregation, narrow OUTPUT rule diagnosis and fail-closed file status'
+# R2: port match and REDIRECT on different rules in one chain are not joined;
+# a wildcard OUTPUT redirect and a correlated custom-chain jump are relevant.
+CFIP_MEASUREMENT_RULE_FIXTURE='-A OUTPUT -p tcp --dport 443 -j ACCEPT
+-A OUTPUT -p tcp -j REDIRECT --to-ports 7890' \
+    bash -c 'source "$1"; cfip_measurement_path_rule_suspected' _ "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/observe.sh" \
+    || { echo 'FAIL wildcard OUTPUT REDIRECT was excluded' >&2; exit 1; }
+if CFIP_MEASUREMENT_RULE_FIXTURE='-A OUTPUT -p tcp --dport 443 -j ACCEPT
+-A OUTPUT -p tcp --dport 80 -j REDIRECT --to-ports 7890' bash -c 'source "$1"; cfip_measurement_path_rule_suspected' _ "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/observe.sh"; then
+    echo 'FAIL unrelated port 80 REDIRECT was combined with the 443 rule' >&2; exit 1
+fi
+CFIP_MEASUREMENT_RULE_FIXTURE=':OUTPUT ACCEPT
+:CFI-MEASUREMENT -
+-A OUTPUT -p tcp --dport 443 -j CFI-MEASUREMENT
+-A CFI-MEASUREMENT -p tcp -j DNAT --to-destination 127.0.0.1:7890' \
+    bash -c 'source "$1"; cfip_measurement_path_rule_suspected' _ "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/observe.sh"
+if CFIP_MEASUREMENT_RULE_FIXTURE=':OUTPUT ACCEPT
+:CFI-OTHER -
+-A OUTPUT -p tcp --dport 443 -j ACCEPT
+-A CFI-OTHER -p tcp -j REDIRECT --to-ports 7890' bash -c 'source "$1"; cfip_measurement_path_rule_suspected' _ "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/observe.sh"; then
+    echo 'FAIL unreferenced custom chain was treated as OUTPUT path' >&2; exit 1
+fi
+CFIP_MEASUREMENT_NFT_FIXTURE='table ip nat {
+ chain output {
+  type nat hook output priority -100; policy accept;
+  tcp dport 443 jump cfi-measure
+ }
+ chain cfi-measure {
+  tcp dport 443 redirect to :7890
+ }
+}' bash -c 'source "$1"; cfip_measurement_path_rule_suspected' _ "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/observe.sh"
+if CFIP_MEASUREMENT_NFT_FIXTURE='table ip nat {
+ chain output { type nat hook output priority -100; tcp dport 443 accept; }
+ chain unrelated { redirect to :7890; }
+}' bash -c 'source "$1"; cfip_measurement_path_rule_suspected' _ "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/observe.sh"; then
+    echo 'FAIL nft unrelated chain/rule was correlated' >&2; exit 1
+fi
+
+echo 'PASS measurement path evidence: match, mismatch, IPv6, legacy unavailable, aggregation, rule-local OUTPUT/custom-chain diagnosis and fail-closed file status'

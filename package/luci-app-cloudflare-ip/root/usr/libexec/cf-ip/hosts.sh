@@ -71,39 +71,50 @@ cfip_hosts_error() {
         previous="$(cat "$CFIP_HOSTS_STATUS_FILE")"
     fi
     jq -cn --argjson old "$previous" --arg state "${1:-failed}" --arg error "${2:-unknown}" \
-      '$old + {success:false,state:$state,error:$error,observedAt:(now|floor)}' \
+      '$old + {success:false,state:$state,error:$error,observedAt:(now|floor),
+               recoveryState:(if ($error=="rollback_failed" or $error=="rollback_conflict") then "failed"
+                              elif $error=="transaction_recovery_failed" or $error=="transaction_conflict" then "failed"
+                              elif $old.recoveryState != null then $old.recoveryState
+                              else "unknown" end)}' \
       | cfip_hosts_atomic_json "$CFIP_HOSTS_STATUS_FILE"
 }
 
-# Validate and normalise a single Hosts alias. Prints the normalised name and
-# returns 0; returns 2 when the entry is blank after trimming (dropped by the
-# caller) and 1 with CFIP_HOSTS_ERROR set when the name is not usable.
+# Validate and normalise a single Hosts alias. Success prints the normalised
+# name and returns 0; blank input returns 2; failure prints the stable error code
+# and returns 1. Command substitution therefore preserves the reason without
+# relying on subshell-side CFIP_HOSTS_ERROR assignments.
 cfip_hosts_normalize_one() {
     local domain="${1:-}" label labels
     local LC_ALL=C
+    cfip_hosts_normalize_error() {
+        CFIP_HOSTS_ERROR="$1"
+        printf '%s' "$1"
+        return 1
+    }
+    CFIP_HOSTS_ERROR=""
     domain="${domain#"${domain%%[![:space:]]*}"}"
     domain="${domain%"${domain##*[![:space:]]}"}"
     [[ -n "$domain" ]] || return 2
     domain="${domain,,}"
-    [[ "$domain" != *..* ]] || { CFIP_HOSTS_ERROR=domain_syntax; return 1; }
+    [[ "$domain" != *..* ]] || { cfip_hosts_normalize_error domain_syntax; return 1; }
     [[ "$domain" != *. ]] || domain="${domain%.}"
-    ((${#domain}<=CFIP_HOSTS_MAX_LINE)) || { CFIP_HOSTS_ERROR=domain_length; return 1; }
-    [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$ ]] || { CFIP_HOSTS_ERROR=domain_syntax; return 1; }
+    ((${#domain}<=CFIP_HOSTS_MAX_LINE)) || { cfip_hosts_normalize_error domain_length; return 1; }
+    [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$ ]] || { cfip_hosts_normalize_error domain_syntax; return 1; }
     labels="${domain//./ }"
-    for label in $labels; do ((${#label}<=63)) || { CFIP_HOSTS_ERROR=domain_length; return 1; }; done
+    for label in $labels; do ((${#label}<=63)) || { cfip_hosts_normalize_error domain_length; return 1; }; done
     case "$domain" in
         localhost|local|invalid|test|example|example.com|example.net|example.org|*.localhost|*.local|*.invalid|*.test|*.example|*.example.com|*.example.net|*.example.org|*.onion)
-            CFIP_HOSTS_ERROR=reserved_domain; return 1 ;;
+            cfip_hosts_normalize_error reserved_domain; return 1 ;;
         # A named alias inside home.arpa is an ordinary local connect target;
         # the bare zone root and every other arpa/reverse name stay reserved.
         arpa|home.arpa)
-            CFIP_HOSTS_ERROR=reserved_domain; return 1 ;;
+            cfip_hosts_normalize_error reserved_domain; return 1 ;;
         *.home.arpa)
             : ;;
         *.arpa)
-            CFIP_HOSTS_ERROR=reserved_domain; return 1 ;;
+            cfip_hosts_normalize_error reserved_domain; return 1 ;;
     esac
-    if cfip_is_ipv4 "$domain" || cfip_is_ipv6 "$domain"; then CFIP_HOSTS_ERROR=ip_literal_not_domain; return 1; fi
+    if cfip_is_ipv4 "$domain" || cfip_is_ipv6 "$domain"; then cfip_hosts_normalize_error ip_literal_not_domain; return 1; fi
     printf '%s' "$domain"
 }
 
@@ -131,7 +142,8 @@ cfip_hosts_normalize_bindings() {
     while IFS=$'\001' read -r domain count; do
         rc=0; norm="$(cfip_hosts_normalize_one "$domain")" || rc=$?
         if ((rc==2)); then continue; fi
-        if ((rc!=0)); then rm -f "$staged"; return 1; fi
+        if ((rc!=0)); then CFIP_HOSTS_ERROR="$norm"; rm -f "$staged"; return 1; fi
+        CFIP_HOSTS_ERROR=""
         significant_count=$((significant_count+1))
         count="${count#"${count%%[![:space:]]*}"}"
         count="${count%"${count##*[![:space:]]}"}"
@@ -485,6 +497,7 @@ cfip_hosts_update_file() {
     local bindings_json="$1" selected="$2" plan_override="${3:-}" tempdir current next conflicts selection plan
     CFIP_HOSTS_FILE_CHANGED=false
     CFIP_HOSTS_REFRESH_PENDING=false
+    CFIP_HOSTS_RECOVERY_STATE=not_attempted
     cfip_hosts_file_safe || { CFIP_HOSTS_ERROR=hosts_file_unsafe; return 1; }
     jq -e 'type=="array" and all(.[]; type=="object" and (.domain|type)=="string" and ((.count|type)=="string" or (.count|type)=="number"))' "$bindings_json" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=invalid_domains; return 1; }
     jq -e 'type=="array"' "$selected" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=result_invalid; return 1; }
@@ -573,7 +586,8 @@ cfip_hosts_update_file() {
     # Only the content we staged may authorise a rollback.
     CFIP_HOSTS_POST_FINGERPRINT="$staged_hash"
     if [[ "$after" != "$staged_hash" ]] || ! cmp -s "$next" "$CFIP_HOSTS_FILE"; then
-        if cfip_hosts_rollback_write; then CFIP_HOSTS_ERROR=hosts_readback_failed; fi
+        if cfip_hosts_rollback_write; then CFIP_HOSTS_ERROR=hosts_readback_failed; CFIP_HOSTS_RECOVERY_STATE=verified
+        else CFIP_HOSTS_RECOVERY_STATE=failed; fi
         rm -rf "$tempdir"
         return 1
     fi
@@ -702,8 +716,8 @@ cfip_hosts_dns_verify() {
     while IFS= read -r domain; do
         [[ -n "$domain" ]] || continue
         jq -e --arg domain "$domain" 'index($domain)!=null' <<<"$conflicts" >/dev/null 2>&1 && continue
-        expected_v4="$(jq -r --arg domain "$domain" '[.[]|select(.domain==$domain)|.ip]|unique[]' <<<"$mappings" | while IFS= read -r ip; do cfip_is_ipv4 "$ip" && printf '%s\n' "$ip"; done | sort -u)"
-        expected_v6="$(jq -r --arg domain "$domain" '[.[]|select(.domain==$domain)|.ip]|unique[]' <<<"$mappings" | while IFS= read -r ip; do cfip_is_ipv6 "$ip" && cfip_expand_ipv6_hex "$ip"; done | sort -u)"
+        expected_v4="$(jq -r --arg domain "$domain" '[.[]|select(.domain==$domain)|.ip]|unique[]' <<<"$mappings" | while IFS= read -r ip; do if cfip_is_ipv4 "$ip"; then printf '%s\n' "$ip"; fi; done | sort -u)"
+        expected_v6="$(jq -r --arg domain "$domain" '[.[]|select(.domain==$domain)|.ip]|unique[]' <<<"$mappings" | while IFS= read -r ip; do if cfip_is_ipv6 "$ip"; then cfip_expand_ipv6_hex "$ip"; fi; done | sort -u)"
         if [[ -z "$expected_v4$expected_v6" ]]; then
             CFIP_HOSTS_DNS_UNMAPPED=$((CFIP_HOSTS_DNS_UNMAPPED+1))
             continue
@@ -798,8 +812,10 @@ cfip_hosts_status_payload() {
       --arg lastSuccessAt "${CFIP_HOSTS_LAST_SUCCESS_AT:-}" \
       --argjson rolledBack "${CFIP_HOSTS_FILE_ROLLED_BACK:-false}" --argjson rollbackFailed "$rollback_failed" \
       --arg mappingFingerprint "$mapping_fingerprint" \
+      --arg recoveryState "${CFIP_HOSTS_RECOVERY_STATE:-not_attempted}" \
       '$bindings[0] as $bindings |
       {success:($state!="failed"),state:$state,error:(if $error=="" then null else $error end),conflicts:$conflicts,
+        recoveryState:($recoveryState // "not_attempted"),
         bindings:$bindings,domains:($bindings|map(.domain)),mappedDomains:$mappedDomains,ips:$ips,mappings:$mappings,
         actualIpCount:($ips|length),mappedKnown:$mappedKnown,fileChanged:$changed,rolledBack:$rolledBack,dnsState:$dns,
         dnsCheckedDomains:$checked,dnsCompletedDomains:$completed,dnsUnmappedDomains:$unmapped,
@@ -1100,6 +1116,7 @@ cfip_hosts_publish_final() {
     CFIP_HOSTS_SNAPSHOT_SAVED=false
     CFIP_HOSTS_APPLY_RC=0
     CFIP_HOSTS_APPLY_WARNING=""
+    CFIP_HOSTS_RECOVERY_STATE=not_attempted
     temp="$(mktemp "${CFIP_HOSTS_RESULT_FILE}.tmp.XXXXXX")" || return 1
     validated="${temp}.validated"
     clean_selected="${validated}.json"
@@ -1123,6 +1140,10 @@ cfip_hosts_publish_final() {
     fi
     cfip_hosts_apply_config "$cfg_bindings" true "$selected" "$bindings" "$chosen" || apply_rc=$?
     CFIP_HOSTS_APPLY_RC="$apply_rc"
+    if [[ "${CFIP_HOSTS_FILE_ROLLED_BACK:-false}" == true ]]; then CFIP_HOSTS_RECOVERY_STATE=verified
+    elif [[ "$CFIP_HOSTS_ERROR" == rollback_failed || "$CFIP_HOSTS_ERROR" == rollback_conflict || "$CFIP_HOSTS_ERROR" == transaction_recovery_failed || "$CFIP_HOSTS_ERROR" == transaction_conflict ]]; then CFIP_HOSTS_RECOVERY_STATE=failed
+    elif [[ "$apply_rc" != 0 ]]; then CFIP_HOSTS_RECOVERY_STATE=unknown
+    elif [[ "${CFIP_HOSTS_FILE_CHANGED:-false}" == true ]]; then CFIP_HOSTS_RECOVERY_STATE=not_required; fi
     if ((apply_rc!=0)); then
         CFIP_HOSTS_APPLY_WARNING="${CFIP_HOSTS_ERROR:-hosts_apply_failed}"
     elif [[ "${CFIP_HOSTS_DNS_STATE:-}" == mismatch ]]; then

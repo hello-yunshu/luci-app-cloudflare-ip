@@ -86,15 +86,42 @@ cfip_reuse_try_current() {
     [[ "$(jq 'length' "$current")" == "$CFIP_IP_COUNT" ]] || { rm -f "$current"; CFIP_REUSE_FALLBACK_REASON=current_ip_count_insufficient; cfip_reuse_record_decision FULL_OPTIMIZE true "$CFIP_REUSE_FALLBACK_REASON"; return 1; }
     start="$(date +%s)"; CFIP_PHASE=reuse_validation; CFIP_MEASUREMENT_STARTED_AT="$(cfip_monotonic_seconds)"; CFIP_MEASUREMENT_DEADLINE=$((CFIP_MEASUREMENT_STARTED_AT+CFIP_REUSE_VALIDATION_TIMEOUT))
     CFIP_REUSE_ATTEMPTED=true
+    CFIP_MEASUREMENT_EVIDENCE_INVALID=false
     cp "$current" "$CFIP_SELECTED_FILE"
     probe_output="$(mktemp "${TMPDIR:-/tmp}/cfip-reuse-outcome.XXXXXX")" || { rm -f "$current"; return 1; }
-    if ! cfip_post_apply_probe "$current" "$CFIP_TARGET_DOMAINS" "$CFIP_REUSE_VALIDATION_TIMEOUT" "$probe_output" \
-        && { ! declare -F cfip_probe_records_path_blocked >/dev/null 2>&1 || ! cfip_probe_records_path_blocked "$probe_output"; }; then
+    if ! cfip_post_apply_probe "$current" "$CFIP_TARGET_DOMAINS" "$CFIP_REUSE_VALIDATION_TIMEOUT" "$probe_output"; then
+        local reuse_probe_rc=$?
+        local reuse_path_rc=1
+        if declare -F cfip_probe_records_path_blocked >/dev/null 2>&1; then
+            cfip_probe_records_path_blocked "$probe_output" 2>/dev/null || reuse_path_rc=$?
+        fi
+        if ((reuse_path_rc==0)); then
+            CFIP_REUSE_FALLBACK_REASON=measurement_path_intervention
+            CFIP_MEASUREMENT_PATH_BLOCKED=true
+            cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
+            cfip_log "reuse validation suppressed: observed connection address differs from the pinned candidate"
+            rm -f "$current" "$probe_output"; return 1
+        fi
+        if ((reuse_path_rc==2)); then
+            CFIP_REUSE_FALLBACK_REASON=probe_evidence_invalid
+            CFIP_MEASUREMENT_EVIDENCE_INVALID=true
+            cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
+            rm -f "$current" "$probe_output"; return 1
+        fi
         CFIP_REUSE_FALLBACK_REASON=current_validation_failed
         cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
         cfip_reuse_write_event reuse-failure "$CFIP_REUSE_FALLBACK_REASON"
         declare -F cfip_operational_record_event >/dev/null 2>&1 && cfip_operational_record_event reuse-failure "$CFIP_REUSE_FALLBACK_REASON" validation_failure
         rm -f "$current" "$probe_output"; return 1
+    fi
+    if declare -F cfip_probe_records_path_blocked >/dev/null 2>&1 && ! cfip_probe_records_path_blocked "$probe_output"; then
+        local reuse_success_path_rc=$?
+        if ((reuse_success_path_rc==2)); then
+            CFIP_REUSE_FALLBACK_REASON=probe_evidence_invalid
+            CFIP_MEASUREMENT_EVIDENCE_INVALID=true
+            cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
+            rm -f "$current" "$probe_output"; return 1
+        fi
     fi
     if declare -F cfip_probe_records_path_blocked >/dev/null 2>&1 && cfip_probe_records_path_blocked "$probe_output"; then
         CFIP_REUSE_FALLBACK_REASON=measurement_path_intervention

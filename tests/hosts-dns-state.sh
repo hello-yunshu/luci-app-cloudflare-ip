@@ -83,6 +83,12 @@ cfip_hosts_dns_refresh "$TMP/bindings.json" '[]' || fail 'DNS match probe failed
 [[ "$CFIP_HOSTS_DNS_STATE" == verified ]] || fail "double-stack match was $CFIP_HOSTS_DNS_STATE"
 [[ "$CFIP_HOSTS_DNS_CHECKED" == 1 && "$CFIP_HOSTS_DNS_TOTAL" == 1 && -n "$CFIP_HOSTS_DNS_CHECKED_AT" ]] || fail 'DNS scope not recorded'
 
+# A direct caller under errexit must survive rows whose last address belongs to
+# the other family. An `|| fail` wrapper suppresses errexit inside the callee
+# and can hide the filter pipeline's non-zero status.
+cfip_hosts_dns_verify "$TMP/bindings.json" '[]'
+[[ "$CFIP_HOSTS_DNS_STATE" == verified ]] || fail "direct double-stack verify was $CFIP_HOSTS_DNS_STATE"
+
 DNS_TEST_A='203.0.113.9'
 export DNS_TEST_A
 CFIP_HOSTS_DNS_STATE=""

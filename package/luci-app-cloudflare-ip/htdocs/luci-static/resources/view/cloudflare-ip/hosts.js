@@ -61,6 +61,35 @@ function normalized(name) {
 	return String(name == null ? '' : name).trim().toLowerCase().replace(/\.$/, '');
 }
 
+function confirmedBindings(result) {
+	function valid(rows) {
+		if (!Array.isArray(rows))
+			return null;
+		for (var i = 0; i < rows.length; i++) {
+			var row = rows[i];
+			if (!row || typeof row.domain !== 'string' || !row.domain.trim() ||
+					(typeof row.count !== 'string' && typeof row.count !== 'number') ||
+					String(row.count) === '')
+				return null;
+		}
+		return rows;
+	}
+	var explicit = valid(result.committedBindings);
+	if (explicit)
+		return explicit;
+	var readback = result.configReadback;
+	if (Array.isArray(readback))
+		return valid(readback);
+	if (readback && typeof readback === 'object') {
+		if (readback.ok === true || readback.confirmed === true || readback.success === true)
+			return valid(readback.bindings);
+	}
+	else if (readback === true || readback === 'confirmed' || readback === 'verified' || readback === 'ok') {
+		return valid(result.bindings);
+	}
+	return null;
+}
+
 function label(text, tone) {
 	return E('span', { 'class': 'label' + (tone ? ' ' + tone : '') }, text);
 }
@@ -162,7 +191,13 @@ function renderStatus(status, enabled) {
 
 	/* 2/3 is the sampled coverage, not "one of three failed". Only a backend
 	 * sample count may produce this text. */
-	if (Number(state.dnsCheckedDomains) > 0 && Number(state.dnsTotalDomains) > 0)
+	var dnsCurrent = state.mappedKnown === true &&
+		(!state.dnsMappingFingerprint || state.dnsMappingFingerprint === state.mappingFingerprint);
+	if (!dnsCurrent) {
+		dns = dnsState('unchecked');
+		dnsValue = [ label(dns[0], dns[1]) ];
+	}
+	else if (Number(state.dnsCheckedDomains) > 0 && Number(state.dnsTotalDomains) > 0)
 		dnsValue.push(E('span', {}, _('%s/%s domains sampled').format(state.dnsCheckedDomains, state.dnsTotalDomains)));
 
 	if (state.mappedKnown === false)
@@ -195,23 +230,23 @@ function renderStatus(status, enabled) {
 		section.appendChild(E('p', { 'class': 'alert-message important' }, _('The update failed and rollback could not be verified. Do not assume the file is unchanged; inspect it and the retained recovery journal before retrying.')));
 	if (state.state === 'failed')
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The Hosts application failed. The verified optimization result and saved domain list were kept; this is not a candidate-quality failure. Inspect the error before retrying.')));
-	if (state.dnsState === 'mismatch')
+	if (dnsCurrent && state.dnsState === 'mismatch')
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The local DNS response does not match the CFI-managed mappings. The Hosts entries were kept; check whether the active DNS service reads /etc/hosts.')));
-	else if (state.dnsState === 'unverified' && state.state !== 'disabled')
+	else if (dnsCurrent && state.dnsState === 'unverified' && state.state !== 'disabled')
 		section.appendChild(E('p', {}, _('The file update does not confirm that clients use this Hosts data. DNS may be served by another resolver, cached, or rewritten by a local DNS chain.')));
 
 	/* Scope disclaimers are reference material, so they fold away. Risk
 	 * statements above stay visible. */
 	var details = [];
-	if (state.dnsCheckedAt && (!state.dnsMappingFingerprint || state.dnsMappingFingerprint === state.mappingFingerprint))
+	if (state.dnsCheckedAt && dnsCurrent)
 		details.push(E('p', {}, _('Last DNS check: %s').format(formatTime(state.dnsCheckedAt))));
 	else if (state.dnsCheckedAt)
 		details.push(E('p', {}, _('The previous DNS sample belongs to a different mapping and is not current for the addresses shown now.')));
 	if (state.lastSuccessAt)
 		details.push(E('p', {}, _('Last successful Hosts write/synchronization: %s').format(formatTime(state.lastSuccessAt))));
-	if (Number(state.dnsUnmappedDomains) > 0)
+	if (dnsCurrent && Number(state.dnsUnmappedDomains) > 0)
 		details.push(E('p', {}, _('%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked.').format(state.dnsUnmappedDomains)));
-	if (Number(state.dnsCheckedDomains) > Number(state.dnsCompletedDomains))
+	if (dnsCurrent && Number(state.dnsCheckedDomains) > Number(state.dnsCompletedDomains))
 		details.push(E('p', {}, _('%s sampled domain(s) did not complete every expected A/AAAA comparison, so this is not a verified pass.').format(Number(state.dnsCheckedDomains) - Number(state.dnsCompletedDomains))));
 	if (state.ips && state.ips.length) {
 		var hasV4 = false, hasV6 = false;
@@ -273,6 +308,7 @@ return view.extend({
 		});
 		var actual = (status.mappings || []).map(function(row) { return { ip: row.ip, domain: row.domain }; });
 		var mappingsKnown = status.mappedKnown === true;
+		var configUnconfirmed = false;
 		var busy = false;
 
 		var statusNode = renderStatus(status, enabled);
@@ -318,8 +354,10 @@ return view.extend({
 			notice.replaceChildren(E('p', { 'class': 'alert-message ' + (warn ? 'warning' : 'info') }, message));
 		}
 		function refreshSync() {
-			syncButton.disabled = busy || isDirty() || !enabled || status.canSync !== true;
-			if (isDirty())
+			syncButton.disabled = busy || isDirty() || configUnconfirmed || !enabled || status.canSync !== true;
+			if (configUnconfirmed)
+				syncHint.textContent = _('Reload the page and confirm the saved Hosts configuration before synchronizing.');
+			else if (isDirty())
 				syncHint.textContent = _('Save changes before synchronizing the current result.');
 			else if (!enabled)
 				syncHint.textContent = _('Enable Hosts in Basic Settings before synchronizing.');
@@ -366,30 +404,43 @@ return view.extend({
 			}
 			var children = [];
 			var meta = [];
+			var conflict = (status.conflicts || []).some(function(domain) { return normalized(domain) === name; });
+			var sameSaved = savedRow && normalized(savedRow.domain) === name && !changed;
+			var requested = sameSaved ? String(savedRow.count) : '';
+			var numericRequest = /^[1-9][0-9]*$/.test(requested) ? Number(requested) : null;
+			var insufficient = numericRequest !== null && ips.length < numericRequest;
 			if (!mappingsKnown) {
 				meta.push(label(_('Mappings unreadable'), 'warning'));
+				if (status.state === 'failed')
+					meta.push(label(_('Application state unknown'), 'warning'));
+			}
+			else if (status.state === 'failed') {
+				meta.push(label(_('Application failed'), 'warning'));
+				if (ips.length)
+					meta.push(E('span', {}, _('%s mapped').format(ips.length)));
+			}
+			else if (conflict) {
+				meta.push(label(_('External conflict'), 'warning'));
+				if (ips.length)
+					meta.push(E('span', {}, _('%s mapped').format(ips.length)));
 			}
 			else if (!ips.length) {
 				meta.push(label(_('Not mapped'), ''));
 			}
 			else {
-				meta.push(E('span', {}, _('%s mapped').format(ips.length)));
-				if (savedRow && normalized(savedRow.domain) === name && !changed) {
-					if (savedRow.count !== 'all' && /^[1-9][0-9]*$/.test(String(savedRow.count)) && ips.length < Math.min(Number(savedRow.count), ceiling))
-						meta.push(label(_('Insufficient IPs'), 'warning'));
-					else if (status.state === 'failed')
-						meta.push(label(_('Application failed'), 'warning'));
-					else if (status.state === 'conflict' && (status.conflicts || []).indexOf(name) >= 0)
-						meta.push(label(_('External conflict'), 'warning'));
-					else
-						meta.push(label(_('Written'), 'success'));
-				}
+				meta.push(E('span', {}, numericRequest !== null && insufficient
+					? _('%s/%s mapped').format(ips.length, requested)
+					: _('%s mapped').format(ips.length)));
+				if (sameSaved && insufficient)
+					meta.push(label(_('Insufficient IPs'), 'warning'));
+				else if (sameSaved)
+					meta.push(label(_('Written'), 'success'));
 			}
 			if (changed)
 				meta.push(label(_('Pending changes'), ''));
 			if (row.invalid || (savedRow && savedRow.count === ''))
 				meta.push(label(_('Saved value needs correction'), 'warning'));
-			if (/^[1-9][0-9]{3,9}$/.test(String(row.count)) && Number(row.count) > ceiling)
+			if (/^[1-9][0-9]+$/.test(String(row.count)) && Number(row.count) > ceiling)
 				children.push(E('div', { 'class': 'cbi-value-description' }, _('This historical request is %s, while Basic Settings currently retains %s IPs. The shared pool is never expanded silently; reduce this value or adjust IP Count deliberately.').format(row.count, ceiling)));
 			children.push(E('div', { 'class': 'cfi-hosts-row-meta' }, meta));
 			if (ips.length) {
@@ -522,38 +573,55 @@ return view.extend({
 			return callHostsConfigure(payload).then(function(result) {
 				if (!result || result.success !== true)
 					throw new Error(errorLabel((result && result.error) || 'unknown'));
-				// The backend normalizes case/trailing dots, deduplicates equal
-				// records and returns the bindings actually read back. Rebuild
-				// identities from that response rather than assuming the raw
-				// payload was persisted byte-for-byte.
-				var persisted = Array.isArray(result.bindings) ? result.bindings : payload;
-				saved = persisted.map(function(row) {
-					var original = draft.find(function(candidate) {
-						return normalized(candidate.domain) === normalized(row.domain);
+				// Status bindings describe the last operation or mapping
+				// snapshot, not necessarily the UCI transaction just
+				// completed. Accept only an explicit committed/readback list;
+				// otherwise force a fresh UCI read after the acknowledged save.
+				var committed = confirmedBindings(result);
+				var persistedPromise = committed ? Promise.resolve(committed) : Promise.resolve().then(function() {
+					if (typeof uci.unload === 'function')
+						uci.unload('cf_ip');
+					return uci.load('cf_ip');
+				}).then(function() {
+					return savedBindings().map(function(row) {
+						return { domain: row.domain, count: String(row.count), invalid: row.invalid, legacy: row.legacy };
 					});
-					var made = makeRow({ domain: row.domain, count: String(row.count) });
-					made.savedId = original ? original.savedId : made.id;
-					return made;
 				});
-				saved.forEach(function(row) { if (!row.savedId) row.savedId = row.id; });
-				draft = saved.map(function(row) {
-					var copy = makeRow(row);
-					copy.savedId = row.savedId;
-					return copy;
+				return persistedPromise.then(function(persisted) {
+					configUnconfirmed = false;
+					saved = persisted.map(function(row) {
+						var made = makeRow({ domain: row.domain, count: String(row.count), invalid: row.invalid, legacy: row.legacy });
+						made.savedId = made.id;
+						return made;
+					});
+					draft = saved.map(function(row) {
+						var copy = makeRow(row);
+						copy.savedId = row.savedId;
+						return copy;
+					});
+					applyStatus(result);
+					if (result.configurationSaved === true && result.configurationError)
+						notify(_('The Hosts configuration was saved, but applying it failed: %s').format(errorLabel(result.configurationError)), true);
+					else if (result.state === 'failed')
+						notify(_('The Hosts configuration was saved, but applying it failed: %s').format(errorLabel(result.error)), true);
+					else if (result.state === 'conflict' || result.state === 'dns_mismatch')
+						notify(_('Hosts configuration saved with an application or DNS warning. Review the status above; existing external entries were preserved.'), true);
+					else if (result.state === 'waiting')
+						notify(_('Hosts configuration saved. The mappings will be written when a compatible result is available.'), false);
+					else
+						notify(_('Hosts configuration saved.'), false);
+				}).catch(function(readError) {
+					// The configure RPC already acknowledged success. Keep the
+					// submitted rows but do not call them a verified baseline
+					// or replace them with stale status bindings.
+					configUnconfirmed = true;
+					applyStatus(result);
+					notify(_('The Hosts configuration may have been saved, but its saved list could not be read back (%s). The submitted rows remain in the form; reload the page and confirm them before saving or deleting again.').format((readError && readError.message) || readError || _('RPC failure')), true);
 				});
-				applyStatus(result);
-				if (result.configurationSaved === true && result.configurationError)
-					notify(_('The Hosts configuration was saved, but applying it failed: %s').format(errorLabel(result.configurationError)), true);
-				else if (result.state === 'failed')
-					notify(_('The Hosts configuration was saved, but applying it failed: %s').format(errorLabel(result.error)), true);
-				else if (result.state === 'conflict' || result.state === 'dns_mismatch')
-					notify(_('Hosts configuration saved with an application or DNS warning. Review the status above; existing external entries were preserved.'), true);
-				else if (result.state === 'waiting')
-					notify(_('Hosts configuration saved. The mappings will be written when a compatible result is available.'), false);
-				else
-					notify(_('Hosts configuration saved.'), false);
 			}).catch(function(error) {
-				notify(_('Unable to save the Hosts configuration: %s').format(error.message || errorLabel('unknown')), true);
+				var code = error && (error.error || error.code);
+				var detail = code ? errorLabel(code) : ((error && error.message) || errorLabel('unknown'));
+				notify(_('Unable to save the Hosts configuration: %s').format(detail), true);
 				return refreshStatus();
 			}).finally(function() { setBusy(false); });
 		}
