@@ -34,7 +34,10 @@ class Node {
     }
   }
   addEventListener(type, fn) { (this.listeners ||= {})[type] = fn; }
+  hasAttribute(key) { return Object.prototype.hasOwnProperty.call(this.attrs, key); }
+  getAttribute(key) { return this.hasAttribute(key) ? this.attrs[key] : null; }
   setAttribute(key, value) { this.attrs[key] = value; }
+  removeAttribute(key) { delete this.attrs[key]; }
   focus() {}
   querySelectorAll(selector) {
     const out = [];
@@ -50,7 +53,9 @@ class Node {
 }
 global.E = (tag, attrs, children) => new Node(tag, attrs, children);
 global._ = s => s;
-global.document = { getElementById: () => null, querySelectorAll: () => [], head: new Node('head') };
+const footerActions = [];
+global.document = { getElementById: () => null, querySelectorAll: selector =>
+  selector === '#view .cbi-page-actions button' ? footerActions : [], head: new Node('head') };
 global.window = {};
 
 const utils = { loadSharedCSS(){}, renderWithFooter: x => x, FOOTER_OPTIONS: {} };
@@ -120,12 +125,13 @@ function assertDirty(rootNode, index = 0) {
 
 async function setup(options = {}) {
   const bindings = options.bindings || INITIAL.slice();
-  const staged = {
+  const staged = options.uciState || {
     'cf_ip.hosts.enabled': Object.prototype.hasOwnProperty.call(options, 'enabled') ? options.enabled : '1',
     'cf_ip.main.ip_count': String(options.ceiling || 4),
     'cf_ip.hosts.binding': bindings.slice()
   };
-  const mappings = options.mappings || bindings.map((entry, index) => {
+  const initialBindings = staged['cf_ip.hosts.binding'] || [];
+  const mappings = options.mappings || initialBindings.map((entry, index) => {
     const domain = entry.split('=')[0];
     return { domain, ip: `104.16.1.${index + 1}` };
   });
@@ -140,6 +146,13 @@ async function setup(options = {}) {
   let uciLoads = 0;
   let uciUnloads = 0;
   const calls = [];
+  function commitInput(input) {
+    const committed = normalizedInput(input);
+    staged['cf_ip.hosts.binding'] = committed.map(row => `${row.domain}=${row.count}`);
+    delete staged['cf_ip.hosts.domains'];
+    delete staged['cf_ip.hosts.ip_count'];
+    return committed;
+  }
   const uci = {
     load: async () => {
       uciLoads++;
@@ -162,25 +175,34 @@ async function setup(options = {}) {
         if (typeof configureReply === 'function') return configureReply(input);
         return configureReply || { ...statusReply, success: true, configurationSaved: true };
       }).then(reply => {
-        if (reply && reply.success === true && options.commit !== false) {
-          const committed = committedFromReply(reply) || normalizedInput(input);
-          staged['cf_ip.hosts.binding'] = committed.map(row => `${row.domain}=${row.count}`);
-          delete staged['cf_ip.hosts.domains'];
-          delete staged['cf_ip.hosts.ip_count'];
-        }
+        if (reply && reply.success === true && options.commit !== false)
+          commitInput(committedFromReply(reply) || input);
         return reply;
       });
     };
-    if (def.method === 'hosts-sync') return () => Promise.resolve(statusReply);
+    if (def.method === 'hosts-sync') return () => {
+      calls.push({ method: 'sync' });
+      return Promise.resolve(statusReply);
+    };
     return () => Promise.resolve({});
   }};
   const view = new Function('view','rpc','uci','ui','utils','E','_','document','window',source)(
     { extend: x => x }, rpc, uci, {}, utils, global.E, global._, global.document, global.window);
+  footerActions.length = 0;
+  const footerButtons = [
+    new Node('button', { 'class': 'cbi-button cbi-button-save' }, _('Save')),
+    new Node('button', { 'class': 'cbi-button cbi-button-reset' }, _('Reset'))
+  ];
+  footerActions.push(...footerButtons);
   const rootNode = await view.load().then(data => view.render(data));
   return {
-    root: rootNode, staged, calls,
+    root: rootNode, staged, uciState: staged, calls, footerButtons,
     save: () => view.__cfiHostsSaveApply(),
+    saveApply: ev => view.handleSaveApply(ev),
+    resetApply: ev => view.handleReset(ev),
     reset: () => view.__cfiHostsReset(),
+    sync: () => syncFor(rootNode).listeners.click(),
+    commitInput,
     setConfigure: reply => { configureReply = reply; },
     setStatus: reply => { statusReply = reply; },
     setStatusError: error => { statusError = error; },
@@ -329,6 +351,140 @@ async function setup(options = {}) {
     assert.equal(rows(h.root).length, 0, 'uncertain empty delete must not resurrect historical rows');
     assert.match(text(h.root), /reload the page and confirm them before saving or deleting again/i);
   }
+  // T4: an acknowledged commit with failed RPC readback must use a fresh UCI
+  // load, never stale status.bindings, to rebuild the saved/draft identity.
+  {
+    const h = await setup({
+      bindings: ['old-readback.cfi-gate.org=1'],
+      status: { canSync: true }
+    });
+    setName(rows(h.root)[0], 'fresh-uci.cfi-gate.org');
+    setCount(rows(h.root)[0], '2');
+    const oldMappings = [{ domain: 'old-readback.cfi-gate.org', ip: '104.16.9.9' }];
+    h.setConfigure(input => {
+      // This is the real UCI commit side effect. The RPC response below still
+      // has no confirmed bindings and must not be treated as a readback.
+      h.commitInput(input);
+      return {
+        success: true, configurationSaved: true,
+        configReadback: 'failed', committedBindings: null,
+        state: 'synced', mappedKnown: true, canSync: true,
+        bindings: [{ domain: 'stale-status.cfi-gate.org', count: '9' }],
+        mappings: oldMappings
+      };
+    });
+    await h.save();
+    assert.deepEqual(domains(h.root), ['fresh-uci.cfi-gate.org']);
+    assert.equal(selectFor(rows(h.root)[0]).value, '2');
+    assertClean(h.root, true);
+    assert.equal(h.uciUnloads(), 1, 'failed RPC readback must unload UCI before retrying');
+    assert.equal(h.uciLoads(), 2, 'failed RPC readback must force exactly one fresh UCI load');
+    assert.doesNotMatch(text(h.root), /could not be read back/);
+    assert.equal(h.footerButtons.every(button => button.disabled === false), true,
+      'successful UCI recovery must restore native save/reset');
+    const add = h.root.findAll(n => n.tag === 'button' && /Add domain/.test(text(n)))[0];
+    assert.equal(add.disabled, false, 'successful UCI recovery must restore add');
+    assert.equal(inputFor(rows(h.root)[0]).disabled, false);
+    assert.equal(selectFor(rows(h.root)[0]).disabled, false);
+    assert.equal(deleteFor(rows(h.root)[0]).disabled, false);
+    await h.sync();
+    assert.equal(h.calls.filter(call => call.method === 'sync').length, 1,
+      'recovered configuration may synchronize from a clean baseline');
+  }
+
+  // T4: if both RPC and fresh UCI readback fail, direct handlers and controls
+  // must all refuse operations that could overwrite the uncertain baseline.
+  {
+    const oldBindings = ['old-a.cfi-gate.org=1', 'old-b.cfi-gate.org=3'];
+    const oldMappings = oldBindings.map((entry, index) => ({
+      domain: entry.split('=')[0], ip: `104.16.20.${index + 1}`
+    }));
+    const h = await setup({
+      bindings: oldBindings,
+      status: { canSync: true, mappings: oldMappings }
+    });
+    setName(rows(h.root)[0], 'submitted-a.cfi-gate.org');
+    setCount(rows(h.root)[0], '2');
+    h.failReloadNext();
+    h.setConfigure(input => {
+      h.commitInput(input);
+      return {
+        success: true, configurationSaved: true,
+        configReadback: 'failed', committedBindings: null,
+        state: 'failed', error: 'hosts_replace_failed', configurationError: 'hosts_replace_failed',
+        mappedKnown: true, canSync: true,
+        bindings: [{ domain: 'stale-status.cfi-gate.org', count: '9' }],
+        mappings: oldMappings
+      };
+    });
+    await h.save();
+    const submitted = [
+      { domain: 'submitted-a.cfi-gate.org', count: '2' },
+      { domain: 'old-b.cfi-gate.org', count: '3' }
+    ];
+    assert.deepEqual(domains(h.root), submitted.map(row => row.domain),
+      'failed fresh UCI readback retains submitted rows');
+    assert.deepEqual(rows(h.root).map(row => selectFor(row).value), ['2', '3']);
+    assert.match(text(h.root), /could not be read back/);
+    assert.match(text(h.root), /reload the page and confirm them before saving or deleting again/i);
+    assert.match(text(h.root), /104\.16\.20\.1/, 'current mapping evidence remains visible');
+    assert.equal(syncFor(h.root).disabled, true);
+    assert.equal(h.footerButtons.every(button => button.disabled === true), true,
+      'native save and reset must be disabled while UCI is unconfirmed');
+    const add = h.root.findAll(n => n.tag === 'button' && /Add domain/.test(text(n)))[0];
+    assert.equal(add.disabled, true);
+    for (const row of rows(h.root)) {
+      assert.equal(inputFor(row).disabled, true, 'submitted text remains visible but not editable');
+      assert.equal(selectFor(row).disabled, true);
+      assert.equal(deleteFor(row).disabled, true);
+    }
+
+    // Invoke the actual listeners/handlers directly: disabled DOM properties
+    // alone must not be the safety boundary. Extra reload failures keep a
+    // buggy second save in the unconfirmed state instead of letting it recover.
+    const configureCalls = h.calls.filter(call => call.method === 'configure').length;
+    const syncCalls = h.calls.filter(call => call.method === 'sync').length;
+    h.failReloadNext();
+    await h.save();
+    h.failReloadNext();
+    await h.saveApply();
+    await h.reset();
+    await h.resetApply();
+    add.listeners.click();
+    deleteFor(rows(h.root)[0]).listeners.click();
+    await h.sync();
+    assert.equal(h.calls.filter(call => call.method === 'configure').length, configureCalls,
+      'direct save/save-apply handlers must not issue another configure RPC');
+    assert.equal(h.calls.filter(call => call.method === 'sync').length, syncCalls,
+      'direct sync handler must not issue another sync RPC');
+    assert.deepEqual(domains(h.root), submitted.map(row => row.domain),
+      'blocked reset/add/delete must not replace or mutate submitted rows');
+    assert.deepEqual(rows(h.root).map(row => selectFor(row).value), ['2', '3']);
+    assert.equal(rows(h.root).length, 2);
+    assert.equal(add.disabled, true);
+    assert.equal(syncFor(h.root).disabled, true);
+    assert.equal(h.footerButtons.every(button => button.disabled === true), true);
+    for (const row of rows(h.root)) {
+      assert.equal(inputFor(row).disabled, true);
+      assert.equal(selectFor(row).disabled, true);
+      assert.equal(deleteFor(row).disabled, true);
+    }
+
+    // A fresh page has no in-memory uncertainty: reload from the real UCI
+    // state committed by the backend, not from the old status/payload.
+    const refreshed = await setup({ uciState: h.uciState, status: { canSync: true } });
+    assert.deepEqual(domains(refreshed.root), submitted.map(row => row.domain));
+    assert.deepEqual(rows(refreshed.root).map(row => selectFor(row).value), ['2', '3']);
+    assertClean(refreshed.root, true);
+    assert.equal(refreshed.footerButtons.every(button => button.disabled === false), true);
+    assert.equal(inputFor(rows(refreshed.root)[0]).disabled, false);
+    assert.equal(selectFor(rows(refreshed.root)[0]).disabled, false);
+    assert.equal(deleteFor(rows(refreshed.root)[0]).disabled, false);
+    await refreshed.sync();
+    assert.equal(refreshed.calls.filter(call => call.method === 'sync').length, 1,
+      'refresh restores normal synchronization');
+  }
+
   {
     const h = await setup();
     setName(rows(h.root)[0], 'committed.cfi-gate.org');

@@ -122,7 +122,7 @@ printf '[]\n' >"$TMP/empty.json"
 CFIP_HOSTS_FILE="$TMP/stale-hosts" CFIP_HOSTS_OWNERSHIP_FILE="$TMP/stale.owner" \
     cfip_hosts_apply_config "$TMP/empty.json" true "$TMP/empty.json" "$TMP/empty-out-bindings.json" "$TMP/empty-selected.json" || fail 'empty cleanup failed'
 ! grep -Fq 'CFI MANAGED HOSTS' "$TMP/stale-hosts" || fail 'empty list kept the block'
-jq -e '.state=="waiting" and (.mappings|length)==0 and (.ips|length)==0' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'empty list left stale mappings'
+jq -e '.state=="waiting" and .applyState=="cleaned" and (.mappings|length)==0 and (.ips|length)==0' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'empty list left stale mappings or lost cleaned state'
 
 # F04: a failed stale prune must report failure, never a waiting success.
 printf '%s\n' '[{"domain":"api.cfi-gate.org","count":"1"}]' >"$TMP/prune-fail-bindings.json"

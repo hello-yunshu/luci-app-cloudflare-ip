@@ -109,6 +109,10 @@ printf '%s\n' '[null]' >"$TMP/invalid-record.json"
 expect_unknown "$TMP/invalid-record.json"
 printf '%s\n' '{"probes":{}}' >"$TMP/invalid-probes.json"
 expect_unknown "$TMP/invalid-probes.json"
+printf '%s\n' '[{"ip":"104.16.132.229","family":"ipv4"}]' >"$TMP/legacy-candidate.json"
+expect_clear "$TMP/legacy-candidate.json"
+printf '%s\n' '{"success":false,"errorClass":"timeout","curlExit":28}' >"$TMP/ordinary-timeout.json"
+expect_clear "$TMP/ordinary-timeout.json"
 
 # Narrow OUTPUT-rule diagnosis: relevant HTTPS REDIRECT blocks; PREROUTING,
 # other ports and unrelated chains are not treated as proof.
@@ -160,4 +164,253 @@ if CFIP_MEASUREMENT_NFT_FIXTURE='table ip nat {
     echo 'FAIL nft unrelated chain/rule was correlated' >&2; exit 1
 fi
 
-echo 'PASS measurement path evidence: match, mismatch, IPv6, legacy unavailable, aggregation, rule-local OUTPUT/custom-chain diagnosis and fail-closed file status'
+# R3: only definite exclusions may clear a rule. Address exclusion needs the
+# current candidate context; without it, and for source/unknown matches, the
+# rule remains possible intervention. These call the real parsers directly.
+RULE_CASE_FAILURES=0
+rule_case() {
+    local expected="$1" name="$2" kind="$3" fixture="$4" candidates="${5:-}" actual
+    if [[ "$kind" == iptables ]]; then
+        if CFIP_MEASUREMENT_CANDIDATE_IPS="$candidates" CFIP_MEASUREMENT_CANDIDATE_IP='' CFIP_MEASUREMENT_CANDIDATES='' \
+            CFIP_MEASUREMENT_CANDIDATES_FILE='' CFIP_PROBE_INPUT_FILE='' CFIP_INPUT_POOL_FILE='' CFIP_SELECTED_FILE='' CFIP_PROBED_FILE='' \
+            cfip_measurement_parse_iptables_nat <<<"$fixture"; then actual=0; else actual=$?; fi
+    else
+        if CFIP_MEASUREMENT_CANDIDATE_IPS="$candidates" CFIP_MEASUREMENT_CANDIDATE_IP='' CFIP_MEASUREMENT_CANDIDATES='' \
+            CFIP_MEASUREMENT_CANDIDATES_FILE='' CFIP_PROBE_INPUT_FILE='' CFIP_INPUT_POOL_FILE='' CFIP_SELECTED_FILE='' CFIP_PROBED_FILE='' \
+            cfip_measurement_parse_nft_ruleset <<<"$fixture"; then actual=0; else actual=$?; fi
+    fi
+    if [[ "$actual" -ne "$expected" ]]; then
+        echo "FAIL rule case $name: expected rc=$expected got rc=$actual" >&2
+        RULE_CASE_FAILURES=$((RULE_CASE_FAILURES+1))
+    else
+        printf 'ok rule case %s rc=%s\n' "$name" "$actual"
+    fi
+}
+
+rule_case 1 'iptables-negated-dport443' iptables \
+    '-A OUTPUT -p tcp ! --dport 443 -j REDIRECT --to-ports 7890'
+rule_case 0 'iptables-negated-dport80-still-https' iptables \
+    '-A OUTPUT -p tcp ! --dport 80 -j REDIRECT --to-ports 7890'
+rule_case 1 'iptables-icmp-redirect' iptables \
+    '-A OUTPUT -p icmp -j REDIRECT --to-ports 7890'
+rule_case 1 'iptables-negated-tcp' iptables \
+    '-A OUTPUT ! -p tcp --dport 443 -j REDIRECT --to-ports 7890'
+rule_case 0 'iptables-range-includes443' iptables \
+    '-A OUTPUT -p tcp --dport 400:450 -j REDIRECT --to-ports 7890'
+rule_case 1 'iptables-range-excludes443' iptables \
+    '-A OUTPUT -p tcp --dport 400:440 -j REDIRECT --to-ports 7890'
+rule_case 1 'iptables-cross-table-same-chain' iptables \
+    '*mangle
+:OUTPUT ACCEPT
+:CFI-SHARED -
+-A OUTPUT -p tcp --dport 443 -j CFI-SHARED
+COMMIT
+*nat
+:OUTPUT ACCEPT
+:CFI-SHARED -
+-A CFI-SHARED -p tcp --dport 443 -j REDIRECT --to-ports 7890
+COMMIT'
+rule_case 1 'iptables-destination-other-address' iptables \
+    '-A OUTPUT -p tcp --dport 443 -d 198.51.100.20 -j REDIRECT --to-ports 7890' \
+    '104.16.132.229'
+rule_case 1 'iptables-negated-destination-candidate' iptables \
+    '-A OUTPUT -p tcp --dport 443 ! -d 104.16.132.229 -j REDIRECT --to-ports 7890' \
+    '104.16.132.229'
+rule_case 1 'iptables-destination-other-cidr' iptables \
+    '-A OUTPUT -p tcp --dport 443 -d 198.51.100.0/24 -j REDIRECT --to-ports 7890' \
+    '104.16.132.229'
+rule_case 0 'iptables-destination-without-candidate-context' iptables \
+    '-A OUTPUT -p tcp --dport 443 -d 198.51.100.20 -j REDIRECT --to-ports 7890'
+rule_case 0 'iptables-destination-includes-one-candidate' iptables \
+    '-A OUTPUT -p tcp --dport 443 -d 104.16.132.0/24 -j REDIRECT --to-ports 7890' \
+    '104.16.132.229,198.51.100.20'
+rule_case 1 'iptables-unrelated-v4-destination-with-v6-candidate' iptables \
+    '-A OUTPUT -p tcp --dport 443 -d 198.51.100.20 -j REDIRECT --to-ports 7890' \
+    '104.16.132.229,2400:cb00::1'
+rule_case 0 'iptables-source-is-not-candidate-destination' iptables \
+    '-A OUTPUT -p tcp --dport 443 -s 198.51.100.20 -j REDIRECT --to-ports 7890' \
+    '104.16.132.229'
+rule_case 0 'iptables-related-output-redirect' iptables \
+    '-A OUTPUT -p tcp --dport 443 -j REDIRECT --to-ports 7890'
+rule_case 1 'iptables-ipv6-only-candidate-not-in-ip4-nat' iptables \
+    '-A OUTPUT -p tcp --dport 443 -d 2606:4700::/32 -j REDIRECT --to-ports 7890' \
+    '2400:cb00::1,2400:cb00::2'
+rule_case 0 'iptables-ipv6-destination-unknown-for-mixed-candidates' iptables \
+    '-A OUTPUT -p tcp --dport 443 -d 2606:4700::/32 -j REDIRECT --to-ports 7890' \
+    '104.16.132.229,2606:4700:1::1'
+rule_case 1 'iptables-destination-mac-no-safe-exclusion' iptables \
+    '-A OUTPUT -p tcp --dport 443 -d 104.16.132.229 -m mac --mac-source 00:11:22:33:44:55 -j REDIRECT --to-ports 7890' \
+    '198.51.100.20'
+rule_case 0 'iptables-destination-mac-unknown-stays-possible' iptables \
+    '-A OUTPUT -p tcp --dport 443 -d 104.16.132.229 -m mac --mac-source 00:11:22:33:44:55 -j REDIRECT --to-ports 7890' \
+    '104.16.132.229'
+
+rule_case 1 'nft-negated-dport443' nft \
+    'table ip nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport != 443 redirect to :7890;
+ }
+}'
+rule_case 0 'nft-negated-dport80-still-https' nft \
+    'table ip nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport != 80 redirect to :7890;
+ }
+}'
+rule_case 0 'nft-range-includes443' nft \
+    'table ip nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport 400-450 redirect to :7890;
+ }
+}'
+rule_case 1 'nft-range-excludes443' nft \
+    'table ip nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport 400-440 redirect to :7890;
+ }
+}'
+rule_case 1 'nft-cross-family-same-chain' nft \
+    'table ip nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport 443 jump cfi-shared
+ }
+ chain cfi-shared {
+  tcp dport 443 accept;
+ }
+}
+table ip6 nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport 443 accept;
+ }
+ chain cfi-shared {
+  tcp dport 443 redirect to :7890;
+ }
+}'
+rule_case 1 'nft-cross-table-same-chain' nft \
+    'table ip nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport 443 jump cfi-shared
+ }
+ chain cfi-shared {
+  tcp dport 443 accept;
+ }
+}
+table ip other {
+ chain cfi-shared {
+  tcp dport 443 redirect to :7890;
+ }
+}'
+rule_case 1 'nft-destination-other-address' nft \
+    'table ip nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport 443 ip daddr 198.51.100.20 redirect to :7890;
+ }
+}' \
+    '104.16.132.229'
+rule_case 1 'nft-negated-destination-candidate' nft \
+    'table ip nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport 443 ip daddr != 104.16.132.229 redirect to :7890;
+ }
+}' \
+    '104.16.132.229'
+rule_case 0 'nft-destination-without-candidate-context' nft \
+    'table ip nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport 443 ip daddr 198.51.100.20 redirect to :7890;
+ }
+}'
+rule_case 0 'nft-source-is-not-candidate-destination' nft \
+    'table ip nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport 443 ip saddr 198.51.100.20 redirect to :7890;
+ }
+}' \
+    '104.16.132.229'
+rule_case 0 'nft-ipv6-destination-not-decoded-stays-possible' nft \
+    'table ip6 nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport 443 ip6 daddr 2606:4700::1111 redirect to :7890;
+ }
+}' \
+    '2400:cb00::1'
+rule_case 0 'nft-unknown-named-address-set' nft \
+    'table ip nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport 443 ip daddr @cfi_bypass redirect to :7890;
+ }
+}' \
+    '104.16.132.229'
+rule_case 0 'nft-destination-set-with-unknown-range' nft \
+    'table ip nat {
+ chain output {
+  type nat hook output priority -100;
+  tcp dport 443 ip daddr { 198.51.100.20, 104.16.132.1-104.16.132.254 } redirect to :7890;
+ }
+}' \
+    '104.16.132.229'
+rule_case 1 'iptables-equals-form-unrelated-port' iptables \
+    '-A OUTPUT -p tcp --dport=80 -j REDIRECT --to-ports 7890'
+
+# Candidate files permit exclusion only for a complete, definitely unrelated
+# set. Partial/corrupt context always remains possible.
+printf '%s\n' 'not json' >"$TMP/bad-candidates.json"
+printf '%s\n' '[{"ip":"104.16.132.229"}]' >"$TMP/other-candidates.json"
+printf '%s\n' '[{"ip":"104.16.132.229"},{"ip":"198.51.100.20"}]' >"$TMP/mixed-candidates.json"
+for context_spec in valid-other:1 valid-mixed:0 bad-json:0 missing-file:0 incomplete-record:0; do
+    context_kind="${context_spec%:*}"; expected="${context_spec##*:}"
+    case "$context_kind" in
+        valid-other) candidate_file="$TMP/other-candidates.json" ;;
+        valid-mixed) candidate_file="$TMP/mixed-candidates.json" ;;
+        bad-json) candidate_file="$TMP/bad-candidates.json" ;;
+        missing-file) candidate_file="$TMP/does-not-exist.json" ;;
+        incomplete-record) printf '%s\n' '[{"ip":"104.16.132.229"},{"family":"ipv4"}]' >"$TMP/incomplete-candidates.json"; candidate_file="$TMP/incomplete-candidates.json" ;;
+    esac
+    if CFIP_MEASUREMENT_CANDIDATE_IPS='' CFIP_MEASUREMENT_CANDIDATE_IP='' CFIP_MEASUREMENT_CANDIDATES='' \
+        CFIP_MEASUREMENT_CANDIDATES_FILE="$candidate_file" CFIP_PROBE_INPUT_FILE='' CFIP_INPUT_POOL_FILE='' \
+        CFIP_SELECTED_FILE='' CFIP_PROBED_FILE='' cfip_measurement_parse_iptables_nat <<< \
+        '-A OUTPUT -p tcp --dport 443 -d 198.51.100.20 -j REDIRECT --to-ports 7890'; then actual=0; else actual=$?; fi
+    if [[ "$actual" -eq "$expected" ]]; then
+        printf 'ok candidate-context-%s rc=%s\n' "$context_kind" "$actual"
+    else
+        echo "FAIL candidate-context-$context_kind expected rc=$expected got rc=$actual" >&2
+        RULE_CASE_FAILURES=$((RULE_CASE_FAILURES+1))
+    fi
+done
+
+# Missing tools are not evidence; a tool that exists but cannot provide the
+# inventory is unknown (2), not a clean bill of health.
+if PATH=/nonexistent /bin/bash -c 'source "$1"; cfip_measurement_path_rule_suspected' _ \
+    "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/observe.sh"; then
+    echo 'FAIL missing rule tools reported intervention' >&2; exit 1
+else
+    tool_missing_rc=$?
+    [[ "$tool_missing_rc" -eq 1 ]] || { echo "FAIL missing rule tools rc=$tool_missing_rc" >&2; exit 1; }
+fi
+if bash -c 'source "$1"; nft(){ return 1; }; iptables-save(){ return 1; }; cfip_measurement_path_rule_suspected' _ \
+    "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/observe.sh"; then
+    echo 'FAIL unreadable rule inventory reported intervention instead of unknown' >&2; exit 1
+else
+    inventory_rc=$?
+    [[ "$inventory_rc" -eq 2 ]] || { echo "FAIL unreadable rule inventory rc=$inventory_rc (expected 2)" >&2; exit 1; }
+fi
+
+if [[ "$RULE_CASE_FAILURES" -ne 0 ]]; then
+    echo "FAIL $RULE_CASE_FAILURES R3 rule parser cases" >&2
+    exit 1
+fi
+
+echo 'PASS measurement path evidence: match, mismatch, IPv6, legacy unavailable, aggregation, scoped rule parsing and fail-closed file status'

@@ -94,6 +94,8 @@ jobs:
           bash tests/hosts-result-publish.sh
           bash tests/hosts-regressions.sh
           bash tests/hosts-config-safety.sh
+          bash tests/hosts-configure-readback.sh
+          bash tests/hosts-apply-state.sh
           bash tests/measurement-path-evidence.sh
           bash tests/rill-observation-path-censor.sh
           bash tests/hosts-real-uci.sh

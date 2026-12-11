@@ -152,7 +152,11 @@ function writeState(state) {
 	case 'waiting':  return [ _('Waiting for result'), 'warning' ];
 	case 'verified': return [ _('Written'), 'success' ];
 	case 'synced':   return [ _('Written'), 'success' ];
-	case 'conflict': return [ _('Partial: conflicts'), 'warning' ];
+	case 'applied':  return [ _('Written'), 'success' ];
+	case 'partial':  return [ _('Partial: some domains not applied'), 'warning' ];
+	case 'conflict': return [ _('Not applied: external conflicts'), 'warning' ];
+	case 'cleaned':  return [ _('Managed mappings removed'), 'success' ];
+	case 'no_targets': return [ _('No mappings applied'), 'warning' ];
 	case 'dns_mismatch': return [ _('Written; DNS differs'), 'warning' ];
 	default:         return [ _('Unknown'), '' ];
 	}
@@ -185,7 +189,7 @@ function renderStatus(status, enabled) {
 		return section;
 	}
 
-	var written = writeState(state.state);
+	var written = writeState(state.applyState || state.state);
 	var dns = dnsState(state.dnsState);
 	var dnsValue = [ label(dns[0], dns[1]) ];
 
@@ -353,8 +357,26 @@ return view.extend({
 		function notify(message, warn) {
 			notice.replaceChildren(E('p', { 'class': 'alert-message ' + (warn ? 'warning' : 'info') }, message));
 		}
+		function refreshControls() {
+			var locked = busy || configUnconfirmed;
+			Array.prototype.forEach.call(tbody.querySelectorAll('input, select, button'), function(node) { node.disabled = locked; });
+			addButton.disabled = locked;
+			nativeActionButtons().forEach(function(button) {
+				var key = 'data-cfi-original-disabled';
+				if (locked) {
+					if (!button.hasAttribute(key))
+						button.setAttribute(key, button.disabled ? '1' : '0');
+					button.disabled = true;
+				}
+				else if (button.hasAttribute(key)) {
+					button.disabled = button.getAttribute(key) === '1';
+					button.removeAttribute(key);
+				}
+			});
+			refreshSync();
+		}
 		function refreshSync() {
-			syncButton.disabled = busy || isDirty() || configUnconfirmed || !enabled || status.canSync !== true;
+			syncButton.disabled = busy || configUnconfirmed || isDirty() || !enabled || status.canSync !== true;
 			if (configUnconfirmed)
 				syncHint.textContent = _('Reload the page and confirm the saved Hosts configuration before synchronizing.');
 			else if (isDirty())
@@ -481,18 +503,22 @@ return view.extend({
 				var remove = E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-remove' }, _('Delete'));
 				remove.setAttribute('aria-label', _('Delete domain %s').format(row.domain || (index + 1)));
 				nameInput.addEventListener('input', function() {
+					if (busy || configUnconfirmed)
+						return;
 					row.domain = nameInput.value;
 					remove.setAttribute('aria-label', _('Delete domain %s').format(row.domain || (index + 1)));
 					renderMapping(row, index, mapped);
 					refreshSync();
 				});
 				countInput.addEventListener('change', function() {
+					if (busy || configUnconfirmed)
+						return;
 					row.count = countInput.value;
 					renderMapping(row, index, mapped);
 					refreshSync();
 				});
 				remove.addEventListener('click', function() {
-					if (busy)
+					if (busy || configUnconfirmed)
 						return;
 					draft.splice(index, 1);
 					renderRows();
@@ -508,7 +534,7 @@ return view.extend({
 			});
 		}
 		function addRow() {
-			if (busy)
+			if (busy || configUnconfirmed)
 				return;
 			draft.push({ domain: '', count: '1' });
 			renderRows();
@@ -522,21 +548,7 @@ return view.extend({
 		}
 		function setBusy(value) {
 			busy = value;
-			Array.prototype.forEach.call(tbody.querySelectorAll('input, select, button'), function(node) { node.disabled = value; });
-			addButton.disabled = value;
-			nativeActionButtons().forEach(function(button) {
-				var key = 'data-cfi-original-disabled';
-				if (value) {
-					if (!button.hasAttribute(key))
-						button.setAttribute(key, button.disabled ? '1' : '0');
-					button.disabled = true;
-				}
-				else if (button.hasAttribute(key)) {
-					button.disabled = button.getAttribute(key) === '1';
-					button.removeAttribute(key);
-				}
-			});
-			refreshSync();
+			refreshControls();
 		}
 		function applyStatus(next) {
 			status = next || {};
@@ -547,7 +559,7 @@ return view.extend({
 			statusNode = replacement;
 			renderRows();
 			refreshRaw();
-			refreshSync();
+			refreshControls();
 		}
 		function refreshStatus() {
 			return callHostsStatus().then(function(next) { applyStatus(next); }).catch(function(error) {
@@ -564,6 +576,10 @@ return view.extend({
 		function save() {
 			if (busy)
 				return Promise.resolve();
+			if (configUnconfirmed) {
+				notify(_('The saved Hosts configuration is unconfirmed. Reload the page and read it from UCI before saving again.'), true);
+				return Promise.resolve();
+			}
 			var payload = collect();
 			if (draft.length && payload.some(function(row) { return !row.domain; })) {
 				notify(_('Enter a domain in every remaining row, or delete the rows explicitly before saving. Deleting all rows removes only CFI-managed mappings.'), true);
@@ -628,6 +644,10 @@ return view.extend({
 		function reset() {
 			if (busy)
 				return Promise.resolve();
+			if (configUnconfirmed) {
+				notify(_('The saved Hosts configuration is unconfirmed. Reload the page before resetting the submitted rows.'), true);
+				return Promise.resolve();
+			}
 			draft = saved.map(function(row) {
 				var copy = makeRow(row);
 				copy.savedId = row.savedId;
@@ -639,7 +659,13 @@ return view.extend({
 			return Promise.resolve();
 		}
 		function sync() {
-			if (busy || syncButton.disabled)
+			if (busy)
+				return Promise.resolve();
+			if (configUnconfirmed) {
+				notify(_('Reload the page and confirm the saved Hosts configuration before synchronizing.'), true);
+				return Promise.resolve();
+			}
+			if (syncButton.disabled)
 				return Promise.resolve();
 			if (isDirty()) {
 				notify(_('Save the domain list before synchronizing the current result.'), true);

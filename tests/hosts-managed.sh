@@ -56,7 +56,7 @@ cfip_hosts_result_is_current() { return 1; }
 printf '[]\n' >"$TMP/no-result.json"
 cfip_hosts_apply_config "$TMP/bindings-one.json" true "$TMP/no-result.json" "$TMP/stale-bindings.json" "$TMP/stale-selected.json"
 [[ "$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" == "$first" ]]
-jq -e '.state=="waiting" and .mappingStale==true and .mappings[0].domain=="api.cfi-gate.org"' "$CFIP_HOSTS_STATUS_FILE" >/dev/null
+jq -e '.state=="waiting" and .applyState=="waiting" and .mappingStale==true and .mappings[0].domain=="api.cfi-gate.org"' "$CFIP_HOSTS_STATUS_FILE" >/dev/null
 cfip_hosts_update_file "$TMP/bindings-one.json" "$TMP/selected.json"
 [[ "$CFIP_HOSTS_FILE_CHANGED" == false ]]
 [[ "$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" == "$first" ]]
@@ -67,7 +67,7 @@ CFIP_HOSTS_OWNERSHIP_FILE="$TMP/disable-hosts.owner"
 cfip_hosts_update_file "$TMP/bindings-one.json" "$TMP/selected.json"
 printf '[]\n' >"$TMP/disable-empty.json"
 cfip_hosts_apply_config "$TMP/disable-empty.json" false "$TMP/disable-empty.json" "$TMP/disable-bindings.json" "$TMP/disable-selected.json"
-[[ "$(jq -r '.state' "$CFIP_HOSTS_STATUS_FILE")" == disabled ]]
+jq -e '.state=="disabled" and .applyState=="disabled" and .recoveryState=="not_required" and .fileChanged==true' "$CFIP_HOSTS_STATUS_FILE" >/dev/null
 ! grep -Fq 'CFI MANAGED HOSTS' "$CFIP_HOSTS_FILE"
 grep -Fqx '192.0.2.44 manual.cfi-gate.org alias.cfi-gate.org' "$CFIP_HOSTS_FILE"
 CFIP_HOSTS_FILE="$TMP/hosts"

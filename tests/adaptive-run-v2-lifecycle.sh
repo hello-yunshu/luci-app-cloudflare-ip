@@ -167,4 +167,145 @@ test ! -e "$TMP/hosts-published"
 test ! -e "$TMP/lan-published"
 jq -e '.reason=="measurement_path_intervention" and .snapshotSaved==false' "$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)/transaction.json" >/dev/null
 
+# R3 T3: Full and Reuse must classify the same Hosts operation identically.
+# The publication double only replaces the file/DNS boundary; all classification,
+# transaction, CLI and Adaptive annotation code under test remains real.
+CFIP_ADAPTIVE_AUDIT_INTERVAL=1
+CFIP_REUSE_ENABLED=false
+t3_mode=full
+t3_expected_state=""
+t3_expected_applied=""
+t3_expected_recovery=""
+t3_expected_result=""
+t3_expected_txn_success=""
+t3_scenario=""
+cfip_hosts_publish_final() {
+    CFIP_HOSTS_SNAPSHOT_SAVED=true
+    CFIP_HOSTS_APPLY_RC="${T3_APPLY_RC:-0}"
+    CFIP_HOSTS_APPLY_WARNING="${T3_WARNING:-}"
+    if [[ "$CFIP_HOSTS_APPLY_RC" != 0 && -z "$CFIP_HOSTS_APPLY_WARNING" ]]; then
+        CFIP_HOSTS_APPLY_WARNING="${T3_ERROR:-hosts_apply_failed}"
+    fi
+    CFIP_HOSTS_RECOVERY_STATE="${T3_RECOVERY:-}"
+    if [[ -z "$CFIP_HOSTS_RECOVERY_STATE" ]]; then
+        if [[ "${CFIP_HOSTS_ENABLED:-false}" == true ]]; then CFIP_HOSTS_RECOVERY_STATE=not_required
+        else CFIP_HOSTS_RECOVERY_STATE=not_attempted; fi
+    fi
+    CFIP_HOSTS_FILE_ROLLED_BACK="${T3_ROLLED_BACK:-false}"
+    CFIP_HOSTS_FILE_CHANGED="${T3_FILE_CHANGED:-false}"
+    CFIP_HOSTS_ERROR="${T3_ERROR:-}"
+    CFIP_HOSTS_OPERATION_STATE="${T3_OPERATION:-current}"
+    CFIP_HOSTS_BINDING_COUNT="${T3_BINDINGS:-1}"
+    CFIP_HOSTS_CONFLICT_COUNT="${T3_CONFLICTS:-0}"
+    CFIP_HOSTS_ALLOWED_COUNT="${T3_ALLOWED:-1}"
+    CFIP_HOSTS_PLANNED_DOMAIN_COUNT="${T3_COVERED:-1}"
+    CFIP_HOSTS_DNS_STATE="${T3_DNS:-verified}"
+    return 0
+}
+assert_t3_record() {
+    local run_dir="$1" label="$2" evidence_match=0
+    jq -es --arg state "$t3_expected_state" --argjson applied "$t3_expected_applied" \
+        --arg recovery "$t3_expected_recovery" --arg result "$t3_expected_result" \
+        'last | .success==true and .hostsSaved==true and .hostsApplyState==$state
+         and .hostsApplied==$applied and .recoveryState==$recovery
+         and .last_result==$result' <<<"$t3_output" >/dev/null || {
+        echo "FAIL T3 $label expected state=$t3_expected_state applied=$t3_expected_applied result=$t3_expected_result; CLI: $t3_output" >&2; return 1; }
+    jq -e --arg state "$t3_expected_state" --arg recovery "$t3_expected_recovery" \
+        --argjson success "$t3_expected_txn_success" \
+        '.snapshotSaved==true and .hostsApplyState==$state
+         and .recoveryState==$recovery and .success==$success' \
+        "$run_dir/transaction.json" >/dev/null || {
+        echo "FAIL T3 $label transaction: $(cat "$run_dir/transaction.json")" >&2; return 1; }
+    if [[ "$t3_mode" == full && -s "$run_dir/adaptive-audit.json" ]] \
+        && jq -e '.fullAudit==true' "$run_dir/adaptive-audit.json" >/dev/null 2>&1; then
+        jq -e --arg state "$t3_expected_state" --arg recovery "$t3_expected_recovery" \
+            '.transactionApplied==true and .hostsApplyState==$state
+             and .hostsRecoveryState==$recovery' "$run_dir/adaptive-audit.json" >/dev/null || {
+            echo "FAIL T3 $label audit: $(cat "$run_dir/adaptive-audit.json")" >&2; return 1; }
+        jq -e --arg state "$t3_expected_state" --arg recovery "$t3_expected_recovery" \
+            '.[-1].hostsApplyState==$state and .[-1].hostsRecoveryState==$recovery' \
+            "$CFIP_STATUS_DIR/adaptive-measurement-evidence.json" >/dev/null || {
+            echo "FAIL T3 $label persisted Adaptive evidence lacks $t3_expected_state/$t3_expected_recovery" >&2; return 1; }
+    fi
+}
+run_t3_scenario() {
+    local mode="$1" scenario="$2"
+    t3_mode="$mode"; t3_scenario="$scenario"
+    unset T3_APPLY_RC T3_WARNING T3_RECOVERY T3_ROLLED_BACK T3_FILE_CHANGED T3_ERROR \
+        T3_OPERATION T3_BINDINGS T3_CONFLICTS T3_ALLOWED T3_COVERED T3_DNS
+    t3_expected_applied=false; t3_expected_recovery=not_required
+    t3_expected_result=success; t3_expected_txn_success=true
+    case "$scenario" in
+        disabled)
+            CFIP_TEST_FORCE_HOSTS=0; t3_expected_state=disabled; t3_expected_recovery=not_attempted ;;
+        empty-cleaned)
+            CFIP_TEST_FORCE_HOSTS=1; T3_OPERATION=empty; T3_BINDINGS=0; T3_ALLOWED=0; T3_COVERED=0
+            T3_FILE_CHANGED=true; t3_expected_state=cleaned ;;
+        empty-idempotent)
+            CFIP_TEST_FORCE_HOSTS=1; T3_OPERATION=empty; T3_BINDINGS=0; T3_ALLOWED=0; T3_COVERED=0
+            t3_expected_state=no_targets ;;
+        applied-idempotent)
+            CFIP_TEST_FORCE_HOSTS=1; t3_expected_state=applied; t3_expected_applied=true ;;
+        partial-conflict)
+            CFIP_TEST_FORCE_HOSTS=1; T3_BINDINGS=2; T3_CONFLICTS=1; T3_ALLOWED=1; T3_COVERED=1
+            T3_WARNING=external_conflict; t3_expected_state=partial; t3_expected_applied=true
+            t3_expected_result=warning ;;
+        all-conflict)
+            CFIP_TEST_FORCE_HOSTS=1; T3_BINDINGS=2; T3_CONFLICTS=2; T3_ALLOWED=0; T3_COVERED=0
+            T3_WARNING=external_conflict; t3_expected_state=conflict
+            t3_expected_txn_success=false; t3_expected_result=warning ;;
+        no-addresses)
+            CFIP_TEST_FORCE_HOSTS=1; T3_ALLOWED=1; T3_COVERED=0
+            t3_expected_state=no_targets; t3_expected_txn_success=false; t3_expected_result=warning ;;
+        stale-waiting)
+            CFIP_TEST_FORCE_HOSTS=1; T3_OPERATION=stale; T3_COVERED=1
+            t3_expected_state=waiting; t3_expected_txn_success=false; t3_expected_result=warning ;;
+        write-failed)
+            CFIP_TEST_FORCE_HOSTS=1; T3_APPLY_RC=1; T3_ERROR=hosts_replace_failed; T3_RECOVERY=unknown
+            t3_expected_state=failed; t3_expected_recovery=unknown
+            t3_expected_txn_success=false; t3_expected_result=warning ;;
+        rollback-verified)
+            CFIP_TEST_FORCE_HOSTS=1; T3_APPLY_RC=1; T3_ERROR=hosts_readback_failed
+            T3_RECOVERY=verified; T3_ROLLED_BACK=true
+            t3_expected_state=failed; t3_expected_recovery=verified
+            t3_expected_txn_success=false; t3_expected_result=warning ;;
+        rollback-failed)
+            CFIP_TEST_FORCE_HOSTS=1; T3_APPLY_RC=1; T3_ERROR=rollback_failed; T3_RECOVERY=failed
+            t3_expected_state=failed; t3_expected_recovery=failed
+            t3_expected_txn_success=false; t3_expected_result=warning ;;
+        dns-mismatch)
+            CFIP_TEST_FORCE_HOSTS=1; T3_DNS=mismatch; T3_WARNING=dns_mismatch
+            t3_expected_state=applied; t3_expected_applied=true; t3_expected_result=warning ;;
+        dns-unverified)
+            CFIP_TEST_FORCE_HOSTS=1; T3_DNS=unverified; T3_WARNING=dns_unverified; T3_FILE_CHANGED=true
+            t3_expected_state=applied; t3_expected_applied=true; t3_expected_result=warning ;;
+        *) echo "unknown T3 scenario $scenario" >&2; return 2 ;;
+    esac
+    if [[ "$mode" == reuse ]]; then
+        CFIP_REUSE_ENABLED=true
+        cfip_reuse_try_current() {
+            CFIP_REUSE_FALLBACK_REASON=""; CFIP_MEASUREMENT_PATH_BLOCKED=false
+            CFIP_MEASUREMENT_EVIDENCE_INVALID=false
+            cp "$CFIP_STATUS_FILE" /dev/null 2>/dev/null || true
+            printf '%s\n' '[{"ip":"1.1.1.1","family":"ipv4"}]' >"$CFIP_SELECTED_FILE"
+            return 0
+        }
+        t3_output="$(run_v2)" || { echo "FAIL T3 $scenario reuse run" >&2; return 1; }
+    else
+        CFIP_REUSE_ENABLED=false
+        cfip_reuse_try_current() { return 1; }
+        t3_output="$(run_v2)" || { echo "FAIL T3 $scenario full run" >&2; return 1; }
+    fi
+    local run_dir
+    run_dir="$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)"
+    assert_t3_record "$run_dir" "$mode/$scenario" || return 1
+    printf 'PASS T3 %s/%s state=%s applied=%s recovery=%s\n' \
+        "$mode" "$scenario" "$t3_expected_state" "$t3_expected_applied" "$t3_expected_recovery"
+}
+for t3_scenario in disabled empty-cleaned empty-idempotent applied-idempotent partial-conflict all-conflict no-addresses stale-waiting write-failed rollback-verified rollback-failed dns-mismatch dns-unverified; do
+    [[ -z "${T3_ONLY:-}" || "$T3_ONLY" == "$t3_scenario" ]] || continue
+    if [[ -z "${T3_MODE_ONLY:-}" || "$T3_MODE_ONLY" == full ]]; then run_t3_scenario full "$t3_scenario"; fi
+    if [[ -z "${T3_MODE_ONLY:-}" || "$T3_MODE_ONLY" == reuse ]]; then run_t3_scenario reuse "$t3_scenario"; fi
+done
+
 echo 'run_v2 Adaptive lifecycle covered Shadow, audit, Guarded subset, fallback downgrade, applied/unapplied evidence, partial Hosts success, independent LAN failure, hard snapshot failure, final-recheck and Reuse path quarantine'

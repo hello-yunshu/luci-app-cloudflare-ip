@@ -546,10 +546,17 @@ prepare_adaptive_final_selection() {
 }
 
 finalize_adaptive_audit() {
-    local applied="${1:-false}" censor="${2:-}"
+    local applied="${1:-false}" censor="${2:-}" hosts_state="${3:-}" recovery_state="${4:-}"
     [[ "${CFIP_ADAPTIVE_AUDIT_DUE:-false}" == true && -s "${CFIP_ADAPTIVE_AUDIT_FILE:-}" ]] || return 0
     if [[ -n "$censor" ]]; then
         jq -c --arg reason "$censor" '. + {auditComplete:false,auditCensored:true,censorReason:$reason,transactionApplied:false,appliedCandidates:[]}' "$CFIP_ADAPTIVE_AUDIT_FILE" >"$CFIP_ADAPTIVE_AUDIT_FILE.censor" && mv "$CFIP_ADAPTIVE_AUDIT_FILE.censor" "$CFIP_ADAPTIVE_AUDIT_FILE" || cfip_log "adaptive audit censor update unavailable"
+    fi
+    if [[ -n "$hosts_state" ]]; then
+        jq -c --arg hostsState "$hosts_state" --arg recovery "$recovery_state" \
+            '. + {hostsApplyState:$hostsState,hostsRecoveryState:$recovery}' \
+            "$CFIP_ADAPTIVE_AUDIT_FILE" >"$CFIP_ADAPTIVE_AUDIT_FILE.hosts" \
+            && mv "$CFIP_ADAPTIVE_AUDIT_FILE.hosts" "$CFIP_ADAPTIVE_AUDIT_FILE" \
+            || cfip_log "adaptive Hosts state annotation unavailable"
     fi
     cfip_adaptive_patch_final_selection "$CFIP_ADAPTIVE_AUDIT_FILE" "$CFIP_SELECTED_FILE" "$CFIP_DECISION_FILE" "$applied" || { cfip_log "adaptive final selection patch unavailable"; return 0; }
     cfip_adaptive_record_audit "$CFIP_ADAPTIVE_AUDIT_FILE" || cfip_log "adaptive audit qualification update deferred"
@@ -607,26 +614,28 @@ run_v2() {
     CFIP_PHASE=preflight; CFIP_LAST_RESULT=running
     if [[ "$reuse_allowed" == true ]] && cfip_reuse_try_current; then
         # Reuse only revalidates the persisted candidate; it never re-measures.
-        local reuse_result=success reuse_notice="" hosts_apply_state=disabled recovery_state=not_attempted
+        local reuse_result=success reuse_notice="" hosts_apply_state=disabled recovery_state=not_attempted hosts_applied=false hosts_saved=true
         CFIP_LAST_RESULT="$reuse_result"; CFIP_PHASE=done; CFIP_ERROR=""
         if ! cfip_hosts_publish_final "$CFIP_SELECTED_FILE" "$CFIP_RUN_ID" "$(cfip_reuse_config_fingerprint)" "$CFIP_TARGET_DOMAINS"; then
             fail_run "could not persist the validated reuse result"
             return 1
         fi
-        if [[ "${CFIP_HOSTS_ENABLED:-false}" == true ]]; then
-            if [[ "${CFIP_HOSTS_APPLY_RC:-0}" == 0 && -z "${CFIP_HOSTS_APPLY_WARNING:-}" ]]; then hosts_apply_state=applied
-            elif [[ "${CFIP_HOSTS_APPLY_WARNING:-}" == external_conflict ]]; then hosts_apply_state=partial
-            else hosts_apply_state=failed; fi
-        fi
+        [[ "${CFIP_HOSTS_SNAPSHOT_SAVED:-false}" == true ]] || hosts_saved=false
+        cfip_hosts_classify_apply_state "${CFIP_HOSTS_ENABLED:-false}" "${CFIP_HOSTS_OPERATION_STATE:-}" "${CFIP_HOSTS_APPLY_RC:-0}"
+        hosts_apply_state="$CFIP_HOSTS_APPLY_STATE"
         recovery_state="${CFIP_HOSTS_RECOVERY_STATE:-not_attempted}"
-        if [[ "$hosts_apply_state" == applied || "$hosts_apply_state" == partial ]]; then
-            jq -cn --argjson snapshotSaved true --arg hostsState "$hosts_apply_state" --arg recovery "$recovery_state" '{success:true,snapshotSaved:$snapshotSaved,hostsApplyState:$hostsState,recoveryState:$recovery,health:"validated"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+        [[ "$hosts_apply_state" == applied || "$hosts_apply_state" == partial ]] && hosts_applied=true
+        if cfip_hosts_apply_state_is_success "$hosts_apply_state"; then
+            jq -cn --argjson snapshotSaved "$hosts_saved" --arg hostsState "$hosts_apply_state" --arg recovery "$recovery_state" '{success:true,snapshotSaved:$snapshotSaved,hostsApplyState:$hostsState,recoveryState:$recovery,health:"validated"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
         else
-            jq -cn --arg reason "${CFIP_HOSTS_APPLY_WARNING:-hosts_apply_failed}" --argjson snapshotSaved true --arg hostsState "$hosts_apply_state" --arg recovery "$recovery_state" '{success:false,reason:$reason,snapshotSaved:$snapshotSaved,hostsApplyState:$hostsState,recoveryState:$recovery}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+            local hosts_reason
+            hosts_reason="$(cfip_hosts_apply_state_reason "$hosts_apply_state")"
+            jq -cn --arg reason "$hosts_reason" --argjson snapshotSaved "$hosts_saved" --arg hostsState "$hosts_apply_state" --arg recovery "$recovery_state" '{success:false,reason:$reason,snapshotSaved:$snapshotSaved,hostsApplyState:$hostsState,recoveryState:$recovery}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
         fi
-        if [[ -n "${CFIP_HOSTS_APPLY_WARNING:-}" ]]; then
+        if [[ -n "${CFIP_HOSTS_APPLY_WARNING:-}" || "$hosts_apply_state" == waiting \
+            || ( "$hosts_apply_state" == no_targets && "${CFIP_HOSTS_OPERATION_STATE:-}" != empty ) ]]; then
             reuse_result=warning
-            reuse_notice="Hosts: $CFIP_HOSTS_APPLY_WARNING; validated result snapshot was kept"
+            reuse_notice="Hosts: ${CFIP_HOSTS_APPLY_WARNING:-$hosts_apply_state}; validated result snapshot was kept"
             cfip_log "$reuse_notice"
         fi
         cfip_publish_result "$CFIP_SELECTED_FILE" || { reuse_result=warning; reuse_notice="${reuse_notice:+$reuse_notice; }LAN result publisher update failed"; cfip_log "LAN result publisher update failed after validated reuse"; }
@@ -635,7 +644,7 @@ run_v2() {
         write_status false done "$reuse_result" "$reuse_notice"
         release_lock
         trap - EXIT INT TERM
-        jq -cn --arg runId "$CFIP_RUN_ID" --arg result "$reuse_result" --arg notice "$reuse_notice" --argjson hostsApplied "$([[ "$hosts_apply_state" == applied || "$hosts_apply_state" == partial ]] && printf true || printf false)" --arg hostsApplyState "$hosts_apply_state" --arg recoveryState "$recovery_state" --argjson best "$(jq '[.[].ip]' "$CFIP_SELECTED_FILE")" --argjson requested "$CFIP_IP_COUNT" '{success:true,runId:$runId,best_ips:$best,eligible:($best|length),requested:$requested,reused:true,last_result:$result,speedtestCompleted:false,hostsApplied:$hostsApplied,hostsApplyState:$hostsApplyState,recoveryState:$recoveryState,warning:(if $notice=="" then null else $notice end),degraded:(($best|length)<$requested)}'
+        jq -cn --arg runId "$CFIP_RUN_ID" --arg result "$reuse_result" --arg notice "$reuse_notice" --argjson hostsSaved "$hosts_saved" --argjson hostsApplied "$hosts_applied" --arg hostsApplyState "$hosts_apply_state" --arg recoveryState "$recovery_state" --argjson best "$(jq '[.[].ip]' "$CFIP_SELECTED_FILE")" --argjson requested "$CFIP_IP_COUNT" '{success:true,runId:$runId,best_ips:$best,eligible:($best|length),requested:$requested,reused:true,last_result:$result,speedtestCompleted:false,hostsSaved:$hostsSaved,hostsApplied:$hostsApplied,hostsApplyState:$hostsApplyState,recoveryState:$recoveryState,warning:(if $notice=="" then null else $notice end),degraded:(($best|length)<$requested)}'
         return 0
     fi
     if [[ "${CFIP_MEASUREMENT_PATH_BLOCKED:-false}" == true ]]; then
@@ -775,7 +784,7 @@ run_v2() {
     # The authoritative probes passed; persist candidate quality history before
     # Hosts publication so a snapshot/file failure cannot erase real feedback.
     cfip_rill_update_history "$CFIP_PROBED_FILE" || cfip_log "candidate history update deferred"
-    local hosts_saved=false hosts_apply_state=not_attempted recovery_state=not_attempted completion_notice="" completion_result=success hosts_applied=false
+    local hosts_saved=false hosts_apply_state=not_attempted recovery_state=not_attempted completion_notice="" completion_result=success hosts_applied=false hosts_reason=""
     if ! cfip_hosts_publish_final "$CFIP_SELECTED_FILE" "$CFIP_RUN_ID" "$(cfip_reuse_config_fingerprint)" "$CFIP_TARGET_DOMAINS"; then
         if [[ "${CFIP_HOSTS_SNAPSHOT_SAVED:-false}" == true ]]; then
             hosts_saved=true
@@ -790,19 +799,23 @@ run_v2() {
     else
         hosts_saved=true
     fi
-    if [[ "${CFIP_HOSTS_ENABLED:-false}" != true ]]; then hosts_apply_state=disabled
-    elif [[ "${CFIP_HOSTS_APPLY_RC:-0}" != 0 ]]; then hosts_apply_state=failed
-    elif [[ "${CFIP_HOSTS_APPLY_WARNING:-}" == external_conflict ]]; then hosts_apply_state=partial
-    else hosts_apply_state=applied; fi
+    cfip_hosts_classify_apply_state "${CFIP_HOSTS_ENABLED:-false}" "${CFIP_HOSTS_OPERATION_STATE:-}" "${CFIP_HOSTS_APPLY_RC:-0}"
+    hosts_apply_state="$CFIP_HOSTS_APPLY_STATE"
     [[ "$hosts_apply_state" == applied || "$hosts_apply_state" == partial ]] && hosts_applied=true
     recovery_state="${CFIP_HOSTS_RECOVERY_STATE:-not_attempted}"
-    if [[ -z "$completion_notice" && -n "${CFIP_HOSTS_APPLY_WARNING:-}" ]]; then
-        completion_notice="Hosts: $CFIP_HOSTS_APPLY_WARNING"
+    if [[ -z "$completion_notice" ]]; then
+        if [[ -n "${CFIP_HOSTS_APPLY_WARNING:-}" ]]; then
+            completion_notice="Hosts: $CFIP_HOSTS_APPLY_WARNING"
+        elif [[ "$hosts_apply_state" == waiting || "$hosts_apply_state" == conflict \
+            || ( "$hosts_apply_state" == no_targets && "${CFIP_HOSTS_OPERATION_STATE:-}" != empty ) ]]; then
+            completion_notice="Hosts: $hosts_apply_state"
+        fi
     fi
-    if [[ "$hosts_apply_state" == applied || "$hosts_apply_state" == partial || "$hosts_apply_state" == disabled ]]; then
+    if cfip_hosts_apply_state_is_success "$hosts_apply_state"; then
         jq -cn --argjson snapshotSaved "$hosts_saved" --arg hostsState "$hosts_apply_state" --arg recovery "$recovery_state" '{success:true,snapshotSaved:$snapshotSaved,hostsApplyState:$hostsState,recoveryState:$recovery,health:"validated"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
     else
-        jq -cn --arg reason "${CFIP_HOSTS_APPLY_WARNING:-hosts_apply_failed}" --argjson snapshotSaved "$hosts_saved" --arg hostsState "$hosts_apply_state" --arg recovery "$recovery_state" '{success:false,reason:$reason,snapshotSaved:$snapshotSaved,hostsApplyState:$hostsState,recoveryState:$recovery}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+        hosts_reason="$(cfip_hosts_apply_state_reason "$hosts_apply_state")"
+        jq -cn --arg reason "$hosts_reason" --argjson snapshotSaved "$hosts_saved" --arg hostsState "$hosts_apply_state" --arg recovery "$recovery_state" '{success:false,reason:$reason,snapshotSaved:$snapshotSaved,hostsApplyState:$hostsState,recoveryState:$recovery}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
     fi
     # The pre-publication probes passed. Hosts/DNS/LAN outcomes do not alter
     # candidate quality; the history was persisted before publication.
@@ -837,10 +850,7 @@ run_v2() {
     # Candidate observations are valid independently of Hosts file application.
     # Adaptive's transactionApplied/appliedCandidates record acceptance of the
     # validated optimization decision; hostsApplyState records the file outcome.
-    finalize_adaptive_audit "$hosts_saved"
-    if [[ "$CFIP_ADAPTIVE_AUDIT_DUE" == true && -s "$CFIP_ADAPTIVE_AUDIT_FILE" ]]; then
-        jq -c --arg hostsState "$hosts_apply_state" --arg recovery "$recovery_state" '. + {hostsApplyState:$hostsState,hostsRecoveryState:$recovery}' "$CFIP_ADAPTIVE_AUDIT_FILE" >"$CFIP_ADAPTIVE_AUDIT_FILE.hosts" && mv "$CFIP_ADAPTIVE_AUDIT_FILE.hosts" "$CFIP_ADAPTIVE_AUDIT_FILE" || cfip_log "adaptive Hosts state annotation unavailable"
-    fi
+    finalize_adaptive_audit "$hosts_saved" "" "$hosts_apply_state" "$recovery_state"
     CFIP_OPERATIONAL_FINAL_EVENT=full-optimize-success; CFIP_OPERATIONAL_FINAL_REASON=full_optimize_completed
     [[ -z "$completion_notice" ]] || completion_result=warning
     CFIP_LAST_RESULT="$completion_result"; CFIP_PHASE=done; CFIP_ERROR="$completion_notice"
@@ -936,20 +946,21 @@ cmd_hosts_configure(){
     enabled="$(cfip_bool "$(uci -q get cf_ip.hosts.enabled 2>/dev/null || printf 0)")"
     if cfip_hosts_configure "$domains" "$domains" "$enabled" "$normalized" "$selected"; then
         local committed="$CFIP_RUNTIME_DIR/hosts-committed.$$.json" readback=failed
-        if cfip_hosts_read_configured_bindings "$committed"; then readback=ok; else rm -f "$committed"; fi
+        if cfip_hosts_read_configured_bindings "$committed"; then readback=ok; else rm -f "$committed"; committed=""; fi
         cfip_hosts_status_json | jq -c --arg readback "$readback" --slurpfile committed "${committed:-/dev/null}" '
             . + {configReadback:$readback,committedBindings:(if $readback=="ok" then $committed[0] else null end)}'
-        rm -f "$committed" "$domains" "$normalized" "$selected"
+        if [[ -n "$committed" ]]; then rm -f "$committed"; fi
+        rm -f "$domains" "$normalized" "$selected"
     else
         error="${CFIP_HOSTS_ERROR:-hosts_configuration_failed}"
         rm -f "$domains" "$normalized" "$selected"
         if [[ "${CFIP_HOSTS_CONFIG_SAVED:-false}" == true ]]; then
             local committed="$CFIP_RUNTIME_DIR/hosts-committed.$$.json" readback=failed
-            if cfip_hosts_read_configured_bindings "$committed"; then readback=ok; else rm -f "$committed"; fi
+            if cfip_hosts_read_configured_bindings "$committed"; then readback=ok; else rm -f "$committed"; committed=""; fi
             cfip_hosts_status_json | jq -c --arg error "$error" --arg readback "$readback" --slurpfile committed "${committed:-/dev/null}" '
                 . + {success:true,configurationSaved:true,configurationError:$error,configReadback:$readback,
                      committedBindings:(if $readback=="ok" then $committed[0] else null end)}'
-            rm -f "$committed"
+            if [[ -n "$committed" ]]; then rm -f "$committed"; fi
         else
             cfip_json_error "$error"; return 1
         fi

@@ -3145,6 +3145,24 @@ msgstr "Mapping state unknown"
 msgid "Partial: conflicts"
 msgstr "Partial: conflicts"
 
+msgid "Managed mappings removed"
+msgstr "Managed mappings removed"
+
+msgid "No mappings applied"
+msgstr "No mappings applied"
+
+msgid "Not applied: external conflicts"
+msgstr "Not applied: external conflicts"
+
+msgid "Partial: some domains not applied"
+msgstr "Partial: some domains not applied"
+
+msgid "The saved Hosts configuration is unconfirmed. Reload the page and read it from UCI before saving again."
+msgstr "The saved Hosts configuration is unconfirmed. Reload the page and read it from UCI before saving again."
+
+msgid "The saved Hosts configuration is unconfirmed. Reload the page before resetting the submitted rows."
+msgstr "The saved Hosts configuration is unconfirmed. Reload the page before resetting the submitted rows."
+
 msgid "RPC failure"
 msgstr "RPC failure"
 

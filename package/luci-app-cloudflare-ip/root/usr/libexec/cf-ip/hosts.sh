@@ -34,6 +34,12 @@ CFIP_HOSTS_DNS_CHECKED_AT=""
 CFIP_HOSTS_DNS_MAPPING_FINGERPRINT=""
 CFIP_HOSTS_LAST_SUCCESS_AT=""
 CFIP_HOSTS_DNS_RELOAD=skipped
+CFIP_HOSTS_BINDING_COUNT=""
+CFIP_HOSTS_CONFLICT_COUNT=""
+CFIP_HOSTS_ALLOWED_COUNT=""
+CFIP_HOSTS_PLANNED_DOMAIN_COUNT=""
+CFIP_HOSTS_OPERATION_STATE=""
+CFIP_HOSTS_APPLY_STATE=not_attempted
 CFIP_HOSTS_FORCE_DNS_VERIFY=false
 CFIP_HOSTS_DNS_MAX_CHECK="${CFIP_HOSTS_DNS_MAX_CHECK:-8}"
 CFIP_HOSTS_DNS_TIMEOUT="${CFIP_HOSTS_DNS_TIMEOUT:-2}"
@@ -66,17 +72,97 @@ cfip_hosts_own_preimage() {
 }
 
 cfip_hosts_error() {
-    local previous='{}'
+    local previous='{}' recovery="${CFIP_HOSTS_RECOVERY_STATE:-}"
     if [[ -s "$CFIP_HOSTS_STATUS_FILE" ]] && jq -e 'type=="object"' "$CFIP_HOSTS_STATUS_FILE" >/dev/null 2>&1; then
         previous="$(cat "$CFIP_HOSTS_STATUS_FILE")"
     fi
-    jq -cn --argjson old "$previous" --arg state "${1:-failed}" --arg error "${2:-unknown}" \
-      '$old + {success:false,state:$state,error:$error,observedAt:(now|floor),
+    jq -cn --argjson old "$previous" --arg state "${1:-failed}" --arg error "${2:-unknown}" --arg recovery "$recovery" \
+      '$old + {success:false,state:$state,applyState:"failed",error:$error,observedAt:(now|floor),
                recoveryState:(if ($error=="rollback_failed" or $error=="rollback_conflict") then "failed"
                               elif $error=="transaction_recovery_failed" or $error=="transaction_conflict" then "failed"
+                              elif ($recovery=="verified" or $recovery=="failed" or $recovery=="unknown") then $recovery
                               elif $old.recoveryState != null then $old.recoveryState
                               else "unknown" end)}' \
       | cfip_hosts_atomic_json "$CFIP_HOSTS_STATUS_FILE"
+}
+
+# Classify the actual Hosts file outcome. DNS verification and the trusted
+# result snapshot are deliberately separate. Older callers/tests that do not
+# provide target counts retain the previous warning-based compatibility path.
+cfip_hosts_classify_apply_state() {
+    local enabled="${1:-${CFIP_HOSTS_ENABLED:-false}}" operation="${2:-${CFIP_HOSTS_OPERATION_STATE:-}}" apply_rc="${3:-${CFIP_HOSTS_APPLY_RC:-0}}"
+    CFIP_HOSTS_APPLY_STATE=not_attempted
+    if [[ "$enabled" != true ]]; then
+        CFIP_HOSTS_APPLY_STATE=disabled
+    elif [[ "$apply_rc" != 0 ]]; then
+        CFIP_HOSTS_APPLY_STATE=failed
+    elif [[ "$operation" == empty ]]; then
+        if [[ "${CFIP_HOSTS_FILE_CHANGED:-false}" == true ]]; then CFIP_HOSTS_APPLY_STATE=cleaned
+        else CFIP_HOSTS_APPLY_STATE=no_targets; fi
+    elif [[ "$operation" == stale || "$operation" == waiting ]]; then
+        if [[ "${CFIP_HOSTS_ALLOWED_COUNT:-}" == 0 && "${CFIP_HOSTS_CONFLICT_COUNT:-0}" -gt 0 ]]; then
+            CFIP_HOSTS_APPLY_STATE=conflict
+        else CFIP_HOSTS_APPLY_STATE=waiting; fi
+    elif [[ "$operation" == current ]] \
+        && [[ "${CFIP_HOSTS_BINDING_COUNT:-}" =~ ^[0-9]+$ \
+        && "${CFIP_HOSTS_ALLOWED_COUNT:-}" =~ ^[0-9]+$ \
+        && "${CFIP_HOSTS_PLANNED_DOMAIN_COUNT:-}" =~ ^[0-9]+$ ]]; then
+        if ((CFIP_HOSTS_ALLOWED_COUNT == 0)); then
+            if ((CFIP_HOSTS_CONFLICT_COUNT > 0)); then CFIP_HOSTS_APPLY_STATE=conflict
+            else CFIP_HOSTS_APPLY_STATE=no_targets; fi
+        elif ((CFIP_HOSTS_PLANNED_DOMAIN_COUNT == 0)); then
+            CFIP_HOSTS_APPLY_STATE=no_targets
+        elif ((CFIP_HOSTS_PLANNED_DOMAIN_COUNT < CFIP_HOSTS_ALLOWED_COUNT)); then
+            CFIP_HOSTS_APPLY_STATE=partial
+        elif ((CFIP_HOSTS_CONFLICT_COUNT > 0)); then
+            CFIP_HOSTS_APPLY_STATE=partial
+        else CFIP_HOSTS_APPLY_STATE=applied; fi
+    elif [[ "${CFIP_HOSTS_APPLY_WARNING:-}" == external_conflict ]]; then
+        # Compatibility for older direct callers that only supplied warnings.
+        CFIP_HOSTS_APPLY_STATE=partial
+    else
+        CFIP_HOSTS_APPLY_STATE=applied
+    fi
+    cfip_hosts_update_recovery_state "$apply_rc" "$enabled"
+}
+
+cfip_hosts_update_recovery_state() {
+    local apply_rc="${1:-0}" enabled="${2:-${CFIP_HOSTS_ENABLED:-false}}"
+    if [[ "${CFIP_HOSTS_FILE_ROLLED_BACK:-false}" == true ]]; then
+        CFIP_HOSTS_RECOVERY_STATE=verified
+        return 0
+    fi
+    case "${CFIP_HOSTS_ERROR:-}" in
+        rollback_failed|rollback_conflict|transaction_recovery_failed|transaction_conflict)
+            CFIP_HOSTS_RECOVERY_STATE=failed; return 0 ;;
+    esac
+    if [[ "$apply_rc" != 0 ]]; then
+        CFIP_HOSTS_RECOVERY_STATE=unknown
+    elif [[ "$enabled" == true || "${CFIP_HOSTS_FILE_CHANGED:-false}" == true ]]; then
+        # A completed readback/idempotent apply needs no rollback. A disabled
+        # no-op remains not_attempted, but an actual disable cleanup does not.
+        CFIP_HOSTS_RECOVERY_STATE=not_required
+    fi
+}
+
+cfip_hosts_apply_state_is_success() {
+    case "$1" in
+        applied|partial|cleaned|disabled) return 0 ;;
+        no_targets) [[ "${CFIP_HOSTS_OPERATION_STATE:-}" == empty ]] && return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+cfip_hosts_apply_state_reason() {
+    local state="${1:-${CFIP_HOSTS_APPLY_STATE:-not_attempted}}"
+    if [[ -n "${CFIP_HOSTS_APPLY_WARNING:-}" ]]; then printf '%s' "$CFIP_HOSTS_APPLY_WARNING"; return 0; fi
+    case "$state" in
+        failed) printf '%s' "${CFIP_HOSTS_ERROR:-hosts_apply_failed}" ;;
+        conflict) printf '%s' external_conflict ;;
+        waiting) printf '%s' no_current_result ;;
+        no_targets) printf '%s' no_mapped_targets ;;
+        *) printf '%s' "${CFIP_HOSTS_ERROR:-hosts_apply_failed}" ;;
+    esac
 }
 
 # Validate and normalise a single Hosts alias. Success prints the normalised
@@ -498,6 +584,10 @@ cfip_hosts_update_file() {
     CFIP_HOSTS_FILE_CHANGED=false
     CFIP_HOSTS_REFRESH_PENDING=false
     CFIP_HOSTS_RECOVERY_STATE=not_attempted
+    CFIP_HOSTS_BINDING_COUNT="$(jq 'length' "$bindings_json" 2>/dev/null || printf 0)"
+    CFIP_HOSTS_CONFLICT_COUNT=0
+    CFIP_HOSTS_ALLOWED_COUNT="$CFIP_HOSTS_BINDING_COUNT"
+    CFIP_HOSTS_PLANNED_MAPPING_COUNT=""
     cfip_hosts_file_safe || { CFIP_HOSTS_ERROR=hosts_file_unsafe; return 1; }
     jq -e 'type=="array" and all(.[]; type=="object" and (.domain|type)=="string" and ((.count|type)=="string" or (.count|type)=="number"))' "$bindings_json" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=invalid_domains; return 1; }
     jq -e 'type=="array"' "$selected" >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=result_invalid; return 1; }
@@ -532,8 +622,10 @@ cfip_hosts_update_file() {
     cfip_hosts_external_conflicts "$current" "$bindings_json" "$conflicts" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=conflict_scan_failed; return 1; }
     # The status and the UI carry the conflicting names, not the binding records.
     CFIP_HOSTS_CONFLICTS="$(jq -c '[.[].domain]' "$conflicts")"
+    CFIP_HOSTS_CONFLICT_COUNT="$(jq 'length' "$conflicts" 2>/dev/null || printf 0)"
     local allowed="$tempdir/allowed"
     jq --slurpfile conflicts "$conflicts" 'map(. as $b | select(([$conflicts[0][].domain]|index($b.domain))==null))' "$bindings_json" >"$allowed" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
+    CFIP_HOSTS_ALLOWED_COUNT="$(jq 'length' "$allowed" 2>/dev/null || printf 0)"
     plan="$tempdir/plan.json"
     if [[ -n "$plan_override" ]]; then
         # A pruned plan is an exact projection of the live block; it may only
@@ -546,6 +638,8 @@ cfip_hosts_update_file() {
     else
         cfip_hosts_plan_from_pool "$allowed" "$selection" "$plan" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
     fi
+    CFIP_HOSTS_PLANNED_MAPPING_COUNT="$(jq 'length' "$plan" 2>/dev/null || printf 0)"
+    CFIP_HOSTS_PLANNED_DOMAIN_COUNT="$(jq '[.[].domain]|unique|length' "$plan" 2>/dev/null || printf 0)"
     cfip_hosts_render_block "$plan" "$tempdir/block" || { rm -rf "$tempdir"; CFIP_HOSTS_ERROR=render_failed; return 1; }
     awk -v b="$CFIP_HOSTS_BEGIN" -v e="$CFIP_HOSTS_END" -v block="$tempdir/block" '
       $0==b {while ((getline line < block)>0) print line; close(block); s=1; next}
@@ -796,7 +890,16 @@ cfip_hosts_dns_refresh() {
 # `mappedKnown` distinguishes "no mappings" from "the file could not be read".
 cfip_hosts_status_payload() {
     local state="$1" error="${2:-}" conflicts="${3:-[]}" bindings="$4" mappings="${5:-[]}"
-    local ips mapped rollback_failed=false mapping_fingerprint=""
+    local ips mapped rollback_failed=false mapping_fingerprint="" apply_state
+    if [[ "$state" == failed ]]; then
+        CFIP_HOSTS_APPLY_STATE=failed
+        cfip_hosts_update_recovery_state 1
+    elif [[ -n "${CFIP_HOSTS_OPERATION_STATE:-}" ]]; then
+        cfip_hosts_classify_apply_state "${CFIP_HOSTS_ENABLED:-true}" "$CFIP_HOSTS_OPERATION_STATE" "${CFIP_HOSTS_APPLY_RC:-0}" >/dev/null 2>&1 || true
+    elif [[ -z "${CFIP_HOSTS_APPLY_STATE:-}" || "$CFIP_HOSTS_APPLY_STATE" == not_attempted ]]; then
+        CFIP_HOSTS_APPLY_STATE="$state"
+    fi
+    apply_state="${CFIP_HOSTS_APPLY_STATE:-not_attempted}"
     ips="$(jq -c '[.[].ip]|unique' <<<"$mappings" 2>/dev/null || printf '[]')"
     mapped="$(jq -c '[.[].domain]|unique' <<<"$mappings" 2>/dev/null || printf '[]')"
     mapping_fingerprint="$(cfip_hosts_mappings_fingerprint "$mappings")"
@@ -812,9 +915,9 @@ cfip_hosts_status_payload() {
       --arg lastSuccessAt "${CFIP_HOSTS_LAST_SUCCESS_AT:-}" \
       --argjson rolledBack "${CFIP_HOSTS_FILE_ROLLED_BACK:-false}" --argjson rollbackFailed "$rollback_failed" \
       --arg mappingFingerprint "$mapping_fingerprint" \
-      --arg recoveryState "${CFIP_HOSTS_RECOVERY_STATE:-not_attempted}" \
+      --arg recoveryState "${CFIP_HOSTS_RECOVERY_STATE:-not_attempted}" --arg applyState "$apply_state" \
       '$bindings[0] as $bindings |
-      {success:($state!="failed"),state:$state,error:(if $error=="" then null else $error end),conflicts:$conflicts,
+      {success:($state!="failed"),state:$state,applyState:$applyState,error:(if $error=="" then null else $error end),conflicts:$conflicts,
         recoveryState:($recoveryState // "not_attempted"),
         bindings:$bindings,domains:($bindings|map(.domain)),mappedDomains:$mappedDomains,ips:$ips,mappings:$mappings,
         actualIpCount:($ips|length),mappedKnown:$mappedKnown,fileChanged:$changed,rolledBack:$rolledBack,dnsState:$dns,
@@ -828,6 +931,7 @@ cfip_hosts_status_payload() {
 
 cfip_hosts_render_status() {
     local state="$1" error="${2:-}" conflicts="${3:-[]}" bindings="$4"
+    CFIP_HOSTS_ENABLED="${CFIP_HOSTS_OPERATION_ENABLED:-${CFIP_HOSTS_ENABLED:-false}}"
     local mappings='[]'
     if mappings="$(cfip_hosts_block_mappings)"; then
         CFIP_HOSTS_MAPPINGS_KNOWN=true
@@ -858,7 +962,7 @@ cfip_hosts_waiting_status() {
     CFIP_HOSTS_DNS_STATE=unverified
     cfip_hosts_status_payload waiting "$reason" '[]' "$bindings" "$mappings" \
       | jq --argjson old "$previous" --argjson stale "$stale" \
-          '$old + . + {mappingStale:($stale>0),canSync:false,dnsState:"unverified",dnsCheckedDomains:0,dnsTotalDomains:0,dnsCheckedAt:null,fileChanged:false}' \
+          '$old + . + {mappingStale:($stale>0),canSync:false,dnsState:"unverified",dnsCheckedDomains:0,dnsTotalDomains:0,dnsCheckedAt:null}' \
       | cfip_hosts_atomic_json "$CFIP_HOSTS_STATUS_FILE"
 }
 
@@ -877,7 +981,13 @@ cfip_hosts_apply_config() {
         previous_success_at="$(jq -r '.lastSuccessAt // ""' "$CFIP_HOSTS_STATUS_FILE" 2>/dev/null || true)"
         CFIP_HOSTS_LAST_SUCCESS_AT="$previous_success_at"
     fi
-    CFIP_HOSTS_ERROR=; CFIP_HOSTS_FILE_CHANGED=false; CFIP_HOSTS_FILE_ROLLED_BACK=false; CFIP_HOSTS_REFRESH_PENDING=false; CFIP_HOSTS_DNS_STATE=unverified
+    CFIP_HOSTS_ERROR=; CFIP_HOSTS_APPLY_WARNING=""; CFIP_HOSTS_FILE_CHANGED=false; CFIP_HOSTS_FILE_ROLLED_BACK=false; CFIP_HOSTS_REFRESH_PENDING=false; CFIP_HOSTS_DNS_STATE=unverified
+    CFIP_HOSTS_RECOVERY_STATE=not_attempted
+    CFIP_HOSTS_OPERATION_STATE=disabled
+    CFIP_HOSTS_OPERATION_ENABLED="$enabled"
+    CFIP_HOSTS_ENABLED="$enabled"
+    CFIP_HOSTS_BINDING_COUNT="$(jq 'length' "$bindings_json" 2>/dev/null || printf 0)"
+    CFIP_HOSTS_CONFLICT_COUNT=0; CFIP_HOSTS_ALLOWED_COUNT="$CFIP_HOSTS_BINDING_COUNT"; CFIP_HOSTS_PLANNED_DOMAIN_COUNT=0
     [[ "$enabled" == true ]] || {
         local has_managed_marker=false
         printf '[]\n' >"$tmp_bindings"; printf '[]\n' >"$tmp_selected"
@@ -901,7 +1011,10 @@ cfip_hosts_apply_config() {
         return 0
     }
     cfip_hosts_normalize_bindings "$bindings_json" "$tmp_bindings" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
-    if [[ "$(jq 'length' "$tmp_bindings")" == 0 ]]; then
+    CFIP_HOSTS_BINDING_COUNT="$(jq 'length' "$tmp_bindings")"
+    CFIP_HOSTS_ALLOWED_COUNT="$CFIP_HOSTS_BINDING_COUNT"
+    if [[ "$CFIP_HOSTS_BINDING_COUNT" == 0 ]]; then
+        CFIP_HOSTS_OPERATION_STATE=empty
         printf '[]\n' >"$tmp_selected"
         cfip_hosts_update_file "$tmp_bindings" "$tmp_selected" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
         if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true ]]; then cfip_hosts_dns_reload || dns_rc=$?; fi
@@ -916,6 +1029,7 @@ cfip_hosts_apply_config() {
         return 0
     fi
     if ! cfip_hosts_result_is_current; then
+        CFIP_HOSTS_OPERATION_STATE=stale
         # A stale or context-mismatched snapshot cannot replace the last
         # validated mapping, but explicit removals still apply immediately.
         if ! cfip_hosts_prune_stale_domains "$tmp_bindings"; then
@@ -941,6 +1055,7 @@ cfip_hosts_apply_config() {
     cfip_hosts_validate_selection "$tmp_selected" "$valid" || { rm -f "$valid"; cfip_hosts_error failed result_invalid; return 1; }
     jq -R 'split("\t")|{family:.[0],ip:.[1]}' "$valid" | jq -s '.' >"$tmp_selected" || { rm -f "$valid"; cfip_hosts_error failed result_invalid; return 1; }
     rm -f "$valid"
+    CFIP_HOSTS_OPERATION_STATE=current
     cfip_hosts_update_file "$tmp_bindings" "$tmp_selected" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
     conflicts="${CFIP_HOSTS_CONFLICTS:-[]}"
     jq -e 'type=="array" and all(.[];type=="string")' <<<"$conflicts" >/dev/null 2>&1 || { cfip_hosts_error failed conflict_scan_failed; return 1; }
@@ -1117,6 +1232,9 @@ cfip_hosts_publish_final() {
     CFIP_HOSTS_APPLY_RC=0
     CFIP_HOSTS_APPLY_WARNING=""
     CFIP_HOSTS_RECOVERY_STATE=not_attempted
+    CFIP_HOSTS_OPERATION_STATE=""
+    CFIP_HOSTS_APPLY_STATE=not_attempted
+    CFIP_HOSTS_BINDING_COUNT=""; CFIP_HOSTS_CONFLICT_COUNT=""; CFIP_HOSTS_ALLOWED_COUNT=""; CFIP_HOSTS_PLANNED_DOMAIN_COUNT=""
     temp="$(mktemp "${CFIP_HOSTS_RESULT_FILE}.tmp.XXXXXX")" || return 1
     validated="${temp}.validated"
     clean_selected="${validated}.json"

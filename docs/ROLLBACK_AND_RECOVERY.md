@@ -110,25 +110,168 @@ journal. A trusted `hosts-result.json` is independent from `/etc/hosts`: an
 application failure does not erase the validated snapshot, and a stale or
 schema-1 cache is never used to overwrite current mappings.
 
-A surviving old-proxy `txn-*` directory under `/tmp/cf_ip` must be resolved
-before upgrade. Run `/usr/libexec/cf-ip/upgrade-preflight` first; it exits
-non-zero and retains every journal when one is present. Inspect the old
-UCI/YAML/state snapshots and finish or verify recovery with the previous package
-version. Only after the transaction is provably settled should its directory be
-archived away. CFI neither deletes the journal nor restores the removed proxy
-adapters during upgrade.
+A surviving old-proxy `txn-*` directory under the actual CFI engine runtime
+directory must be resolved before upgrade. The engine and standalone checker
+use `${CFIP_RUNTIME_DIR:-/tmp/cf_ip}` (`/tmp/cf_ip` by default). The init/RPC
+scripts also have a separate `CF_IP_RUNTIME_DIR` lock/status setting; do not
+substitute that for the engine path. Before stopping CFI, use `ps w` to find old
+engine PIDs and inspect each relevant process environment and launch command:
 
-APK 3.0.5 does **not** roll back an unpack when a package pre/post script exits
-non-zero. Its `/etc/apk/commit_hooks.d/` `pre-commit` hook does abort before
-package files are replaced, so current packages install
-`50-cf-ip-upgrade`. That hook checks explicit CFI package arguments and
-conservatively blocks `apk upgrade`/`apk fix` when a journal exists; unrelated
-transactions such as `apk add nano` are not blocked. Managed-config migration
-and package preinst retain defensive checks for IPK and older package managers.
+```sh
+cfi_pid=12345   # replace with a real engine PID; repeat for every engine process
+[ -r "/proc/$cfi_pid/environ" ] || { echo 'cannot inspect CFI environment' >&2; exit 1; }
+tr '\0' '\n' <"/proc/$cfi_pid/environ" | grep '^CFIP_RUNTIME_DIR=' || true
+```
 
-The r2 release did not contain this APK commit hook. Therefore the first
-r2 -> newer APK upgrade cannot be protected retroactively by the new package:
-**run `upgrade-preflight` before that first direct `apk add`/`apk upgrade`.**
+Also inspect `/etc/init.d/cf_ip` and `/usr/libexec/rpcd/cf_ip` for explicit
+engine-environment overrides. If `CFIP_RUNTIME_DIR` is absent and there is no
+such override, the default is `/tmp/cf_ip`. Set `runtime_dir` only to the
+confirmed old engine runtime:
+
+```sh
+runtime_dir=/tmp/cf_ip   # replace with the confirmed actual old engine path
+export CFIP_RUNTIME_DIR="$runtime_dir"
+```
+
+If the override or actual path cannot be established, stop rather than checking
+only `/tmp/cf_ip`.
+
+For an old APK without `/etc/apk/commit_hooks.d/50-cf-ip-upgrade`, the new hook
+cannot protect the first upgrade retroactively. If it also lacks
+`/usr/libexec/cf-ip/upgrade-preflight`, do not make installing the new APK a
+prerequisite for obtaining the checker: steps 1–3 extract it independently from
+the same verified package. This applies to `2.6.0-r2` and to `2.7.2-r2`/`r3`/`r4`
+builds made before the guard was added; inspect actual package contents rather
+than inferring coverage from the release number. The following is an operator
+runbook, not unattended first-upgrade protection.
+
+1. Obtain the exact APK that will be installed from a trusted source and its
+   published SHA-256. Do not construct an unpublished release URL. Set
+   `expected_sha256` to that digest; the digest binds both the intended version
+   and its bytes, so stop if no trusted digest is available. If the APK has not
+   already been downloaded, a configured, trusted repository can provide it
+   without installation. Download by package name, then select the single
+   resulting APK:
+
+   ```sh
+   expected_sha256='<paste trusted 64-hex SHA-256 here>'
+   mkdir -p /root/cfi-fetch || exit 1
+   apk fetch -o /root/cfi-fetch luci-app-cloudflare-ip || exit 1
+   apk_file=
+   for candidate in /root/cfi-fetch/luci-app-cloudflare-ip-*.apk; do
+       [ -f "$candidate" ] || continue
+       [ -z "$apk_file" ] || { echo 'multiple CFI APKs; select one' >&2; exit 1; }
+       apk_file=$candidate
+   done
+   [ -n "$apk_file" ] || exit 1
+   basename "$apk_file"
+   printf '%s  %s\n' "$expected_sha256" "$apk_file" | sha256sum -c - || exit 1
+   ```
+
+   If the APK was already downloaded, set `apk_file` to its exact path and run
+   the same `sha256sum -c` check. On a device with the trusted signing key,
+   `apk verify "$apk_file"` must also succeed. An independently SHA-256-verified
+   local/unsigned APK may use `--allow-untrusted` where shown below; that option
+   only suppresses signature rejection and does not establish trust. Run the
+   remaining steps in the same root shell or set `apk_file`, `runtime_dir` and
+   `CFIP_RUNTIME_DIR` again after reopening it.
+
+2. Stop the old CFI run normally and leave it stopped. Stop the LAN publisher
+   too. Remove only CFI's managed cron entry through the old init script; do not
+   assume `stop` waits for a cron-started run. Confirm that no CFI engine,
+   speedtest, probe, RPC run or publisher process remains:
+
+   ```sh
+   /etc/init.d/cf_ip stop || exit 1
+   /etc/init.d/cf_ip_publisher stop || exit 1
+   ps w | grep -E '[c]f-ip-auto|[c]fst|[c]url.*(cloudflare|cf_ip)|[c]f_ip/publish|[r]ill-runtime' &&
+       { echo 'Possible CFI process remains; inspect it before upgrading' >&2; exit 1; }
+   ```
+
+   This pattern is a aid, not proof that every helper is gone: inspect any match
+   and use the service status, writer lock/PID records and process tree to
+   confirm quiescence. Also check that cron will not start another run. If a
+   run was already active, let the normal stop/recovery path finish and repeat
+   the process check; do not use `kill -9` to interrupt an in-flight transaction.
+   If a CFI process remains or the state is uncertain, stop the upgrade. Keep
+   CFI stopped through installation and post-install checks: no start, restart,
+   manual sync, RPC run or cron invocation may recreate a transaction between
+   the check and the APK commit. If that exclusion cannot be maintained, do not
+   proceed; repeat this step and the transaction check immediately before
+   installation.
+
+3. Extract the checker from the **same verified APK** that will be installed
+   into a fresh staging directory. Never extract it over `/`: that can replace
+   old recovery code before the journal is checked. Then run it with the actual
+   runtime directory:
+
+   ```sh
+   stage="$(mktemp -d /root/cfi-preflight.XXXXXX)" || exit 1
+   mkdir "$stage/root" || exit 1
+   apk extract --allow-untrusted --destination "$stage/root" "$apk_file" || exit 1
+   CFIP_RUNTIME_DIR="$runtime_dir" \
+       "$stage/root/usr/libexec/cf-ip/upgrade-preflight" || exit 1
+   ```
+
+   Omit `--allow-untrusted` when normal signature verification is available.
+   The checker exits 0 only when it finds no `txn-*`; it exits 1 and retains every
+   journal when one exists.
+
+   The equivalent read-only check, without extraction, is:
+
+   ```sh
+   found=0
+   for txn in "$runtime_dir"/txn-*; do
+       [ -e "$txn" ] || [ -L "$txn" ] || continue
+       printf 'unresolved legacy proxy transaction: %s\n' "$txn" >&2
+       found=1
+   done
+   [ "$found" -eq 0 ] || {
+       echo 'Stop the APK upgrade; retain and recover the old journals first.' >&2
+       exit 1
+   }
+   ```
+
+   Neither check removes `txn-*` or modifies a journal. Preserve the journal and
+   relevant old logs/status as recovery evidence. If a transaction is present,
+   **do not install the new APK**. Keep the old package and journal, record the
+   paths, inspect the old UCI/YAML/state snapshots, and finish or verify recovery
+   with the previous package version. Only after the transaction is provably
+   settled should its directory be archived away under the old recovery
+   procedure. CFI neither deletes the journal nor restores removed proxy adapters
+   during upgrade.
+
+4. Install that same verified local APK only while CFI remains stopped and no
+   new run has appeared:
+
+   ```sh
+   apk add --allow-untrusted "$apk_file"
+   ```
+
+   Omit `--allow-untrusted` for a normally trusted APK. Use the equivalent
+   verified `apk upgrade` operation only under the same stopped/rechecked
+   conditions; do not let a broad upgrade pull in CFI unexpectedly. This install
+   command must not be treated as the first source of the checker: steps 1–3
+   happen before it. After installation, inspect the package script output and
+   service state before allowing CFI to start again; a successful
+   package-manager exit alone does not prove that migration or Hosts
+   reconciliation succeeded.
+
+APK 3.0.5 package pre/post script failure is not a rollback guarantee: in the
+isolated 3.0.5 upgrade drill, failing pre/post scripts were logged as errors,
+the payload was still replaced, and the command returned non-zero. The
+`/etc/apk/commit_hooks.d/` `pre-commit` hook is a separate, fatal transaction
+gate: it aborts before package files are replaced, and a non-zero hook status
+fails the APK commit (observed exit 99). Once a package containing the hook is
+installed, a journal blocks explicit CFI package arguments and conservatively
+blocks `apk upgrade`/`apk fix` when it cannot exclude CFI; an unrelated
+`apk add nano` does not contain an explicit CFI argument and is not blocked.
+This argument heuristic is not a guarantee for every operation that could
+replace CFI; repeat the explicit preflight before upgrades. Managed-config
+migration and package preinst retain defensive checks for IPK and older package
+managers, but they do not retroactively protect the first old-APK transaction
+before the new hook is installed.
+
 If an unresolved journal is discovered only after an APK package script fails,
 stop further upgrades, keep the journal and restore the previous package/files
 from backup as described below.

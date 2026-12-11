@@ -3174,6 +3174,24 @@ msgstr "映射状态未知"
 msgid "Partial: conflicts"
 msgstr "部分完成：存在冲突"
 
+msgid "Managed mappings removed"
+msgstr "CFI 管理的映射已移除"
+
+msgid "No mappings applied"
+msgstr "未应用任何映射"
+
+msgid "Not applied: external conflicts"
+msgstr "未应用：存在外部冲突"
+
+msgid "Partial: some domains not applied"
+msgstr "部分完成：部分域名未应用"
+
+msgid "The saved Hosts configuration is unconfirmed. Reload the page and read it from UCI before saving again."
+msgstr "已保存的 Hosts 配置尚未确认。请重新加载页面并从 UCI 读取后再次保存。"
+
+msgid "The saved Hosts configuration is unconfirmed. Reload the page before resetting the submitted rows."
+msgstr "已保存的 Hosts 配置尚未确认。请重新加载页面后再重置已提交的行。"
+
 msgid "RPC failure"
 msgstr "RPC 调用失败"
 
