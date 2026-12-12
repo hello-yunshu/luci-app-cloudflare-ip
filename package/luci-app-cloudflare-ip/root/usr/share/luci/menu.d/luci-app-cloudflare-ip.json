@@ -1,0 +1,126 @@
+{
+	"admin/services/cf_ip": {
+		"title": "Cloudflare IP Optimization",
+		"order": 60,
+		"action": {
+			"type": "alias",
+			"path": "admin/services/cf_ip/overview"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-cloudflare-ip"
+			],
+			"uci": {
+				"cf_ip": true
+			}
+		}
+	},
+	"admin/services/cf_ip/overview": {
+		"title": "Overview",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "cloudflare-ip/overview"
+		}
+	},
+	"admin/services/cf_ip/settings": {
+		"title": "Settings",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "cloudflare-ip/settings"
+		}
+	},
+	"admin/services/cf_ip/hosts": {
+		"title": "Hosts",
+		"order": 25,
+		"action": {
+			"type": "view",
+			"path": "cloudflare-ip/hosts"
+		}
+	},
+	"admin/services/cf_ip/advanced": {
+		"title": "Advanced",
+		"order": 50,
+		"action": {
+			"type": "view",
+			"path": "cloudflare-ip/advanced"
+		}
+	},
+	"admin/services/cf_ip/sources": {
+		"title": "Candidate IP Sources",
+		"order": 35,
+		"action": {
+			"type": "view",
+			"path": "cloudflare-ip/sources"
+		}
+	},
+	"admin/services/cf_ip/intelligence": {
+		"title": "Intelligence",
+		"order": 45,
+		"action": {
+			"type": "view",
+			"path": "cloudflare-ip/intelligence"
+		}
+	},
+	"admin/services/cf_ip/logs": {
+		"title": "Logs & Records",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "cloudflare-ip/diagnostics"
+		}
+	},
+	"admin/services/cf_ip/openclash": {
+		"title": "OpenClash",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "cloudflare-ip/openclash"
+		},
+		"depends": {
+			"fs": {
+				"/etc/init.d/openclash": "executable"
+			}
+		}
+	},
+	"admin/services/cf_ip/passwall": {
+		"title": "PassWall",
+		"order": 40,
+		"action": {
+			"type": "view",
+			"path": "cloudflare-ip/passwall"
+		},
+		"depends": {
+			"fs": {
+				"/etc/init.d/passwall": "executable"
+			}
+		}
+	},
+	"admin/services/cf_ip/passwall2": {
+		"title": "PassWall2",
+		"order": 42,
+		"action": {
+			"type": "view",
+			"path": "cloudflare-ip/passwall2"
+		},
+		"depends": {
+			"fs": {
+				"/etc/init.d/passwall2": "executable"
+			}
+		}
+	},
+	"admin/services/cf_ip/homeproxy": {
+		"title": "HomeProxy",
+		"order": 45,
+		"action": {
+			"type": "view",
+			"path": "cloudflare-ip/homeproxy"
+		},
+		"depends": {
+			"fs": {
+				"/etc/init.d/homeproxy": "executable"
+			}
+		}
+	}
+}
