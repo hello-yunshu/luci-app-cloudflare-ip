@@ -3185,6 +3185,24 @@ msgstr ""
 msgid "The saved Hosts configuration is unconfirmed. Reload the page before resetting the submitted rows."
 msgstr ""
 
+msgid "Enable scheduled optimization. Manual runs remain available while this is off; Hosts and LAN publishing are independent optional outputs."
+msgstr ""
+
+msgid "Apply the shared optimized result to the domains on the Hosts page. Turning this off does not stop candidate optimization or LAN publishing."
+msgstr ""
+
+msgid "Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. This is not a Hosts alias or proxy server name. Without at least one entry no candidate can be qualified and no new trusted result is published."
+msgstr ""
+
+msgid "Each alias takes its own leading N addresses from one shared ranked result, not a separate speed test. IPv4 and IPv6 share that count; fewer real addresses are shown as insufficient rather than duplicated."
+msgstr ""
+
+msgid "No current compatible result is available. Saving keeps the configuration and waits for the next optimization; Hosts synchronization does not start a speed test."
+msgstr ""
+
+msgid "Independent of Rill. Shadow records counterfactual evidence without changing production probe order; its savings estimate is not measured speedup. Guarded changes probing only after fresh, complete audit evidence qualifies."
+msgstr ""
+
 msgid "RPC failure"
 msgstr "RPC failure"
 

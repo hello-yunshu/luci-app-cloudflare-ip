@@ -42,7 +42,7 @@ return view.extend({
 		s.anonymous = true;
 
 		o = s.option(form.Flag, 'enabled', _('Enable Service'),
-			_('Run the background service to periodically optimize Cloudflare IPs.'));
+			_('Enable scheduled optimization. Manual runs remain available while this is off; Hosts and LAN publishing are independent optional outputs.'));
 		o.default = '0';
 		o.rmempty = false;
 
@@ -69,7 +69,7 @@ return view.extend({
 		// never derived from a proxy package, and the Hosts aliases below are a
 		// separate list of local names.
 		o = s.option(form.DynamicList, 'validation_domains', _('Verification Domains'),
-			_('Every candidate IP must reach each of these hosts over HTTPS. Use the real public hostnames your clients connect to, one per entry, without https:// or any path. Without at least one entry no candidate can be qualified and nothing is published.'));
+			_('Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. This is not a Hosts alias or proxy server name. Without at least one entry no candidate can be qualified and no new trusted result is published.'));
 		o.placeholder = 'www.cloudflare.com';
 		o.rmempty = false;
 		o.validate = function(section_id, value) {
@@ -87,7 +87,7 @@ return view.extend({
 		s.anonymous = true;
 
 		o = s.option(form.Flag, 'enabled', _('Enable Hosts Domain Optimization'),
-			_('Use the final selected IPs to update the system Hosts file automatically.'));
+			_('Apply the shared optimized result to the domains on the Hosts page. Turning this off does not stop candidate optimization or LAN publishing.'));
 		o.default = '0';
 		o.rmempty = false;
 		o.write = function(section_id, value) {

@@ -223,7 +223,7 @@ function renderStatus(status, enabled) {
 	else if (state.state === 'waiting' && state.mappingStale)
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The last verified mappings remain in the Hosts file until a new compatible optimization result is available. This operation did not expand them.')));
 	else if (state.state === 'waiting')
-		section.appendChild(E('p', {}, _('No current compatible result is available. Saving keeps the configuration and waits for the next optimization; it does not start a speed test.')));
+		section.appendChild(E('p', {}, _('No current compatible result is available. Saving keeps the configuration and waits for the next optimization; Hosts synchronization does not start a speed test.')));
 	if (state.error)
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('Details: %s').format(errorLabel(state.error))));
 	if (state.conflicts && state.conflicts.length)
@@ -694,7 +694,7 @@ return view.extend({
 			E('h3', {}, _('Domain bindings')),
 			E('div', { 'class': 'cfi-table-scroll' }, table),
 			E('div', { 'class': 'cbi-section-create' }, addButton),
-			E('p', { 'class': 'cbi-value-description' }, _('Each domain requests its own number of IPs from the shared optimization result. IPv4 and IPv6 share that number; when fewer addresses are available the domain receives all of them.')),
+			E('p', { 'class': 'cbi-value-description' }, _('Each alias takes its own leading N addresses from one shared ranked result, not a separate speed test. IPv4 and IPv6 share that count; fewer real addresses are shown as insufficient rather than duplicated.')),
 			detail(_('Current CFI-managed mappings'), raw),
 			syncRow,
 			notice

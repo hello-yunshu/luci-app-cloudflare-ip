@@ -103,7 +103,9 @@ Native Rank / 可选 Rill 辅助 / Adaptive / Reuse / Holdout
     ↘ 独立 LAN 结果发布
 ```
 
-核心流程保持单一 Native 权威路径：候选来源和 Reuse 是确定性逻辑；Rill 只有一个 Candidate Learner，不能绕过目标域名探测、Native safe envelope 或资格门。候选不足时报告 degraded candidate count，不复制最快 IP 来伪造数量。Hosts/DNS 应用失败不等于候选质量失败，但 Adaptive 的“已应用”字段只在真实 Hosts 应用成功时成立；路径干预或证据不可用时不写正负奖励。
+核心流程保持单一 Native 权威路径：候选来源和 Reuse 是确定性逻辑；Rill 只有一个 Candidate Learner，不能绕过目标域名探测、Native safe envelope 或资格门。候选不足时报告 degraded candidate count，不复制最快 IP 来伪造数量。Hosts/DNS 应用失败不等于候选质量失败。
+
+当前 Adaptive 记录中的 `transactionApplied` / `appliedCandidates` 表示**可信优选决定已被接受**，不等同于 Hosts 文件写入成功；独立的 `hostsApplyState` 表示 `disabled`、`waiting`、`cleaned`、`no_targets`、`applied`、`partial`、`conflict` 或 `failed` 等文件应用结果，`hostsRecoveryState` 表示回滚/恢复证据。DNS 状态与告警另行记录，不能凭 `hostsApplyState=applied` 声称 DNS 或客户端已经生效。Adaptive 审计在写入资格 evidence 前携带同一组 Hosts 状态；路径干预或必需证据无效时不写正负奖励。
 
 ## 构建与验证
 

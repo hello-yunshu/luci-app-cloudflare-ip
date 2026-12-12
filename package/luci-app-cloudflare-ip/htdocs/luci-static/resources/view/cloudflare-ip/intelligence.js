@@ -907,7 +907,7 @@ return view.extend({
 		o.value('shadow', _('Shadow'));
 		o.value('guarded', _('Guarded (qualified only)'));
 		o.default = 'shadow';
-		o.description = _('Shadow records counterfactual evidence without changing production probe order. Guarded is enabled only after fresh, complete, real audit evidence.');
+		o.description = _('Independent of Rill. Shadow records counterfactual evidence without changing production probe order; its savings estimate is not measured speedup. Guarded changes probing only after fresh, complete audit evidence qualifies.');
 
 		s = m.section(form.NamedSection, 'main', 'service', _('Adaptive Readouts'));
 		s.anonymous = true;

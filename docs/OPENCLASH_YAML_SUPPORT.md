@@ -1,5 +1,7 @@
 # OpenClash YAML transformation boundary
 
+> **历史适用范围**：本文记录旧代理节点写入模式的 OpenClash YAML 转换边界。当前 `codex/hosts-only-safety-fixes` 开发分支已移除自动改写代理节点的运行路径；新版使用 Hosts 别名与独立的代理 DNS/连接检查。当前操作请阅读 [代理配合](wiki/Proxy-Integration.md)。保留本文仅用于旧版本维护、升级审计与历史证据，不代表最新正式 Release 已具备 Hosts Only 界面，也不是现行代理配置教程。
+
 Intended mappings distinguish an ordinary template from an existing numbered CF variant. Each existing variant contributes its own selected-IP slot once; missing slots are derived from the first matching base-name/domain template. Existing slots retain their own transport and authentication profile. Ordinary templates still expand fully. Neither actual nodes nor conflicting definitions are silently deduplicated: expected and observed generated names must be unique, with exact IP/SNI/network/Host matching before publication. The real-renderer transaction regression covers repeated updates, unchanged selections, growth, a missing first slot and duplicate-node refusal using a jq fixture without regex support.
 
 Proxy sequence entries must be indented under `proxies`. Unindented YAML sequences are refused explicitly because the line mapper does not handle them; they must not produce an empty successful mapping.

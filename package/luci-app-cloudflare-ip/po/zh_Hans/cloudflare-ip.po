@@ -1126,8 +1126,8 @@ msgid "Enable Service"
 msgstr "启用服务"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:30
-msgid "Run the background service to periodically optimize Cloudflare IPs."
-msgstr "运行后台服务，定期优选 Cloudflare IP。"
+msgid "Enable scheduled optimization. Manual runs remain available while this is off; Hosts and LAN publishing are independent optional outputs."
+msgstr "启用定时优选。关闭时仍可手动运行；Hosts 和 LAN 发布是相互独立的可选输出。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:34
 msgid "Run Schedule"
@@ -2734,8 +2734,8 @@ msgid "Enable Hosts Domain Optimization"
 msgstr "启用 Hosts 域名优选"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Use the final selected IPs to update the system Hosts file automatically."
-msgstr "使用最终优选 IP 自动更新系统 Hosts 文件。"
+msgid "Apply the shared optimized result to the domains on the Hosts page. Turning this off does not stop candidate optimization or LAN publishing."
+msgstr "将共享优选结果应用到 Hosts 页中的域名。关闭此选项不会停止候选优选或 LAN 发布。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Hosts synchronization failed"
@@ -3191,6 +3191,18 @@ msgstr "已保存的 Hosts 配置尚未确认。请重新加载页面并从 UCI 
 
 msgid "The saved Hosts configuration is unconfirmed. Reload the page before resetting the submitted rows."
 msgstr "已保存的 Hosts 配置尚未确认。请重新加载页面后再重置已提交的行。"
+
+msgid "Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. This is not a Hosts alias or proxy server name. Without at least one entry no candidate can be qualified and no new trusted result is published."
+msgstr "每个候选 IP 都必须通过 HTTPS 访问这些主机。请使用你获授权测试、真实可访问的主机名，每条一个，不要带 https:// 或路径。此处不是 Hosts 别名或代理服务器名称。至少填写一个目标，否则无法认定候选资格，也不会发布新的可信结果。"
+
+msgid "Each alias takes its own leading N addresses from one shared ranked result, not a separate speed test. IPv4 and IPv6 share that count; fewer real addresses are shown as insufficient rather than duplicated."
+msgstr "每个别名从同一个排序结果中取自己的前 N 个地址，不会启动独立测速。IPv4 和 IPv6 共用该数量；真实地址不足时会显示数量不足，而不会重复补齐。"
+
+msgid "No current compatible result is available. Saving keeps the configuration and waits for the next optimization; Hosts synchronization does not start a speed test."
+msgstr "当前没有兼容的有效结果。保存会保留配置并等待下次优选；Hosts 同步不会启动测速。"
+
+msgid "Independent of Rill. Shadow records counterfactual evidence without changing production probe order; its savings estimate is not measured speedup. Guarded changes probing only after fresh, complete audit evidence qualifies."
+msgstr "独立于 Rill。影子模式记录反事实证据，但不改变生产探测顺序；其节省估算不是实测加速。只有新鲜、完整的审计证据通过资格后，受保护模式才会调整探测。"
 
 msgid "RPC failure"
 msgstr "RPC 调用失败"
