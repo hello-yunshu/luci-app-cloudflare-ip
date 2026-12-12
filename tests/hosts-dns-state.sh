@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PKG="$ROOT/package/luci-app-cloudflare-ip"
+source "$PKG/root/usr/libexec/cf-ip/hosts.sh"
+source "$PKG/root/usr/libexec/cf-ip/common.sh"
+
+TMP="$(mktemp -d)"
+DNSMASQ_TEST_PID=""
+WRAPPER_TEST_PID=""
+trap '[[ -z "$DNSMASQ_TEST_PID" ]] || command kill "$DNSMASQ_TEST_PID" 2>/dev/null || true; [[ -z "$WRAPPER_TEST_PID" ]] || command kill "$WRAPPER_TEST_PID" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+
+bash -c 'exec -a "dnsmasq $0" /bin/bash -c "while :; do sleep 60; done"' "--conf-file=$TMP/dnsmasq.conf" &
+DNSMASQ_TEST_PID=$!
+printf '\n' >"$TMP/dnsmasq.conf"
+printf '%s\n' '["api.example.org"]' >"$TMP/domains.json"
+CFIP_HOSTS_APPLIED_IPS='["104.16.12.8","2606:4700::1111"]'
+: >"$TMP/kill-calls"
+mkdir -p "$TMP/bin"
+cat >"$TMP/bin/nslookup" <<'EOF'
+#!/usr/bin/env bash
+family=
+case " $* " in *" -type=AAAA "*) family=AAAA ;; *" -type=A "*) family=A ;; esac
+if [[ "${DNS_TEST_MODE:-match}" == timeout ]]; then
+    echo ';; connection timed out; no servers could be reached'
+    exit 1
+fi
+if [[ "${DNS_TEST_MODE:-match}" == timeout-first && "$*" == *api.example.org* ]]; then
+    echo ';; connection timed out; no servers could be reached'
+    exit 1
+fi
+if [[ "$family" == AAAA && "${DNS_TEST_MODE:-match}" == nomatch4 ]]; then
+    printf 'Server: 127.0.0.1\nAddress: 127.0.0.1:53\n'
+    exit 0
+fi
+printf 'Server: 127.0.0.1\nAddress: 127.0.0.1:53\n\nName: api.example.org\n'
+if [[ "$family" == AAAA ]]; then
+    # Compressed elsewhere, expanded here: set comparison must normalise.
+    printf 'Address 1: %s\n' "${DNS_TEST_AAAA:-2606:4700:0:0:0:0:0:1111}"
+else
+    printf 'Address 1: %s\n' "${DNS_TEST_A:-104.16.12.8}"
+fi
+EOF
+chmod +x "$TMP/bin/nslookup"
+PATH="$TMP/bin:$PATH"
+export PATH
+
+pidof() { printf '%s\n' "$DNSMASQ_TEST_PID"; }
+kill() {
+    if [[ "$1" == -HUP && "$2" == "$DNSMASQ_TEST_PID" ]]; then
+        printf '%s\n' hup >>"$TMP/kill-calls"
+        [[ "${KILL_FAIL:-0}" == 1 ]] && return 1
+        return 0
+    fi
+    return 0
+}
+awk() {
+    if [[ "${1:-}" == *nameserver* ]]; then printf '%s\n' 127.0.0.1
+    else command awk "$@"; fi
+}
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+# Parser must ignore the resolver's own Address line and keep real IPv6 answers.
+printf 'Server:\t127.0.0.1\nAddress:\t127.0.0.1:53\n\nName:\tapi.example.org\nAddress 1: 2606:4700::1111\nAddress 2: 104.16.12.8\n' \
+    | cfip_hosts_parse_nslookup_addresses >"$TMP/parsed"
+grep -Fqx '2606:4700::1111' "$TMP/parsed" || fail 'IPv6 answer truncated'
+grep -Fqx '104.16.12.8' "$TMP/parsed" || fail 'IPv4 answer lost'
+! grep -Fqx '127.0.0.1:53' "$TMP/parsed" || fail 'resolver address treated as an answer'
+
+CFIP_HOSTS_DNS_STATE=""
+cfip_hosts_dns_refresh "$TMP/domains.json" '[]' || fail 'DNS match probe failed'
+[[ "$CFIP_HOSTS_DNS_STATE" == verified ]] || fail "double-stack match was $CFIP_HOSTS_DNS_STATE"
+[[ "$CFIP_HOSTS_DNS_CHECKED" == 1 && "$CFIP_HOSTS_DNS_TOTAL" == 1 && -n "$CFIP_HOSTS_DNS_CHECKED_AT" ]] || fail 'DNS scope not recorded'
+
+DNS_TEST_A='203.0.113.9'
+export DNS_TEST_A
+CFIP_HOSTS_DNS_STATE=""
+cfip_hosts_dns_refresh "$TMP/domains.json" '[]' || fail 'DNS mismatch probe failed'
+[[ "$CFIP_HOSTS_DNS_STATE" == mismatch ]] || fail "mismatch report was $CFIP_HOSTS_DNS_STATE"
+unset DNS_TEST_A
+
+DNS_TEST_MODE=timeout
+export DNS_TEST_MODE
+CFIP_HOSTS_DNS_STATE=""
+cfip_hosts_dns_refresh "$TMP/domains.json" '[]' || fail 'DNS timeout probe failed'
+[[ "$CFIP_HOSTS_DNS_STATE" == unverified ]] || fail "timeout was reported as $CFIP_HOSTS_DNS_STATE"
+unset DNS_TEST_MODE
+
+# A timeout on the first domain must not hide a real mismatch on the second.
+printf '%s\n' '["api.example.org","alt.example.org"]' >"$TMP/two-domains.json"
+DNS_TEST_MODE=timeout-first DNS_TEST_A='203.0.113.9'
+export DNS_TEST_MODE DNS_TEST_A
+CFIP_HOSTS_DNS_STATE=""
+cfip_hosts_dns_refresh "$TMP/two-domains.json" '[]' || fail 'DNS two-domain probe failed'
+[[ "$CFIP_HOSTS_DNS_STATE" == mismatch ]] || fail "first-domain timeout masked the second mismatch: $CFIP_HOSTS_DNS_STATE"
+unset DNS_TEST_MODE DNS_TEST_A
+
+printf '%s\n' 'no-hosts' >"$TMP/dnsmasq.conf"
+CFIP_HOSTS_DNS_STATE=""
+cfip_hosts_dns_refresh "$TMP/domains.json" '[]' || fail 'dnsmasq no-hosts probe failed'
+[[ "$CFIP_HOSTS_DNS_STATE" == unverified ]] || fail 'no-hosts was not unverified'
+printf '\n' >"$TMP/dnsmasq.conf"
+
+# Re-verification alone (unchanged file) must not send another SIGHUP.
+: >"$TMP/kill-calls"
+CFIP_HOSTS_DNS_STATE=""
+cfip_hosts_dns_verify "$TMP/domains.json" '[]' || fail 'verify-only probe failed'
+[[ "$CFIP_HOSTS_DNS_STATE" == verified ]] || fail 'verify-only did not verify'
+[[ ! -s "$TMP/kill-calls" ]] || fail 'verify-only sent SIGHUP'
+
+# F05: a failed refresh whose rollback succeeded must report failure.
+printf '127.0.0.1 localhost\n' >"$TMP/cleanup-hosts"
+CFIP_HOSTS_FILE="$TMP/cleanup-hosts"
+CFIP_HOSTS_OWNERSHIP_FILE="$TMP/cleanup.owner"
+CFIP_HOSTS_PREIMAGE_FILE="$TMP/cleanup.preimage"
+CFIP_HOSTS_PREIMAGE_META_FILE="$TMP/cleanup.preimage.meta"
+CFIP_HOSTS_PENDING_FILE="$TMP/cleanup.pending"
+CFIP_HOSTS_REFRESH_FILE="$TMP/cleanup.refresh"
+CFIP_HOSTS_STATUS_FILE="$TMP/cleanup-status.json"
+export CFIP_HOSTS_TESTING=1 CFIP_RUNTIME_DIR="$TMP/runtime"
+mkdir -p "$CFIP_RUNTIME_DIR"
+printf '%s\n' '["api.example.org"]' >"$TMP/cleanup-domains.json"
+printf '%s\n' '[{"ip":"104.16.12.8","family":"ipv4"}]' >"$TMP/cleanup-selected.json"
+cfip_hosts_update_file "$TMP/cleanup-domains.json" "$TMP/cleanup-selected.json" 1 \
+    || fail 'cleanup setup failed'
+export KILL_FAIL=1
+if CFIP_HOSTS_APPLIED_IPS='[]' cfip_hosts_apply_config "$TMP/cleanup-domains.json" 1 false \
+    "$TMP/cleanup-selected.json" "$TMP/cleanup-out-domains.json" "$TMP/cleanup-out-selected.json"; then
+    fail 'disable reported success after a failed DNS refresh'
+fi
+[[ "$(jq -r '.state' "$CFIP_HOSTS_STATUS_FILE")" == failed ]] || fail 'failed cleanup state not written'
+grep -Fqx '104.16.12.8 api.example.org' "$CFIP_HOSTS_FILE" || fail 'rollback did not restore the block'
+unset KILL_FAIL
+
+# F01: a commit that landed without its DNS reload refreshes exactly once on the
+# next normal entry, and a normal re-run afterwards does not HUP again.
+printf '127.0.0.1 localhost\n' >"$TMP/f01-hosts"
+CFIP_HOSTS_FILE="$TMP/f01-hosts"
+CFIP_HOSTS_OWNERSHIP_FILE="$TMP/f01.owner"
+CFIP_HOSTS_PREIMAGE_FILE="$TMP/f01.preimage"
+CFIP_HOSTS_PREIMAGE_META_FILE="$TMP/f01.preimage.meta"
+CFIP_HOSTS_PENDING_FILE="$TMP/f01.pending"
+CFIP_HOSTS_REFRESH_FILE="$TMP/f01.refresh"
+CFIP_HOSTS_STATUS_FILE="$TMP/f01-status.json"
+export CFIP_HOSTS_FILE CFIP_HOSTS_OWNERSHIP_FILE CFIP_HOSTS_PREIMAGE_FILE \
+    CFIP_HOSTS_PREIMAGE_META_FILE CFIP_HOSTS_PENDING_FILE CFIP_HOSTS_REFRESH_FILE CFIP_HOSTS_STATUS_FILE
+printf '%s\n' '["api.cfi-gate.org"]' >"$TMP/f01-domains.json"
+printf '%s\n' '[{"ip":"104.16.12.8","family":"ipv4"}]' >"$TMP/f01-selected.json"
+cfip_hosts_update_file "$TMP/f01-domains.json" "$TMP/f01-selected.json" 1 || fail 'F01 commit setup failed'
+[[ -f "$CFIP_HOSTS_REFRESH_FILE" && ! -e "$CFIP_HOSTS_PENDING_FILE" ]] || fail 'F01 did not record a pending refresh'
+cfip_hosts_result_is_current() { return 1; }
+: >"$TMP/kill-calls"
+CFIP_HOSTS_APPLIED_IPS='["104.16.12.8"]' cfip_hosts_apply_config "$TMP/f01-domains.json" 1 true \
+    "$TMP/f01-selected.json" "$TMP/f01-out.json" "$TMP/f01-out-selected.json" || fail 'F01 recovery sync failed'
+hups="$(wc -l <"$TMP/kill-calls" | tr -d ' ')"
+[[ "$hups" == 1 ]] || fail "F01 expected one HUP, got $hups"
+[[ ! -e "$CFIP_HOSTS_REFRESH_FILE" ]] || fail 'F01 marker survived the refresh'
+: >"$TMP/kill-calls"
+CFIP_HOSTS_APPLIED_IPS='["104.16.12.8"]' cfip_hosts_apply_config "$TMP/f01-domains.json" 1 true \
+    "$TMP/f01-selected.json" "$TMP/f01-out.json" "$TMP/f01-out-selected.json" || fail 'F01 second sync failed'
+[[ ! -s "$TMP/kill-calls" ]] || fail 'F01 repeated the refresh on a normal sync'
+
+# F01: an interrupted disable cleanup also refreshes once, then stays quiet.
+printf '127.0.0.1 localhost\n' >"$TMP/f01d-hosts"
+CFIP_HOSTS_FILE="$TMP/f01d-hosts"
+CFIP_HOSTS_OWNERSHIP_FILE="$TMP/f01d.owner"
+CFIP_HOSTS_PREIMAGE_FILE="$TMP/f01d.preimage"
+CFIP_HOSTS_PREIMAGE_META_FILE="$TMP/f01d.preimage.meta"
+CFIP_HOSTS_PENDING_FILE="$TMP/f01d.pending"
+CFIP_HOSTS_REFRESH_FILE="$TMP/f01d.refresh"
+CFIP_HOSTS_STATUS_FILE="$TMP/f01d-status.json"
+export CFIP_HOSTS_FILE CFIP_HOSTS_OWNERSHIP_FILE CFIP_HOSTS_PREIMAGE_FILE \
+    CFIP_HOSTS_PREIMAGE_META_FILE CFIP_HOSTS_PENDING_FILE CFIP_HOSTS_REFRESH_FILE CFIP_HOSTS_STATUS_FILE
+cfip_hosts_update_file "$TMP/f01-domains.json" "$TMP/f01-selected.json" 1 || fail 'disable setup failed'
+printf '[]\n' >"$TMP/f01d-empty.json"
+cfip_hosts_update_file "$TMP/f01d-empty.json" "$TMP/f01d-empty.json" 1 || fail 'disable cleanup setup failed'
+: >"$TMP/kill-calls"
+CFIP_HOSTS_APPLIED_IPS='[]' cfip_hosts_apply_config "$TMP/f01d-empty.json" 1 false \
+    "$TMP/f01d-empty.json" "$TMP/f01d-out.json" "$TMP/f01d-out-selected.json" || fail 'disable recovery failed'
+hups="$(wc -l <"$TMP/kill-calls" | tr -d ' ')"
+[[ "$hups" == 1 ]] || fail "disable recovery expected one HUP, got $hups"
+[[ ! -e "$CFIP_HOSTS_REFRESH_FILE" ]] || fail 'disable marker survived the refresh'
+: >"$TMP/kill-calls"
+CFIP_HOSTS_APPLIED_IPS='[]' cfip_hosts_apply_config "$TMP/f01d-empty.json" 1 false \
+    "$TMP/f01d-empty.json" "$TMP/f01d-out.json" "$TMP/f01d-out-selected.json" || fail 'second disable sync failed'
+[[ ! -s "$TMP/kill-calls" ]] || fail 'disable cleanup refreshed twice'
+! grep -Fq 'CFI MANAGED HOSTS' "$TMP/f01d-hosts" || fail 'disable cleanup left the managed block'
+
+# OpenWrt 25.12 runs dnsmasq inside a ujail sandbox, so pidof lists the wrapper as
+# well. The wrapper must not be counted as a second instance, and the HUP must still
+# reach the daemon when the wrapper is listed first.
+bash -c 'exec -a "/sbin/ujail -n dnsmasq -- /usr/sbin/dnsmasq" /bin/bash -c "while :; do sleep 60; done"' &
+WRAPPER_TEST_PID=$!
+pidof() { printf '%s %s\n' "$WRAPPER_TEST_PID" "$DNSMASQ_TEST_PID"; }
+printf '\n' >"$TMP/dnsmasq.conf"
+: >"$TMP/kill-calls"
+CFIP_HOSTS_DNS_STATE=""
+cfip_hosts_dns_refresh "$TMP/domains.json" '[]' || fail 'ujail wrapper probe failed'
+[[ "$CFIP_HOSTS_DNS_STATE" == verified ]] || fail "ujail wrapper was reported as $CFIP_HOSTS_DNS_STATE"
+hups="$(wc -l <"$TMP/kill-calls" | tr -d ' ')"
+[[ "$hups" == 1 ]] || fail "ujail wrapper expected one HUP to the daemon, got $hups"
+
+echo 'PASS DNS parsing, double-stack match, mismatch, timeout, no-hosts, verify-only, honest cleanup failure, per-domain failure isolation and one-shot refresh recovery'
