@@ -31,7 +31,9 @@ sha256sum -c sha256sums.txt
 | 24.10.x | `luci-app-cloudflare-ip_*.ipk` | `opkg install ./luci-app-cloudflare-ip_*.ipk` |
 | 25.12+ | `luci-app-cloudflare-ip-*.apk` | `apk add --allow-untrusted ./luci-app-cloudflare-ip-*.apk`, or use the verified [Yun package feed](https://github.com/hello-yunshu/yun-openwrt-packages/blob/main/docs/INSTALL.md) |
 
-Do not mix IPK and APK packages. `uhttpd` is not required by the optimizer or Hosts updates; it is only relevant to HTTP consumption of LAN results. Rill integration is included in the main package, but `rill-runtime` is a separate optional install. See [runtime compatibility](docs/RUNTIME_COMPATIBILITY.md); the current matrix requires the Stable channel and the minimum version in `rill-runtime-compat.json` (**1.5.6** on this branch).
+Do not install both IPK and APK packages. Use the exact filenames listed on the release page and in `qualification.json`. The release workflow derives the names from the [package identity script](scripts/package_identity.py).
+
+`uhttpd` is only required when LAN result publishing is enabled. The optimizer and Hosts updates run independently. Rill integration is included in the main package, and `rill-runtime` is an optional separate install. The current compatibility matrix requires the Stable channel and the minimum version in `rill-runtime-compat.json` (**1.5.6** on this branch). See [runtime compatibility](docs/RUNTIME_COMPATIBILITY.md).
 
 Before the first APK upgrade to a release containing the new commit hook, stop old CFI normally and check for unresolved `txn-*` journals as described in [rollback and recovery](docs/ROLLBACK_AND_RECOVERY.md). The first old APK does not receive retroactive protection from that hook.
 

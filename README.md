@@ -31,7 +31,9 @@ sha256sum -c sha256sums.txt
 | 24.10.x | `luci-app-cloudflare-ip_*.ipk` | `opkg install ./luci-app-cloudflare-ip_*.ipk` |
 | 25.12+ | `luci-app-cloudflare-ip-*.apk` | `apk add --allow-untrusted ./luci-app-cloudflare-ip-*.apk`，或使用已核验签名的 [Yun 软件源](https://github.com/hello-yunshu/yun-openwrt-packages/blob/main/docs/INSTALL.md) |
 
-不要混用 IPK 与 APK。`uhttpd` 不是硬依赖。只有启用局域网结果发布时，发布器才需要 `uhttpd` 提供 HTTP 服务。优选和 Hosts 更新可以独立运行。Rill 集成已包含在主包中，但 `rill-runtime` 需按 [运行时兼容性](docs/RUNTIME_COMPATIBILITY.md) 单独安装；当前兼容矩阵的 Stable 最低版本以 `rill-runtime-compat.json` 为准（本分支为 **1.5.6**）。
+不要同时安装 IPK 和 APK。以发布页和 `qualification.json` 中列出的实际文件名为准，发布流程通过 [软件包标识脚本](scripts/package_identity.py) 生成文件名。
+
+`uhttpd` 不是硬依赖。只有启用局域网结果发布时，发布器才需要 `uhttpd` 提供 HTTP 服务。优选和 Hosts 更新可以独立运行。Rill 集成已包含在主包中，但 `rill-runtime` 需按 [运行时兼容性](docs/RUNTIME_COMPATIBILITY.md) 单独安装；当前兼容矩阵的 Stable 最低版本以 `rill-runtime-compat.json` 为准（本分支为 **1.5.6**）。
 
 从旧 APK 第一次升级到带新提交 hook 的版本前，先按 [回滚与恢复](docs/ROLLBACK_AND_RECOVERY.md) 停止旧运行并检查未决 `txn-*`。首次旧 APK 不会获得新 hook 的追溯保护。
 
