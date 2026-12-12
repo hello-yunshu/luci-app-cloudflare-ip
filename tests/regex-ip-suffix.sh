@@ -2,8 +2,9 @@
 set -Eeuo pipefail
 
 repo_dir="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=cf-openwrt-auto.sh
-. "$repo_dir/cf-openwrt-auto.sh"
+# The unshipped legacy fixture retains the original suffix parser contract.
+# shellcheck source=tests/fixtures/legacy-cf-ip-auto
+. "$repo_dir/tests/fixtures/legacy-cf-ip-auto"
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 

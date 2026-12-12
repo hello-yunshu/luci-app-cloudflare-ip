@@ -13,7 +13,8 @@ const { chromium } = require('playwright');
 
 const base = process.env.CFIP_UI_BASE || 'http://127.0.0.1:18080';
 const container = process.env.CFIP_UI_CONTAINER || 'cfip-ui-gate';
-const password = process.env.CFIP_UI_PASSWORD || 'cfip-gate';
+const password = process.env.CFIP_UI_PASSWORD;
+if (!password) throw new Error('CFIP_UI_PASSWORD is required for the isolated UI container');
 const output = process.env.CFIP_VISUAL_OUT || path.join(process.cwd(), 'real-luci-visual-evidence');
 const language = process.env.CFIP_UI_LANG || 'en';
 const allPages = ['overview', 'settings', 'hosts', 'sources', 'intelligence', 'advanced', 'logs'];

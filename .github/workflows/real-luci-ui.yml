@@ -101,6 +101,12 @@ jobs:
             echo "Selected catalog produced no usable LMO: $language" >&2
             exit 1
           fi
+      - name: Generate a disposable UI credential
+        run: |
+          set -euo pipefail
+          password="$(openssl rand -base64 32)"
+          printf '::add-mask::%s\n' "$password"
+          printf 'CFIP_UI_PASSWORD=%s\n' "$password" >> "$GITHUB_ENV"
       - name: Provision the current working tree into real LuCI
         run: CFIP_UI_LANG='${{ inputs.language || 'en' }}' bash tests/real-luci-ui-provision.sh cfip-ui-gate 18080
       - name: Install Playwright bindings and use runner Chrome

@@ -45,7 +45,7 @@ jobs:
           done <<< "$changed"
           echo "release_needed=$release_needed" >> "$GITHUB_OUTPUT"
           if [[ "$release_needed" == false ]]; then
-            echo 'docs/plans-only change: release promotion is a clean no-op'
+            echo 'documentation-only change: release promotion is a clean no-op'
           fi
 
   check-qualification:

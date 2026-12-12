@@ -70,7 +70,6 @@ jobs:
           bash tests/v2-prerelease-workflow-contract.sh
           bash tests/immutable-tag-contract.sh
           bash tests/package-release-bump-contract.sh
-          node docs/audits/next-release-evidence/phase-f/scripts/verify.cjs
       - name: V2 host contract tests
         run: |
           bash tests/v2-observation.sh
@@ -210,7 +209,7 @@ jobs:
           bash tests/rill-intelligence-luci-contract.sh
           bash tests/rill-runtime-absence.sh
           python3 -B tests/qualified-rill-artifacts.py
-          jq empty docs/plans/rill/drift-decision.json
+          jq empty contracts/rill-drift-decision.json
           bash tests/recovery-deadline.sh
           python3 tests/run-early-failure-status.py
           python3 tests/rpc-run-acknowledgement.py

@@ -28,7 +28,8 @@ function arg(name, fallback) {
 
 const base = arg('base', process.env.CFIP_UI_BASE || 'http://127.0.0.1:18080');
 const container = arg('container', process.env.CFIP_UI_CONTAINER || 'cfip-ui-gate');
-const password = arg('password', process.env.CFIP_UI_PASSWORD || 'cfip-gate');
+const password = arg('password', process.env.CFIP_UI_PASSWORD);
+if (!password) throw new Error('CFIP_UI_PASSWORD or --password is required for the isolated UI container');
 const language = process.env.CFIP_UI_LANG || 'en';
 const copy = language === 'zh_cn' ? {
 	refreshSources: '刷新来源', clearLogs: '清除日志', cancel: '取消',
@@ -43,7 +44,7 @@ const copy = language === 'zh_cn' ? {
 };
 if (!['en', 'zh_cn'].includes(language)) throw new Error('Unsupported CFIP_UI_LANG: ' + language);
 const sha = arg('sha', process.env.CFIP_UI_SHA || execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim());
-const evidence = arg('evidence', process.env.CFIP_UI_EVIDENCE || path.join(process.cwd(), 'docs/audits/next-release-evidence', 'ui-gate-' + sha));
+const evidence = arg('evidence', process.env.CFIP_UI_EVIDENCE || path.join(process.cwd(), 'real-luci-ui-evidence', 'ui-gate-' + sha));
 
 fs.mkdirSync(evidence, { recursive: true });
 

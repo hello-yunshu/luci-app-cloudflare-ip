@@ -62,10 +62,11 @@ docker exec "$CONTAINER" sh -c "
 	/etc/init.d/uhttpd restart >/dev/null 2>&1
 "
 
-if command -v openssl >/dev/null && HASH="$(openssl passwd -6 -salt cfip-gate "${CFIP_UI_PASSWORD:-cfip-gate}" 2>/dev/null)"; then
+: "${CFIP_UI_PASSWORD:?set a disposable password for the isolated UI container}"
+if command -v openssl >/dev/null && HASH="$(openssl passwd -6 -salt cfi-ui "$CFIP_UI_PASSWORD" 2>/dev/null)"; then
 	:
 else
-	HASH="$(docker exec "$CONTAINER" openssl passwd -6 -salt cfip-gate "${CFIP_UI_PASSWORD:-cfip-gate}")"
+	HASH="$(docker exec -e CFIP_UI_PASSWORD="$CFIP_UI_PASSWORD" "$CONTAINER" sh -c 'openssl passwd -6 -salt cfi-ui "$CFIP_UI_PASSWORD"')"
 fi
 docker exec "$CONTAINER" sh -c "sed -i 's|^root:[^:]*:|root:$HASH:|' /etc/shadow"
 

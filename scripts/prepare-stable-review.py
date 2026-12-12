@@ -76,7 +76,7 @@ def prepare(manifest_path, preflight_path, negatives_path, candidate, repository
         else:
             tag_state = 'existing-equivalent'
         tag_commit = sha
-    policy_path = ROOT / 'docs/audits/g6-g7-evidence/device-policy-20261024.json'
+    policy_path = ROOT / 'contracts/device-validation-policy.json'
     policy = json.loads(policy_path.read_bytes())
     if policy['deviceValidation'].get('blocksG6G7Completion') is not False:
         raise ValueError('device acceptance policy has not been decided')
