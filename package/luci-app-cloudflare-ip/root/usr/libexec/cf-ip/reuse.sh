@@ -56,9 +56,9 @@ cfip_reuse_hard_gate_reason() {
     [[ "$last_full" =~ ^[0-9]+$ && $last_full -gt 0 ]] || { printf 'no_completed_full_optimize'; return 0; }
     ((now-last_full <= CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL)) || { printf 'full_optimize_interval_expired'; return 0; }
     [[ "$last_validation" =~ ^[0-9]+$ && $last_validation -gt 0 && "$(jq -r '.validationSuccess // false' <<<"$state")" == true ]] || { printf 'previous_validation_failed'; return 0; }
-    # A warning still records a completed measurement; it means the proxy
-    # configuration is persisted but not hot-applied, so current-IP reuse stays
-    # valid. Anything else (failed/cancelled/running) is a failed recent run.
+    # A warning still records a completed candidate validation (for example a
+    # Hosts/DNS or LAN publishing warning), so current-IP reuse remains valid.
+    # Anything else (failed/cancelled/running) is a failed recent run.
     [[ "$(jq -r '.last_result // "unknown"' "$CFIP_STATUS_FILE")" == success \
         || "$(jq -r '.last_result // "unknown"' "$CFIP_STATUS_FILE")" == warning ]] \
         || { printf 'recent_run_failed'; return 0; }
@@ -74,6 +74,8 @@ cfip_reuse_record_decision() {
 cfip_reuse_try_current() {
     local reason current probe_output saved_probes saved_runtime="0" start state
     CFIP_REUSE_ATTEMPTED=false
+    CFIP_MEASUREMENT_PATH_BLOCKED=false
+    CFIP_MEASUREMENT_EVIDENCE_INVALID=false
     reason="$(cfip_reuse_hard_gate_reason)" || reason=""
     if [[ -n "$reason" ]]; then
         CFIP_REUSE_FALLBACK_REASON="$reason"
@@ -87,8 +89,50 @@ cfip_reuse_try_current() {
     start="$(date +%s)"; CFIP_PHASE=reuse_validation; CFIP_MEASUREMENT_STARTED_AT="$(cfip_monotonic_seconds)"; CFIP_MEASUREMENT_DEADLINE=$((CFIP_MEASUREMENT_STARTED_AT+CFIP_REUSE_VALIDATION_TIMEOUT))
     CFIP_REUSE_ATTEMPTED=true
     cp "$current" "$CFIP_SELECTED_FILE"
+    # The current IP set is now known. Only definite exclusions may clear an
+    # otherwise relevant rule; unknown context stays possible intervention.
+    if declare -F cfip_measurement_path_rule_suspected >/dev/null 2>&1; then
+        CFIP_MEASUREMENT_CANDIDATES_FILE="$CFIP_SELECTED_FILE"
+        if cfip_measurement_path_rule_suspected; then
+            CFIP_MEASUREMENT_PATH_BLOCKED=true
+            CFIP_MEASUREMENT_PATH_REASON=measurement_path_rule_intervention
+            CFIP_REUSE_FALLBACK_REASON=measurement_path_intervention
+            cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
+            rm -f "$current"; return 1
+        else
+            local reuse_rule_rc=$?
+            if ((reuse_rule_rc==2)); then
+                CFIP_MEASUREMENT_PATH_RULE_UNKNOWN=true
+                cfip_log "measurement path rule inventory unavailable during Reuse; not proof of a direct path"
+            fi
+        fi
+    fi
     probe_output="$(mktemp "${TMPDIR:-/tmp}/cfip-reuse-outcome.XXXXXX")" || { rm -f "$current"; return 1; }
-    if ! cfip_post_apply_probe "$current" "$CFIP_TARGET_DOMAINS" "$CFIP_REUSE_VALIDATION_TIMEOUT" "$probe_output"; then
+    local probe_rc=0 reuse_path_rc=0
+    cfip_post_apply_probe "$current" "$CFIP_TARGET_DOMAINS" "$CFIP_REUSE_VALIDATION_TIMEOUT" "$probe_output" || probe_rc=$?
+    if declare -F cfip_probe_records_path_blocked >/dev/null 2>&1; then
+        cfip_probe_records_path_blocked "$probe_output" 2>/dev/null || reuse_path_rc=$?
+    else
+        reuse_path_rc=2
+    fi
+    case "$reuse_path_rc" in
+        0)
+            CFIP_REUSE_FALLBACK_REASON=measurement_path_intervention
+            CFIP_MEASUREMENT_PATH_BLOCKED=true
+            cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
+            cfip_log "reuse validation suppressed: measurement path intervention; no reuse success or feedback was recorded"
+            rm -f "$current" "$probe_output"; return 1
+            ;;
+        1) ;;
+        2|*)
+            CFIP_REUSE_FALLBACK_REASON=probe_evidence_invalid
+            CFIP_MEASUREMENT_EVIDENCE_INVALID=true
+            cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
+            cfip_log "reuse validation suppressed: probe evidence is missing, invalid or unreadable (path_rc=$reuse_path_rc)"
+            rm -f "$current" "$probe_output"; return 1
+            ;;
+    esac
+    if ((probe_rc != 0)); then
         CFIP_REUSE_FALLBACK_REASON=current_validation_failed
         cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
         cfip_reuse_write_event reuse-failure "$CFIP_REUSE_FALLBACK_REASON"

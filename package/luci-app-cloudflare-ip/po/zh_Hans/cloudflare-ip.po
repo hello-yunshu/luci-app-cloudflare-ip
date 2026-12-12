@@ -297,11 +297,11 @@ msgstr "IP 地址"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:17
 msgid "Status unavailable / Native fallback"
-msgstr "状态不可用 / 回退到 Native"
+msgstr "状态不可用 / 回退到 原生模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:24
 msgid "Assisted requested → Shadow fallback"
-msgstr "请求 Assisted，已回退到 Shadow"
+msgstr "请求 辅助模式，已回退到 观察模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:24
 msgid "consumer not qualified"
@@ -317,13 +317,13 @@ msgstr "版本未知"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:30
 msgid "Disabled / Native ranking"
-msgstr "已禁用 / 使用 Native 排名"
+msgstr "已禁用 / 使用 原生模式 排名"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:32
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:145
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:150
 msgid "Unavailable / Native fallback"
-msgstr "不可用 / 回退到 Native"
+msgstr "不可用 / 回退到 原生模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:36
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:51
@@ -393,7 +393,7 @@ msgstr "启用 Rill 智能"
 msgid ""
 "Enable the optional Rill consumer. Native ranking remains authoritative when "
 "Rill is disabled or unavailable."
-msgstr "启用可选的 Rill 接入。Rill 被禁用或不可用时，Native 排名仍为最终依据。"
+msgstr "启用可选的 Rill 接入。Rill 被禁用或不可用时，原生模式 排名仍为最终依据。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:81
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:459
@@ -412,7 +412,7 @@ msgstr "影子模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:84
 msgid "Assisted (qualification-gated)"
-msgstr "Assisted（需通过资格校验）"
+msgstr "辅助模式（需通过资格校验）"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:85
 msgid ""
@@ -549,7 +549,7 @@ msgstr "当前决策权"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
 msgid "Guarded Assisted"
-msgstr "受保护 Assisted"
+msgstr "受保护 辅助模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
 msgid "Native"
@@ -585,7 +585,7 @@ msgstr "决策选择"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:155
 msgid "Native top1"
-msgstr "Native 首选"
+msgstr "原生模式 首选"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:155
 msgid "Rill top1"
@@ -621,7 +621,7 @@ msgstr "胜出"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:162
 msgid "Native Holdout"
-msgstr "Native 留出验证"
+msgstr "原生模式 留出验证"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:165
 msgid "failures"
@@ -661,7 +661,7 @@ msgstr "复用 / 完整优选"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:177
 msgid "Native hard gate"
-msgstr "Native 强制门槛"
+msgstr "原生模式 强制门槛"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:177
 msgid "none"
@@ -689,7 +689,7 @@ msgstr "已探测"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:181
 msgid "Native vs Rill"
-msgstr "Native 与 Rill"
+msgstr "原生模式 与 Rill"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:182
 msgid "Rill"
@@ -697,7 +697,7 @@ msgstr "Rill"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:182
 msgid "native"
-msgstr "Native"
+msgstr "原生模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:182
 msgid "regret"
@@ -733,7 +733,7 @@ msgstr "已观测"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:188
 msgid "Shadow Self-check"
-msgstr "Shadow 自检"
+msgstr "观察模式 自检"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:189
 msgid "Run self-check"
@@ -750,7 +750,7 @@ msgstr "Rill 自检通过。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:198
 msgid "Rill self-check fell back to Native."
-msgstr "Rill 自检未通过，已回退到 Native。"
+msgstr "Rill 自检未通过，已回退到 原生模式。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:200
 #, javascript-format
@@ -767,7 +767,7 @@ msgstr "重置学习状态"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:207
 msgid "Reset Rill learning state? Native configuration will not be changed."
-msgstr "是否重置 Rill 学习状态？不会修改 Native 配置。"
+msgstr "是否重置 Rill 学习状态？不会修改 原生模式 配置。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:211
 msgid "Resetting..."
@@ -1126,8 +1126,8 @@ msgid "Enable Service"
 msgstr "启用服务"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:30
-msgid "Run the background service to periodically optimize Cloudflare IPs."
-msgstr "运行后台服务，定期优选 Cloudflare IP。"
+msgid "Enable scheduled optimization. Manual runs remain available while this is off; Hosts and LAN publishing are independent optional outputs."
+msgstr "启用定时优选。关闭时仍可手动运行；Hosts 和 LAN 发布是相互独立的可选输出。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:34
 msgid "Run Schedule"
@@ -2202,31 +2202,31 @@ msgid "Runtime is already up to date."
 msgstr "运行环境已是最新版本。"
 
 msgid "Runtime is not installed. CFI Native mode remains available."
-msgstr "尚未安装运行环境。CFI Native 模式仍可使用。"
+msgstr "尚未安装运行环境。CFI 原生模式仍可使用。"
 
 msgid "Rill Runtime is not installed. Click Install below to add it, or keep using CFI Native mode."
-msgstr "Rill 运行环境未安装。点击下方「安装」添加，或继续使用 CFI Native 模式。"
+msgstr "Rill 运行环境未安装。点击下方「安装」添加，或继续使用 CFI 原生模式。"
 
 msgid "Uninstall Rill Runtime"
 msgstr "卸载 Rill 运行环境"
 
 msgid "Remove the Rill Runtime package? CFI will fall back to Native mode. You can reinstall it at any time."
-msgstr "确定移除 Rill 运行环境包？CFI 将回退到 Native 模式。可随时重新安装。"
+msgstr "确定移除 Rill 运行环境包？CFI 将回退到 原生模式。可随时重新安装。"
 
 msgid "Rill Runtime removed. CFI will use Native mode."
-msgstr "Rill 运行环境已移除。CFI 将使用 Native 模式。"
+msgstr "Rill 运行环境已移除。CFI 将使用 原生模式。"
 
 msgid "Unable to remove Rill Runtime."
 msgstr "无法移除 Rill 运行环境。"
 
 msgid "Removes only the shared Stable Runtime package. CFI Native mode remains fully functional without it."
-msgstr "仅移除共享的 Stable 运行环境包。CFI Native 模式不受影响。"
+msgstr "仅移除共享的 Stable 运行环境包。CFI 原生模式不受影响。"
 
 msgid "Package manager rejected the request."
 msgstr "软件包管理器拒绝了该请求。"
 
 msgid "CFI remains usable in Native mode. Check package manager status before retrying."
-msgstr "CFI Native 模式仍可使用。重试前请先检查软件包管理器状态。"
+msgstr "CFI 原生模式仍可使用。重试前请先检查软件包管理器状态。"
 
 msgid "Verifying..."
 msgstr "正在确认..."
@@ -2238,7 +2238,7 @@ msgid "The package manager request timed out, but the manager is now idle. The p
 msgstr "软件包管理器请求超时，但管理器现已空闲。页面即将刷新；重试前请先查看上方运行环境状态。"
 
 msgid "CFI remains usable in Native mode. Do not retry until the package manager is idle."
-msgstr "CFI Native 模式仍可使用。软件包管理器空闲前请勿重试。"
+msgstr "CFI 原生模式仍可使用。软件包管理器空闲前请勿重试。"
 
 msgid "Installing..."
 msgstr "正在安装..."
@@ -2277,13 +2277,13 @@ msgid "Unable to refresh package index."
 msgstr "无法刷新软件包索引。"
 
 msgid "Refreshes the trusted unified feed package index. Runtime is optional; CFI Native mode remains available without it."
-msgstr "刷新可信统一软件源的软件包索引。运行环境为可选项；未安装时 CFI Native 模式仍可使用。"
+msgstr "刷新可信统一软件源的软件包索引。运行环境为可选项；未安装时 CFI 原生模式仍可使用。"
 
 msgid "Install Rill Runtime"
 msgstr "安装 Rill 运行环境"
 
 msgid "Install the optional Rill Preview Runtime? CFI Native mode will remain available."
-msgstr "要安装可选的 Rill Preview 运行环境吗？CFI Native 模式仍可使用。"
+msgstr "要安装可选的 Rill Preview 运行环境吗？CFI 原生模式仍可使用。"
 
 msgid "Runtime package action completed. Reloading status."
 msgstr "运行环境软件包操作已完成，正在刷新状态。"
@@ -2385,7 +2385,7 @@ msgstr "已安装 Stable 运行环境。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Install the optional Stable Rill Runtime? CFI Native mode will remain available."
-msgstr "要安装可选的 Stable Rill 运行环境吗？CFI Native 模式仍可使用。"
+msgstr "要安装可选的 Stable Rill 运行环境吗？CFI 原生模式仍可使用。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Installs the package-managed Stable Runtime for this router release and architecture. A legacy Preview Runtime must be removed explicitly first."
@@ -2439,18 +2439,18 @@ msgstr "最近一次可比评估超过该时长后，不再计入高置信度证
 #: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Age at which stale evidence expires and the run falls back to Native "
 "selection. Must be at least the freshness window."
-msgstr "陈旧证据超过该时长即过期，运行回退到 Native 选择。必须不小于评估新鲜度窗口。"
+msgstr "陈旧证据超过该时长即过期，运行回退到 原生模式 选择。必须不小于评估新鲜度窗口。"
 
 #: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Attributed feedback required before Assisted mode may take over. At one "
 "run every six hours, 30 samples is roughly ten days; lowering it "
 "shortens the wait and weakens the evidence."
-msgstr "Assisted 模式接管前所需的有效反馈数。每 6 小时运行一次时，30 条约需十天；调低会缩短等待，也会削弱证据强度。"
+msgstr "辅助模式接管前所需的有效反馈数。每 6 小时运行一次时，30 条约需十天；调低会缩短等待，也会削弱证据强度。"
 
 #: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "How many leading Native candidates Assisted mode may reorder. Larger "
 "values widen the search space and the possible regret."
-msgstr "Assisted 模式可在多少个 Native 领先候选中重排。数值越大，可选空间与可能的损失同时增加。"
+msgstr "辅助模式可在多少个 原生模式 领先候选中重排。数值越大，可选空间与可能的损失同时增加。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Evidence Freshness"
@@ -2483,7 +2483,7 @@ msgstr "需要重置"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Fresh evidence keeps full confidence, stale evidence lowers it, expired "
 "evidence falls back to Native selection."
-msgstr "新鲜的证据保持完整置信度，陈旧证据降低置信度，过期证据回退到 Native 选择。"
+msgstr "新鲜的证据保持完整置信度，陈旧证据降低置信度，过期证据回退到 原生模式 选择。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Last update check"
@@ -2734,8 +2734,8 @@ msgid "Enable Hosts Domain Optimization"
 msgstr "启用 Hosts 域名优选"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Use the final selected IPs to update the system Hosts file automatically."
-msgstr "使用最终优选 IP 自动更新系统 Hosts 文件。"
+msgid "Apply the shared optimized result to the domains on the Hosts page. Turning this off does not stop candidate optimization or LAN publishing."
+msgstr "将共享优选结果应用到 Hosts 页中的域名。关闭此选项不会停止候选优选或 LAN 发布。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Hosts synchronization failed"
@@ -3146,3 +3146,127 @@ msgid ""
 "Optional read-only result endpoint for other LAN tools. CFI does not"
 " need it to update the Hosts file."
 msgstr "供其他局域网工具使用的可选只读结果端点。CFI 更新 Hosts 文件并不需要它。"
+
+msgid "%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked."
+msgstr "%s 个已配置域名在受管 block 中尚无地址，未计入已完成 DNS 检查。"
+
+msgid "%s sampled domain(s) did not complete every expected A/AAAA comparison, so this is not a verified pass."
+msgstr "%s 个抽样域名未完成全部预期的 A/AAAA 比较，因此不能判定为验证通过。"
+
+msgid "Application failed"
+msgstr "应用失败"
+
+msgid "Enter a domain in every remaining row, or delete the rows explicitly before saving. Deleting all rows removes only CFI-managed mappings."
+msgstr "请为每个保留行输入域名，或在保存前明确删除这些行。删除全部行只会移除 CFI 管理的映射。"
+
+msgid "External conflict"
+msgstr "外部冲突"
+
+msgid "Hosts configuration saved with an application or DNS warning. Review the status above; existing external entries were preserved."
+msgstr "Hosts 配置已保存，但存在应用或 DNS 警告。请查看上方状态；外部已有条目均已保留。"
+
+msgid "Last operation"
+msgstr "最近操作"
+
+msgid "Mapping state unknown"
+msgstr "映射状态未知"
+
+msgid "Partial: conflicts"
+msgstr "部分完成：存在冲突"
+
+msgid "Managed mappings removed"
+msgstr "CFI 管理的映射已移除"
+
+msgid "No mappings applied"
+msgstr "未应用任何映射"
+
+msgid "Not applied: external conflicts"
+msgstr "未应用：存在外部冲突"
+
+msgid "Partial: some domains not applied"
+msgstr "部分完成：部分域名未应用"
+
+msgid "The saved Hosts configuration is unconfirmed. Reload the page and read it from UCI before saving again."
+msgstr "已保存的 Hosts 配置尚未确认。请重新加载页面并从 UCI 读取后再次保存。"
+
+msgid "The saved Hosts configuration is unconfirmed. Reload the page before resetting the submitted rows."
+msgstr "已保存的 Hosts 配置尚未确认。请重新加载页面后再重置已提交的行。"
+
+msgid "Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. This is not a Hosts alias or proxy server name. Without at least one entry no candidate can be qualified and no new trusted result is published."
+msgstr "每个候选 IP 都必须通过 HTTPS 访问这些主机。请使用你获授权测试、真实可访问的主机名，每条一个，不要带 https:// 或路径。此处不是 Hosts 别名或代理服务器名称。至少填写一个目标，否则无法认定候选资格，也不会发布新的可信结果。"
+
+msgid "Each alias takes its own leading N addresses from one shared ranked result, not a separate speed test. IPv4 and IPv6 share that count; fewer real addresses are shown as insufficient rather than duplicated."
+msgstr "每个别名从同一个排序结果中取自己的前 N 个地址，不会启动独立测速。IPv4 和 IPv6 共用该数量；真实地址不足时会显示数量不足，而不会重复补齐。"
+
+msgid "No current compatible result is available. Saving keeps the configuration and waits for the next optimization; Hosts synchronization does not start a speed test."
+msgstr "当前没有兼容的有效结果。保存会保留配置并等待下次优选；Hosts 同步不会启动测速。"
+
+msgid "Independent of Rill. Shadow records counterfactual evidence without changing production probe order; its savings estimate is not measured speedup. Guarded changes probing only after fresh, complete audit evidence qualifies."
+msgstr "独立于 Rill。影子模式记录反事实证据，但不改变生产探测顺序；其节省估算不是实测加速。只有新鲜、完整的审计证据通过资格后，受保护模式才会调整探测。"
+
+msgid "RPC failure"
+msgstr "RPC 调用失败"
+
+msgid "Saved value needs correction"
+msgstr "已保存的值需要修正"
+
+msgid "The Hosts application failed. The verified optimization result and saved domain list were kept; this is not a candidate-quality failure. Inspect the error before retrying."
+msgstr "Hosts 应用失败。已验证的优选结果和已保存域名列表均保留；这不是候选质量失败。请检查错误后重试。"
+
+msgid "The domain rows are empty. Enter a domain, or delete every row explicitly to remove the managed mappings."
+msgstr "域名为空。请输入域名，或明确删除全部行以移除受管映射。"
+
+msgid "The legacy Hosts IP count is invalid. Correct it in the domain list; the original configuration and mappings were kept."
+msgstr "旧版 Hosts IP 数量无效。请在域名列表中修正；原配置和映射均已保留。"
+
+msgid "The live managed block could not be read. CFI is not showing an empty mapping list and will not remove or rebuild it from unknown state. Check the Hosts file, its permissions and CFI service access before retrying."
+msgstr "无法读取实时受管 block。CFI 不会将其显示为空映射列表，也不会在未知状态下删除或重建。请检查 Hosts 文件、权限及 CFI 服务访问后重试。"
+
+msgid "The saved Hosts binding list contains an invalid entry. Correct or remove that entry before saving; existing mappings were left unchanged."
+msgstr "已保存的 Hosts 绑定列表包含无效条目。请在保存前修正或删除该条目；现有映射保持不变。"
+
+msgid "The update failed and rollback could not be verified. Do not assume the file is unchanged; inspect it and the retained recovery journal before retrying."
+msgstr "更新失败且无法验证回滚结果。不要假定文件未改变；重试前请检查文件和保留的恢复日志。"
+
+msgid "This historical request is %s, while Basic Settings currently retains %s IPs. The shared pool is never expanded silently; reduce this value or adjust IP Count deliberately."
+msgstr "此历史请求为 %s，而基本设置当前保留 %s 个 IP。系统不会暗地扩充共享结果池；请降低该值，或有意识地调整 IP 数量。"
+
+msgid "Unable to refresh Hosts status: %s. The displayed mapping evidence is stale or unknown; retry after checking the service."
+msgstr "无法刷新 Hosts 状态：%s。当前显示的映射证据已过期或未知；请检查服务后重试。"
+
+msgid "Written; DNS differs"
+msgstr "已写入；DNS 不一致"
+
+msgid "Last successful Hosts write/synchronization: %s"
+msgstr "最近一次成功写入/同步 Hosts：%s"
+
+msgid "The previous DNS sample belongs to a different mapping and is not current for the addresses shown now."
+msgstr "此前的 DNS 抽样属于另一组映射，不能代表当前显示的地址。"
+
+msgid "%s/%s mapped"
+msgstr "已映射 %s/%s"
+
+msgid "Application state unknown"
+msgstr "应用状态未知"
+
+msgid "Reload the page and confirm the saved Hosts configuration before synchronizing."
+msgstr "请重新加载页面并确认已保存的 Hosts 配置，再进行同步。"
+
+msgid "The Hosts configuration may have been saved, but its saved list could not be read back (%s). The submitted rows remain in the form; reload the page and confirm them before saving or deleting again."
+msgstr "Hosts 配置可能已保存，但无法读回已保存列表（%s）。提交的行仍保留在表单中；请重新加载页面确认后再保存或删除。"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Unable to refresh Hosts status. The displayed mapping may be outdated. Check the service and try again."
+msgstr "无法刷新 Hosts 状态。当前显示的映射可能已过期。请检查服务后重试。"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The saved Hosts list could not be read back. Reload the page and confirm the submitted rows before saving or deleting again."
+msgstr "无法重新读取已保存的 Hosts 列表。请重新加载页面并核对刚提交的域名，再保存或删除。"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Unable to save the Hosts configuration. Reload the page and try again."
+msgstr "无法保存 Hosts 配置。请重新加载页面后重试。"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Unable to synchronize Hosts. Check the status and try again."
+msgstr "无法同步 Hosts。请检查状态后重试。"

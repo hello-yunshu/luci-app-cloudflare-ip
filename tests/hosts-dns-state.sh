@@ -83,6 +83,12 @@ cfip_hosts_dns_refresh "$TMP/bindings.json" '[]' || fail 'DNS match probe failed
 [[ "$CFIP_HOSTS_DNS_STATE" == verified ]] || fail "double-stack match was $CFIP_HOSTS_DNS_STATE"
 [[ "$CFIP_HOSTS_DNS_CHECKED" == 1 && "$CFIP_HOSTS_DNS_TOTAL" == 1 && -n "$CFIP_HOSTS_DNS_CHECKED_AT" ]] || fail 'DNS scope not recorded'
 
+# A direct caller under errexit must survive rows whose last address belongs to
+# the other family. An `|| fail` wrapper suppresses errexit inside the callee
+# and can hide the filter pipeline's non-zero status.
+cfip_hosts_dns_verify "$TMP/bindings.json" '[]'
+[[ "$CFIP_HOSTS_DNS_STATE" == verified ]] || fail "direct double-stack verify was $CFIP_HOSTS_DNS_STATE"
+
 DNS_TEST_A='203.0.113.9'
 export DNS_TEST_A
 CFIP_HOSTS_DNS_STATE=""
@@ -115,6 +121,14 @@ cfip_hosts_dns_refresh "$TMP/v4-bindings.json" '[]' || fail 'DNS single-family p
 [[ "$CFIP_HOSTS_DNS_STATE" == verified ]] || fail "IPv4-only binding was $CFIP_HOSTS_DNS_STATE"
 [[ "$CFIP_HOSTS_DNS_CHECKED" == 1 ]] || fail 'IPv4-only binding was not checked'
 unset DNS_TEST_MODE
+
+# A configured domain with no actual managed address is not counted as a
+# sampled domain and cannot inflate the checked/total coverage.
+printf '%s\n' '[{"domain":"api.example.org","count":"2"},{"domain":"new.example.org","count":"1"}]' >"$TMP/unmapped-bindings.json"
+CFIP_HOSTS_DNS_STATE=""
+cfip_hosts_dns_verify "$TMP/unmapped-bindings.json" '[]' || fail 'DNS unmapped-case probe failed'
+[[ "$CFIP_HOSTS_DNS_CHECKED" == 1 && "$CFIP_HOSTS_DNS_TOTAL" == 1 && "$CFIP_HOSTS_DNS_UNMAPPED" == 1 ]] || fail "unmapped domain inflated DNS coverage: checked=$CFIP_HOSTS_DNS_CHECKED total=$CFIP_HOSTS_DNS_TOTAL unmapped=$CFIP_HOSTS_DNS_UNMAPPED"
+[[ "$CFIP_HOSTS_DNS_STATE" == verified ]] || fail "mapped subset was not verified: $CFIP_HOSTS_DNS_STATE"
 
 # A conflicting domain is reported but never claimed as verified.
 CFIP_HOSTS_DNS_STATE=""

@@ -426,7 +426,11 @@ cfip_is_public_candidate() {
 
 cfip_normalize_domain_list() {
     local input="$1" out=() raw d
-    IFS=',' read -r -a raw <<<"$input"
+    # UCI lists are returned either as comma text or whitespace-separated
+    # values depending on the reader/version. Accept both separators; domain
+    # validation below remains unchanged.
+    input="${input//,/ }"
+    read -r -a raw <<<"$input"
     for d in "${raw[@]}"; do
         d="${d#${d%%[![:space:]]*}}"; d="${d%${d##*[![:space:]]}}"
         [[ -n "$d" && ${#d} -le 253 && "$d" =~ ^[A-Za-z0-9._-]+$ && "$d" == *.* ]] || continue

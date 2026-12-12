@@ -57,7 +57,7 @@ cfip_probe_one() {
     local ip="$1" domain="$2" family="$3" timeout_s="${4:-5}" resolve_ip proto rc=0 raw remaining
     resolve_ip="$ip"
     remaining="$(cfip_deadline_remaining 2>/dev/null || printf 86400)"
-    ((remaining>0)) || { jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" '{schemaVersion:1,ip:$ip,domain:$domain,family:$family,success:false,errorClass:"measurement_budget",curlExit:124,httpCode:0,connectMs:0,tlsMs:0,ttfbMs:0,totalMs:0}'; return 0; }
+    ((remaining>0)) || { jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" '{schemaVersion:1,ip:$ip,domain:$domain,family:$family,success:false,errorClass:"measurement_budget",curlExit:124,httpCode:0,connectMs:0,tlsMs:0,ttfbMs:0,totalMs:0,remoteIp:"",expectedIp:$ip,pathEvidence:"unavailable",pathInterventionSuspected:false}'; return 0; }
     ((timeout_s>remaining)) && timeout_s="$remaining"
     [[ "$family" == ipv6 ]] && resolve_ip="[$ip]"
     [[ "$family" == ipv6 ]] && proto=-6 || proto=-4
@@ -68,20 +68,493 @@ cfip_probe_one() {
     raw="$(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY -u no_proxy -u NO_PROXY \
         curl -sS "$proto" --noproxy '*' --connect-timeout "$timeout_s" --max-time "$timeout_s" \
         --resolve "${domain}:443:${resolve_ip}" "https://${domain}/" -o /dev/null \
-        -w '%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total}' 2>/dev/null)" || rc=$?
-    local code=0 connect=0 tls=0 ttfb=0 total=0 success=false err=none
-    if [[ -n "$raw" ]]; then IFS=',' read -r code connect tls ttfb total <<<"$raw"; fi
-    if ((rc == 0)) && [[ "$code" =~ ^[0-9]+$ ]] && ((code >= 200 && code < 500)); then success=true; else
+        -w '%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip}' 2>/dev/null)" || rc=$?
+    local code=0 connect=0 tls=0 ttfb=0 total=0 remote_ip='' success=false err=none
+    local path_evidence=unavailable path_blocked=false expected_ip="$ip" normalized_remote normalized_expected
+    if [[ -n "$raw" ]]; then IFS=',' read -r code connect tls ttfb total remote_ip <<<"$raw"; fi
+    if [[ -n "$remote_ip" ]]; then
+        path_evidence=connected-address
+        normalized_remote="$remote_ip"; normalized_expected="$expected_ip"
+        if declare -F cfip_expand_ipv6_hex >/dev/null 2>&1; then
+            normalized_remote="$(cfip_expand_ipv6_hex "$remote_ip" 2>/dev/null || printf '%s' "$remote_ip")"
+            normalized_expected="$(cfip_expand_ipv6_hex "$expected_ip" 2>/dev/null || printf '%s' "$expected_ip")"
+        else
+            normalized_remote="$(printf '%s' "$remote_ip" | tr '[:upper:]' '[:lower:]')"
+            normalized_expected="$(printf '%s' "$expected_ip" | tr '[:upper:]' '[:lower:]')"
+        fi
+        if [[ "$normalized_remote" != "$normalized_expected" ]]; then
+            path_blocked=true
+            success=false
+            err=measurement_path_intervention
+        fi
+    fi
+    if [[ "$path_blocked" != true ]] && ((rc == 0)) && [[ "$code" =~ ^[0-9]+$ ]] && ((code >= 200 && code < 500)); then success=true; elif [[ "$path_blocked" != true ]]; then
         case "$rc" in 6) err=dns ;; 7) err=connect ;; 28) err=timeout ;; 35|51|60) err=tls ;; 124) err=measurement_budget ;; *) err=http_or_transport ;; esac
     fi
     jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" --arg err "$err" \
+      --arg remote_ip "$remote_ip" --arg expected_ip "$expected_ip" --arg path_evidence "$path_evidence" \
+      --argjson path_blocked "$path_blocked" \
       --argjson success "$success" --argjson rc "$rc" --argjson code "${code:-0}" \
       --argjson connect "$(awk -v x="${connect:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
       --argjson tls "$(awk -v x="${tls:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
       --argjson ttfb "$(awk -v x="${ttfb:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
       --argjson total "$(awk -v x="${total:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
       '{schemaVersion:1,ip:$ip,domain:$domain,family:$family,success:$success,errorClass:$err,curlExit:$rc,httpCode:$code,
-        connectMs:$connect,tlsMs:$tls,ttfbMs:$ttfb,totalMs:$total}'
+        connectMs:$connect,tlsMs:$tls,ttfbMs:$ttfb,totalMs:$total,remoteIp:$remote_ip,expectedIp:$expected_ip,
+        pathEvidence:$path_evidence,pathInterventionSuspected:$path_blocked}'
+}
+
+cfip_probe_record_path_blocked() {
+    local record="$1" result
+    result="$(jq -r '
+      def intervention: .pathInterventionSuspected==true or .errorClass=="measurement_path_intervention";
+      def inspectable: has("success") or has("pathEvidence") or has("pathInterventionSuspected") or
+        has("remoteIp") or has("expectedIp") or has("curlExit") or has("httpCode") or has("errorClass");
+      if type=="object" and intervention then true
+      elif type=="object" and inspectable then false
+      else error("invalid probe record") end' <<<"$record" 2>/dev/null)" || return 2
+    [[ "$result" == true ]] && return 0
+    [[ "$result" == false ]] && return 1
+    return 2
+}
+
+# Return 0 when any record/probe reports intervention, 1 for valid JSON with
+# no such report (including unavailable evidence), and 2 for a missing file,
+# malformed JSON, or invalid record shape. Accept one probe, candidate arrays,
+# and post-apply outcomes. Return 1 never proves the network path was direct.
+cfip_probe_records_path_blocked() {
+    local file="$1" result
+    [[ -f "$file" ]] || return 2
+    result="$(jq -r '
+      def intervention: .pathInterventionSuspected==true or .errorClass=="measurement_path_intervention";
+      def inspectable: has("success") or has("pathEvidence") or has("pathInterventionSuspected") or
+        has("remoteIp") or has("expectedIp") or has("curlExit") or has("httpCode") or has("errorClass");
+      def blocked:
+        if type=="object" and intervention then true
+        elif type=="object" and inspectable then false
+        else error("invalid probe record") end;
+      def record_blocked:
+        if type!="object" then error("invalid candidate record")
+        elif intervention then true
+        elif has("probes") then
+          if (.probes|type)!="array" then error("invalid probes")
+          else [.probes[]|blocked]|any end
+        elif inspectable then false
+        elif has("ip") then false
+        else error("unrecognizable probe record") end;
+      if type=="array" then any(.[]; record_blocked) else record_blocked end' "$file" 2>/dev/null)" || return 2
+    [[ "$result" == true ]] && return 0
+    [[ "$result" == false ]] && return 1
+    return 2
+}
+
+# Candidate context is optional only for callers that truly have no address
+# scope. In that case destination matches stay possible, never "unrelated".
+cfip_measurement_candidate_context() {
+    local raw="${1:-${CFIP_MEASUREMENT_CANDIDATE_IPS:-${CFIP_MEASUREMENT_CANDIDATES:-${CFIP_MEASUREMENT_CANDIDATE_IP:-}}}}"
+    local file part
+    local jq_ips='if type=="array" then . elif type=="object" and (.candidates|type)=="array" then .candidates else error("invalid candidates") end |
+        .[] | if (.ip|type)=="string" and (.ip|length)>0 then .ip else "__INVALID_CANDIDATE_CONTEXT__" end'
+    if [[ -n "$raw" ]]; then printf '%s' "$raw"; return 0; fi
+    if [[ -n "${CFIP_MEASUREMENT_CANDIDATES_FILE:-}" ]]; then
+        if [[ ! -f "$CFIP_MEASUREMENT_CANDIDATES_FILE" || ! -r "$CFIP_MEASUREMENT_CANDIDATES_FILE" ]] ||
+           ! raw="$(jq -r "$jq_ips" "$CFIP_MEASUREMENT_CANDIDATES_FILE" 2>/dev/null)"; then
+            printf '__INVALID_CANDIDATE_CONTEXT__'
+        else
+            printf '%s' "$raw"
+        fi
+        return 0
+    fi
+    # Runtime files are exact candidate sets for the current run. Union them:
+    # if one source is broader, an exclusion must hold for every address.
+    for file in "${CFIP_PROBE_INPUT_FILE:-}" "${CFIP_INPUT_POOL_FILE:-}" "${CFIP_SELECTED_FILE:-}" "${CFIP_PROBED_FILE:-}"; do
+        [[ -n "$file" ]] || continue
+        if [[ ! -e "$file" ]]; then continue; fi
+        if [[ ! -f "$file" || ! -r "$file" ]]; then
+            printf '__INVALID_CANDIDATE_CONTEXT__'
+            return 0
+        fi
+        if ! part="$(jq -r "$jq_ips" "$file" 2>/dev/null)"; then
+            printf '__INVALID_CANDIDATE_CONTEXT__'
+            return 0
+        fi
+        [[ -z "$part" ]] || raw="${raw:+$raw }$part"
+    done
+    printf '%s' "$raw"
+}
+
+cfip_measurement_awk_common() {
+    cat <<'AWK'
+function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+function ipv4_value(ip,   a,n,i,v) {
+    n=split(ip, a, ".")
+    if (n!=4) return -1
+    v=0
+    for (i=1; i<=4; i++) {
+        if (a[i] !~ /^[0-9]+$/ || a[i]+0>255) return -1
+        v=v*256+a[i]+0
+    }
+    return v
+}
+function ip_family(ip) {
+    if (ip ~ /:/) return 6
+    return (ipv4_value(ip)>=0 ? 4 : 0)
+}
+# Only IPv4 literals/CIDRs are decoded here. IPv6 and named sets return -1,
+# so callers retain the rule as possible rather than inventing an exclusion.
+function ip_in_network(ip, net,   slash,addr,prefix,p,iv,nv,family,addr_family,shift) {
+    slash=index(net,"/")
+    if (slash) { addr=substr(net,1,slash-1); p=substr(net,slash+1); if (p !~ /^[0-9]+$/) return -1; prefix=p+0 }
+    else { addr=net; prefix=32 }
+    family=ip_family(ip); addr_family=ip_family(addr)
+    if (!family || !addr_family || prefix>(addr_family==4 ? 32 : 128)) return -1
+    if (family!=addr_family) return 0
+    if (family!=4) return -1
+    iv=ipv4_value(ip); nv=ipv4_value(addr)
+    if (iv<0 || nv<0) return -1
+    if (prefix==0) return 1
+    shift=2^(32-prefix)
+    return int(iv/shift)==int(nv/shift)
+}
+function prepare_candidates(   n,p,i,ip) {
+    gsub(/\r?\n/, ",", candidate_csv)
+    candidate_count=0; candidates_valid=1; candidate_has4=0; candidate_has6=0
+    n=split(candidate_csv,p,/[,[:space:]]+/)
+    for (i=1; i<=n; i++) {
+        ip=trim(p[i]); if (ip=="") continue
+        if (!ip_family(ip)) { candidates_valid=0; continue }
+        candidate_count++; candidate_ip[candidate_count]=ip
+        if (ip_family(ip)==4) candidate_has4=1; else candidate_has6=1
+    }
+    if (!candidate_count) candidates_valid=0
+}
+function context_ready() { return candidates_valid && candidate_count>0 }
+function table_family_possible(family) {
+    if (!context_ready()) return 1
+    if (family=="ip") return candidate_has4
+    if (family=="ip6") return candidate_has6
+    return 1
+}
+function destination_excludes_all(line,   i,r) {
+    if (!context_ready()) return 0
+    for (i=1; i<=candidate_count; i++) {
+        r=destination_may_match(line,candidate_ip[i])
+        if (r!=0) return 0
+    }
+    return 1
+}
+function port_number(s) {
+    if (s=="http") return 80
+    if (s=="https") return 443
+    if (s !~ /^[0-9]+$/ || s+0>65535) return -1
+    return s+0
+}
+function port_range_match(spec, port,   sep,a,b,lo,hi) {
+    if (index(spec,":")) sep=":"
+    else if (index(spec,"-")) sep="-"
+    if (sep!="") {
+        a=substr(spec,1,index(spec,sep)-1); b=substr(spec,index(spec,sep)+1)
+        lo=(a=="" ? 0 : port_number(a)); hi=(b=="" ? 65535 : port_number(b))
+        if (lo<0 || hi<0 || lo>hi) return -1
+    } else { lo=hi=port_number(spec); if (lo<0) return -1 }
+    return (port>=lo && port<=hi)
+}
+function port_list_match(spec, port,   n,p,i,r,unknown) {
+    n=split(spec,p,",")
+    unknown=0
+    for (i=1; i<=n; i++) {
+        r=port_range_match(trim(p[i]),port)
+        if (r==1) return 1
+        if (r<0) unknown=1
+    }
+    return (unknown ? -1 : 0)
+}
+AWK
+}
+
+# Read-only, deliberately narrow check for local OUTPUT redirection that can
+# affect HTTPS measurement even when curl's remote_ip remains the original
+# candidate. Return 0 = a correlated rule was found or cannot be excluded,
+# 1 = no such sign (NOT proof of a direct path), 2 = inventory was unreadable.
+cfip_measurement_parse_iptables_nat() {
+    local candidates
+    candidates="$(cfip_measurement_candidate_context "${1:-}")" || candidates='__INVALID_CANDIDATE_CONTEXT__'
+    candidates="${candidates//$'\r'/}"; candidates="${candidates//$'\n'/,}"
+    awk -v candidate_csv="$candidates" "$(cfip_measurement_awk_common)"'
+        function protocol_allows(line,   n,f,i,p,neg) {
+            n=split(line,f,/[[:space:]]+/)
+            for (i=1; i<=n; i++) {
+                if (f[i]!="-p" && f[i]!="--protocol") continue
+                neg=(i>1 && f[i-1]=="!")
+                if (i+1<=n && f[i+1]=="!") { neg=1; i++ }
+                if (i+1>n) return 1
+                p=f[i+1]
+                if (p=="tcp" || p=="6") { if (neg) return 0 }
+                else if (neg) continue
+                else if (p=="udp" || p=="17" || p=="icmp" || p=="1" || p=="icmpv6" || p=="58" || p=="sctp" || p=="132") return 0
+            }
+            return 1
+        }
+        function permits443(line,   n,f,i,j,neg,r,value) {
+            if (!protocol_allows(line)) return 0
+            n=split(line,f,/[[:space:]]+/)
+            for (i=1; i<=n; i++) {
+                if (f[i] ~ /^--dport=/) {
+                    value=substr(f[i],9)
+                    neg=(i>1 && f[i-1]=="!")
+                    r=port_list_match(value,443)
+                    if (r<0) continue
+                    if (neg) r=(r ? 0 : 1)
+                    if (!r) return 0
+                    continue
+                }
+                if (f[i] ~ /^--dports=/) {
+                    value=substr(f[i],10)
+                    neg=(i>1 && f[i-1]=="!")
+                    r=port_list_match(value,443)
+                    if (r<0) continue
+                    if (neg) r=(r ? 0 : 1)
+                    if (!r) return 0
+                    continue
+                }
+                if (f[i]!="--dport" && f[i]!="--dports") continue
+                neg=(i>1 && f[i-1]=="!")
+                j=i+1
+                if (j<=n && f[j]=="!") { neg=1; j++ }
+                if (j>n) return 1
+                r=port_list_match(f[j],443)
+                if (r<0) continue
+                if (neg) r=(r ? 0 : 1)
+                if (!r) return 0
+                i=j
+            }
+            return 1
+        }
+        function destination_may_match(line, ip,   n,f,i,j,neg,net,r) {
+            n=split(line,f,/[[:space:]]+/)
+            for (i=1; i<=n; i++) {
+                if (f[i]!="-d" && f[i]!="--destination") continue
+                neg=(i>1 && f[i-1]=="!")
+                j=i+1
+                if (j<=n && f[j]=="!") { neg=1; j++ }
+                if (j>n) return 1
+                net=f[j]; sub(/,$/,"",net)
+                r=ip_in_network(ip,net)
+                if (r<0) return 1
+                if (!neg && r==0) return 0
+                if (neg && r==1) return 0
+                i=j
+            }
+            return 1
+        }
+        function rule_applies(line) { return permits443(line) && !destination_excludes_all(line) }
+        function redirects(line) {
+            return line ~ /(^|[[:space:]])-j[= ]REDIRECT([[:space:]]|$)/ ||
+                   line ~ /(^|[[:space:]])-j[= ]DNAT([[:space:]]|$)/
+        }
+        function jump_target(line,   i,n,f) {
+            n=split(line,f,/[[:space:]]+/)
+            for (i=1; i<n; i++)
+                if (f[i]=="-j" || f[i]=="--jump" || f[i]=="jump" || f[i]=="goto") return f[i+1]
+            return ""
+        }
+        BEGIN { prepare_candidates(); table="nat" }
+        /^\*/ { table=substr($1,2); next }
+        /^:/ { chain=substr($1,2); known[table SUBSEP chain]=1; next }
+        /^-A[[:space:]]/ {
+            chain=$2
+            line=$0
+            sub(/^-A[[:space:]]+[^[:space:]]+[[:space:]]*/, "", line)
+            rn=rn+1; rtable[rn]=table; rchain[rn]=chain; rline[rn]=line
+        }
+        END {
+            for (i=1; i<=rn; i++) {
+                if (rtable[i]!="nat" || rchain[i]!="OUTPUT" || !table_family_possible("ip") || !rule_applies(rline[i])) continue
+                if (redirects(rline[i])) { found=1; break }
+                target=jump_target(rline[i]); key=rtable[i] SUBSEP target
+                if (target!="" && known[key] && target!="OUTPUT") queued[++qn]=key
+            }
+            for (qi=1; qi<=qn && !found; qi++) {
+                key=queued[qi]
+                if (seen[key]++) continue
+                split(key,k,SUBSEP); table=k[1]; chain=k[2]
+                for (i=1; i<=rn; i++) {
+                    if (rtable[i]!="nat" || rtable[i]!=table || rchain[i]!=chain || !rule_applies(rline[i])) continue
+                    if (redirects(rline[i])) { found=1; break }
+                    target=jump_target(rline[i]); nextkey=table SUBSEP target
+                    if (target!="" && known[nextkey] && !seen[nextkey]) queued[++qn]=nextkey
+                }
+            }
+            exit(found ? 0 : 1)
+        }'
+}
+
+cfip_measurement_parse_nft_ruleset() {
+    local candidates
+    candidates="$(cfip_measurement_candidate_context "${1:-}")" || candidates='__INVALID_CANDIDATE_CONTEXT__'
+    candidates="${candidates//$'\r'/}"; candidates="${candidates//$'\n'/,}"
+    awk -v candidate_csv="$candidates" "$(cfip_measurement_awk_common)"'
+        function protocol_allows(line,   n,f,i,p,neg,seen_tcp,seen_other) {
+            n=split(line,f,/[[:space:]]+/)
+            for (i=1; i<=n; i++) {
+                if (f[i]!="tcp" && f[i]!="udp" && f[i]!="icmp" && f[i]!="icmpv6" && f[i]!="sctp") continue
+                neg=(i>1 && (f[i-1]=="!=" || f[i-1]=="!"))
+                p=f[i]
+                if (p=="tcp") { if (neg) return 0; seen_tcp=1 }
+                else if (neg) continue
+                else if (p=="udp" || p=="icmp" || p=="icmpv6" || p=="sctp") seen_other=1
+            }
+            if (seen_tcp && seen_other) return 1
+            return (seen_other ? 0 : 1)
+        }
+        function port_expr_match(f,n,j,   neg,open,k,spec,r,unknown,found) {
+            neg=0
+            if (j<=n && (f[j]=="!=" || f[j]=="!")) { neg=1; j++; if (f[j]=="=") j++ }
+            if (j>n) return -1
+            if (f[j]=="{") {
+                open=j; unknown=0; found=0
+                for (k=j+1; k<=n && f[k]!="}"; k++) {
+                    spec=f[k]; gsub(/,$/,"",spec); if (spec=="") continue
+                    r=port_range_match(spec,443)
+                    if (r==1) found=1
+                    else if (r<0) unknown=1
+                }
+                if (k>n) return -1
+                if (found) r=1; else if (unknown) return -1; else r=0
+            } else {
+                spec=f[j]; gsub(/;$/,"",spec); gsub(/,$/,"",spec)
+                r=port_range_match(spec,443)
+            }
+            if (r<0) return -1
+            return (neg ? (r ? 0 : 1) : r)
+        }
+        function permits443(line,   n,f,i,r) {
+            if (!protocol_allows(line)) return 0
+            n=split(line,f,/[[:space:]]+/)
+            for (i=1; i<=n; i++) {
+                if (f[i]!="dport") continue
+                r=port_expr_match(f,n,i+1)
+                if (r<0) continue
+                if (!r) return 0
+            }
+            return 1
+        }
+        function addr_set_match(f,n,j,ip,   k,spec,r,found,unknown) {
+            found=0; unknown=0
+            for (k=j+1; k<=n && f[k]!="}"; k++) {
+                spec=f[k]; gsub(/,$/,"",spec); if (spec=="") continue
+                if (index(spec,"-")) { unknown=1; continue }
+                r=ip_in_network(ip,spec)
+                if (r<0) unknown=1
+                else if (r==1) found=1
+            }
+            if (found) return 1
+            return (unknown ? -1 : 0)
+        }
+        function destination_may_match(line, ip,   n,f,i,j,neg,proto,r,k,spec) {
+            n=split(line,f,/[[:space:]]+/)
+            for (i=1; i+1<=n; i++) {
+                if ((f[i]!="ip" && f[i]!="ip6") || f[i+1]!="daddr") continue
+                proto=f[i]
+                if ((proto=="ip" && ip_family(ip)!=4) || (proto=="ip6" && ip_family(ip)!=6)) return 0
+                j=i+2; neg=0
+                if (j<=n && (f[j]=="!=" || f[j]=="!")) { neg=1; j++; if (f[j]=="=") j++ }
+                if (j>n) return 1
+                if (f[j]=="{") r=addr_set_match(f,n,j,ip)
+                else {
+                    spec=f[j]; gsub(/;$/,"",spec); gsub(/,$/,"",spec)
+                    if (substr(spec,1,1)=="@" || index(spec,"-")) r=-1
+                    else r=ip_in_network(ip,spec)
+                }
+                if (r<0) return 1
+                if (!neg && r==0) return 0
+                if (neg && r==1) return 0
+                i=j
+            }
+            return 1
+        }
+        function rule_applies(line) { return permits443(line) && !destination_excludes_all(line) }
+        function redirects(line) { return line ~ /(^|[[:space:]])(redirect|dnat)([[:space:];]|$)/ }
+        function jump_target(line,   i,n,f,target) {
+            n=split(line,f,/[[:space:]]+/)
+            for (i=1; i<n; i++)
+                if (f[i]=="jump" || f[i]=="goto") {
+                    target=f[i+1]; sub(/;$/, "", target); return target
+                }
+            return ""
+        }
+        BEGIN { prepare_candidates(); table_key=""; chain="" }
+        /^table[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]*\{/ {
+            table_family=$2; table_name=$3; table_key=table_family SUBSEP table_name
+            table_families[table_key]=table_family; chain=""; next
+        }
+        /^[[:space:]]*chain[[:space:]]+[^[:space:]]+/ {
+            chain=$2; chain_key=table_key SUBSEP chain; known[chain_key]=1
+            if ($0 ~ /hook[[:space:]]+output/) output[chain_key]=1
+            next
+        }
+        /hook[[:space:]]+output/ { if (chain!="") output[chain_key]=1 }
+        /^[[:space:]]*\}/ { if (chain=="") table_key=""; else chain=""; next }
+        chain!="" && table_key!="" {
+            rn=rn+1; rtable[rn]=table_key; rchain[rn]=chain; rline[rn]=$0
+        }
+        END {
+            for (i=1; i<=rn; i++) {
+                if (!output[rtable[i] SUBSEP rchain[i]] ||
+                    !table_family_possible(table_families[rtable[i]]) || !rule_applies(rline[i])) continue
+                if (redirects(rline[i])) { found=1; break }
+                target=jump_target(rline[i]); key=rtable[i] SUBSEP target
+                if (target!="" && known[key]) reachable[key]=1
+            }
+            changed=1
+            while (changed && !found) {
+                changed=0
+                for (key in reachable) {
+                    if (seen[key]) continue
+                    seen[key]=1; changed=1
+                    split(key,k,SUBSEP)
+                    walk_table=k[1] SUBSEP k[2]; walk_chain=k[3]
+                    for (i=1; i<=rn; i++) {
+                        if (rtable[i]!=walk_table || rchain[i]!=walk_chain || !rule_applies(rline[i])) continue
+                        if (redirects(rline[i])) { found=1; break }
+                        target=jump_target(rline[i]); nextkey=rtable[i] SUBSEP target
+                        if (target!="" && known[nextkey] && !reachable[nextkey]) reachable[nextkey]=1
+                    }
+                }
+            }
+            exit(found ? 0 : 1)
+        }'
+}
+
+cfip_measurement_path_rule_suspected() {
+    local output rule_rc=0 attempted=0 failed=0
+    # Test seams feed the real parsers; production never sets these from UCI.
+    if [[ -n "${CFIP_MEASUREMENT_RULE_FIXTURE:-}" ]]; then
+        if cfip_measurement_parse_iptables_nat <<<"$CFIP_MEASUREMENT_RULE_FIXTURE"; then rule_rc=0; else rule_rc=$?; fi
+        ((rule_rc<=1)) || return 2
+        return "$rule_rc"
+    fi
+    if [[ -n "${CFIP_MEASUREMENT_NFT_FIXTURE:-}" ]]; then
+        if cfip_measurement_parse_nft_ruleset <<<"$CFIP_MEASUREMENT_NFT_FIXTURE"; then rule_rc=0; else rule_rc=$?; fi
+        ((rule_rc<=1)) || return 2
+        return "$rule_rc"
+    fi
+    if command -v nft >/dev/null 2>&1; then
+        attempted=1
+        if output="$(nft list ruleset 2>/dev/null)"; then
+            if cfip_measurement_parse_nft_ruleset <<<"$output"; then rule_rc=0; else rule_rc=$?; fi
+            if ((rule_rc==0)); then return 0; elif ((rule_rc>1)); then failed=1; fi
+        else failed=1; fi
+    fi
+    if command -v iptables-save >/dev/null 2>&1; then
+        attempted=1
+        if output="$(iptables-save -t nat 2>/dev/null)"; then
+            if cfip_measurement_parse_iptables_nat <<<"$output"; then rule_rc=0; else rule_rc=$?; fi
+            if ((rule_rc==0)); then return 0; elif ((rule_rc>1)); then failed=1; fi
+        else failed=1; fi
+    fi
+    if ((attempted && failed)); then return 2; fi
+    return 1
 }
 
 cfip_probe_candidate_record() {

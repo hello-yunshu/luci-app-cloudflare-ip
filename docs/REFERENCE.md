@@ -9,52 +9,27 @@
 | 配置项 | 说明 | 默认值 |
 | --- | --- | --- |
 | 启用 | 开启定时自动优选 | 关 |
-| 模式 | `none`、`passwall`、`passwall2`、`openclash` 或 `homeproxy`；下拉只列出已安装且版本受支持的代理 | `passwall` |
-| IP 数量 | 保留的优选 IP 数量 | `4` |
+| 真实验证域名 | 每个候选 IP 必须通过 HTTPS 验证的目标；支持逗号或空白分隔的多个域名 | — |
+| IP 数量 | 共享结果池保留的优选 IP 数量，也是 Hosts 每域名可请求数量的容量参考 | `4` |
 | IP 类型 | `ipv4`、`ipv6` 或 `both` | `ipv4` |
 | 测速协议 | `tcp` 或 `http` | `tcp` |
 | 运行调度 | `6h`、`30m` 或五字段 cron | `6h` |
 
-新安装默认不允许自动停服。OpenClash TCP/443 测量会先尝试按候选 IP 临时绕行；PassWall 等尚无已验证绕行方式的运行中代理会失败关闭，不会静默经代理测速。只有启用“允许测速维护停服”后，才会在缺少已验证绕行时短暂停服并恢复；这属于维护窗口，不代表全程无停机。已有配置中的 `stop_service` 值不会因升级自动覆盖。
+代理专用页面、运行时节点写入、自动停服和第三方代理适配已经移除。升级时，旧 `passwall` / `passwall2` / `openclash` / `homeproxy` 模式即使成功迁移目标也会暂停一次自动优选；用户自行确认节点连接域名、检查 `main.validation_domains` 后再显式启用。重复执行迁移不会再次暂停已重新启用的新配置。旧 `none` 模式没有有效目标时同样等待/暂停，本来禁用的 schedule 不会被打开。CFI 不修改第三方代理配置。
 
-### PassWall
+### Hosts 域名绑定
 
-| 配置项 | 说明 | 默认值 |
-| --- | --- | --- |
-| 目标域名 | 需要优化的节点域名，可用逗号分隔多个 | — |
-| 名称后缀 | 支持 `{n}` 序号和 `{ip}` 占位符 | ` [CF-{n}]` |
+Hosts 页的 `cf_ip.hosts.binding` 使用 `域名=数量` 列表，每项独立请求共享结果池的前 N 个地址；IPv4/IPv6 共用该数量，历史 `all` 保留。Hosts 别名是本机 `/etc/hosts` 的名称，不必等于真实验证目标。
 
-插件只处理 `address` 匹配目标域名的节点，并按优选 IP 数量生成节点。
+只允许修改 `# BEGIN CFI MANAGED HOSTS` 与 `# END CFI MANAGED HOSTS` 之间的 CFI 自有记录；外部同名条目、其他 hosts 行和外部编辑不会被覆盖。读取失败、结构损坏、所有权不明或并发修改会显示“映射状态未知”并停止写入，不会被当成空列表。明确删除全部行并保存只清理 CFI block；全空白行不是清空指令。
 
-### PassWall2
+历史数量若超过当前 1–32 的新输入上限，会保留原值并提示修正，实际生成时按共享结果池容量截取，不会生成巨大下拉列表或暗改 UCI。旧 `hosts.domains` + `hosts.ip_count` 仅作只读/迁移兼容；混合非法 token、超过 32 个唯一域名或异常 count 会阻止无损迁移并保留旧字段与升级备份。
 
-| 配置项 | 说明 | 默认值 |
-| --- | --- | --- |
-| 目标域名 | 需要优化的 SOCKS 节点域名 | — |
+### DNS 检查范围
 
-CFI 解析当前全局节点和完整的静态叶子 / `_shunt` 引用闭包，只用排名最高的候选更新唯一精确匹配的 SOCKS 叶子。ACL 根、额外 SOCKS 服务、链式、URLTest / 负载均衡 / 接口节点、批量节点、未知协议和无效引用都按失败处理。CFI 只持久化地址，不调用 PassWall2 的 reload、restart、start 或 stop。
+DNS 状态来自本机解析器的抽样查询，最多检查原有预算内的域名，只比较实际存在的映射和对应 A/AAAA 记录。没有期望地址的新域名不计入“已检查”，查询失败/未完成比较不算通过，冲突域名不查询也不显示为已验证。全局抽样徽标不代表每一行均已验证；IPv4-only 映射不声称 AAAA 已验证。映射变化后旧 DNS 样本失效，“最近操作”也不等于“最近成功同步”。
 
-### HomeProxy
-
-| 配置项 | 说明 | 默认值 |
-| --- | --- | --- |
-| 目标域名 | 需要优化的 SOCKS `main_node` 域名 | — |
-
-只有处于活动状态、且 `address` 精确匹配目标域名的普通 SOCKS `main_node` 才会被处理；CFI 只把排名最高的候选写入该节点，不新建也不复制节点。每次写入前会重新校验 HomeProxy 版本和 simple routing 角色，同样只持久化地址，不使用硬重启兜底。
-
-PassWall2 和 HomeProxy 在“允许测速维护停服”关闭且服务正在运行时不会改动配置：PassWall2 会在测量前失败，HomeProxy 保持待更新状态。
-
-### OpenClash
-
-| 配置项 | 说明 | 默认值 |
-| --- | --- | --- |
-| 配置文件 | OpenClash YAML 路径 | `/etc/openclash/config/config.yaml` |
-| 目标域名 | 需要优化的节点域名，可用逗号分隔多个 | — |
-| 名称后缀 | 支持 `{n}` 序号和 `{ip}` 占位符 | ` [CF-{n}]` |
-| 传输协议过滤 | 例如 `ws,grpc` | — |
-| 备份数量 | 保留的 YAML 备份数 | `3` |
-
-支持 `vless`、`vmess` 和 `trojan`；节点需要 `tls: true`，或使用 `ws`、`xhttp`、`grpc`、`h2`、`http` 等受支持网络类型。应用前会创建备份，并对管理的节点做意图映射回读。
+CFI 只识别并重载使用 `/etc/hosts` 的本机 dnsmasq（包括 ujail 包装），不接管 MosDNS、OpenClash 或其他 DNS 缓存。DNS 不一致时 Hosts 文件仍可能已正确写入，需要用户确认实际 DNS 链。
 
 ### 候选来源
 
@@ -85,7 +60,7 @@ LAN Publisher 默认关闭，只允许绑定到 LAN 地址，拒绝 `0.0.0.0`。
 /result.json
 ```
 
-它是可选的 LAN 兼容输出，不替代 PassWall/OpenClash 的直接更新。不要将其暴露到公网。
+它是可选的 LAN 结果输出，与 Hosts 文件应用相互独立。不要将其暴露到公网。
 
 ### 高级设置
 
@@ -107,8 +82,9 @@ LAN Publisher 默认关闭，只允许绑定到 LAN 地址，拒绝 `0.0.0.0`。
 常见问题：
 
 - **看不到菜单**：刷新浏览器缓存，并执行 `/etc/init.d/rpcd reload`。
-- **没有匹配节点**：确认目标域名与 PassWall 的 `address` 或 OpenClash 的 `server` 完全一致。
-- **测速成功但应用失败**：检查目标域名的 SNI/Host、TLS/传输协议和代理服务状态；事务流程会尝试回滚。
+- **候选全部失败**：检查 `main.validation_domains` 是否为真实可访问的 HTTPS 目标；该域名与 Hosts 别名互不替代。
+- **测速成功但 Hosts 应用失败**：查看 Hosts 状态中的具体错误、文件权限、外部编辑/冲突和恢复 journal。可信结果快照与 Hosts 应用分开报告；回滚失败时不要假定文件未改变。
+- **提示测量路径干预**：CFI 观察到实际连接地址与固定候选不一致，或发现无法排除的本机 OUTPUT 443 REDIRECT/DNAT。请自行检查透明代理、策略路由和防火墙；CFI 不会自动停服、改规则或添加旁路。缺少 `remote_ip` 证据只表示无法确认路径，不等于已证实直连。
 - **CFST 下载失败**：检查设备时间、CA 证书、DNS、网络连接和 GitHub 镜像设置。
 - **Rill 不可用**：确认 Stable `rill-runtime` 与路径 `/usr/bin/rill-runtime`；否则会自动使用 Native。
 
@@ -119,14 +95,17 @@ LuCI 视图
     ↓ ubus / rpcd
 cf_ip RPC 后端
     ↓
-cf-ip-auto → 候选来源 → 一次 CFST 测速 → 目标域名主动探测
+cf-ip-auto → 候选来源 → 一次 CFST 测速 → 真实目标 HTTPS 探测
     ↓
-Native Rank / 可选 Rill 辅助
-    ↓ 事务化应用、回读、健康检查与回滚
-PassWall 或 OpenClash
+Native Rank / 可选 Rill 辅助 / Adaptive / Reuse / Holdout
+    ↓ 可信 hosts-result.json 与 Hosts 文件应用分别报告
+共享结果池 → 每域名独立 Top-N → CFI managed hosts block + DNS 抽样
+    ↘ 独立 LAN 结果发布
 ```
 
-核心流程保持单一 Native 权威路径：候选来源和 Reuse 是确定性逻辑；Rill 只有一个 Candidate Learner，不能绕过目标域名探测、Native safe envelope 或回滚流程。候选不足时报告 degraded candidate count，不复制最快 IP 来伪造数量。
+核心流程保持单一 Native 权威路径：候选来源和 Reuse 是确定性逻辑；Rill 只有一个 Candidate Learner，不能绕过目标域名探测、Native safe envelope 或资格门。候选不足时报告 degraded candidate count，不复制最快 IP 来伪造数量。Hosts/DNS 应用失败不等于候选质量失败。
+
+当前 Adaptive 记录中的 `transactionApplied` / `appliedCandidates` 表示**可信优选决定已被接受**，不等同于 Hosts 文件写入成功；独立的 `hostsApplyState` 表示 `disabled`、`waiting`、`cleaned`、`no_targets`、`applied`、`partial`、`conflict` 或 `failed` 等文件应用结果，`hostsRecoveryState` 表示回滚/恢复证据。DNS 状态与告警另行记录，不能凭 `hostsApplyState=applied` 声称 DNS 或客户端已经生效。Adaptive 审计在写入资格 evidence 前携带同一组 Hosts 状态；路径干预或必需证据无效时不写正负奖励。
 
 ## 构建与验证
 

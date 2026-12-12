@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-cloudflare-ip
 include $(PKG_MAKEFILE_DIR)package-version.mk
-PKG_RELEASE:=4
+PKG_RELEASE:=1
 
 PKG_MAINTAINER:=yunshu
 PKG_LICENSE:=GPL-3.0
@@ -80,6 +80,9 @@ define Package/luci-app-cloudflare-ip/install
 	done
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/migrate-self-update-url.sh $(1)/usr/libexec/cf-ip/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/migrate-managed-config.sh $(1)/usr/libexec/cf-ip/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/upgrade-preflight $(1)/usr/libexec/cf-ip/
+	$(INSTALL_DIR) $(1)/etc/apk/commit_hooks.d
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/etc/apk/commit_hooks.d/50-cf-ip-upgrade $(1)/etc/apk/commit_hooks.d/
 	$(INSTALL_DIR) $(1)/usr/share/cf-ip
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/root/usr/share/cf-ip/candidate-rill-feature-schema-v2.json $(1)/usr/share/cf-ip/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/root/usr/share/cf-ip/rill-runtime-compat.json $(1)/usr/share/cf-ip/
@@ -102,6 +105,14 @@ define Package/luci-app-cloudflare-ip/preinst
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
 [ ! -x /etc/init.d/cf_ip ] || /etc/init.d/cf_ip stop || { echo "cf_ip stop failed; refusing package upgrade" >&2; exit 1; }
 [ ! -x /etc/init.d/cf_ip_publisher ] || /etc/init.d/cf_ip_publisher stop || { echo "cf_ip_publisher stop failed; refusing package upgrade" >&2; exit 1; }
+# Check the old proxy transaction journals before the package manager replaces
+# their recovery code. The old writer removed a transaction only after commit
+# or successful rollback, so any surviving directory must be resolved manually.
+for legacy_txn in "$${CFIP_RUNTIME_DIR:-/tmp/cf_ip}"/txn-*; do
+	[ -e "$$legacy_txn" ] || [ -L "$$legacy_txn" ] || continue
+	echo "unresolved legacy proxy transaction: $$legacy_txn; refusing upgrade and retaining the journal for manual recovery" >&2
+	exit 1
+done
 exit 0
 endef
 
@@ -121,7 +132,10 @@ if [ -x /etc/init.d/cf_ip ]; then
 	/etc/init.d/cf_ip enable || { echo "cf_ip enable failed" >&2; exit 1; }
 fi
 if [ "$(uci -q get cf_ip.hosts.enabled 2>/dev/null)" = 1 ] && [ -x /usr/bin/cf-ip-auto ]; then
-	/usr/bin/cf-ip-auto --hosts-sync >/dev/null || { echo "cf-ip Hosts state reconciliation failed" >&2; exit 1; }
+	# Migration has already validated the new binding schema. An unreadable
+	# or partially migrated configuration must not reach reconciliation as an
+	# empty list and remove the existing managed block.
+	/usr/bin/cf-ip-auto --hosts-sync >/dev/null || { echo "cf-ip Hosts state reconciliation failed; existing mappings were not replaced by an empty fallback" >&2; exit 1; }
 fi
 # Do not rewrite the global LuCI language here: this package only ships its
 # own zh-cn catalog and must not change another package's configuration.

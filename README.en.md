@@ -2,27 +2,68 @@
 
 [简体中文](README.md) · **English**
 
-A LuCI app that benchmarks and verifies Cloudflare IPs on OpenWrt, with optional updates to PassWall, PassWall2, OpenClash, or HomeProxy nodes.
+CFI is a Cloudflare IP optimization app for OpenWrt LuCI. It collects candidates, benchmarks them, verifies reachability through **real HTTPS validation targets**, and produces one shared ranked result. You can optionally map the first N addresses to selected domain names in the local Hosts file or publish the result independently to other LAN tools.
 
-[Releases](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) · [Configuration (Chinese)](docs/REFERENCE.md)
+CFI is **not a proxy, DNS server, or guarantee of faster networking**. The current development branch no longer rewrites node settings in OpenClash, Mihomo, PassWall, PassWall2, or HomeProxy, and does not reconfigure their resolver chains or MosDNS. Whether a proxy client uses a Hosts entry depends on its own name-resolution path.
 
-## Install
+[Releases](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) · [Wiki](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki) · [Configuration reference](docs/REFERENCE.md)
 
-Get the main package and `sha256sums.txt` from the same [release](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases). Check `qualification.json` for the published assets and targets, and verify downloads with `sha256sum -c sha256sums.txt`. Use `python3 scripts/package_identity.py` to inspect the source package identity.
+> **Version status:** the latest formal release is `v2.7.2-4` (2026-12-09), which may still use the legacy proxy-node update model. Pages labelled **development / Hosts Only** here and in the Wiki describe `codex/hosts-only-safety-fixes` and **are not a new formal release**. Follow the actual installed package and LuCI interface; do not upgrade a production router solely from development documentation.
 
-| OpenWrt | Main package | Install |
+## Highlights
+
+- IPv4, IPv6 and dual-stack candidates, with TCP/HTTP screening followed by real HTTPS target verification.
+- One shared result pool; each Hosts domain independently requests its own leading N addresses without creating another benchmark job.
+- A CFI-owned Hosts block, external-conflict protection, ownership/rollback evidence and sampled DNS status.
+- Manual or scheduled runs, trusted-IP Reuse, logs, history and durable result snapshots.
+- Optional Rill-assisted ranking, Adaptive Measurement scheduling and LAN publishing. Native optimization works without installing a Rill Runtime.
+
+## Installation
+
+Download the main package matching your OpenWrt version and architecture together with `sha256sums.txt` and `qualification.json` from the same [release](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases). Verify the published assets, then run:
+
+```sh
+sha256sum -c sha256sums.txt
+```
+
+| OpenWrt | Package format | Local installation example |
 | --- | --- | --- |
 | 24.10.x | `luci-app-cloudflare-ip_*.ipk` | `opkg install ./luci-app-cloudflare-ip_*.ipk` |
-| 25.12+ | `luci-app-cloudflare-ip-*.apk` | [Signed Yun feed](https://github.com/hello-yunshu/yun-openwrt-packages/blob/main/docs/INSTALL.md) · `apk add luci-app-cloudflare-ip` |
+| 25.12+ | `luci-app-cloudflare-ip-*.apk` | `apk add --allow-untrusted ./luci-app-cloudflare-ip-*.apk`, or use the verified [Yun package feed](https://github.com/hello-yunshu/yun-openwrt-packages/blob/main/docs/INSTALL.md) |
 
-Do not install both IPK and APK. The main package includes Rill integration. Install `rill-runtime` separately if needed. Only LAN result publishing requires `uhttpd`.
+Do not install both IPK and APK packages. Use the exact filenames listed on the release page and in `qualification.json`. The release workflow derives the names from the [package identity script](scripts/package_identity.py).
 
-## Get started
+`uhttpd` is only required when LAN result publishing is enabled. The optimizer and Hosts updates run independently. Rill integration is included in the main package, and `rill-runtime` is an optional separate install. The current compatibility matrix requires the Stable channel and the minimum version in `rill-runtime-compat.json` (**1.5.6** on this branch). See [runtime compatibility](docs/RUNTIME_COMPATIBILITY.md).
 
-Open **Services → Cloudflare IP** in LuCI and set up CloudflareSpeedTest. Choose the candidate sources and test protocol. To update proxy nodes, select an installed and supported PassWall, PassWall2, OpenClash, or HomeProxy, and enter the Cloudflare-backed domain used by the nodes. Run once and inspect the results before scheduling runs.
+Before the first APK upgrade to a release containing the new commit hook, stop old CFI normally and check for unresolved `txn-*` journals as described in [rollback and recovery](docs/ROLLBACK_AND_RECOVERY.md). The first old APK does not receive retroactive protection from that hook.
 
-See [configuration and troubleshooting (Chinese)](docs/REFERENCE.md), [runtime compatibility](docs/RUNTIME_COMPATIBILITY.md), and [rollback and recovery](docs/ROLLBACK_AND_RECOVERY.md).
+## Quick start
 
-## License
+1. Open LuCI **Services → Cloudflare IP Optimization** and install or check the architecture-matched CloudflareSpeedTest (CFST) from the overview/diagnostics entry.
+2. In **Basic Settings**, enter at least one real **verification domain**: an HTTPS hostname you actually use and can reach, without `https://` or a path. This is not a Hosts alias and is no longer imported from proxy software.
+3. Keep the scheduled service disabled while you manually run one optimization. Wait for authoritative HTTPS revalidation, then inspect the candidate count, log and trusted snapshot. Do not proceed to Hosts changes if every candidate failed.
+4. If you want local name mappings, enable **Hosts Domain Optimization** in Basic Settings, open **Hosts**, add aliases and a separate IP count for each, and save/apply. Then use **Sync current optimized result**. Manual synchronization applies the current trusted result and does not start a speed test.
+5. Check file mappings, sampled local DNS, and the client/proxy connection separately. A successful `nslookup` only proves that the queried resolver answered; it does not prove that a proxy or another client used that address.
+6. Enable **Enable Service** and scheduling only after the connection and rollback path are understood. Hosts can remain disabled while CFI optimizes and saves results independently. LAN publishing is optional.
 
-[GPL-3.0](LICENSE).
+For proxy node `server` names, TLS `servername`, fake-IP, MosDNS and resolver-cache behavior, read [Proxy integration](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Proxy-Integration).
+
+## Wiki navigation
+
+- [Installation and quick start](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Getting-Started)
+- [Hosts bindings and DNS](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Hosts-and-DNS)
+- [OpenClash / Mihomo / PassWall / HomeProxy](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Proxy-Integration)
+- [Test settings and conservative tuning](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Test-Settings)
+- [Native / Rill / Adaptive / Reuse](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Intelligent-Optimization)
+- [Troubleshooting](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Troubleshooting)
+- [Upgrade, backup and recovery](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Upgrade-and-Recovery)
+- [LAN publishing and advanced features](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Advanced-and-LAN)
+
+Reviewable [Wiki Markdown sources](docs/wiki/) are versioned in this repository. Historical OpenClash/PassWall guides apply to their corresponding legacy releases and are not current Hosts Only procedures.
+
+## Dependencies and license
+
+- Speed-test core: [CloudflareSpeedTest](https://github.com/XIU2/CloudflareSpeedTest), subject to its own license and release terms.
+- Project license: [GPL-3.0](LICENSE).
+- LAN result protocol: [LAN_RESULT_PROTOCOL.md](docs/LAN_RESULT_PROTOCOL.md).
+- Technical reference: [REFERENCE.md](docs/REFERENCE.md).

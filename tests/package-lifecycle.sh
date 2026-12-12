@@ -174,4 +174,38 @@ run "$TMP/preinst" IPKG_INSTROOT= PKG_UPGRADE=1
 cf_ip_publisher stop" ] || fail "preinst success calls: $CALLS"
 echo 'PASS preinst upgrade stops both services'
 
+# Legacy proxy transaction guard runs in preinst, before package files are
+# replaced, and leaves the journal untouched.
+TMP_TXN="$TMP/legacy-runtime/txn-demo"
+mkdir -p "$TMP_TXN"
+: >"$TMP_TXN/state.json"
+FAIL_ACTION=
+if CFIP_RUNTIME_DIR="$TMP/legacy-runtime" PKG_UPGRADE=1 IPKG_INSTROOT= sh -c "$(extract preinst)"; then
+    echo 'preinst accepted an unresolved legacy proxy transaction' >&2
+    exit 1
+fi
+test -f "$TMP_TXN/state.json"
+CFIP_RUNTIME_DIR="$TMP/legacy-runtime" PKG_UPGRADE=1 IPKG_INSTROOT= sh -c "$(extract preinst)" >/dev/null 2>&1 || true
+rm -rf "$TMP/legacy-runtime"
+PKG_UPGRADE=1 IPKG_INSTROOT= sh -c "$(extract preinst)" >/dev/null
+
+# APK 3 package-script failures are non-fatal after unpack; the standalone
+# preflight and pre-commit hook provide the real pre-replacement guard.
+PREFLIGHT="$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/upgrade-preflight"
+COMMIT_HOOK="$ROOT/package/luci-app-cloudflare-ip/root/etc/apk/commit_hooks.d/50-cf-ip-upgrade"
+sh -n "$PREFLIGHT" "$COMMIT_HOOK"
+CFIP_RUNTIME_DIR="$TMP/legacy-runtime" "$PREFLIGHT" >/dev/null 2>&1
+mkdir -p "$TMP/legacy-runtime/txn-preflight/journal"
+printf 'retained\n' >"$TMP/legacy-runtime/txn-preflight/journal/state"
+if CFIP_RUNTIME_DIR="$TMP/legacy-runtime" "$PREFLIGHT" >/dev/null 2>&1; then
+    echo 'upgrade preflight accepted an unresolved transaction' >&2
+    exit 1
+fi
+test -f "$TMP/legacy-runtime/txn-preflight/journal/state" || fail 'preflight removed recovery evidence'
+# The hook must ignore post-commit; real APK parent-cmdline coverage for
+# explicit CFI, unrelated add and `apk fix` is archived separately.
+CFIP_RUNTIME_DIR="$TMP/legacy-runtime" "$COMMIT_HOOK" post-commit
+rm -rf "$TMP/legacy-runtime"
+CFIP_RUNTIME_DIR="$TMP/legacy-runtime" "$COMMIT_HOOK" pre-commit
+
 echo 'package lifecycle behaviour passed'

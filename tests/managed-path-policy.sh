@@ -116,8 +116,8 @@ CONFIG
 
     # A legacy proxy install stored its verification targets in the proxy
     # section. Carrying them forward must produce a UCI list - one domain per
-    # entry - because the LuCI field is a DynamicList, and it must not delete a
-    # Hosts alias list that the validator refused in full.
+    # entry - because the LuCI field is a DynamicList. Invalid legacy aliases
+    # now abort the whole migration and restore the original UCI snapshot.
     cat >/etc/config/cf_ip <<CONFIG
 config service 'main'
 	option enabled '1'
@@ -130,17 +130,40 @@ config hosts 'hosts'
 	option domains 'one.example two.example'
 	option ip_count '3'
 CONFIG
-    CFIP_LIB_DIR="$LIB" CFIP_STATUS_DIR="$TMP/status" \
-      bash "$LIB/migrate-managed-config.sh" >/dev/null
-    [[ "$(uci -q get cf_ip.main.validation_domains)" = 'api.cf-gate.dev cdn.cf-gate.dev' ]]
-    # Two separate quoted values prove a UCI list; a single option would print
-    # one quoted value containing the space.
-    uci show cf_ip.main.validation_domains | grep -qF "='api.cf-gate.dev' 'cdn.cf-gate.dev'"
-    ! uci -q get cf_ip.main.mode >/dev/null 2>&1
+    cp -p /etc/config/cf_ip "$TMP/invalid-before"
+    if CFIP_LIB_DIR="$LIB" CFIP_STATUS_DIR="$TMP/status" \
+      bash "$LIB/migrate-managed-config.sh" >/dev/null 2>&1; then
+        echo 'invalid legacy Hosts list unexpectedly migrated' >&2
+        exit 1
+    fi
+    cmp -s "$TMP/invalid-before" /etc/config/cf_ip || {
+        echo 'failed migration did not restore the original UCI file' >&2
+        exit 1
+    }
+    [[ "$(uci -q get cf_ip.main.mode)" = passwall ]]
+    [[ "$(uci -q get cf_ip.main.enabled)" = 1 ]]
     [[ "$(uci -q get cf_ip.hosts.domains)" = 'one.example two.example' ]]
     [[ "$(uci -q get cf_ip.hosts.ip_count)" = 3 ]]
     ! uci -q get cf_ip.hosts.binding >/dev/null 2>&1
-    echo 'PASS migration carries verification targets as a list and keeps refused aliases'
+    echo 'PASS invalid legacy aliases abort and restore the complete original config'
+
+    # Correcting only the aliases allows a retry; the valid proxy targets are
+    # carried forward and the old proxy mode is paused exactly once.
+    sed -i 's/one.example two.example/api.cf-gate.dev cdn.cf-gate.dev/' /etc/config/cf_ip
+    CFIP_LIB_DIR="$LIB" CFIP_STATUS_DIR="$TMP/status" \
+      bash "$LIB/migrate-managed-config.sh" >/dev/null
+    [[ "$(uci -q get cf_ip.main.validation_domains)" = 'api.cf-gate.dev cdn.cf-gate.dev' ]]
+    uci show cf_ip.main.validation_domains | grep -qF "='api.cf-gate.dev' 'cdn.cf-gate.dev'"
+    ! uci -q get cf_ip.main.mode >/dev/null 2>&1
+    [[ "$(uci -q get cf_ip.main.enabled)" = 0 ]]
+    [[ "$(uci -q get cf_ip.hosts.binding)" = 'api.cf-gate.dev=3 cdn.cf-gate.dev=3' ]]
+    ! uci -q get cf_ip.hosts.domains >/dev/null 2>&1
+    # Explicit re-enable followed by package reinstall/migration stays enabled.
+    uci set cf_ip.main.enabled=1; uci commit cf_ip
+    CFIP_LIB_DIR="$LIB" CFIP_STATUS_DIR="$TMP/status" \
+      bash "$LIB/migrate-managed-config.sh" >/dev/null
+    [[ "$(uci -q get cf_ip.main.enabled)" = 1 ]]
+    echo 'PASS migration carries targets, pauses old proxy mode once and retries after correction'
 
     # The same list, with aliases the validator accepts, becomes one binding per
     # domain carrying the legacy count, and the retired fields are removed.

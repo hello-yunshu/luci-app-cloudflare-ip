@@ -2,39 +2,68 @@
 
 **简体中文** · [English](README.en.md)
 
-在 OpenWrt LuCI 中测速、验证并优选 Cloudflare IP，可将结果应用到 PassWall、PassWall2、OpenClash 或 HomeProxy 节点。
+CFI 是运行在 OpenWrt LuCI 中的 Cloudflare IP 优选工具。它从多个候选来源收集地址，通过测速和**真实 HTTPS 验证目标**筛选可用 IP，生成共享优选结果；你可以按需把结果中的前 N 个地址写入指定域名的本机 Hosts，或通过 LAN 接口独立发布给其他工具。
 
-[发布版本](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) · [配置与排错](docs/REFERENCE.md)
+CFI **不是代理软件、DNS 服务器或网络加速保证**。当前开发分支不再主动改写 OpenClash、Mihomo、PassWall、PassWall2、HomeProxy 的节点配置，也不会自动修改这些软件或 MosDNS 的解析设置。代理客户端是否采用 Hosts 地址，取决于它自己的域名解析链路。
 
-## 主要功能
+[发布版本](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) · [完整 Wiki](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki) · [配置参考](docs/REFERENCE.md)
 
-- 支持 IPv4、IPv6 和双栈测速，按目标域名验证候选 IP。
-- 支持手动与定时运行、多域名匹配、运行日志和历史记录。
-- 节点更新有备份与事务回滚（PassWall、OpenClash）。内置 Native 优选，可选 Rill 辅助排序和 LAN 结果发布。
+> **版本状态**：最新正式 Release 为 `v2.7.2-4`（2026-12-09），可能仍是旧的代理节点更新模式。本文及 Wiki 中标注“开发版 / Hosts Only”的界面和行为来自 `codex/hosts-only-safety-fixes` 开发分支，**尚未作为新的正式版本发布**。请以实际安装包和 LuCI 页面为准；不要仅凭开发文档升级生产路由器。
+
+## 核心功能
+
+- IPv4、IPv6 与双栈候选，TCP/HTTP 初筛后进行真实目标 HTTPS 验证。
+- 单一共享优选池；Hosts 中每个域名独立请求前 N 个地址，不创建额外测速任务。
+- CFI 自有 Hosts 区块、外部同名冲突保护、文件所有权/回滚和 DNS 抽样状态。
+- 手动或定时运行、Reuse 当前可信 IP、运行日志、历史与结果快照。
+- 可选 Rill 辅助排序、Adaptive Measurement 探测调度和 LAN 结果发布；不安装 Rill Runtime 也能完整使用 Native 优选。
 
 ## 安装
 
-从同一个 [Release](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) 下载主包和 `sha256sums.txt`，核对 `qualification.json` 中的发布资产与目标，并用 `sha256sum -c sha256sums.txt` 校验下载。源码包身份可用 `python3 scripts/package_identity.py` 查询。
+从同一个 [Release](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) 下载与设备架构、OpenWrt 版本匹配的主包、`sha256sums.txt` 和 `qualification.json`。核对发布资产后执行：
 
-| OpenWrt | 主包 | 安装 |
+```sh
+sha256sum -c sha256sums.txt
+```
+
+| OpenWrt | 主包格式 | 本地安装示例 |
 | --- | --- | --- |
 | 24.10.x | `luci-app-cloudflare-ip_*.ipk` | `opkg install ./luci-app-cloudflare-ip_*.ipk` |
-| 25.12+ | `luci-app-cloudflare-ip-*.apk` | [Yun 签名软件源](https://github.com/hello-yunshu/yun-openwrt-packages/blob/main/docs/INSTALL.md) · `apk add luci-app-cloudflare-ip` |
+| 25.12+ | `luci-app-cloudflare-ip-*.apk` | `apk add --allow-untrusted ./luci-app-cloudflare-ip-*.apk`，或使用已核验签名的 [Yun 软件源](https://github.com/hello-yunshu/yun-openwrt-packages/blob/main/docs/INSTALL.md) |
 
-不要同时安装 IPK 和 APK。主包已包含 Rill 集成，`rill-runtime` 按需单独安装。`uhttpd` 不是硬依赖，仅 LAN 结果发布功能需要它。
+不要同时安装 IPK 和 APK。以发布页和 `qualification.json` 中列出的实际文件名为准，发布流程通过 [软件包标识脚本](scripts/package_identity.py) 生成文件名。
+
+`uhttpd` 不是硬依赖。只有启用局域网结果发布时，发布器才需要 `uhttpd` 提供 HTTP 服务。优选和 Hosts 更新可以独立运行。Rill 集成已包含在主包中，但 `rill-runtime` 需按 [运行时兼容性](docs/RUNTIME_COMPATIBILITY.md) 单独安装；当前兼容矩阵的 Stable 最低版本以 `rill-runtime-compat.json` 为准（本分支为 **1.5.6**）。
+
+从旧 APK 第一次升级到带新提交 hook 的版本前，先按 [回滚与恢复](docs/ROLLBACK_AND_RECOVERY.md) 停止旧运行并检查未决 `txn-*`。首次旧 APK 不会获得新 hook 的追溯保护。
 
 ## 快速开始
 
-1. 打开 LuCI **服务 → Cloudflare IP 优选**，安装或检查 CloudflareSpeedTest。
-2. 配置候选来源和测试协议。若要更新节点，选择已安装且版本受支持的 PassWall、PassWall2、OpenClash 或 HomeProxy，并填写代理节点使用的 Cloudflare 域名。
-3. 手动运行一次，检查测速、目标域名验证和应用日志，再开启定时运行。新安装默认禁止为测速自动停服。
+1. 打开 LuCI **服务 → Cloudflare IP 优选**，在概览/诊断入口确认或安装与设备匹配的 CloudflareSpeedTest（CFST）。
+2. 在 **基本设置** 填写至少一个**真实验证域名**，例如你实际使用且可访问的 HTTPS 域名，只填主机名，不带 `https://` 或路径。它不是 Hosts 别名，也不会再从代理软件自动读取。
+3. 先关闭定时服务，手动执行一次优选，等待真实 HTTPS 复验完成。查看结果数量、日志和可信快照；候选全部失败时不要先改 Hosts。
+4. 如需本机域名映射，在基本设置启用 **Hosts Domain Optimization**，进入 **Hosts** 页添加别名及独立 IP 数量，保存并应用。再使用 **Sync current optimized result** 同步当前可信结果。手动同步不会启动新的测速。
+5. 在 Hosts 页分别核对“映射已写入”“本地 DNS 抽样”“客户端/代理实际连接”。`nslookup` 成功只代表被查询的 DNS 应答，不证明代理或其他客户端使用了该地址。
+6. 确认连接与回退方式符合预期后，再启用 **Enable Service** 和定时运行。Hosts 可以保持关闭，此时 CFI 仍可独立优选并保存结果；LAN 发布也不是必需步骤。
 
-## 文档
+代理节点如何使用 Hosts 别名、何时应设置 `servername`、为什么 fake-IP/MosDNS/代理内部解析可能绕过系统 Hosts，请阅读 [代理配合](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Proxy-Integration)。
 
-- [配置与排错](docs/REFERENCE.md)
-- [运行时兼容性](docs/RUNTIME_COMPATIBILITY.md) · [OpenClash YAML 支持](docs/OPENCLASH_YAML_SUPPORT.md)
-- [真实设备验证](docs/REAL_DEVICE_VALIDATION.md) · [回滚与恢复](docs/ROLLBACK_AND_RECOVERY.md)
+## Wiki 导航
 
-## 许可证
+- [安装与快速开始](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Getting-Started)
+- [Hosts 域名绑定与 DNS](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Hosts-and-DNS)
+- [OpenClash / Mihomo / PassWall / HomeProxy 配合](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Proxy-Integration)
+- [测速参数与推荐调整](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Test-Settings)
+- [Native / Rill / Adaptive / Reuse](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Intelligent-Optimization)
+- [常见问题与排障](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Troubleshooting)
+- [升级、备份与恢复](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Upgrade-and-Recovery)
+- [LAN 发布与高级功能](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Advanced-and-LAN)
 
-[GPL-3.0](LICENSE)。测速由 [CloudflareSpeedTest](https://github.com/XIU2/CloudflareSpeedTest) 提供。
+仓库内也保留可审阅的 [Wiki Markdown 源文件](docs/wiki/)。历史 OpenClash/PassWall 专属教程仅适用于对应旧版本，不应作为当前 Hosts Only 开发版的操作步骤。
+
+## 依赖与许可
+
+- 测速核心：[CloudflareSpeedTest](https://github.com/XIU2/CloudflareSpeedTest)，按其自身许可与发布条款使用。
+- 项目许可：[GPL-3.0](LICENSE)。
+- LAN 结果协议：[LAN_RESULT_PROTOCOL.md](docs/LAN_RESULT_PROTOCOL.md)。
+- 技术配置参考：[REFERENCE.md](docs/REFERENCE.md)。

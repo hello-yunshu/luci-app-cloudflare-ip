@@ -29,6 +29,7 @@ function E(tag, attrs, children) {
    sourceStateLabel(entry){return entry&&entry.success===true?'Fresh':'Not fetched';},
    sourceErrorNode(code){return code||'—';},
    errorPanel:(title,message,error)=>E('div',{},[title,message||'',String(error||'')]),
+   technicalDetails:detail=>E('details',{},detail),
    errorText:error=>String(error==null?'':error),
    copyButton:()=>E('button',{}),
    noticeError(){},
@@ -37,11 +38,19 @@ function E(tag, attrs, children) {
   const source=fs.readFileSync(path.join(root,'package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip',name+'.js'),'utf8');
   const view=new Function('view','form','uci','rpc','ui','utils','E','_',source)(
    {extend:x=>x},form,{get(){}}, {declare:()=>()=>Promise.resolve({})},{},utils,E,x=>x);
-  await view.render([{}, {presets:[]}, {sources:[]}]);
+  const data=[{}, {presets:[]}, {sources:[]}];
+  if(name==='intelligence')data[4]={ok:false,helperAvailable:true,errorCode:'query-failed',message:'raw manager error'};
+  await view.render(data);
   const expected=name==='intelligence'?['source_policy','probe_batch_size','max_probe_count','early_stop_enabled','adaptive_measurement_enabled','adaptive_measurement_mode','_endpoint','_health_state']: name==='sources'?['candidate_budget','builtin_sources']:['bind_address','port'];
   assert.deepEqual([...publisherOptions],name==='settings'?['enabled','bind_address','port','_paths']:[],name+' has incorrect LAN publisher bindings');
   for(const field of expected)assert(visibleOptions.has(field),name+' has no packaged config section for '+field);
-  if(name==='intelligence')for(const field of ['_health_summary','_health_state'])assert.equal(options[field].cfgvalue(),'Unknown','missing health evidence reported healthy');
+  if(name==='intelligence') {
+   for(const field of ['_health_summary','_health_state'])assert.equal(options[field].cfgvalue(),'Unknown','missing health evidence reported healthy');
+   const packageStatus=options._package_manager;
+   assert.equal(packageStatus.cfgvalue(),'Unable to query Runtime package manager.');
+   assert.equal(packageStatus.description.tag,'details');
+   assert.deepEqual(packageStatus.description.children,['raw manager error\nquery-failed']);
+  }
   assert.deepEqual(calls.map(c=>c[0]),['save','apply'],name+' bypasses shared candidate validation/readback');
   assert(calls.every(c=>c[1]===view),name+' binds handlers to the map instead of the view');
  }

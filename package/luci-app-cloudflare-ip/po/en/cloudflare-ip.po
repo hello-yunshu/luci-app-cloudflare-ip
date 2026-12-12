@@ -1091,8 +1091,8 @@ msgid "Enable Service"
 msgstr "Enable Service"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:30
-msgid "Run the background service to periodically optimize Cloudflare IPs."
-msgstr "Run the background service to periodically optimize Cloudflare IPs."
+msgid "Enable scheduled optimization. Manual runs remain available while this is off; Hosts and LAN publishing are independent optional outputs."
+msgstr "Enable scheduled optimization. Manual runs remain available while this is off; Hosts and LAN publishing are independent optional outputs."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:34
 msgid "Run Schedule"
@@ -2672,8 +2672,8 @@ msgid "Enable Hosts Domain Optimization"
 msgstr "Enable Hosts Domain Optimization"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Use the final selected IPs to update the system Hosts file automatically."
-msgstr "Use the final selected IPs to update the system Hosts file automatically."
+msgid "Apply the shared optimized result to the domains on the Hosts page. Turning this off does not stop candidate optimization or LAN publishing."
+msgstr "Apply the shared optimized result to the domains on the Hosts page. Turning this off does not stop candidate optimization or LAN publishing."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Hosts synchronization failed"
@@ -3117,3 +3117,127 @@ msgid ""
 msgstr ""
 "Optional read-only result endpoint for other LAN tools. CFI does not"
 " need it to update the Hosts file."
+
+msgid "%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked."
+msgstr "%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked."
+
+msgid "%s sampled domain(s) did not complete every expected A/AAAA comparison, so this is not a verified pass."
+msgstr "%s sampled domain(s) did not complete every expected A/AAAA comparison, so this is not a verified pass."
+
+msgid "Application failed"
+msgstr "Application failed"
+
+msgid "Enter a domain in every remaining row, or delete the rows explicitly before saving. Deleting all rows removes only CFI-managed mappings."
+msgstr "Enter a domain in every remaining row, or delete the rows explicitly before saving. Deleting all rows removes only CFI-managed mappings."
+
+msgid "External conflict"
+msgstr "External conflict"
+
+msgid "Hosts configuration saved with an application or DNS warning. Review the status above; existing external entries were preserved."
+msgstr "Hosts configuration saved with an application or DNS warning. Review the status above; existing external entries were preserved."
+
+msgid "Last operation"
+msgstr "Last operation"
+
+msgid "Mapping state unknown"
+msgstr "Mapping state unknown"
+
+msgid "Partial: conflicts"
+msgstr "Partial: conflicts"
+
+msgid "Managed mappings removed"
+msgstr "Managed mappings removed"
+
+msgid "No mappings applied"
+msgstr "No mappings applied"
+
+msgid "Not applied: external conflicts"
+msgstr "Not applied: external conflicts"
+
+msgid "Partial: some domains not applied"
+msgstr "Partial: some domains not applied"
+
+msgid "The saved Hosts configuration is unconfirmed. Reload the page and read it from UCI before saving again."
+msgstr "The saved Hosts configuration is unconfirmed. Reload the page and read it from UCI before saving again."
+
+msgid "The saved Hosts configuration is unconfirmed. Reload the page before resetting the submitted rows."
+msgstr "The saved Hosts configuration is unconfirmed. Reload the page before resetting the submitted rows."
+
+msgid "Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. This is not a Hosts alias or proxy server name. Without at least one entry no candidate can be qualified and no new trusted result is published."
+msgstr "Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. This is not a Hosts alias or proxy server name. Without at least one entry no candidate can be qualified and no new trusted result is published."
+
+msgid "Each alias takes its own leading N addresses from one shared ranked result, not a separate speed test. IPv4 and IPv6 share that count; fewer real addresses are shown as insufficient rather than duplicated."
+msgstr "Each alias takes its own leading N addresses from one shared ranked result, not a separate speed test. IPv4 and IPv6 share that count; fewer real addresses are shown as insufficient rather than duplicated."
+
+msgid "No current compatible result is available. Saving keeps the configuration and waits for the next optimization; Hosts synchronization does not start a speed test."
+msgstr "No current compatible result is available. Saving keeps the configuration and waits for the next optimization; Hosts synchronization does not start a speed test."
+
+msgid "Independent of Rill. Shadow records counterfactual evidence without changing production probe order; its savings estimate is not measured speedup. Guarded changes probing only after fresh, complete audit evidence qualifies."
+msgstr "Independent of Rill. Shadow records counterfactual evidence without changing production probe order; its savings estimate is not measured speedup. Guarded changes probing only after fresh, complete audit evidence qualifies."
+
+msgid "RPC failure"
+msgstr "RPC failure"
+
+msgid "Saved value needs correction"
+msgstr "Saved value needs correction"
+
+msgid "The Hosts application failed. The verified optimization result and saved domain list were kept; this is not a candidate-quality failure. Inspect the error before retrying."
+msgstr "The Hosts application failed. The verified optimization result and saved domain list were kept; this is not a candidate-quality failure. Inspect the error before retrying."
+
+msgid "The domain rows are empty. Enter a domain, or delete every row explicitly to remove the managed mappings."
+msgstr "The domain rows are empty. Enter a domain, or delete every row explicitly to remove the managed mappings."
+
+msgid "The legacy Hosts IP count is invalid. Correct it in the domain list; the original configuration and mappings were kept."
+msgstr "The legacy Hosts IP count is invalid. Correct it in the domain list; the original configuration and mappings were kept."
+
+msgid "The live managed block could not be read. CFI is not showing an empty mapping list and will not remove or rebuild it from unknown state. Check the Hosts file, its permissions and CFI service access before retrying."
+msgstr "The live managed block could not be read. CFI is not showing an empty mapping list and will not remove or rebuild it from unknown state. Check the Hosts file, its permissions and CFI service access before retrying."
+
+msgid "The saved Hosts binding list contains an invalid entry. Correct or remove that entry before saving; existing mappings were left unchanged."
+msgstr "The saved Hosts binding list contains an invalid entry. Correct or remove that entry before saving; existing mappings were left unchanged."
+
+msgid "The update failed and rollback could not be verified. Do not assume the file is unchanged; inspect it and the retained recovery journal before retrying."
+msgstr "The update failed and rollback could not be verified. Do not assume the file is unchanged; inspect it and the retained recovery journal before retrying."
+
+msgid "This historical request is %s, while Basic Settings currently retains %s IPs. The shared pool is never expanded silently; reduce this value or adjust IP Count deliberately."
+msgstr "This historical request is %s, while Basic Settings currently retains %s IPs. The shared pool is never expanded silently; reduce this value or adjust IP Count deliberately."
+
+msgid "Unable to refresh Hosts status: %s. The displayed mapping evidence is stale or unknown; retry after checking the service."
+msgstr "Unable to refresh Hosts status: %s. The displayed mapping evidence is stale or unknown; retry after checking the service."
+
+msgid "Written; DNS differs"
+msgstr "Written; DNS differs"
+
+msgid "Last successful Hosts write/synchronization: %s"
+msgstr "Last successful Hosts write/synchronization: %s"
+
+msgid "The previous DNS sample belongs to a different mapping and is not current for the addresses shown now."
+msgstr "The previous DNS sample belongs to a different mapping and is not current for the addresses shown now."
+
+msgid "%s/%s mapped"
+msgstr "%s/%s mapped"
+
+msgid "Application state unknown"
+msgstr "Application state unknown"
+
+msgid "Reload the page and confirm the saved Hosts configuration before synchronizing."
+msgstr "Reload the page and confirm the saved Hosts configuration before synchronizing."
+
+msgid "The Hosts configuration may have been saved, but its saved list could not be read back (%s). The submitted rows remain in the form; reload the page and confirm them before saving or deleting again."
+msgstr "The Hosts configuration may have been saved, but its saved list could not be read back (%s). The submitted rows remain in the form; reload the page and confirm them before saving or deleting again."
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Unable to refresh Hosts status. The displayed mapping may be outdated. Check the service and try again."
+msgstr "Unable to refresh Hosts status. The displayed mapping may be outdated. Check the service and try again."
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The saved Hosts list could not be read back. Reload the page and confirm the submitted rows before saving or deleting again."
+msgstr "The saved Hosts list could not be read back. Reload the page and confirm the submitted rows before saving or deleting again."
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Unable to save the Hosts configuration. Reload the page and try again."
+msgstr "Unable to save the Hosts configuration. Reload the page and try again."
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Unable to synchronize Hosts. Check the status and try again."
+msgstr "Unable to synchronize Hosts. Check the status and try again."

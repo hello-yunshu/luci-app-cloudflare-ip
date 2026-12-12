@@ -204,11 +204,11 @@ function runtimePackageStateText(manager) {
 		return _('Runtime management helper is not installed. Update CFI from the unified package feed to enable one-click management.');
 	if (manager.channel === 'legacy-preview' || manager.errorCode === 'legacy-runtime-migration-required')
 		return _('Legacy Preview Runtime is installed. Remove rill-runtime-preview, then install Stable rill-runtime.') +
-			' ' + (manager.version || _('version unknown')) + (manager.message ? ' / ' + manager.message : '');
+			' ' + (manager.version || _('version unknown'));
 	if (manager.ok === false && manager.errorCode)
-		return (manager.message || _('Unable to query Runtime package manager.')) + ' / ' + manager.errorCode;
+		return _('Unable to query Runtime package manager.');
 	if (manager.supported === false)
-		return _('Runtime is not supported for this OpenWrt release or architecture.') + ' ' + (manager.message || '');
+		return _('Runtime is not supported for this OpenWrt release or architecture.');
 	if (manager.channel === 'stable')
 		return _('Stable Runtime is installed.') + ' ' + (manager.version || _('version unknown')) +
 			(manager.updateAvailable ? ' / ' + _('Runtime update is available.') : '');
@@ -220,7 +220,7 @@ function runtimePackageStateText(manager) {
 		if (manager.channel !== 'preview')
 			return _('Runtime source or channel is unknown; CFI will not update it.');
 		if (manager.compatible !== true)
-			return _('The installed Preview Runtime is incompatible or its compatibility is unknown; CFI will not update it.') + ' ' + (manager.message || '');
+			return _('The installed Preview Runtime is incompatible or its compatibility is unknown; CFI will not update it.');
 		return _('Preview Runtime is installed and compatible.') + ' ' + (manager.version || _('version unknown')) +
 			(manager.updateAvailable ? ' / ' + _('Runtime update is available.') : '');
 	}
@@ -681,6 +681,10 @@ return view.extend({
 
 		o = s.option(form.DummyValue, '_package_manager', _('Runtime Package Status'));
 		o.cfgvalue = function() { return runtimePackageStateText(runtimeManager); };
+		if (runtimeManager && (runtimeManager.message || runtimeManager.errorCode)) {
+			var packageDetails = [runtimeManager.message, runtimeManager.errorCode].filter(Boolean).join('\n');
+			o.description = utils.technicalDetails(packageDetails);
+		}
 
 		o = s.option(form.DummyValue, '_authority', _('Current Authority'));
 		o.cfgvalue = function() {
@@ -907,7 +911,7 @@ return view.extend({
 		o.value('shadow', _('Shadow'));
 		o.value('guarded', _('Guarded (qualified only)'));
 		o.default = 'shadow';
-		o.description = _('Shadow records counterfactual evidence without changing production probe order. Guarded is enabled only after fresh, complete, real audit evidence.');
+		o.description = _('Independent of Rill. Shadow records counterfactual evidence without changing production probe order; its savings estimate is not measured speedup. Guarded changes probing only after fresh, complete audit evidence qualifies.');
 
 		s = m.section(form.NamedSection, 'main', 'service', _('Adaptive Readouts'));
 		s.anonymous = true;
