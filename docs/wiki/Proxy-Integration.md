@@ -13,6 +13,15 @@
 - 路由器与代理软件的管理权限，以及短暂断网、重连代理的心理准备；
 - 能查看实际运行配置和日志的方法。不要把完整订阅、UUID、密码、私钥或控制器密钥发到公开 issue。
 
+## 跳到你用的软件
+
+- [OpenClash / Mihomo](#4-openclash--mihomo)
+- [PassWall / PassWall2](#5-passwall-与-passwall2)
+- [HomeProxy / sing-box](#6-homeproxy-与其他-sing-box-客户端)
+- [dnsmasq、MosDNS 和 DNS 缓存](#7-mosdnsdnsmasq-与缓存)
+- [怎么确认连接已生效](#8-验证清单与更新后的操作)
+- [怎么改回原来的连接](#9-完整回退)
+
 ## 1. 先分清四个“域名”
 
 这是全章最重要的一步。改错字段可能导致 TLS 握手失败、伪装 Host 错误，或把别名错误地填进证书名称。
