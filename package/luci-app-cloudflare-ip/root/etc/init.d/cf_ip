@@ -1,0 +1,282 @@
+#!/bin/sh /etc/rc.common
+
+# shellcheck disable=SC2034
+START=99
+STOP=10
+USE_PROCD=1
+
+CRONTAB_FILE="/etc/crontabs/root"
+CF_IP_AUTO_BIN="${CF_IP_AUTO_BIN:-/usr/bin/cf-ip-auto}"
+CF_IP_RUNTIME_DIR="${CF_IP_RUNTIME_DIR:-/tmp/cf_ip}"
+CF_IP_STATUS_DIR="${CF_IP_STATUS_DIR:-/etc/cf_ip}"
+CF_IP_SYSUPGRADE_CONF="${CF_IP_SYSUPGRADE_CONF:-/etc/sysupgrade.conf}"
+
+cf_ip_write_status_json() {
+	local enabled="$1" enabled_json=false phase="$2" result="$3" error="$4" dir="$CF_IP_STATUS_DIR" tmp base='{}'
+	[ "$enabled" -eq 1 ] && enabled_json=true
+	mkdir -p "$dir" || return 1
+	if [ -s "$dir/status.json" ] && jq -es 'length==1 and (.[0]|type)=="object"' "$dir/status.json" >/dev/null 2>&1; then
+		base="$(cat "$dir/status.json")" || return 1
+	fi
+	tmp="$(mktemp "$dir/status.json.tmp.XXXXXX")" || return 1
+	if ! printf '%s\n' "$base" | jq -ce --argjson enabled "$enabled_json" --arg phase "$phase" --arg result "$result" --arg error "$error" '
+		. + {schemaVersion:2,running:false,enabled:$enabled,scheduled:false,disabled:($enabled|not),
+			active_run:false,jobRunning:false,phase:$phase,last_result:$result,
+			error:(if $error=="" then null else $error end),status_updated_at:(now|todateiso8601)}' >"$tmp"; then
+		rm -f "$tmp"
+		return 1
+	fi
+	chmod 600 "$tmp" 2>/dev/null || true
+	mv "$tmp" "$dir/status.json"
+}
+
+cf_ip_write_disabled_status() {
+	cf_ip_write_status_json 0 idle disabled "" || true
+}
+
+cf_ip_write_start_failure() {
+	local reason="$1"
+	cf_ip_write_status_json 1 validation_failed error "$reason" || true
+}
+
+# Rewrite the sysupgrade keep-list through a temporary file and rename, so a
+# concurrent start or a power cut can only leave the old or the new file, never
+# a half-written line.
+cf_ip_sysupgrade_write() {
+	local action="$1" path="$2" conf="$CF_IP_SYSUPGRADE_CONF" tmp mode="644"
+	[ -n "$path" ] || return 0
+	tmp="$(mktemp "$conf.cfip.XXXXXX")" || return 1
+	if [ -f "$conf" ]; then
+		mode="$(stat -c '%a' "$conf" 2>/dev/null)" || mode=644
+		if [ "$action" = add ]; then
+			cat "$conf" >"$tmp" || { rm -f "$tmp"; return 1; }
+			grep -qxF "$path" "$tmp" || printf '%s\n' "$path" >>"$tmp" || { rm -f "$tmp"; return 1; }
+		else
+			grep -Fvx "$path" "$conf" >"$tmp"
+			case $? in
+				0|1) : ;;
+				*) rm -f "$tmp"; return 1 ;;
+			esac
+		fi
+	else
+		[ "$action" = add ] || { rm -f "$tmp"; return 0; }
+		printf '%s\n' "$path" >"$tmp" || { rm -f "$tmp"; return 1; }
+	fi
+	chmod "$mode" "$tmp" 2>/dev/null || true
+	mv -f "$tmp" "$conf" || { rm -f "$tmp"; return 1; }
+}
+
+cron_ensure_newline() {
+	[ -s "$CRONTAB_FILE" ] || return 0
+	[ -n "$(tail -c1 "$CRONTAB_FILE")" ] && echo "" >> "$CRONTAB_FILE"
+}
+
+cf_ip_shared_lock_acquire() {
+	local lib="${CFIP_LIB_DIR:-/usr/libexec/cf-ip}/writer-lock.sh"
+	[ -r "$lib" ] || { CF_IP_WRITER_LOCK_ERROR=helper_unavailable; return 1; }
+	. "$lib"
+	cf_ip_writer_lock_acquire "$CF_IP_RUNTIME_DIR"
+}
+
+cf_ip_shared_lock_release() {
+	cf_ip_writer_lock_release "$CF_IP_RUNTIME_DIR" || true
+}
+
+cf_ip_with_shared_lock() {
+	[ "${CF_IP_LOCK_HELD:-0}" = 1 ] && { "$@"; return $?; }
+	cf_ip_shared_lock_acquire || { logger -t cf_ip -p daemon.err "writer lock refused: ${CF_IP_WRITER_LOCK_ERROR:-lock_busy}"; return 1; }
+	trap 'cf_ip_shared_lock_release' EXIT INT TERM
+	"$@"; local rc=$?
+	trap - EXIT INT TERM
+	cf_ip_shared_lock_release
+	return "$rc"
+}
+cf_ip_cron_ensure() {
+	# Ensure cron is enabled and running
+	/etc/init.d/cron enable 2>/dev/null || /etc/init.d/crond enable 2>/dev/null || true
+	/etc/init.d/cron start 2>/dev/null || /etc/init.d/crond start 2>/dev/null || true
+}
+
+cf_ip_cron_reload() {
+	/etc/init.d/cron reload 2>/dev/null || /etc/init.d/crond reload 2>/dev/null || true
+}
+
+cf_ip_cron_update() {
+	local expr="${1:-}" candidate
+	[ -f "$CRONTAB_FILE" ] || [ -n "$expr" ] || return 0
+	[ ! -L "$CRONTAB_FILE" ] || return 1
+	mkdir -p "$(dirname "$CRONTAB_FILE")" || return 1
+	candidate="$(mktemp "${CRONTAB_FILE}.cf_ip.XXXXXX")" || return 1
+	if [ -e "$CRONTAB_FILE" ]; then
+		[ -f "$CRONTAB_FILE" ] && cp -p "$CRONTAB_FILE" "$candidate" || { rm -f "$candidate"; return 1; }
+		# Recognize exact historical generated commands or our explicit marker.
+		# Comments, wrappers, extra arguments and user labels are not ours.
+		awk '
+		  /^[ \t]*#/ { print; next }
+		  $6=="/usr/bin/cf-ip-auto" && ($7=="--run" || $7=="--sync") &&
+		  $8==">/dev/null" && $9=="2>&1" &&
+		  (NF==9 || (NF==12 && $10=="#" && $11=="cf_ip" && $12=="managed")) { next }
+		  { print }
+		' "$CRONTAB_FILE" >"$candidate" || { rm -f "$candidate"; return 1; }
+	fi
+	if [ -n "$expr" ]; then
+		printf '%s /usr/bin/cf-ip-auto --run >/dev/null 2>&1 # cf_ip managed\n' "$expr" >>"$candidate" || { rm -f "$candidate"; return 1; }
+	fi
+	mv "$candidate" "$CRONTAB_FILE" || { rm -f "$candidate"; return 1; }
+	cf_ip_cron_reload
+}
+
+cf_ip_cron_add() {
+	cf_ip_cron_ensure
+	cf_ip_cron_update "$1" || return 1
+	logger -t cf_ip -p daemon.info "crontab: scheduled with expression '$1'"
+}
+
+cf_ip_cron_remove() {
+	cf_ip_cron_update || return 1
+	logger -t cf_ip -p daemon.info "crontab: removed managed scheduled entries"
+}
+
+_start_service_unlocked() {
+	local enabled cfst_persist cron_interval cron_custom startup_delay work_dir cfst_path sysupgrade_tmp first_run=0
+	config_load cf_ip
+	config_get_bool enabled main enabled 0
+
+	if [ "$enabled" -eq 0 ]; then
+		# Disabled must remove entries left by older package versions and
+		# publish a stopped status instead of leaving a stale running flag.
+		cf_ip_cron_remove || return 1
+		cf_ip_write_disabled_status
+		return 0
+	fi
+
+	if ! validate_cf_ip 2>/dev/null; then
+		logger -t cf_ip -p daemon.err "Configuration validation failed, refusing to start"
+		cf_ip_write_start_failure "configuration validation failed; service not scheduled"
+		return 1
+	fi
+	local validation_output validation_error
+	validation_output="$("$CF_IP_AUTO_BIN" --validate-config 2>/dev/null)" || {
+		validation_error="$(printf '%s\n' "$validation_output" | jq -r '.error // empty' 2>/dev/null || true)"
+		[ -n "$validation_error" ] || validation_error="semantic configuration validation failed"
+		logger -t cf_ip -p daemon.err "Semantic configuration validation failed: $validation_error"
+		cf_ip_write_start_failure "$validation_error; service not scheduled"
+		return 1
+	}
+
+	mkdir -p /etc/cf_ip /tmp/cf_ip
+
+	# Handle CFST sysupgrade persistence
+	config_get_bool cfst_persist main cfst_persist 1
+	config_get work_dir main work_dir "/usr/bin"
+	[ -n "$work_dir" ] || work_dir="/usr/bin"
+	cfst_path="${work_dir%/}/cfst/cfst"
+	if [ "$cfst_persist" -eq 1 ]; then
+		mkdir -p "${cfst_path%/*}" 2>/dev/null || true
+		cf_ip_sysupgrade_write add "$cfst_path" || true
+	else
+		cf_ip_sysupgrade_write remove "$cfst_path" || true
+	fi
+
+
+	# Get schedule configuration
+	config_get cron_interval main cron_interval "6h"
+	config_get cron_custom main cron_custom ""
+	config_get startup_delay main startup_delay ""
+
+	# Resolve to cron expression via cf-ip-auto
+	local cron_expr
+	cron_expr="$("$CF_IP_AUTO_BIN" --to-cron "$cron_interval" "$cron_custom")" || {
+		logger -t cf_ip -p daemon.err "crontab: failed to convert schedule to cron expression, falling back to daemon"
+		# Fallback: start as traditional daemon — will be replaced on next config save
+		return 1
+	}
+
+	# Schedule via crontab
+	cf_ip_cron_add "$cron_expr" || return 1
+
+
+	# Let cf-ip-auto apply its own startup delay so numeric and random modes stay consistent.
+	case "$startup_delay" in
+		""|0)
+			;;
+		*)
+			first_run=1
+			logger -t cf_ip -p daemon.info "startup: first run scheduled with delay '${startup_delay}'"
+			;;
+	esac
+
+	# Write initial status for crontab-managed mode
+	"$CF_IP_AUTO_BIN" --write-status-held || return 1
+	# One background job only: two concurrent jobs raced for the same
+	# attempts=1 writer lock and the loser silently dropped the first run.
+	# A first run already installs CFST itself (ensure_cfst), so it does not
+	# need the separate download job.
+	if [ "$first_run" -eq 1 ]; then
+		(sleep 1; "$CF_IP_AUTO_BIN" --run >/dev/null 2>&1 || logger -t cf_ip -p daemon.err "startup first run failed") &
+	else
+		(sleep 1; "$CF_IP_AUTO_BIN" --download-cfst >/dev/null 2>&1 || logger -t cf_ip -p daemon.err "startup CFST download failed") &
+	fi
+}
+
+_stop_service_unlocked() {
+	cf_ip_cron_remove || return 1
+	"$CF_IP_AUTO_BIN" --mark-stopped-held
+}
+
+# rc.common closes/kills the procd service after these functions and otherwise
+# overwrites their return code. Its final callbacks must report our result.
+start_service() {
+	if cf_ip_with_shared_lock _start_service_unlocked; then CF_IP_START_RC=0; else CF_IP_START_RC=$?; fi
+	return "$CF_IP_START_RC"
+}
+service_started() { return "${CF_IP_START_RC:-1}"; }
+stop_service() {
+	if cf_ip_with_shared_lock _stop_service_unlocked; then CF_IP_STOP_RC=0; else CF_IP_STOP_RC=$?; fi
+	return "$CF_IP_STOP_RC"
+}
+service_stopped() { return "${CF_IP_STOP_RC:-1}"; }
+service_triggers() {
+	procd_add_reload_trigger "cf_ip"
+	procd_add_validation validate_cf_ip
+}
+
+reload_service() {
+	restart
+}
+
+validate_cf_ip() {
+	uci_validate_section cf_ip service main \
+		'enabled:bool' 'mode:string' 'ip_count:uinteger' \
+		'ip_type:string' 'speedtest_protocol:string' \
+		'speedtest_cfcolo:string' 'speedtest_dn:uinteger' \
+		'speedtest_dt:uinteger' 'speedtest_threads:uinteger' \
+		'speedtest_ping_count:uinteger' \
+		'speedtest_tll:uinteger' 'speedtest_tl:uinteger' 'stop_service:bool' \
+		'startup_delay:string' 'auto_update:bool' \
+		'self_update_url:string' 'download_retries:uinteger' \
+		'download_retry_delay:uinteger' 'github_mirror:string' \
+		'verbose:bool' 'work_dir:string' 'cron_interval:string' \
+		'cron_custom:string' \
+		'cfst_persist:bool' 'candidate_budget:uinteger' \
+		'probe_top_count:uinteger' 'probe_concurrency:uinteger' \
+		'probe_timeout:uinteger' 'measurement_timeout:uinteger' 'recovery_timeout:uinteger' \
+		'reuse_enabled:bool' 'max_full_optimize_interval:uinteger' \
+		'reuse_validation_timeout:uinteger' 'reuse_loss_limit:string' \
+		'reuse_ttfb_limit:uinteger' 'reuse_total_limit:uinteger'
+
+	uci_validate_section cf_ip passwall passwall \
+		'target_domain:string' 'name_suffix:string'
+
+	uci_validate_section cf_ip openclash openclash \
+		'config:string' 'target_domain:string' \
+		'name_suffix:string' 'transport_filter:string' \
+		'backup_count:uinteger'
+
+	uci_validate_section cf_ip rill rill \
+		'enabled:bool' 'mode:string' 'runtime:string' \
+		'state_file:string' 'timeout_ms:uinteger'
+
+	uci_validate_section cf_ip lan lan \
+		'enabled:bool' 'bind_address:string' 'port:port'
+}
