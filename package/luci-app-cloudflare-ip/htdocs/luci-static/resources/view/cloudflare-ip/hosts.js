@@ -354,8 +354,10 @@ return view.extend({
 				return !original || normalized(row.domain) !== normalized(original.domain) || String(row.count) !== String(original.count);
 			});
 		}
-		function notify(message, warn) {
+		function notify(message, warn, detail) {
 			notice.replaceChildren(E('p', { 'class': 'alert-message ' + (warn ? 'warning' : 'info') }, message));
+			if (detail)
+				notice.appendChild(utils.technicalDetails(detail));
 		}
 		function refreshControls() {
 			var locked = busy || configUnconfirmed;
@@ -565,7 +567,7 @@ return view.extend({
 			return callHostsStatus().then(function(next) { applyStatus(next); }).catch(function(error) {
 				var unavailable = { _rpcError: true, error: error, mappedKnown: false };
 				applyStatus(unavailable);
-				notify(_('Unable to refresh Hosts status: %s. The displayed mapping evidence is stale or unknown; retry after checking the service.').format((error && error.message) || error || _('RPC failure')), true);
+				notify(_('Unable to refresh Hosts status. The displayed mapping may be outdated. Check the service and try again.'), true, error);
 			});
 		}
 		function collect() {
@@ -588,7 +590,7 @@ return view.extend({
 			setBusy(true);
 			return callHostsConfigure(payload).then(function(result) {
 				if (!result || result.success !== true)
-					throw new Error(errorLabel((result && result.error) || 'unknown'));
+					throw Object.assign(new Error(errorLabel((result && result.error) || 'unknown')), { code: result && result.error });
 				// Status bindings describe the last operation or mapping
 				// snapshot, not necessarily the UCI transaction just
 				// completed. Accept only an explicit committed/readback list;
@@ -632,12 +634,12 @@ return view.extend({
 					// or replace them with stale status bindings.
 					configUnconfirmed = true;
 					applyStatus(result);
-					notify(_('The Hosts configuration may have been saved, but its saved list could not be read back (%s). The submitted rows remain in the form; reload the page and confirm them before saving or deleting again.').format((readError && readError.message) || readError || _('RPC failure')), true);
+					notify(_('The saved Hosts list could not be read back. Reload the page and confirm the submitted rows before saving or deleting again.'), true, readError);
 				});
 			}).catch(function(error) {
 				var code = error && (error.error || error.code);
-				var detail = code ? errorLabel(code) : ((error && error.message) || errorLabel('unknown'));
-				notify(_('Unable to save the Hosts configuration: %s').format(detail), true);
+				notify(code ? _('Unable to save the Hosts configuration: %s').format(errorLabel(code)) :
+					_('Unable to save the Hosts configuration. Reload the page and try again.'), true, error);
 				return refreshStatus();
 			}).finally(function() { setBusy(false); });
 		}
@@ -674,14 +676,15 @@ return view.extend({
 			setBusy(true);
 			return callHostsSync().then(function(result) {
 				if (!result || result.success !== true)
-					throw new Error(errorLabel((result && result.error) || 'unknown'));
+					throw Object.assign(new Error(errorLabel((result && result.error) || 'unknown')), { code: result && result.error });
 				applyStatus(result);
 				if (result.state === 'verified' || result.state === 'synced')
 					notify(_('Hosts synchronization finished.'), false);
 				else
 					notify(_('Hosts synchronization finished with a warning: %s').format(writeState(result.state)[0]), true);
 			}).catch(function(error) {
-				notify(_('Hosts synchronization failed: %s').format(error.message || error), true);
+				notify(error && error.code ? _('Hosts synchronization failed: %s').format(errorLabel(error.code)) :
+					_('Unable to synchronize Hosts. Check the status and try again.'), true, error);
 				return refreshStatus();
 			}).finally(function() { setBusy(false); });
 		}

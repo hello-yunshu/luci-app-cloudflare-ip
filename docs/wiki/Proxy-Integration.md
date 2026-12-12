@@ -1,121 +1,72 @@
-> 适用：开发分支 codex/hosts-only-safety-fixes（基线 2ca8252，后续源码可能继续变化）。最新正式 Release v2.7.2-4 可能仍是旧代理模式，安装前请核对 Release 说明与实际界面。
+# 让代理节点使用优选 IP
 
-# 与 OpenClash、PassWall、HomeProxy 等代理软件配合
+适用于新版 Hosts 开发包。请先完成[第一次测速](Getting-Started)，并保留一个已经能正常连接的节点。本例只适用于**原节点本身就通过 Cloudflare 接入**，并且能用优选 IP 到达同一项服务的情况。如果你只想查看测速结果，做到[第一次测速](Getting-Started)就可以了。
 
-这篇教程说明如何把 CFI 的 Hosts 结果**手工、可回退地**用于代理节点连接域名。代理软件是独立消费者：CFI 不读写节点订阅，不改代理配置，不重启代理核心，也不改写 dnsmasq、MosDNS、OpenClash 或其他 DNS 服务的配置；它只对满足条件的本机 dnsmasq 重载 Hosts，并做有限的 DNS 抽样。
+## 先看懂它怎么生效
 
-> **没有“所有代理软件均已兼容”的结论。** 不同版本、核心、协议和 DNS 模式可能采用不同解析路径。本文只提供核对方法和有条件的配置建议；未在真实代理组合上逐一实测，不构成兼容性认证，也不保证提速或节点一定可用。
-
-开始前请先阅读 [Hosts 与 DNS](Hosts-and-DNS)，并准备：
-
-- 一个**备用节点**，不要直接修改唯一可用节点；
-- 原节点地址、端口、TLS、传输层和 DNS 设置的脱敏备份；
-- 路由器与代理软件的管理权限，以及短暂断网、重连代理的心理准备；
-- 能查看实际运行配置和日志的方法。不要把完整订阅、UUID、密码、私钥或控制器密钥发到公开 issue。
-
-## 跳到你用的软件
-
-- [OpenClash / Mihomo](#4-openclash--mihomo)
-- [PassWall / PassWall2](#5-passwall-与-passwall2)
-- [HomeProxy / sing-box](#6-homeproxy-与其他-sing-box-客户端)
-- [dnsmasq、MosDNS 和 DNS 缓存](#7-mosdnsdnsmasq-与缓存)
-- [怎么确认连接已生效](#8-验证清单与更新后的操作)
-- [怎么改回原来的连接](#9-完整回退)
-
-## 1. 先分清四个“域名”
-
-这是全章最重要的一步。改错字段可能导致 TLS 握手失败、伪装 Host 错误，或把别名错误地填进证书名称。
-
-| 概念 | 用途 | 本次怎么处理 |
-| --- | --- | --- |
-| **真实验证域名** | CFI 对每个候选 IP 发起真实 HTTPS 验证时使用的目标，即 `main.validation_domains` | 填你有权使用、真实可访问的 HTTPS 域名，例如 `<你实际使用的有效 HTTPS 域名>`。它决定候选资格，不是 Hosts 别名，也不从节点配置自动读取 |
-| **节点连接域名 / `server` / `address`** | 代理核心实际解析并连接的节点服务器名称 | 只有这里改成 CFI 管理的名称，且实际解析器尊重该映射，Hosts 才可能影响节点底层连接 |
-| **TLS SNI / `servername` / `tls_sni`** | TLS 握手中的服务器名称指示，参与证书和服务端配置匹配 | 原则上保留原值，**不要把 Hosts 别名盲目填入 SNI**。原为空时还要核对核心是否会回退使用 `server`，因为修改 `server` 可能间接改变 SNI |
-| **Hosts 别名** | `/etc/hosts` 或核心 hosts 映射的查找键，例如 `cf-a.home.arpa` | 只作为本地地址映射名称，不必等于验证域名或 SNI。每个别名从同一共享合格结果池请求自己的 N 个地址 |
-
-另外，以下字段也不要一概而论：
-
-- HTTP `Host`、WebSocket `Host`、gRPC authority、XHTTP/HTTPUpgrade 等字段，只有原配置本身需要某个固定值时才保持原值；不要把 SNI 机械复制到所有字段。
-- `port`、UUID/密码、加密方式、传输协议、ALPN、REALITY 参数、证书固定等保持原样。
-- 不要为了让连接成功而新增“跳过证书验证 / allow insecure”。本次操作不要求关闭 TLS 验证；原有安全设置也不应在排障时顺手放宽。
-- CFI 的 HTTPS 验证通过，只说明该 IP 对**真实验证目标**满足探测条件，不等于代理协议握手、账号权限或节点业务质量一定正常。
-
-### 直接 IP 与 Hosts 无关
-
-如果原节点 `server` 已经是 `192.0.2.10` 这类 IP 字面量（仅为文档示例，不可用作节点或测速目标），域名 Hosts 对它完全不起作用。若希望由 CFI Hosts 管理连接地址，而不是手工把 `server` 改成某个优选 IP，就需显式把 `server` 改为域名，并满足以下任一方式：
-
-1. **优先测试专用别名**：如 `cf-a.home.arpa`，由 CFI 管理其映射；原 SNI、HTTP Host 等保持正确值。
-2. 使用节点原有域名：只有在该名称没有外部 Hosts 冲突、你理解共享影响，并且代理解析链确实查询 CFI 映射时才可行。CFI 不会覆盖托管块之外的同名条目。
-
-改 `server` 不只是改 DNS，也可能改变核心自动推导的 SNI、Host 或路由匹配。无法确认这些派生行为时，先停止，不要用生产节点试错。
-
-## 2. 推荐操作顺序：原连接 → 新连接 → 只读检查 → 验证
-
-### 第一步：记录原连接方式
-
-在代理软件中复制一份备用节点，并记录原配置：
+路由器上有一张本地域名表，文件名是 `/etc/hosts`。CFI 可以在里面写一条对应关系，例如 **`cf-a.home.arpa` → `192.0.2.20`**。代理在打开新连接时查询 `cf-a.home.arpa`，如果它读到了这条记录，就会连接到该 IP。建立连接后，TLS 仍使用原来的服务域名来匹配证书。
 
 ```text
-原 server/address：<原节点域名或 IP>
-原端口与协议：保持不变，不在文档中记录凭据
-原 TLS SNI/servername：<原值；若为空，记录“空”并核对核心默认行为>
-原传输层 Host/authority：<原值；若为空，记录“空”>
-节点专用 DNS / 域名策略：<原界面值或“未单独设置”>
-客户端 DNS 模式：<例如 dnsmasq 转发、直连核心、MosDNS、fake-ip；未知就写未知>
+CFI 测速并验证 → 将优选 IP 写入本地域名表
+                                      ↓
+代理的备用节点 → 查询 cf-a.home.arpa → 拿到优选 IP → 发起连接
 ```
 
-同时确认代理核心名称和版本，例如 Mihomo、Xray、sing-box，以及 LuCI 插件版本。只看“OpenClash”或“PassWall”这个外壳名称不足以判断解析行为。
+这里的 IP 和原节点域名都是演示值。操作时使用你自己的配置，优选 IP 由 CFI 写入。
 
-### 第二步：建立 CFI 映射
-
-1. 在 CFI 基本设置中填好真实验证域名，并完成一次可信优选。
-2. 在 Hosts 页添加测试别名，例如 `cf-a.home.arpa`，先请求 **1 个 IP**；确认 Hosts 已写入且没有外部冲突。
-3. 如需多个别名，理解它们都来自同一共享结果池：甲请求 1、乙请求 2，不会创建两个独立测速任务或负载均衡器。
-4. 保存配置与“同步当前优选结果”不是一回事；手动同步只应用当前可信结果，不会启动测速。等待新结果时，旧映射通常继续保留，不会被静默扩写成新地址。
-
-### 第三步：只修改备用节点的连接地址
-
-将备用节点的 `server/address` 从原值改为 `cf-a.home.arpa`。按下表核对：
-
-| 项目 | 建议 |
+| 你要填写的地方 | 本例如何填写 |
 | --- | --- |
-| `server/address` | 仅备用节点改为 `cf-a.home.arpa` |
-| TLS `servername/SNI` | 原值需要保留时，显式保持原值；原为空且会随 `server` 改变时，按实际核心文档处理 |
-| 证书校验、指纹、REALITY 等 | 不改变，不关闭验证 |
-| HTTP/WS/gRPC/XHTTP 等 Host 或 authority | 仅保留原协议和服务端要求的值，不统一替换为别名 |
-| 端口、账号、传输与加密参数 | 不变 |
-| 代理 DNS | 先不做“大改”；根据后文对应软件章节核对节点解析器 |
+| CFI 设置里的 **验证域名** | 填你实际使用且可以通过 HTTPS 访问的 Cloudflare 站点域名。CFI 用它检查候选 IP。 |
+| CFI 的 **Hosts** 页面 | 添加本地名称 `cf-a.home.arpa`，IP 数量填 **1**。 |
+| 代理软件里备用节点的 **服务器地址** | 把示例中的原地址 `node.example.com` 改为 `cf-a.home.arpa`。代码配置中这个字段常叫 `server` 或 `address`。 |
+| 备用节点的 **TLS 服务器名称** | 示例原值是 `node.example.com`，测试时仍用这个值。界面也可能叫 **SNI**。实际使用时保留你原来的值。 |
 
-保存并应用代理配置属于代理软件自己的操作，可能重连现有会话；CFI 不会替你执行。
+如果原节点的 TLS 服务器名称留空，代理可能默认使用原服务器地址。先确认原连接实际使用哪个名称，再决定是否显式填回。无法确认时，先保留原配置。端口、账号、证书校验、WebSocket 的主机名等沿用原节点配置。
 
-### 第四步：理解新的解析链
+## 跟着做一次
 
-```text
-节点 server = cf-a.home.arpa
-        │
-        ▼
-代理核心的“节点域名解析”路径
-        │
-        ├─ 核心静态 hosts / 顶层 hosts
-        ├─ 系统 /etc/hosts（需该版本支持并启用）
-        ├─ 节点专用 DNS、proxy-server-nameserver、domain_resolver
-        └─ dnsmasq / MosDNS / 其他上游 DNS
-        │
-        ▼
-底层实际连接 IP ──► 原端口、原代理协议、原 TLS SNI 与传输参数
+1. 在 CFI 的 **设置** 中打开 **启用 Hosts 域名优选**。进入 **Hosts** 页添加 `cf-a.home.arpa`，数量填 **1**，保存后查看实际映射。已有测速结果时，也可以点 **同步现有优选结果**。 [绑定操作详解](Hosts-and-DNS#第一次绑定)
+2. 在代理软件中复制原节点，命名为 **优选测试**。按下面对应软件的例子改这份副本。先保留原节点供随时切回。
+3. 选中 **优选测试**，发起一次新连接。在代理软件的日志或连接详情里找**连接节点的 IP**，和 CFI 页面显示的映射对照。网页能打开、路由器能查到别名，分别只能说明业务可访问、这次名称查询成功。还要确认软件确实选了测试节点，以及连接节点用的 IP 与 CFI 一致。
 
-客户端查询网站域名是另一条路径：
-LAN 客户端 → dnsmasq / MosDNS / 代理核心 / 外部 DoH … → 真实 IP 或 fake-IP
-```
+## 按你用的软件修改
 
-这两条路径可能相交，也可能完全独立。`nslookup` 查到了别名，不代表代理核心的节点解析器使用同一结果；客户端拿到 fake-IP，也不等于节点 `server` 被解析成了 fake-IP。
+### OpenClash 示例
 
-| 检查层 | 要回答的问题 | 能证明什么 |
+在 OpenClash 使用的配置里复制一个正常节点。若原节点的 TLS 服务器名称已经明确写在 `servername`，保留它。下面仅展示要对照的两行，其他节点配置照旧。
+
+| 字段 | 原节点示例 | 优选测试节点 |
 | --- | --- | --- |
-| CFI 托管块 | `/etc/hosts` 中是否确实有该别名和期望地址 | 只证明文件写入及读回 |
-| 指定 DNS 查询 | 被查询的解析器对 A/AAAA 返回什么 | 只证明该次、该服务器、该类型的查询 |
-| 核心节点解析 | 节点出站使用哪个解析器、是否命中 hosts、连接哪个 IP | 才接近“节点是否采用新映射” |
-| TLS/业务连接 | SNI、证书、协议握手和授权请求是否成功 | 证明该次实际业务可用，不证明所有客户端都生效 |
+| `server` | `node.example.com` | `cf-a.home.arpa` |
+| `servername`（如原协议使用此字段） | `node.example.com` | `node.example.com` |
+
+如果用的是支持系统 Hosts 查找的 Mihomo 核心，在**实际生效配置**的 `dns:` 下检查 `use-system-hosts: true`。如需修改，用当前 OpenClash 版本支持的覆写方式，只改这一项。应用后，在控制面板选择 **优选测试**，再检查新连接。 [OpenClash 与 Mihomo 技术说明](#4-openclash--mihomo)
+
+### PassWall 和 PassWall2 示例
+
+在节点列表保存一份名为 **优选测试** 的副本。把副本的**节点地址**从原地址改为 `cf-a.home.arpa`。如果原来的 TLS 服务器名称为 `node.example.com`，副本也用这个值。保存后，选用该副本测试。
+
+如果界面有**节点域名解析**之类的设置，先保留原设置做一次测试。若路由器能查到别名、测试节点却报域名解析失败，检查该节点是否通过独立 DNS 查询。公网 DNS 通常查不到路由器自己设置的本地名称。请按当前版本的说明核对节点的解析方式，测试失败就切回原节点。 [PassWall 与 PassWall2 技术说明](#5-passwall-与-passwall2)
+
+### HomeProxy 示例
+
+在节点页面复制原节点，把测试副本的**地址**改成 `cf-a.home.arpa`，TLS 服务器名称沿用原值。先检查你用的版本是否支持让**该节点**通过能读取路由器 Hosts 的方式查询地址，再选择测试副本并发起新连接。如果界面无法指定节点的查询方式，而且测试时无法解析别名，切回原节点。开发版 CFI 写入这条映射后，HomeProxy 仍需要自己的核心读取它。 [HomeProxy 与 sing-box 技术说明](#6-homeproxy-与其他-sing-box-客户端)
+
+## 怎么看成功了没有
+
+| 你看到的现象 | 先检查哪里 |
+| --- | --- |
+| CFI 页面没有显示该别名和 IP | 看 Hosts 页是否提示等待测速结果、同名冲突或应用失败。 |
+| CFI 已写入，代理说找不到域名 | 检查代理查询节点域名时使用的 DNS 是否能读到路由器的本地映射。 |
+| 日志显示已连到优选 IP，但证书校验失败 | 核对原节点的 TLS 服务器名称是否被别名替换，以及该 IP 是否确实能到达原服务。切回原节点保持可用。 |
+| 测试节点能打开网页，日志也显示连接节点的 IP 与 CFI 一致 | 这次新连接已使用优选 IP。以例子来说，日志里连接节点的 IP 应为 `192.0.2.20`。 |
+| CFI 下一次换了 IP，代理还在用旧地址 | 例如新映射变为 `192.0.2.21`，节点仍填 `cf-a.home.arpa`。让代理建立新连接，再看是否连到新 IP。还用旧 IP 时检查代理自己的解析缓存和连接复用。 |
+
+任何一步无法确认时，都可以先切回原节点。测试结束后若要撤销，删除测试副本，并在 CFI 的 **Hosts** 页删除该测试绑定后保存。 [更多排障](Troubleshooting) · [完整回退步骤](#9-完整回退)
+
+## 技术参考
+
+以下内容适合需要核对实际配置、域名查询路径或连接日志时查阅。版本、核心和 DNS 设置会影响结果，示例需在自己的环境中验证。
 
 ## 3. 只读检查命令
 
@@ -127,7 +78,7 @@ LAN 客户端 → dnsmasq / MosDNS / 代理核心 / 外部 DoH … → 真实 IP
 sed -n '/# BEGIN CFI MANAGED HOSTS/,/# END CFI MANAGED HOSTS/p' /etc/hosts
 ```
 
-也可以在 CFI 的 Hosts 页查看“当前 CFI 托管映射”。分享输出前遮蔽实际 IP。若显示“映射状态未知”，不要把它当成空列表，也不要删除 CFI journal 或恢复文件。
+也可以在 CFI 的 Hosts 页查看“当前 CFI 托管映射”。分享输出前遮蔽实际 IP。若显示“映射状态未知”，不要把它当成空列表，也不要删除 CFI 恢复记录或恢复文件。
 
 ### 3.2 查询你明确指定的 DNS 服务器
 
@@ -221,11 +172,11 @@ dns:
 
 如果改用顶层 `hosts:`，就必须自行维护其中的地址；复制一次 CFI 当前 IP 后，它不会在 CFI 下次优选时自动更新。因此本教程优先使用系统 `/etc/hosts` 中的专用别名，而不是手工复制易过期的 IP。
 
-### 4.4 fake-IP、缓存与 SNI
+### 4.4 虚拟 IP（fake-IP）、缓存与 SNI
 
-- fake-IP 主要影响交给 Mihomo DNS 的客户端查询。节点核心解析自己的 `server` 时，不一定经过同一个 fake-IP 应答流程。
-- 如果客户端访问的**目标网站域名**被分配 fake-IP，`nslookup` 看不到 CFI 的真实地址并不奇怪。只有在你明确需要让该域名获得真实 IP 时，才按当前版本官方方法调整 `fake-ip-filter`；这会同时改变路由和 DNS 行为，不是节点 Hosts 教程的必做步骤。
-- `profile.store-fake-ip`、DNS 缓存、既有连接、连接池和上游 TTL 都可能让旧映射继续存在。若 OpenClash 界面提供清理 DNS/Fake-IP 缓存功能，先阅读该版本说明并理解影响，再自行操作；不要无差别重启路由器。
+- 虚拟 IP（fake-IP） 主要影响交给 Mihomo DNS 的客户端查询。节点核心解析自己的 `server` 时，不一定经过同一个虚拟 IP（fake-IP） 应答流程。
+- 如果客户端访问的**目标网站域名**被分配虚拟 IP（fake-IP），`nslookup` 看不到 CFI 的真实地址并不奇怪。只有在你明确需要让该域名获得真实 IP 时，才按当前版本官方方法调整 `fake-ip-filter`；这会同时改变路由和 DNS 行为，不是节点 Hosts 教程的必做步骤。
+- `profile.store-fake-ip`、DNS 缓存、既有连接、连接池和上游 TTL 都可能让旧映射继续存在。若 OpenClash 界面提供清理 DNS 或虚拟 IP 缓存功能，先阅读该版本说明并理解影响，再自行操作；不要无差别重启路由器。
 - Mihomo 的 VMess/VLESS 等协议使用 `servername`，通用 TLS 文档还描述 `sni/servername`。文档明确说明部分字段为空时会使用 `server`，所以把 `server` 改成 `cf-a.home.arpa` 前，必须确认原 SNI 是否会被连带改变。
 
 官方参考：[Mihomo DNS](https://wiki.metacubex.one/config/dns/)、[顶层 hosts](https://wiki.metacubex.one/config/dns/hosts/)、[代理通用字段](https://wiki.metacubex.one/config/proxies/)、[TLS 字段](https://wiki.metacubex.one/config/proxies/tls/)、[VLESS 字段](https://wiki.metacubex.one/config/proxies/vless/)、[Mihomo v1.19.34](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.34)、[该版本主机查找源码](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/component/resolver/host.go)、[OpenClash v0.48.002](https://github.com/vernesong/OpenClash/tree/v0.48.002)；访问日期均为 **2026-12-12**。
@@ -265,7 +216,7 @@ HomeProxy 是 ImmortalWrt 生态中的 sing-box 管理界面，版本随软件�
 - 配置生成脚本包含 `default-dns`（所核对默认路径为上游 UDP DNS）、`system-dns`（`type: local`）、DNS 规则和路由默认域名解析器；
 - 该快照**没有默认加入 `type: hosts` 的 DNS 服务**。
 
-`system-dns` 这个名字不等于“显式 hosts 解析已启用”。sing-box 的 `local` 服务器使用本地/系统解析机制，在不同平台和实现上可能经过 Go 或系统接口；不能仅凭名称保证读取 `/etc/hosts`。同样，HomeProxy 界面是否能添加 hosts 类型服务器、是否能给单个节点指定 resolver，取决于你的版本，不能根据本文虚构固定菜单。
+`system-dns` 这个名字不等于“显式 hosts 解析已启用”。sing-box 的 `local` 服务器使用本地/系统解析机制，在不同平台和实现上可能经过 Go 或系统接口；不能仅凭名称保证读取 `/etc/hosts`。同样，HomeProxy 界面是否能添加 hosts 类型服务器、是否能给单个节点指定解析器，取决于你的版本，不能根据本文虚构固定菜单。
 
 先记录：
 
@@ -336,13 +287,13 @@ MosDNS v5 的 `hosts` 插件可通过 `entries` 或 `files` 加载静态映射�
 
 MosDNS 的 `cache` 插件会缓存 DNS 应答，`lazy_cache_ttl` 还可能在过期后先返回旧应答并后台刷新；`dump_file` 可在重启时载入缓存。`forward` 则把请求发给配置的上游。若缓存或转发位于 hosts 规则之前，或者请求根本没有进入包含 hosts 的 sequence，结果都可能仍是旧地址或上游答案。检查你的配置顺序、缓存标签和上游，不要一上来清空全部缓存。
 
-官方参考：[dnsmasq man page](https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html)（页面更新于 2025-02-05）、[MosDNS v5 可执行插件：cache/hosts/forward](https://irine-sistiana.gitbook.io/mosdns-wiki/mosdns-v5/ru-he-pei-zhi-mosdns/ke-zhi-xing-cha-jian)、[MosDNS 仓库 v5.3.4](https://github.com/IrineSistiana/mosdns/tree/v5.3.4)；访问日期 **2026-12-12**。MosDNS 的 OpenWrt 打包版本、启动脚本和重载方式不在上述上游通用文档保证范围内。
+官方参考：[dnsmasq 手册](https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html)（页面更新于 2025-02-05）、[MosDNS v5 可执行插件：cache/hosts/forward](https://irine-sistiana.gitbook.io/mosdns-wiki/mosdns-v5/ru-he-pei-zhi-mosdns/ke-zhi-xing-cha-jian)、[MosDNS 仓库 v5.3.4](https://github.com/IrineSistiana/mosdns/tree/v5.3.4)；访问日期 **2026-12-12**。MosDNS 的 OpenWrt 打包版本、启动脚本和重载方式不在上述上游通用文档保证范围内。
 
 ### 7.3 为什么更新后仍是旧 IP
 
 即使 `/etc/hosts` 已更新，以下对象仍可能暂时保留旧地址：
 
-- 代理核心自己的 DNS 缓存或 fake-IP 映射；
+- 代理核心自己的 DNS 缓存或虚拟 IP（fake-IP） 映射；
 - MosDNS、dnsmasq、上游 DNS 或客户端缓存；
 - 浏览器安全 DNS、系统解析器和连接池，以及已有 TCP/TLS/HTTP/2/WebSocket/gRPC 连接和代理会话；
 - 节点 IP 切换后尚未重建的底层连接。
@@ -380,7 +331,7 @@ MosDNS 的 `cache` 插件会缓存 DNS 应答，`lazy_cache_ttl` 还可能在过
 3. **移除 CFI 测试别名**：在 CFI Hosts 页删除 `cf-a.home.arpa` 所在行并保存。明确删除全部行只清理 CFI 托管块；在基本设置中关闭 Hosts 并保存，也会按当前实现处理 CFI 自有映射。
 4. **检查外部条目**：若存在 CFI 块之外的同名 hosts 记录，它不是 CFI 写入的，不要删除不明行；由其配置所有者处理。
 5. **重新建立授权测试连接**：确认原节点恢复。不要把重启路由器或清空所有缓存当作默认回退步骤。
-6. 若出现“回滚未确认”“映射状态未知”、托管块标记损坏或恢复 journal 冲突，停止反复保存和手工删除，转到 [排障](Troubleshooting) 与升级恢复文档，先保护现场。
+6. 若出现“回滚未确认”“映射状态未知”、托管块标记损坏或恢复记录冲突，停止反复保存和手工删除，转到 [排障](Troubleshooting) 与升级恢复文档，先保护现场。
 
 ## 10. 测量路径干预与代理使用的关系
 
@@ -393,7 +344,7 @@ CFI 的候选探测会用 `curl --resolve` 把验证域名固定到候选 IP，�
 - CFI 的测量目标是路由器发起的、到 Cloudflare 候选和真实验证域名的 HTTPS 请求，不是你通过某个代理节点访问业务网站的完整链路；
 - CFI 的 `remote_ip` 证据也不能代替代理节点日志中的 `server` 解析地址。
 
-发现明确干预或必需证据无效时，本轮不会把它当成普通质量失败继续发布新排名、训练数据或 Hosts 映射；Reuse 验证遇到阻断也不会继续回退 CFST。通常会保留上一份可信结果和映射，但如果页面同时报告应用失败、回滚失败或状态未知，应以实际状态为准。
+发现明确干预或必需证据无效时，本轮不会把它当成普通质量失败继续发布新排名、训练数据或 Hosts 映射；复用验证遇到阻断也不会继续回退 CFST。通常会保留上一份可信结果和映射，但如果页面同时报告应用失败、回滚失败或状态未知，应以实际状态为准。
 
 你可以在自己拥有或获授权的网络中检查透明代理、策略路由、防火墙和 DNS 重定向，确认测量流量是否符合预期。CFI 不会自动停掉代理、修改防火墙、添加旁路或绕过组织的安全控制。无法确认测量环境时，不要把测速结果当作直连质量证据，也不要为了跑分关闭安全控制。
 
@@ -402,7 +353,7 @@ CFI 的候选探测会用 `curl --resolve` 把验证域名固定到候选 IP，�
 以上官方链接的访问日期均为 **2026-12-12**。Mihomo、sing-box、Xray、OpenClash、PassWall/PassWall2、HomeProxy 和 MosDNS 都可能继续变化：
 
 - 滚动文档不一定对应实际二进制；插件字段取决于版本、协议和核心，HomeProxy 必须记录本机包版本，sing-box 1.12/1.14 等迁移也可能使旧示例失效；
-- fake-IP、缓存、节点专用解析器和系统 hosts 的优先级由实际配置共同决定。
+- 虚拟 IP（fake-IP）、缓存、节点专用解析器和系统 Hosts 的优先级由实际配置共同决定。
 
 本文没有操作真实代理账户、订阅或节点，也没有对上述组合作实机兼容测试。若界面或生成配置与本文不同，以对应版本官方源码、文档和日志为准；无法核实时保留原状，并到 [排障](Troubleshooting) 收集脱敏证据。
 

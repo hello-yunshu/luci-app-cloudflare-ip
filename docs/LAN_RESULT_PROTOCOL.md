@@ -1,17 +1,29 @@
-# LAN result generations
+# 局域网结果发布协议
 
-A publication builds all output files in a private sibling directory. It validates selected public addresses, renders the three text files, records their byte sizes and SHA-256 digests, and writes `result.json`. Only a completed directory is moved under `publish/generations/`. Its generation URL is checked over HTTP before the single `current` symlink is switched. The compatibility paths `/ip.txt`, `/best-ipv4.txt`, `/best-ipv6.txt` and `/result.json` follow that pointer.
+## 如何读到同一批结果
 
-A pointer switch keeps each response within one complete generation. **Separate requests to the compatibility paths may still span a switch.** A consumer that needs several files from the same result must use the generation protocol:
+发布器先在独立的同级临时目录生成文件。它会校验选中的公网地址，生成三个文本文件，在 `result.json` 中写入文件大小和 SHA-256。完整目录才会移入 `publish/generations/`。发布器先通过 HTTP 验证该批结果，再切换 `current` 符号链接。兼容路径 `/ip.txt`、`/best-ipv4.txt`、`/best-ipv6.txt` 和 `/result.json` 都跟随这个链接。
 
-1. Fetch `/result.json` without using a cached response. Read `generation`, `generationPath`, `generatedAt` and `artifacts`.
-2. Fetch `generationPath + '/result.json'` and the named text artifacts from that same prefix. Require the manifest to match the first response, and verify each artifact's `sizeBytes` and `sha256`.
-3. On a 404, digest mismatch or changed manifest, discard the incomplete read and fetch a fresh root manifest. Use a bounded retry limit; never substitute a compatibility-path file for a missing pinned artifact.
+每次兼容路径请求读到的是完整的一批结果，但分多次请求时，两次请求之间可能恰好发生切换。需要同时读取多个文件的程序可按以下步骤操作。
 
-`generatedAt` lets consumers apply their own freshness policy. If an older manifest lacks `generationPath`, use its `ips`/`selected` from that **single JSON response** for consistency; do not infer a shared generation across the legacy text requests.
+1. 不使用缓存，读取 `/result.json`，取出 `generation`、`generationPath`、`generatedAt` 和 `artifacts`。
+2. 从同一个 `generationPath` 读取 `result.json` 和文本文件。确认两份清单一致，并核对每个文件的 `sizeBytes` 和 `sha256`。
+3. 遇到 404、校验值不符或清单变化时，放弃这批读取，重新从根路径获取清单。设置重试上限。某批次文件缺失时，保持整批重试，避免混入兼容路径返回的另一批文件。
 
-The default retention limit is three owned generations (`CFIP_PUBLISH_KEEP_GENERATIONS`, internal range 2–8). The current generation and the preceding cursor are retained after a successful publication. Other managed generations can be removed, so an older pinned URL is not a permanent archive. Directories without a matching publisher ownership marker are not pruned.
+`generatedAt` 可用于判断结果是否过期。旧版本清单若没有 `generationPath`，可以直接用一次 JSON 响应中的 `ips` 或 `selected`，避免跨多个文本响应拼接。
 
-Legacy regular files are first copied into an immutable snapshot. Converting an individual compatibility path therefore keeps its previous bytes, even if conversion fails halfway through. This also handles regular files left by a downgrade. New content becomes current only after the compatibility links are ready. HTTP failure after a pointer switch attempts to restore the old cursor; clients must still handle a transient complete generation being retired with a 404.
+## 保留与迁移
 
-This is software filesystem/HTTP evidence, not proof of power-loss durability or process ownership. Private staging, link and HTTP-readback workspaces now use a private, owner-marked sibling namespace. PID-framed directories belonging to a dead process are atomically quarantined before deletion on the next allocation. Live or reused PIDs are retained conservatively. Unknown directories and symlinks are preserved; unknown or writable namespaces are refused. Empty reservations are counted before admitting payload writes, refusing a sampled count above sixteen; rejected reservations are removed. A concurrent burst may conservatively refuse every request, so callers must retry later. This is not a kernel-enforced global quota or a universal concurrent filesystem snapshot guarantee. Old unmarked temporary directories are not automatically adopted. Before adding a legacy bootstrap snapshot, layout now validates any current cursor and prunes owned generations even when no cursor exists yet. With default retention, repeated interruption before the first cursor switch leaves at most four owned snapshots (three retained plus the in-progress addition); unknown directories remain untouched. Source-cache orphans, physical storage exhaustion and the complete resource gate remain OPEN. Concurrent noncooperating writers are not covered by a universal CAS claim; normal backend publication runs under the application's run lock.
+默认保留三个由发布器管理的批次。配置项为 `CFIP_PUBLISH_KEEP_GENERATIONS`，内部范围为 2–8。发布成功后，当前批次和上一次指向的批次会保留。旧批次可能被删除，因此固定批次地址也会过期。缺少匹配归属标记的目录会保留。
+
+旧版普通文件会先复制成只读快照。这样即使兼容路径只转换了一部分，每条已转换路径仍提供原来的内容。降级遗留的普通文件也按此处理。兼容链接就绪后才会切换到新内容。如果切换后 HTTP 检查失败，发布器会尝试切回原批次。程序仍需处理短暂读到完整新批次后，该批次被撤回并返回 404 的情况。
+
+## 并发、恢复与边界
+
+临时文件、链接和 HTTP 读回检查使用带归属标记的独立同级工作目录。下一次分配时，如果带 PID 标记的目录属于已经退出的进程，会原子移入隔离位置后删除。仍在运行的 PID 和已经被复用的 PID 会保守保留。无法确认归属的目录或符号链接会保留。来源不明或不符合权限要求的工作目录不会被采用。
+
+发布器在允许写入内容前统计空的预留目录，采样值超过 16 时拒绝，并清理本次预留。高并发请求可能全部被拒绝，调用方应稍后重试。这是应用层的检查。内核不会为这些操作统一限制全局配额，也不会为并发访问提供通用文件系统快照。
+
+旧的无标记临时目录会保留。添加旧版初始快照前，即使目前没有活动批次，也会检查现有指针并清理可识别的旧批次。采用默认保留数时，第一次切换前反复中断最多留下四个可识别快照，包括三个保留批次和正在添加的一个快照。
+
+这些结论来自文件系统和 HTTP 验证。断电后的持久性、进程归属、来源缓存遗留目录、实际存储耗尽和完整资源上限仍需另行验证。正常后端发布由应用运行锁协调。未使用该锁的并发写入不受这项协调覆盖。

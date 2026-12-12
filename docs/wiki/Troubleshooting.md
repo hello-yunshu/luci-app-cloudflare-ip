@@ -1,4 +1,4 @@
-> 适用：开发分支 codex/hosts-only-safety-fixes（基线 2ca8252，后续源码可能继续变化）。最新正式 Release v2.7.2-4 可能仍是旧代理模式，旧包界面/行为以其实际版本为准。
+> 适用：开发分支 codex/hosts-only-safety-fixes（基线 2ca8252，后续源码可能继续变化）。正式发布版本 v2.7.2-4 可能仍是旧代理模式，旧包界面/行为以其实际版本为准。
 
 # 故障排查
 
@@ -12,13 +12,13 @@
 | 点了测速，提示 CFST 不可用 | 在概览查看测速核心是否已安装 | [CFST 安装问题](#1-没有-cfst无法运行或安装包不匹配) |
 | 跑完没有合格 IP | 检查 **基本设置 → 验证域名**，确认路由器能访问对应站点 | [候选验证失败](#2-候选全部失败或没有合格-ip) |
 | Hosts 显示未应用或只应用一部分 | 在 Hosts 状态区查看是否提示冲突、缺少地址或等待当前结果 | [数量不足](#4-没有新的可信结果或结果数量不足) · [域名冲突](#5-部分或全部-hosts-冲突) |
-| Hosts 已写入，但 DNS 返回别的地址 | 确认出问题的设备实际使用的是哪个 DNS | [DNS 检查](#6-dns-mismatch--unverified) |
+| Hosts 已写入，但 DNS 返回别的地址 | 确认出问题的设备实际使用的是哪个 DNS | [DNS 检查](#6-dns-结果不一致或尚未验证) |
 | 代理还是连旧 IP | 看节点的连接地址填的是直接 IP 还是 Hosts 别名 | [代理仍用旧 IP](#7-更新后节点仍旧-ip) |
 | 升级后定时任务停了 | 查看验证域名和迁移提示，再手动运行一次 | [旧版迁移](#9-旧模式迁移后暂停或无损迁移被拒绝) |
 
 ## 需要进一步定位时
 
-不要把删除 CFI journal、清空托管块、忽略证书错误、清除全部 DNS 缓存、重置学习状态或重启生产路由器当成通用修复。旧映射和恢复记录往往是回滚依据。以下命令以 OpenWrt 常见的 root SSH 只读环境为例；`jq`、`curl` 是主包依赖，`nslookup`、`ip`、`nft`、`iptables-save` 等是否存在取决于固件，缺失时改用 LuCI 状态页，不要为排障盲目升级或替换系统组件。输出中的域名、地址、镜像 URL 和订阅信息在公开分享前应脱敏。
+不要把删除 CFI 恢复记录、清空托管块、忽略证书错误、清除全部 DNS 缓存、重置学习状态或重启生产路由器当成通用修复。旧映射和恢复记录往往是回滚依据。以下命令以 OpenWrt 常见的 root SSH 只读环境为例；`jq`、`curl` 是主包依赖，`nslookup`、`ip`、`nft`、`iptables-save` 等是否存在取决于固件，缺失时改用 LuCI 状态页，不要为排障盲目升级或替换系统组件。输出中的域名、地址、镜像 URL 和订阅信息在公开分享前应脱敏。
 
 ### 收集版本、状态和日志
 
@@ -30,7 +30,7 @@ tail -n 120 /tmp/cf_ip/cf-ip-auto.log
 logread 2>/dev/null | grep -Ei 'cf_ip|cf-ip' | tail -n 80
 ```
 
-状态文件在 `/etc/cf_ip/status.json`，运行日志在 `/tmp/cf_ip/cf-ip-auto.log`，Hosts 状态与恢复 journal 由 CFI 分别保存。`last_result=warning` 可能表示候选验证成功但 Hosts/DNS/LAN 有警告；不要只看页面上的红色或黄色。
+状态文件在 `/etc/cf_ip/status.json`，运行日志在 `/tmp/cf_ip/cf-ip-auto.log`，Hosts 状态与恢复恢复记录由 CFI 分别保存。`last_result=warning` 可能表示候选验证成功但 Hosts/DNS/LAN 有警告；不要只看页面上的红色或黄色。
 
 ## 1. 没有 CFST、无法运行或安装包不匹配
 
@@ -50,7 +50,7 @@ df -h / /tmp
 
 **下一步：** 在概览页使用 **Download CFST / Update CFST**；网络受限时检查自己的可信镜像设置（必须是 HTTPS 且以 `/` 结尾）。包管理器仍忙时不要反复安装。已有二进制在更新失败时应保持不变。
 
-**恢复条件：** `cfst_installed=true` 且版本可读取，下一次完整优化能启动 CFST。Reuse 成功时可以不调用 CFST，这不代表 CFST 已修复；需要一次完整运行验证。
+**恢复条件：** `cfst_installed=true` 且版本可读取，下一次完整优化能启动 CFST。复用成功时可以不调用 CFST，这不代表 CFST 已修复；需要一次完整运行验证。
 
 ## 2. 候选全部失败或没有合格 IP
 
@@ -82,9 +82,9 @@ IPv6 改用 `-6`。若 CFST 就无候选，重点查过严的 `tll/tl`、机房�
 
 **症状：** 运行时间超过预期、`measurement timeout`、大量 `timeout/measurement_budget`、设备负载高或内存不足。
 
-**只读检查：** 看当前阶段、deadline、输入数、CFST 候选数和探测指标；再用 `uptime`、`free`（若有）及 LuCI 进程/负载页观察资源。确认是否同时有手动任务和定时任务、下载测试数是否很大、是否配置了很多验证域名。
+**只读检查：** 看当前阶段、时间上限、输入数、CFST 候选数和探测指标；再用 `uptime`、`free`（若有）及 LuCI 进程/负载页观察资源。确认是否同时有手动任务和定时任务、下载测试数是否很大、是否配置了很多验证域名。
 
-**下一步：** 先区分“网络慢”和“路由器并发过高”。低性能设备可逐项小幅降低 CFST 线程、Ping 次数、下载 IP 数/秒数或 HTTPS 探测并发；若日志明确是探测超时，再小幅增加单域名超时或测量 deadline。每次只改一项，不要同时提高预算、线程、并发和下载时长。参数含义见 [测试参数与优选策略](Test-Settings)。
+**下一步：** 先区分“网络慢”和“路由器并发过高”。低性能设备可逐项小幅降低 CFST 线程、Ping 次数、下载 IP 数/秒数或 HTTPS 探测并发；若日志明确是探测超时，再小幅增加单域名超时或测量时间上限。每次只改一项，不要同时提高预算、线程、并发和下载时长。参数含义见 [测试参数与优选策略](Test-Settings)。
 
 **恢复条件：** 任务在测量/恢复时限内结束，状态不再停在 `running`，没有新的资源耗尽或连续超时；候选数量仍能满足实际需要。放宽超时后若只是更久地失败，应回到网络或路径检查。
 
@@ -102,7 +102,7 @@ cf-ip-auto --status | jq '{active_run,jobRunning,last_result,error,last_complete
 
 **下一步：** 按具体 `error` 处理；等待锁释放或当前任务结束，不要删除运行目录和状态文件。候选不足时检查来源、CFST 过滤和 HTTPS 失败原因，而不是提高 Hosts 请求数量。Hosts 保存本身不会启动测速；可在概览页手动运行，或在已有兼容结果时使用 **Sync current optimized result**。
 
-**恢复条件：** 新运行完成，`runId`/完成时间更新，且有通过真实目标验证的地址；或者明确显示 Reuse 复验成功。`ip_count` 小于请求值但没有重复地址，属于真实的候选不足。
+**恢复条件：** 新运行完成，`runId`/完成时间更新，且有通过真实目标验证的地址；或者明确显示复用复验成功。`ip_count` 小于请求值但没有重复地址，属于真实的候选不足。
 
 ## 5. 部分或全部 Hosts 冲突
 
@@ -117,11 +117,11 @@ sed -n '/# BEGIN CFI MANAGED HOSTS/,/# END CFI MANAGED HOSTS/p' /etc/hosts
 
 冲突指 CFI 托管块**之外**已有同名映射。CFI 不会覆盖它，也不会把冲突域名计入 DNS 通过样本。部分成功表示无冲突别名可按计划处理，冲突别名保留外部条目；全部冲突时不会强行接管。
 
-**下一步：** 为 CFI 选择独立、正确的别名，或通过外部条目的实际维护者/软件协调同一名称。不要手工删除不明来源的外部记录，也不要删除 CFI journal 来“消除”冲突。若提示托管标记损坏、块所有权不明、外部编辑、并发修改或回滚失败，停止反复写入，按 [升级与恢复](Upgrade-and-Recovery) 检查备份和恢复 journal。
+**下一步：** 为 CFI 选择独立、正确的别名，或通过外部条目的实际维护者/软件协调同一名称。不要手工删除不明来源的外部记录，也不要删除 CFI 恢复记录来“消除”冲突。若提示托管标记损坏、块所有权不明、外部编辑、并发修改或回滚失败，停止反复写入，按 [升级与恢复](Upgrade-and-Recovery) 检查备份和恢复恢复记录。
 
 **恢复条件：** 冲突名称已由其维护者明确处理，下一次同步不再列出冲突；相关行显示实际映射数量。`partial` 的所有原因均消除后，才可能转为完整写入。
 
-## 6. DNS mismatch / unverified
+## 6. DNS 结果不一致或尚未验证
 
 **症状：** Hosts 显示 **Written; DNS differs** 或 **Not verified**，但 `/etc/hosts` 中可能已经有正确记录。
 
@@ -134,7 +134,7 @@ cf-ip-auto --hosts-status | jq '{dnsState,dnsCheckedDomains,dnsTotalDomains,dnsC
 
 `mismatch` 表示已完成的抽样比较得到不同答案；`unverified` 可能是查询失败、答案不完整、缺少 `nslookup`、解析器不在本机、映射变化使旧样本失效，或只完成了部分比较。CFI 最多抽样原有预算内的域名，默认最多 8 个；未映射和冲突域名不算通过。IPv4-only 映射也不会声称 AAAA 已验证。
 
-**下一步：** 确认实际 DNS 链：dnsmasq 是否读取 `/etc/hosts`，是否由 MosDNS、OpenClash、其他转发器、上游缓存或 fake-IP 接管。CFI 只识别并重载使用 `/etc/hosts` 的本机 dnsmasq，不会统一刷新所有 DNS 缓存。按对应软件的官方方法处理，不要无差别清空缓存。详见 [Hosts 与 DNS](Hosts-and-DNS) 和 [代理配合](Proxy-Integration)。
+**下一步：** 确认实际 DNS 链：dnsmasq 是否读取 `/etc/hosts`，是否由 MosDNS、OpenClash、其他转发器、上游缓存或虚拟 IP（fake-IP） 接管。CFI 只识别并重载使用 `/etc/hosts` 的本机 dnsmasq，不会统一刷新所有 DNS 缓存。按对应软件的官方方法处理，不要无差别清空缓存。详见 [Hosts 与 DNS](Hosts-and-DNS) 和 [代理配合](Proxy-Integration)。
 
 **恢复条件：** 同一映射版本下，抽样的 A/AAAA 记录与托管地址一致，状态变为抽样通过；或你已明确确认由其他解析链负责并自行完成验证。抽样通过仍不保证每个客户端都使用该映射。
 
@@ -142,7 +142,7 @@ cf-ip-auto --hosts-status | jq '{dnsState,dnsCheckedDomains,dnsTotalDomains,dnsC
 
 **症状：** Hosts 已更新，但代理连接日志、客户端或测试仍连旧地址。
 
-**只读检查：** 依次确认：节点 `server` 是否真的是 Hosts 别名而不是直接 IP；客户端实际由系统 resolver、核心 DNS 还是独立域名服务器解析；是否仍有旧长连接、连接池、DNS 缓存或 fake-IP；代理日志中的解析和连接地址是什么。`nslookup` 成功只证明所查询的 DNS 对该次查询的回答，不证明代理核心或客户端使用了它。
+**只读检查：** 依次确认：节点 `server` 是否真的是 Hosts 别名而不是直接 IP；客户端实际由系统解析器、核心 DNS 还是独立域名服务器解析；是否仍有旧长连接、连接池、DNS 缓存或虚拟 IP（fake-IP）；代理日志中的解析和连接地址是什么。`nslookup` 成功只证明所查询的 DNS 对该次查询的回答，不证明代理核心或客户端使用了它。
 
 **下一步：** 保留原节点的端口、协议、TLS SNI/servername、证书校验及必要的 HTTP Host/WS/gRPC 字段。直接 IP 的 `server` 不会因 Hosts 改变；改成别名前先确认客户端解析路径，并保留可立即切回的原配置。缓存或重连操作应按对应代理软件官方方式，针对该客户端/节点进行，不必重启整台路由器。
 
@@ -184,11 +184,11 @@ logread 2>/dev/null | grep -Ei 'cf_ip|migration|backup' | tail -n 100
 
 **恢复条件：** 迁移成功日志给出备份目录，新 `binding` 列表可完整读回，旧字段仅在成功后移除；随后由你显式启用并完成一次有效运行。若迁移拒绝，原配置与映射保持可核对状态本身就是保护结果。
 
-## 10. Rill Runtime 不可用或 Assisted/Guarded 资格不足
+## 10. Rill 运行环境不可用或辅助模式或保护模式资格不足
 
-**症状：** Runtime 未安装、legacy Preview 冲突、channel unknown、self-check 回退 Native，或资格为 `insufficient/none/expired/stale`。
+**症状：** 运行环境未安装、legacy 预览版冲突、channel unknown、self-check 回退原生模式，或资格为 `insufficient/none/expired/stale`。
 
-**只读检查：** 看 Intelligence 页的 Runtime Package Status、Current Authority、Qualification、Fallback 和最近原因；也可运行：
+**只读检查：** 看 Intelligence 页的运行环境软件包状态、当前生效模式、Qualification、Fallback 和最近原因；也可运行：
 
 ```sh
 cf-ip-auto --rill-self-check
@@ -197,13 +197,13 @@ cf-ip-auto --adaptive-status | jq '.adaptiveMeasurement | {requestedMode,effecti
 cat /usr/share/rill/runtime-channel 2>/dev/null || true
 ```
 
-**下一步：** 不安装 Runtime 也可继续使用 Native。需要 Rill 时，通过页面或可信统一源安装与系统匹配的 Stable `rill-runtime`。旧 `rill-runtime-preview` 不会被自动卸载；它与其他共享消费者可能冲突，应先评估再由你显式移除。包管理器忙时等待其结束。Stable 包仍使用 legacy `preview` **协议**，这不等于安装了 Preview 包。
+**下一步：** 不安装运行环境也可继续使用原生模式。需要 Rill 时，通过页面或可信统一源安装与系统匹配的正式版 `rill-runtime`。旧 `rill-runtime-preview` 不会被自动卸载；它与其他共享消费者可能冲突，应先评估再由你显式移除。包管理器忙时等待其结束。正式版包仍使用 legacy `preview` **协议**，这不等于安装了预览版包。
 
-Assisted 需要有效资格、新鲜/未过期证据和每轮安全门；默认最少 30 个归因反馈样本，按 6 小时一次运行估算约十天，但这只是估算，不是收益承诺。Adaptive 的 Shadow/Guarded 与 Rill 是两套机制，Guarded 不足不代表 Rill 故障。不要为了提前开放而伪造样本或反复重置学习状态。详见 [智能优选](Intelligent-Optimization)。
+辅助模式需要有效资格、新鲜/未过期证据和每轮安全门；默认最少 30 个归因反馈样本，按 6 小时一次运行估算约十天，但这只是估算，不是收益承诺。自适应测量的观察模式和保护模式与 Rill 是两套机制，保护模式不足不代表 Rill 故障。不要为了提前开放而伪造样本或反复重置学习状态。详见 [智能优选](Intelligent-Optimization)。
 
-**恢复条件：** Runtime channel 为 Stable、自检可完成、当前 Authority 符合请求；资格不足时明确回退 Native 且没有候选发布失败。只有对应资格和安全门实际通过，Assisted/Guarded 才可能生效。
+**恢复条件：** 运行环境渠道为正式版、自检可完成、当前生效模式符合请求；资格不足时明确回退原生模式且没有候选发布失败。只有对应资格和安全门实际通过，辅助模式或保护模式才可能生效。
 
-## 11. Reuse 生效、回退或阻断
+## 11. 复用旧 IP、改为完整测速或停止运行
 
 **症状：** 手动运行没有 CFST、`reused:true`，或相反每次都完整优化；状态中出现 `configuration_changed`、`current_quality_regression`、`full_optimize_interval_expired`、`measurement_path_intervention` 等原因。
 
@@ -215,7 +215,7 @@ cf-ip-auto --status | jq '{reusePolicy,speedtestCompleted,last_result,error,best
 
 **下一步：** `validated_current_ip` 表示现有地址复验通过；`configuration_changed` 对应验证域名、地址族、TCP/HTTP 协议或来源策略变化；达到 `max_full_optimize_interval`、当前数量不足、最近失败或质量回退会重新完整优化。Hosts/DNS 警告本身不会使可信候选失效。
 
-若原因是路径干预或证据无效，本次会停止且不进入 CFST 兜底；先处理第 12 项。不要通过删除 `reuse-policy.json`、状态或学习文件强迫刷新。诊断时可临时关闭 Reuse 做一次对照，之后恢复；阈值与默认值见 [测试参数与优选策略](Test-Settings)。
+若原因是路径干预或证据无效，本次会停止且不进入 CFST 兜底；先处理第 12 项。不要通过删除 `reuse-policy.json`、状态或学习文件强迫刷新。诊断时可临时关闭复用做一次对照，之后恢复；阈值与默认值见 [测试参数与优选策略](Test-Settings)。
 
 **恢复条件：** 普通质量回退后完整优化产出新结果；到期回退后重新计算完整优化时间；路径/证据问题则需先获得可信测量证据，再完成复验或完整运行。
 

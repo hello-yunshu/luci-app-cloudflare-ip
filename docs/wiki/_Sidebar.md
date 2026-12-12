@@ -7,7 +7,7 @@
 **使用优选 IP**
 
 - [Hosts 绑定与 DNS](Hosts-and-DNS)
-- [代理软件配合](Proxy-Integration)
+- [代理节点配置示例](Proxy-Integration)
 - [按症状排查](Troubleshooting)
 
 **调整与进阶**
@@ -16,4 +16,4 @@
 - [智能优选与复用](Intelligent-Optimization)
 - [局域网结果发布](Advanced-and-LAN)
 
-[English start](Home.en) · [版本下载](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) · [源代码](https://github.com/hello-yunshu/luci-app-cloudflare-ip)
+[English](Home.en) · [版本下载](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) · [源代码](https://github.com/hello-yunshu/luci-app-cloudflare-ip)

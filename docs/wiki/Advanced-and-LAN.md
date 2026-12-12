@@ -1,8 +1,8 @@
-# LAN 结果发布与高级功能
+# 局域网结果发布与高级功能
 
-> 适用：开发分支 `codex/hosts-only-safety-fixes`（基线 `2ca8252`，后续源码可能继续变化）。最新正式 Release `v2.7.2-4` 可能仍是旧代理模式，实际字段以安装包为准。
+> 适用：开发分支 `codex/hosts-only-safety-fixes`（基线 `2ca8252`，后续源码可能继续变化）。最新正式版本 `v2.7.2-4` 可能仍是旧代理模式，实际字段以安装包为准。
 
-## 1. LAN 结果发布是什么
+## 1. 局域网结果发布有什么用
 
 LAN Publisher 是独立的只读结果输出。它把当前可信优选 IP/结果提供给局域网内的其他工具，**不负责把地址写入任何代理节点，也不保证已有消费者会自动使用**。
 
@@ -20,7 +20,7 @@ Hosts 关闭时仍可使用 LAN；LAN 关闭也不影响优选和 Hosts。
 
 1. 在基本设置启用 **LAN Result Publisher**。
 2. 只绑定可信 LAN 地址和明确端口；不要绑定 `0.0.0.0`、公网接口或把端口转发到互联网。
-3. 确认局域网访问控制、防火墙和 reverse proxy。结果可能暴露你使用的域名/地址选择，不应对不受信网络公开。
+3. 确认局域网访问控制、防火墙和反向代理。结果可能暴露你使用的域名/地址选择，不应对不受信网络公开。
 4. `uhttpd` 不是主程序或 Hosts 更新的硬依赖；具体 HTTP 提供方式、init 脚本和现有 uhttpd 配置以当前包实现为准。
 5. 启用后由消费者主动请求并验证数据。CFI 不承诺推送、自动更新第三方配置或兼容任意订阅格式。
 
@@ -44,7 +44,7 @@ Hosts 关闭时仍可使用 LAN；LAN 关闭也不影响优选和 Hosts。
 
 ## 4. 高级设置只按需要调整
 
-高级页包含下载重试、GitHub 镜像、详细日志、工作目录、测量/恢复 deadline、候选预算、探测批次、来源策略和 CFST 保留等。建议：
+高级页包含下载重试、GitHub 镜像、详细日志、工作目录、测量/恢复时间上限、候选预算、探测批次、来源策略和 CFST 保留等。建议：
 
 - 一次只改少量参数，并保留修改前值；
 - 先解决明确的超时、空间、下载或来源问题，再考虑提高并发/预算；
@@ -62,8 +62,8 @@ Hosts 关闭时仍可使用 LAN；LAN 关闭也不影响优选和 Hosts。
 2. `/etc/cf_ip/status.json`（只读查看，注意脱敏）；
 3. `/tmp/cf_ip/cf-ip-auto.log` 或当前实际 `CFIP_LOG_FILE`；
 4. 本次 `run-*` 目录中的 `transaction.json`、`decision.json`、探测/审计文件；
-5. Hosts 状态中的 `applyState`、`recoveryState`、`dnsState`、mapping fingerprint 和冲突列表；
-6. 若是 Rill 问题，单独记录 package channel、protocol channel、资格新鲜度和 fallback reason；
+5. Hosts 状态中的 `applyState`、`recoveryState`、`dnsState`、映射指纹和冲突列表；
+6. 若是 Rill 问题，单独记录 package channel、protocol channel、资格新鲜度和回退原因；
 7. 若是代理问题，记录实际解析器、代理核心/版本和脱敏后的连接日志。
 
 不要把完整状态、订阅 URL、节点凭据、私网 IP 或 token 发到公开 issue。
@@ -72,7 +72,7 @@ Hosts 关闭时仍可使用 LAN；LAN 关闭也不影响优选和 Hosts。
 
 - 不自动安装/配置 MosDNS、SmartDNS、AdGuard Home 或其他 DNS；
 - 不自动修改 OpenClash/Mihomo/PassWall/PassWall2/HomeProxy 节点；
-- 不自动重启代理、清空 fake-IP 或断开所有长连接；
+- 不自动重启代理、清空虚拟 IP（fake-IP） 或断开所有长连接；
 - 不提供 TPROXY、策略路由等复杂防火墙万能识别或修复；
 - 不自动停服、修改防火墙或绕过组织网络控制。
 

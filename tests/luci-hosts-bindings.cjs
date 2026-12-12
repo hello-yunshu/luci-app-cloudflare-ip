@@ -58,7 +58,12 @@ global.document = { getElementById: () => null, querySelectorAll: selector =>
   selector === '#view .cbi-page-actions button' ? footerActions : [], head: new Node('head') };
 global.window = {};
 
-const utils = { loadSharedCSS(){}, renderWithFooter: x => x, FOOTER_OPTIONS: {} };
+const utils = {
+  loadSharedCSS(){},
+  renderWithFooter: x => x,
+  FOOTER_OPTIONS: {},
+  technicalDetails: error => global.E('details', {}, String(error))
+};
 const INITIAL = ['a.cfi-gate.org=1', 'b.cfi-gate.org=2', 'c.cfi-gate.org=3'];
 
 function normalizeDomain(value) {
@@ -331,7 +336,7 @@ async function setup(options = {}) {
     assert.equal(rows(h.root).length, 1);
     assert.equal(inputFor(rows(h.root)[0]).value, 'new.cfi-gate.org', 'uncertain readback preserves submitted input');
     assert.equal(selectFor(rows(h.root)[0]).value, '2');
-    assert.match(text(h.root), /configuration was saved|configuration may have been saved/);
+    assert.match(text(h.root), /configuration was saved|saved Hosts list could not be read back/);
     assert.match(text(h.root), /read back|confirmed/);
     assert.match(text(h.root), /Hosts application failed|applying it failed/);
     assert.match(text(h.root), /104\.16\.1\.1/, 'real previous mappings remain visible');
@@ -349,7 +354,7 @@ async function setup(options = {}) {
     }));
     await h.save();
     assert.equal(rows(h.root).length, 0, 'uncertain empty delete must not resurrect historical rows');
-    assert.match(text(h.root), /reload the page and confirm them before saving or deleting again/i);
+    assert.match(text(h.root), /reload the page and confirm the submitted rows before saving or deleting again/i);
   }
   // T4: an acknowledged commit with failed RPC readback must use a fresh UCI
   // load, never stale status.bindings, to rebuild the saved/draft identity.
@@ -426,7 +431,7 @@ async function setup(options = {}) {
       'failed fresh UCI readback retains submitted rows');
     assert.deepEqual(rows(h.root).map(row => selectFor(row).value), ['2', '3']);
     assert.match(text(h.root), /could not be read back/);
-    assert.match(text(h.root), /reload the page and confirm them before saving or deleting again/i);
+    assert.match(text(h.root), /reload the page and confirm the submitted rows before saving or deleting again/i);
     assert.match(text(h.root), /104\.16\.20\.1/, 'current mapping evidence remains visible');
     assert.equal(syncFor(h.root).disabled, true);
     assert.equal(h.footerButtons.every(button => button.disabled === true), true,
@@ -516,6 +521,12 @@ async function setup(options = {}) {
     h.setConfigure({ success: false, error: 'config_commit_failed' });
     h.setStatusError(new Error('status RPC unavailable'));
     await h.save();
+    assert.ok(h.root.findAll(n => n.tag === 'details').some(n => /status RPC unavailable/.test(text(n))),
+      'raw refresh errors remain available in expandable technical details');
+    assert.ok(h.root.findAll(n => n.tag === 'p').some(n => /Unable to refresh Hosts status/.test(text(n))),
+      'the main refresh message gives a localized next step');
+    assert.ok(!h.root.findAll(n => n.tag === 'p').some(n => /status RPC unavailable/.test(text(n))),
+      'the main message does not expose the raw RPC error');
     assert.equal(selectFor(rows(h.root)[0]).value, '2', 'failed save retains user input');
     assert.match(text(mappedFor(rows(h.root)[0])), /Mappings unreadable/);
     assert.equal(syncFor(h.root).disabled, true);

@@ -1,6 +1,6 @@
 # Hosts 域名绑定与 DNS
 
-> 适用：开发分支 `codex/hosts-only-safety-fixes`（基线 `2ca8252`，后续源码可能继续变化）。最新正式 Release `v2.7.2-4` 可能仍是旧代理模式，实际字段以安装包为准。
+> 适用：开发分支 `codex/hosts-only-safety-fixes`（基线 `2ca8252`，后续源码可能继续变化）。最新正式版本 `v2.7.2-4` 可能仍是旧代理模式，实际字段以安装包为准。
 
 ## 第一次绑定
 
@@ -24,12 +24,12 @@ CFI 每轮优选产生一个共享、已排序的可信地址池。Hosts 页的�
 
 例如池中依次有 A、B、C、D 四个地址，`cf-a.home.arpa=1` 取 A，`cf-b.home.arpa=2` 分别取 A、B。两个域名不会各自启动测速，也不是两个独立 IP 池。
 
-- IPv4/IPv6 共用这个数量：如果池同时有两个 family，实际按所选池和每域名切片生成，不保证强制“一 v4 加一 v6”。
+- IPv4/IPv6 共用这个数量：如果池同时有 IPv4 和 IPv6 两种地址，实际按同一个结果列表取前几名。填 2 时，可能取到同一种类型的两个地址。
 - 实际可用地址不足时只写真实存在的地址，并显示数量不足/映射不足；不会复制同一个 IP 凑数。
 - 新输入数量受 LuCI 当前范围和共享池容量约束；历史超限值或 `all` 可以保留显示，实际生成仍受池大小限制。不要把某个旧版的固定上限当成所有版本的协议。
 - 多地址不提供客户端负载均衡、顺序、故障切换或健康检查保证。客户端可能只使用第一个地址、缓存地址或自行重试。
 
-## 2. 验证域名、别名、SNI 不是一回事
+## 2. 各种域名分别填在哪里
 
 | 概念 | 作用 | 修改影响 |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ CFI 每轮优选产生一个共享、已排序的可信地址池。Hosts 页的�
 ## 3. 保存、应用、同步有什么区别
 
 - **保存并应用**：提交域名/数量 UCI 配置，并在有当前可信结果时尝试更新 Hosts。
-- **Sync current optimized result**：把当前可信结果重新应用到已保存的域名列表；它不会启动 CFST 或重新测速。
+- **同步现有优选结果**：把当前可信结果重新应用到已保存的域名列表；它不会启动 CFST 或重新测速。
 - **立即测速 / 定时优选**：发起一次优选；开启复用且现有 IP 复验通过时，可能跳过完整测速。
 - **删除所有行并保存**：这是明确的空列表清理指令，只删除 CFI 管理的映射。
 - **Hosts 总开关关闭**：不代表删除全部配置；如果存在 CFI 托管块、所有权或待恢复事务，禁用流程仍可能执行必要清理。
@@ -57,7 +57,7 @@ CFI 每轮优选产生一个共享、已排序的可信地址池。Hosts 页的�
   - 全部被阻挡：显示未应用/外部冲突，而不是“部分写入成功”。
 - **等待当前结果**：没有兼容的可信快照时，不允许用旧全局池随意重建；删除已移除域名等安全清理仍可能执行。
 - **映射未知**：Hosts 文件不可读、结构损坏、所有权不明或发生并发修改时，不把“读不到”显示成“零条映射”，也不会盲目清空。
-- **回滚状态**：`verified` 表示回滚已读回验证；`failed` 表示回滚失败或存在冲突；`unknown` 表示无法确认。此时不要假定文件保持原样，应保留 journal 并按 [升级与恢复](Upgrade-and-Recovery) 检查。
+- **回滚状态**：`verified` 表示回滚已读回验证；`failed` 表示回滚失败或存在冲突；`unknown` 表示无法确认。此时不要假定文件保持原样，应保留恢复记录并按 [升级与恢复](Upgrade-and-Recovery) 检查。
 
 ## 5. DNS 状态应该怎样读
 
@@ -73,22 +73,22 @@ Hosts 文件写入、DNS 应答和客户端使用是三层证据：
 - `dnsState=unverified`：查询不可用、未完成、覆盖不足或无法确认；不代表失败，也绝不是“已验证通过”。
 - 全局“抽样通过”不代表每个域名、每种 address family 或每个客户端都通过。
 - 映射变化后，旧 DNS 样本不再属于当前 mapping fingerprint，界面会避免把旧结论显示为新结果。
-- `hostsApplyState=applied` 不等于 DNS 已验证；Adaptive 的 `transactionApplied` 也只表示可信优选决定被接受，不等于 Hosts 写入成功。
+- `hostsApplyState=applied` 不等于 DNS 已验证；自适应测量的 `transactionApplied` 也只表示可信优选决定被接受，不等于 Hosts 写入成功。
 
 ## 6. 常见解析链
 
 ```text
 代理/客户端查询别名
    │
-   ├─ 直接读取系统 resolver / libc / dnsmasq → 可能读取 /etc/hosts
+   ├─ 直接通过系统解析器 / libc / dnsmasq → 可能读取 /etc/hosts
    ├─ 转发给 MosDNS → 可能有自己的 hosts、缓存和上游
-   ├─ 由 Mihomo/OpenClash 核心 DNS 处理 → 可能使用 hosts、fake-IP 或独立 nameserver
-   └─ 由 sing-box/Xray 内置 resolver 处理 → 可能绕过系统 Hosts
+   ├─ 由 Mihomo/OpenClash 核心 DNS 处理 → 可能使用 hosts、fake-IP 或独立 DNS 服务器
+   └─ 由 sing-box/Xray 内置解析器处理 → 可能绕过系统 Hosts
 ```
 
 CFI 只识别并在条件满足时重载使用 `/etc/hosts` 的本机 dnsmasq（包括部分 ujail 包装）。它不接管 MosDNS、OpenClash/Mihomo、PassWall 或 HomeProxy 的 DNS，也不会自动为它们添加 hosts 条目。
 
-排查时先确认“谁收到了查询”，再检查对应缓存。`nslookup` 只证明它向指定 resolver 得到了什么答案。代理内部 DNS 缓存、fake-IP 映射、已有长连接、连接池和上游缓存都可能继续使用旧地址。
+排查时先确认“谁收到了查询”，再检查对应缓存。`nslookup` 只证明它向指定解析器得到了什么答案。代理内部 DNS 缓存、虚拟 IP（fake-IP） 映射、已有长连接、连接池和上游缓存都可能继续使用旧地址。
 
 具体软件的字段和上游依据见 [代理配合](Proxy-Integration)。
 
@@ -98,6 +98,6 @@ CFI 只识别并在条件满足时重载使用 `/etc/hosts` 的本机 dnsmasq（
 2. 只修改你理解的连接域名与解析路径，保留原 TLS SNI、证书验证、端口和传输参数。
 3. 更新后分别检查文件、DNS、代理实际连接和授权业务。
 4. 异常时先恢复代理原连接配置；需要清理 CFI 映射时，通过 Hosts 页明确删除对应行或全部行并保存。
-5. 不要删除不理解的 `hosts-transaction`、preimage 或 refresh journal，也不要为了“快速恢复”清空整个 `/etc/hosts`。
+5. 不要删除不理解的 `hosts-transaction`、preimage 或 refresh 恢复记录，也不要为了“快速恢复”清空整个 `/etc/hosts`。
 
 更多症状见 [排障](Troubleshooting)。

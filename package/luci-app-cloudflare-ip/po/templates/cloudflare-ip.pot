@@ -3253,3 +3253,19 @@ msgstr ""
 
 msgid "The Hosts configuration may have been saved, but its saved list could not be read back (%s). The submitted rows remain in the form; reload the page and confirm them before saving or deleting again."
 msgstr ""
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Unable to refresh Hosts status. The displayed mapping may be outdated. Check the service and try again."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "The saved Hosts list could not be read back. Reload the page and confirm the submitted rows before saving or deleting again."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Unable to save the Hosts configuration. Reload the page and try again."
+msgstr ""
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Unable to synchronize Hosts. Check the status and try again."
+msgstr ""

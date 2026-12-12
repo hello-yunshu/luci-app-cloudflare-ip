@@ -1122,8 +1122,36 @@ to_cron(){
     printf '%s\n' "$interval"
 }
 
-usage(){ cat <<'EOF_U'
-Usage: cf-ip-auto [--run|--status|--check-env|--validate-config|--version|--read-log|--clear-log|--ip-history|--download-cfst|--source-status|--source-registry|--source-refresh|--publisher-status|--adaptive-status|--rill-self-check|--rill-diagnostics|--rill-reset [GENERATION]|--self-update|--write-status|--mark-stopped|--to-cron INTERVAL [CUSTOM]]
+usage() {
+    cat <<'EOF_U'
+用法 / Usage: cf-ip-auto [选项 / OPTION]
+
+常用操作 / Common actions
+  --run                       立即运行一次优选 / Run optimization
+  --status                    查看当前状态 / Show status
+  --check-env                 检查运行环境 / Inspect environment
+  --validate-config           检查配置 / Validate configuration
+  --version                   查看版本 / Show version
+  --read-log                  读取日志 / Read log
+  --clear-log                 清空日志 / Clear log
+  --ip-history                查看优选历史 / Show IP history
+  --download-cfst             下载测速工具 / Download CFST
+
+域名绑定与候选来源 / Hosts and candidate sources
+  --hosts-status              查看域名绑定状态 / Show Hosts status
+  --hosts-sync                应用现有优选结果 / Apply the current result
+  --source-status             查看来源状态 / Show source status
+  --source-registry           查看来源列表 / List sources
+  --source-refresh            刷新候选来源 / Refresh sources
+  --publisher-status          查看局域网发布状态 / Show LAN publisher status
+
+智能优选与诊断 / Intelligence and diagnostics
+  --adaptive-status           查看自适应测量状态 / Show adaptive measurement status
+  --rill-self-check           检查 Rill 运行环境 / Check Rill runtime
+  --rill-diagnostics          查看 Rill 诊断信息 / Show Rill diagnostics
+  --rill-reset [GENERATION]    重置 Rill 学习状态 / Reset Rill learning state
+  --to-cron INTERVAL [CUSTOM]  将运行间隔转换为定时表达式 / Convert schedule to cron
+  -h, --help                  显示本帮助 / Show this help
 EOF_U
 }
 

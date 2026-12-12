@@ -1,12 +1,11 @@
-# Rollback, ENOSPC and opkg status recovery
+# 回滚、存储空间不足与 opkg 状态恢复
 
-Use this before any package upgrade and after any failed/aborted upgrade.
-Container evidence: `docs/audits/next-release-evidence/phase-i/stable-gate-drills.md`.
+升级前和升级失败或中断后，请按本页检查。
+容器验证记录见 `docs/audits/next-release-evidence/phase-i/stable-gate-drills.md`。
 
-## 1. Before upgrading (opkg / OpenWrt 24.10.x)
+## 1. 使用 opkg 的设备升级前（OpenWrt 24.10.x）
 
-Store the backup **outside `/usr`** (for example `/root` or a USB path), because
-an ENOSPC can leave `/usr/lib/opkg/status` truncated.
+备份请放在 **`/usr` 之外**，例如 `/root` 或 USB 存储。空间耗尽时，`/usr/lib/opkg/status` 可能被截断。
 
 ```sh
 stamp=$(date +%Y%m%d-%H%M%S)
@@ -15,38 +14,18 @@ sha256sum "/root/opkg-status.$stamp" > "/root/opkg-status.$stamp.sha256"
 cp -p /etc/config/cf_ip "/root/cf_ip.$stamp"
 ```
 
-Keep the SHA256 beside the backup. Do not store it only in `/tmp`.
+将 SHA-256 校验值和备份放在一起。请把它们保存在 `/tmp` 之外。
 
-## 2. State that survives a rebuild (and what does not)
+## 2. 重刷时怎样保留历史数据
 
-`/etc/cf_ip` is the only stateful directory (about 1 MiB on a device with
-weeks of history). It holds `status.json`, `run-history.ndjson`,
-`candidate-history.json`, and the Rill learner: `rill-state.json`,
-`rill-qualification.json`, `rill-evidence.json`, `rill-state-meta.json`
-(lineage + context fingerprint) and `rill-pending-feedback.json`. Losing it
-restarts Rill collection from zero.
+持久状态集中在 `/etc/cf_ip`。设备运行数周后的历史记录约占 1 MiB。目录中有 `status.json`、`run-history.ndjson`、`candidate-history.json`，还包括 Rill 的 `rill-state.json`、`rill-qualification.json`、`rill-evidence.json`、`rill-state-meta.json` 和 `rill-pending-feedback.json`。目录丢失后，Rill 会重新积累样本。
 
-Two independent mechanisms keep it:
+| 保留规则 | 生效场景 |
+| --- | --- |
+| Makefile 的 `conffiles` | opkg / apk 升级或回滚时保留 |
+| `/lib/upgrade/keep.d/luci-app-cloudflare-ip` | `sysupgrade` 勾选「保留设置」时复制回来 |
 
-| Path | Mechanism | Covers |
-| --- | --- | --- |
-| `conffiles` in the Makefile | opkg/apk never rewrites it | package upgrade/rollback |
-| `/lib/upgrade/keep.d/luci-app-cloudflare-ip` | sysupgrade copies it back | `sysupgrade` with "keep settings" |
-
-The keep.d rule ships from
-`package/luci-app-cloudflare-ip/root/lib/upgrade/keep.d/luci-app-cloudflare-ip`
-and is pinned by `tests/sysupgrade-keep-contract.sh`. Earlier releases carried
-the file on the device without it existing in the tree, so a clean rebuild would
-have dropped it and silently stopped keeping the state.
-
-What still loses data:
-
-- `sysupgrade -n`, "do not keep settings", `firstboot`, or wiping the overlay
-  (`/overlay`) — the keep list is not consulted, the directory is gone.
-- Flashing a full image over the existing overlay instead of `sysupgrade`.
-
-Back up before any of those, outside `/tmp`:
-
+保留规则随软件包安装，`tests/sysupgrade-keep-contract.sh` 会核对该文件。执行 `sysupgrade -n`、选择不保留设置、执行 `firstboot`、清除 `/overlay` 或直接写入覆盖旧分区的完整镜像时，需先把数据备份到 `/tmp` 之外。
 ```sh
 stamp=$(date +%Y%m%d-%H%M%S)
 cp -a /etc/cf_ip "/root/cf_ip-state.$stamp"
@@ -54,7 +33,7 @@ tar -C /etc -czf "/root/cf_ip-state.$stamp.tar.gz" cf_ip
 sha256sum "/root/cf_ip-state.$stamp.tar.gz" > "/root/cf_ip-state.$stamp.sha256"
 ```
 
-Restore after the flash, before the first run:
+刷机后、第一次运行前恢复备份。
 
 ```sh
 [ -d /etc/cf_ip ] || mkdir -p /etc/cf_ip
@@ -62,33 +41,15 @@ tar -C /etc -xzf "/root/cf_ip-state.$stamp.tar.gz"
 /etc/init.d/cf_ip restart
 ```
 
-Keeping the bytes is necessary but not sufficient: Rill also rotates lineage
-when the **learning context** changes, because a model trained for one context
-is not valid for another. The fingerprint covers `ip_type`, the target domain
-list, the speedtest protocol, and any `cfCOLO` restriction. Changing any of them
-(even during an upgrade that preserved the files) starts the model over;
-superseded files are renamed `*.quarantine.context.<timestamp>`, never deleted,
-and `learningContext` / `lastResetReason` / `contextChangeScope` in the RPC
-payload report it. How much is superseded depends on the dimension that moved:
-an `ip_type` change drops every candidate-dependent file, a protocol change
-additionally drops the per-IP latency priors, and a domain or colo change keeps
-the per-IP, prefix and colo histories because they still describe the same
-endpoints. A state file whose feature width no longer matches the runtime is
-likewise quarantined as `feature_width_mismatch` or
-`invalid_or_legacy_snapshot`.
+Rill 会根据**学习上下文**判断旧数据是否有效。上下文包含 IP 类型（`ip_type`）、验证域名、测速协议和机房限制（`cfCOLO`）。即使文件保留，上下文变化也会重新开始学习。旧文件按 `*.quarantine.context.<timestamp>` 改名隔离。RPC 中的 `learningContext`、`lastResetReason` 和 `contextChangeScope` 会报告原因。
 
-## 2.1 Hosts-only migration and rollback
+IP 类型变化会隔离依赖候选的文件。协议变化还会清除单 IP 的延迟先验。域名或机房变化会保留单 IP、网段和机房历史。模型特征维数不兼容时也会隔离，状态为 `feature_width_mismatch` 或 `invalid_or_legacy_snapshot`。
 
-The managed-config migration keeps the original `/etc/config/cf_ip` bytes in a
-new directory named `/etc/cf_ip/backups/pre-upgrade-<timestamp>.<pid>/` and a
-human-readable `changes.tsv`. Invalid mixed legacy aliases, more than 32
-unique domains, or an invalid historical count abort the whole migration and
-restore the pre-run UCI file and pending delta. The original legacy fields and
-the existing managed Hosts block remain in place. Correct the reported values,
-then rerun the migration/package configuration; do not delete the old fields
-manually as a substitute for a successful migration.
+## 2.1 迁移到 Hosts 模式与回滚
 
-To roll back only the CFI configuration after stopping the scheduled run:
+迁移会把原始 `/etc/config/cf_ip` 和供人工核对的 `changes.tsv` 保存到 `/etc/cf_ip/backups/pre-upgrade-<timestamp>.<pid>/`。旧别名中有无效条目、唯一域名超过 32 个或历史数量无效时，迁移会中止并恢复原 UCI 文件和待提交改动。原字段与已有 Hosts 映射也会保留。按提示纠正数据后再重跑迁移。
+
+只回滚 CFI 配置时，先停止定时运行，再执行以下步骤。
 
 ```sh
 /etc/init.d/cf_ip stop
@@ -97,25 +58,11 @@ cp -p /etc/cf_ip/backups/pre-upgrade-<timestamp>.<pid>/cf_ip /etc/config/cf_ip
 uci commit cf_ip
 ```
 
-Old proxy mode is paused in the same UCI transaction that removes `main.mode`.
-A later migration therefore sees no old mode and does not pause a configuration
-the user explicitly re-enabled. There is no external pause marker to remove.
+旧代理模式会在移除 `main.mode` 的同一笔 UCI 事务中暂停。下次迁移已经看不到旧模式，因此不会再次暂停用户已重新启用的计划。
 
-The Hosts block has a separate transaction: `hosts-preimage`,
-`hosts-preimage.meta`, `hosts-transaction`, and `hosts-transaction.refresh`
-under `/etc/cf_ip`. Do not delete these files after a failed update or rollback
-conflict. CFI retries provable recovery on the next normal Hosts entry; if the
-file changed externally it stops and preserves both the current file and
-journal. A trusted `hosts-result.json` is independent from `/etc/hosts`: an
-application failure does not erase the validated snapshot, and a stale or
-schema-1 cache is never used to overwrite current mappings.
+Hosts 映射有独立的恢复文件，位于 `/etc/cf_ip`，包括 `hosts-preimage`、`hosts-preimage.meta`、`hosts-transaction` 和 `hosts-transaction.refresh`。更新失败或回滚冲突时请保留这些文件。下次正常操作 Hosts 时，CFI 会在证据充分时重试恢复。发现文件被外部改动时会停止，保留当前文件和恢复记录。应用失败仍会保留可信的 `hosts-result.json`。过期缓存或格式版本为 1 的缓存不会覆盖现有映射。
 
-A surviving old-proxy `txn-*` directory under the actual CFI engine runtime
-directory must be resolved before upgrade. The engine and standalone checker
-use `${CFIP_RUNTIME_DIR:-/tmp/cf_ip}` (`/tmp/cf_ip` by default). The init/RPC
-scripts also have a separate `CF_IP_RUNTIME_DIR` lock/status setting; do not
-substitute that for the engine path. Before stopping CFI, use `ps w` to find old
-engine PIDs and inspect each relevant process environment and launch command:
+升级前应先处理旧 CFI 引擎目录里的所有 `txn-*`。引擎和独立检查工具使用 `${CFIP_RUNTIME_DIR:-/tmp/cf_ip}`。服务启动脚本和 RPC 的 `CF_IP_RUNTIME_DIR` 是另一个设置。停止旧 CFI 前，先用 `ps w` 找到旧引擎的进程，核对启动命令和环境。
 
 ```sh
 cfi_pid=12345   # replace with a real engine PID; repeat for every engine process
@@ -123,35 +70,20 @@ cfi_pid=12345   # replace with a real engine PID; repeat for every engine proces
 tr '\0' '\n' <"/proc/$cfi_pid/environ" | grep '^CFIP_RUNTIME_DIR=' || true
 ```
 
-Also inspect `/etc/init.d/cf_ip` and `/usr/libexec/rpcd/cf_ip` for explicit
-engine-environment overrides. If `CFIP_RUNTIME_DIR` is absent and there is no
-such override, the default is `/tmp/cf_ip`. Set `runtime_dir` only to the
-confirmed old engine runtime:
+同时检查 `/etc/init.d/cf_ip` 和 `/usr/libexec/rpcd/cf_ip` 是否为引擎指定了其他目录。没有设置 `CFIP_RUNTIME_DIR` 且没有覆盖时，默认目录为 `/tmp/cf_ip`。请把 `runtime_dir` 指向已确认的旧引擎目录。
 
 ```sh
 runtime_dir=/tmp/cf_ip   # replace with the confirmed actual old engine path
 export CFIP_RUNTIME_DIR="$runtime_dir"
 ```
 
-If the override or actual path cannot be established, stop rather than checking
-only `/tmp/cf_ip`.
+如果无法确定实际目录，请暂停升级。
 
-For an old APK without `/etc/apk/commit_hooks.d/50-cf-ip-upgrade`, the new hook
-cannot protect the first upgrade retroactively. If it also lacks
-`/usr/libexec/cf-ip/upgrade-preflight`, do not make installing the new APK a
-prerequisite for obtaining the checker: steps 1–3 extract it independently from
-the same verified package. This applies to `2.6.0-r2` and to `2.7.2-r2`/`r3`/`r4`
-builds made before the guard was added; inspect actual package contents rather
-than inferring coverage from the release number. The following is an operator
-runbook, not unattended first-upgrade protection.
+### 第一次旧 APK 升级
 
-1. Obtain the exact APK that will be installed from a trusted source and its
-   published SHA-256. Do not construct an unpublished release URL. Set
-   `expected_sha256` to that digest; the digest binds both the intended version
-   and its bytes, so stop if no trusted digest is available. If the APK has not
-   already been downloaded, a configured, trusted repository can provide it
-   without installation. Download by package name, then select the single
-   resulting APK:
+旧 APK 若没有 `/etc/apk/commit_hooks.d/50-cf-ip-upgrade`，新包的安装前检查无法保护这次旧版升级。如果设备里也没有 `/usr/libexec/cf-ip/upgrade-preflight`，按以下步骤从**将要安装的同一个已校验 APK** 离线提取检查工具。适用情况包括检查加入前构建的 `2.6.0-r2` 和 `2.7.2-r2`、`r3`、`r4`。请以包内容为准。这次检查由操作者手动执行。
+
+1. 从可信渠道取得要安装的 APK 和发布的 SHA-256，把摘要填入 `expected_sha256`。拿不到可信摘要时先暂停。如果尚未下载，可从已配置的可信软件源按包名下载并选定唯一的 APK。
 
    ```sh
    expected_sha256='<paste trusted 64-hex SHA-256 here>'
@@ -168,18 +100,9 @@ runbook, not unattended first-upgrade protection.
    printf '%s  %s\n' "$expected_sha256" "$apk_file" | sha256sum -c - || exit 1
    ```
 
-   If the APK was already downloaded, set `apk_file` to its exact path and run
-   the same `sha256sum -c` check. On a device with the trusted signing key,
-   `apk verify "$apk_file"` must also succeed. An independently SHA-256-verified
-   local/unsigned APK may use `--allow-untrusted` where shown below; that option
-   only suppresses signature rejection and does not establish trust. Run the
-   remaining steps in the same root shell or set `apk_file`, `runtime_dir` and
-   `CFIP_RUNTIME_DIR` again after reopening it.
+   如果已经下载，把 `apk_file` 设为确切路径，并用同样的 `sha256sum -c` 校验。设备有可信签名密钥时，`apk verify "$apk_file"` 也必须通过。独立核对过 SHA-256 的本地或未签名 APK 才适用下文的 `--allow-untrusted`，该参数只跳过签名拒绝。在同一个 root 终端执行剩余命令，或重新打开后再次设置 `apk_file`、`runtime_dir` 和 `CFIP_RUNTIME_DIR`。
 
-2. Stop the old CFI run normally and leave it stopped. Stop the LAN publisher
-   too. Remove only CFI's managed cron entry through the old init script; do not
-   assume `stop` waits for a cron-started run. Confirm that no CFI engine,
-   speedtest, probe, RPC run or publisher process remains:
+2. 正常停止旧 CFI 和局域网发布服务，并保持停止。通过旧启动脚本清理 CFI 自己管理的定时项，随后确认没有 CFI 引擎、测速、探测、RPC 运行或发布进程。
 
    ```sh
    /etc/init.d/cf_ip stop || exit 1
@@ -188,22 +111,11 @@ runbook, not unattended first-upgrade protection.
        { echo 'Possible CFI process remains; inspect it before upgrading' >&2; exit 1; }
    ```
 
-   This pattern is a aid, not proof that every helper is gone: inspect any match
-   and use the service status, writer lock/PID records and process tree to
-   confirm quiescence. Also check that cron will not start another run. If a
-   run was already active, let the normal stop/recovery path finish and repeat
-   the process check; do not use `kill -9` to interrupt an in-flight transaction.
-   If a CFI process remains or the state is uncertain, stop the upgrade. Keep
-   CFI stopped through installation and post-install checks: no start, restart,
-   manual sync, RPC run or cron invocation may recreate a transaction between
-   the check and the APK commit. If that exclusion cannot be maintained, do not
-   proceed; repeat this step and the transaction check immediately before
-   installation.
+   上面的匹配只是筛查。请检查每个匹配项，结合服务状态、写入锁、PID 记录和进程树确认全部停止，并核对定时任务是否可能再次启动。如果运行尚未结束，等待正常停止或恢复流程完成，再查进程。避免用 `kill -9` 打断正在进行的事务。
 
-3. Extract the checker from the **same verified APK** that will be installed
-   into a fresh staging directory. Never extract it over `/`: that can replace
-   old recovery code before the journal is checked. Then run it with the actual
-   runtime directory:
+   安装和安装后检查期间继续保持停止，避免启动、重启、手动同步、RPC 或定时运行在检查结束后创建新事务。无法保证时，应暂停，并在安装前重新停止服务和检查事务。
+
+3. 从**同一个已校验的 APK** 解出检查工具到新建的临时目录。解包目标应与系统根目录分开，以免在检查前覆盖旧恢复程序。用实际引擎目录运行检查。
 
    ```sh
    stage="$(mktemp -d /root/cfi-preflight.XXXXXX)" || exit 1
@@ -213,11 +125,9 @@ runbook, not unattended first-upgrade protection.
        "$stage/root/usr/libexec/cf-ip/upgrade-preflight" || exit 1
    ```
 
-   Omit `--allow-untrusted` when normal signature verification is available.
-   The checker exits 0 only when it finds no `txn-*`; it exits 1 and retains every
-   journal when one exists.
+   可以正常验证签名时，省略 `--allow-untrusted`。没有 `txn-*` 时退出码为 0。发现旧事务时返回 1，并保留全部恢复记录。
 
-   The equivalent read-only check, without extraction, is:
+   也可以直接执行等效的只读检查。
 
    ```sh
    found=0
@@ -232,55 +142,24 @@ runbook, not unattended first-upgrade protection.
    }
    ```
 
-   Neither check removes `txn-*` or modifies a journal. Preserve the journal and
-   relevant old logs/status as recovery evidence. If a transaction is present,
-   **do not install the new APK**. Keep the old package and journal, record the
-   paths, inspect the old UCI/YAML/state snapshots, and finish or verify recovery
-   with the previous package version. Only after the transaction is provably
-   settled should its directory be archived away under the old recovery
-   procedure. CFI neither deletes the journal nor restores removed proxy adapters
-   during upgrade.
+   两种检查都保留 `txn-*` 和内容原样。发现未完成事务时，**暂停安装新 APK**。保留旧软件包、恢复记录和对应日志，记录路径，查看旧 UCI、YAML 和状态快照，并用旧版本完成或验证恢复。证实事务已结束后，才按旧版流程归档。升级流程会保留这些恢复记录。
 
-4. Install that same verified local APK only while CFI remains stopped and no
-   new run has appeared:
+4. CFI 仍停止且没有新运行时，才安装同一个已校验的本地 APK。
 
    ```sh
    apk add --allow-untrusted "$apk_file"
    ```
 
-   Omit `--allow-untrusted` for a normally trusted APK. Use the equivalent
-   verified `apk upgrade` operation only under the same stopped/rechecked
-   conditions; do not let a broad upgrade pull in CFI unexpectedly. This install
-   command must not be treated as the first source of the checker: steps 1–3
-   happen before it. After installation, inspect the package script output and
-   service state before allowing CFI to start again; a successful
-   package-manager exit alone does not prove that migration or Hosts
-   reconciliation succeeded.
+   软件包能够通过正常信任校验时，省略 `--allow-untrusted`。如果用 `apk upgrade`，也应在停止服务、重新核验后执行。安装后检查包脚本输出和服务状态，再允许 CFI 启动。包管理器返回成功之后，仍需核对配置迁移和 Hosts 映射。
 
-APK 3.0.5 package pre/post script failure is not a rollback guarantee: in the
-isolated 3.0.5 upgrade drill, failing pre/post scripts were logged as errors,
-the payload was still replaced, and the command returned non-zero. The
-`/etc/apk/commit_hooks.d/` `pre-commit` hook is a separate, fatal transaction
-gate: it aborts before package files are replaced, and a non-zero hook status
-fails the APK commit (observed exit 99). Once a package containing the hook is
-installed, a journal blocks explicit CFI package arguments and conservatively
-blocks `apk upgrade`/`apk fix` when it cannot exclude CFI; an unrelated
-`apk add nano` does not contain an explicit CFI argument and is not blocked.
-This argument heuristic is not a guarantee for every operation that could
-replace CFI; repeat the explicit preflight before upgrades. Managed-config
-migration and package preinst retain defensive checks for IPK and older package
-managers, but they do not retroactively protect the first old-APK transaction
-before the new hook is installed.
+APK 3.0.5 容器测试中，包的安装前后脚本报错时，新文件仍可能已替换，命令返回非零。位于 `/etc/apk/commit_hooks.d/` 的提交前检查则会在文件替换前终止 APK 操作，测试中退出码为 99。新版检查已安装时，旧事务会阻止明确指定 CFI 的操作，也会在无法排除 CFI 时阻止 `apk upgrade` 或 `apk fix`。与 CFI 无关的 `apk add nano` 不会被这项规则拦住。
 
-If an unresolved journal is discovered only after an APK package script fails,
-stop further upgrades, keep the journal and restore the previous package/files
-from backup as described below.
+升级前仍应主动检查事务。IPK 和旧包管理器也有迁移与安装脚本中的检查。旧 APK 第一次升级，应执行上面的离线检查。如果直到包脚本失败后才发现旧事务，先暂停后续升级，保留恢复记录，并按下文恢复旧包和备份。
 
-## 3. After a failed upgrade or ENOSPC
+## 3. 升级失败或空间不足后
 
-1. Free space first (`df -k /usr`); restoring into a full filesystem fails the
-   same way. Remove caches/downloads, not package files you still need.
-2. Restore the status database atomically:
+1. 用 `df -k /usr` 查看剩余空间，先清理缓存或下载文件，为恢复操作留出空间。
+2. 原子替换状态数据库。
 
 ```sh
 cp -p /root/opkg-status.$stamp /usr/lib/opkg/status.new
@@ -290,32 +169,29 @@ sha256sum -c /root/opkg-status.$stamp.sha256 --status || \
   { echo 'backup checksum mismatch' >&2; exit 1; }
 ```
 
-3. Verify opkg can read the database:
+3. 确认 opkg 可以读取数据库。
 
 ```sh
 opkg list-installed >/dev/null
 ```
 
-Any parse error or empty list means stop; do not run another install.
+   如果有解析错误，或软件包列表为空，请暂停后续安装。
 
-4. Re-run the intended action:
+4. 重新执行原来的安装操作。
 
 ```sh
 opkg install --force-reinstall /tmp/luci-app-cloudflare-ip_<version>_all.ipk
 ```
 
-For a rollback to an older version, opkg refuses a plain downgrade
-(`Not downgrading package ...`). Use:
+如果需要降级，opkg 会拒绝直接安装更旧的版本，并显示 `Not downgrading package ...`。可使用以下命令。
 
 ```sh
 opkg install --force-downgrade /tmp/luci-app-cloudflare-ip_<older>_all.ipk
 ```
 
-## 4. If the package files were partially replaced
+## 4. 软件包文件已经部分替换时
 
-The status backup describes the old package set, while `/usr` may contain new
-files. After restoring the status and freeing space, `--force-reinstall` the
-version you want, then verify:
+状态备份对应旧软件包，而 `/usr` 可能已有新文件。恢复状态和腾出空间后，对目标版本执行 `--force-reinstall`，再核对安装结果。
 
 ```sh
 opkg list-installed | grep luci-app-cloudflare-ip
@@ -323,35 +199,28 @@ opkg list-installed | grep luci-app-cloudflare-ip
 uci show cf_ip | head
 ```
 
-The UCI config is preserved across upgrade/rollback; the new defaults appear as
-`/etc/config/cf_ip-opkg`.
+升级和回滚会保留 UCI 配置。新版默认配置放在 `/etc/config/cf_ip-opkg`。
 
-## 5. APK / OpenWrt 25.12+
+## 5. 使用 APK 的设备（OpenWrt 25.12 及以上）
 
-Back up the installed database and config:
+备份已安装软件包的数据库和 CFI 配置。
 
 ```sh
 cp -p /lib/apk/db/installed "/root/apk-installed.$stamp"
 cp -p /etc/config/cf_ip "/root/cf_ip.$stamp"
 ```
 
-After freeing space, restore the database, then reinstall the APK:
+腾出空间后，先恢复数据库，再重装 APK。
 
 ```sh
 cp -p "/root/apk-installed.$stamp" /lib/apk/db/installed
 apk add --allow-untrusted /tmp/luci-app-cloudflare-ip-<version>.apk
 ```
 
-APK rollback, ENOSPC and power-loss drills passed in the 25.12.5 container
-(`/audit-p1-p2-20261106/p1-1-apk-summary.txt`, 7/7 PASS); real-device flash
-behaviour and a real power cut remain device-level work.
+25.12.5 容器中的 APK 回滚、空间不足和断电模拟共通过 7 项测试，记录位于 `/audit-p1-p2-20261106/p1-1-apk-summary.txt`。
 
-## 6. Evidence
+## 6. 验证范围
 
-`tests/opkg-status-recovery.sh` truncates the database, asserts it is rejected,
-restores the pre-upgrade backup, and asserts opkg lists the same package count.
-It runs in the `publisher-runtime` CI job against a disposable 24.10.8 rootfs.
+`tests/opkg-status-recovery.sh` 会截断数据库，确认 opkg 拒绝读取，再恢复备份并核对软件包数量。测试在 `publisher-runtime` CI 作业的临时 24.10.8 根文件系统中执行。
 
-**Not covered:** real flash corruption, failsafe mode, a real power cut, and
-restoring the APK database after a real device failure. These remain
-device-level work.
+真实设备的闪存损坏、安全恢复模式、实际断电，以及设备故障后的 APK 数据库恢复，仍需实机验证。
