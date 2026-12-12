@@ -1,4 +1,5 @@
 name: Build and Release
+# Keep the workflow registered after Actions run-history cleanup.
 
 on:
   workflow_run:
