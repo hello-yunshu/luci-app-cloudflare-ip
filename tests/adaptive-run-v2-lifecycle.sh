@@ -308,4 +308,65 @@ for t3_scenario in disabled empty-cleaned empty-idempotent applied-idempotent pa
     if [[ -z "${T3_MODE_ONLY:-}" || "$T3_MODE_ONLY" == reuse ]]; then run_t3_scenario reuse "$t3_scenario"; fi
 done
 
-echo 'run_v2 Adaptive lifecycle covered Shadow, audit, Guarded subset, fallback downgrade, applied/unapplied evidence, partial Hosts success, independent LAN failure, hard snapshot failure, final-recheck and Reuse path quarantine'
+# R4 S2: the real rule parser runs inside run_v2 only after the full source
+# pool exists. Address exclusions may clear an unrelated rule; relevant rules
+# stop before CFST, history or Hosts publication. Inventory failure is unknown.
+CFIP_TEST_FORCE_HOSTS=0
+CFIP_REUSE_ENABLED=false
+cfip_reuse_try_current() { return 1; }
+cfip_probe_one() {
+    jq -cn --arg ip "$1" '{success:true,pathEvidence:"connected-address",pathInterventionSuspected:false,remoteIp:$ip,expectedIp:$ip,errorClass:"none",curlExit:0,httpCode:200}'
+}
+s2_cfst_calls=0
+run_cfst() {
+    s2_cfst_calls=$((s2_cfst_calls+1))
+    printf '%s\n' '[{"ip":"1.1.1.1","family":"ipv4","cfstRank":1},{"ip":"1.1.1.2","family":"ipv4","cfstRank":2},{"ip":"1.1.1.3","family":"ipv4","cfstRank":3}]' >"$CFIP_CANDIDATES_FILE"
+}
+cfip_hosts_publish_final() { touch "$TMP/s2-hosts-published"; return 0; }
+cfip_rill_update_history() { touch "$TMP/s2-history"; }
+CFIP_MEASUREMENT_RULE_FIXTURE='-A OUTPUT -p tcp -d 198.51.100.0/24 --dport 443 -j REDIRECT --to-ports 7890'
+s2_context_snapshot="$TMP/s2-context.json"
+eval "$(declare -f cfip_measurement_path_rule_suspected | sed '1s/cfip_measurement_path_rule_suspected/cfip_measurement_path_rule_suspected_real/')"
+cfip_measurement_path_rule_suspected() {
+    jq -c '[.[].ip]' "$CFIP_MEASUREMENT_CANDIDATES_FILE" >"$s2_context_snapshot"
+    cfip_measurement_path_rule_suspected_real
+}
+run_v2 >"$TMP/s2-clear.out" 2>&1
+clear_run="$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)"
+jq -e 'length==3' "$clear_run/input-pool.json" >/dev/null
+jq -e 'sort==["1.1.1.1","1.1.1.2","1.1.1.3"]' "$s2_context_snapshot" >/dev/null
+test "$s2_cfst_calls" -eq 1
+echo 'PASS S2 Full unrelated destination rule cleared with complete candidate pool'
+
+rm -f "$TMP/s2-hosts-published" "$TMP/s2-history"
+CFIP_MEASUREMENT_RULE_FIXTURE='-A OUTPUT -p tcp --dport 443 -j REDIRECT --to-ports 7890'
+set +e
+run_v2 >"$TMP/s2-blocked.out" 2>&1
+s2_block_rc=$?
+set -e
+blocked_run="$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)"
+test "$s2_block_rc" -ne 0
+test "$s2_cfst_calls" -eq 1
+test ! -e "$TMP/s2-hosts-published"
+test ! -e "$TMP/s2-history"
+jq -e '.reason=="measurement_path_rule_intervention" and .snapshotSaved==false' "$blocked_run/transaction.json" >/dev/null
+# Expected failure returns inside this sourced test instead of running the
+# process EXIT trap. Release its writer lock before the next real run_v2.
+release_lock || true
+trap - EXIT INT TERM
+echo 'PASS S2 Full relevant rule blocks before CFST/history/Hosts publication'
+
+unset CFIP_MEASUREMENT_RULE_FIXTURE
+nft() { return 1; }
+iptables-save() { return 1; }
+if ! run_v2 >"$TMP/s2-unknown.out" 2>&1; then
+    cat "$TMP/s2-unknown.out" >&2
+    tail -n 30 "$CFIP_LOG_FILE" >&2 || true
+    echo 'FAIL S2 unknown-inventory run did not continue' >&2
+    exit 1
+fi
+grep -q 'rule inventory unavailable' "$CFIP_LOG_FILE"
+test "$s2_cfst_calls" -eq 2
+echo 'PASS S2 unavailable rule inventory is unknown, not a direct-path proof'
+
+echo 'run_v2 Adaptive lifecycle covered Shadow, audit, Guarded subset, fallback downgrade, applied/unapplied evidence, partial Hosts success, independent LAN failure, hard snapshot failure, final-recheck, Reuse path quarantine and S2 rule timing'

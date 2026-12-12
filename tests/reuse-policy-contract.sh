@@ -40,6 +40,7 @@ CFIP_REUSE_ATTEMPTED=false
 CFIP_MEASUREMENT_STARTED_AT=0 CFIP_MEASUREMENT_DEADLINE=0
 cfip_monotonic_seconds() { printf 100; }
 cfip_operational_record_event() { :; }
+cfip_measurement_path_rule_suspected() { return "${RULE_RC:-1}"; }
 
 run_matrix_row() {
     local name="$1" probe_rc="$2" fixture="$3" expected_rc="$4" expected_reason="$5"
@@ -102,4 +103,21 @@ run_matrix_row nonzero-invalid 1 invalid 1 probe_evidence_invalid
 run_matrix_row zero-invalid 0 invalid 1 probe_evidence_invalid
 run_matrix_row nonzero-clear 1 failed 1 current_validation_failed
 run_matrix_row zero-clear 0 success 0 validated_current_ip
+
+# R4 S2: rule diagnosis runs after the real current candidate file exists and
+# before any validation probe. A rule block must not fall through to success.
+RULE_RC=0
+PROBE_RC=0
+probe_calls=0
+cfip_post_apply_probe() { probe_calls=$((probe_calls+1)); return 0; }
+set +e
+cfip_reuse_try_current >/dev/null 2>&1
+rule_block_rc=$?
+set -e
+RULE_RC=1
+test "$rule_block_rc" -eq 1
+test "$probe_calls" -eq 0
+test "$CFIP_MEASUREMENT_PATH_BLOCKED" = true
+test "$(jq -r '.reason' "$CFIP_REUSE_DECISION_FILE")" = measurement_path_intervention
+echo 'PASS Reuse rule check uses current candidates before validation probe'
 echo 'Reuse-current hard-gate, native execution and real three-state matrix passed'

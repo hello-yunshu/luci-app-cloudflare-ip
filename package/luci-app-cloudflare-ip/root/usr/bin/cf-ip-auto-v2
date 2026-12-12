@@ -594,22 +594,11 @@ run_v2() {
     reconcile_committed_context || { CFIP_ERROR="${CFIP_ERROR:-failed to establish Rill learning context}"; cfip_json_error "$CFIP_ERROR"; return 1; }
     init_run_paths "$CFIP_RUN_ID" || { CFIP_ERROR="failed to initialize run workspace"; cfip_json_error "$CFIP_ERROR"; return 1; }
     cleanup_run_files
-    # Delayed observations can be redirected too; do not turn such a probe into
-    # a positive/negative reward for the candidate.
+    # Rule diagnosis needs the exact candidate scope. Run it after the Reuse
+    # current set or Full source pool exists, not here with an empty context.
     CFIP_MEASUREMENT_PATH_BLOCKED=false
     CFIP_MEASUREMENT_PATH_REASON=""
-    if cfip_measurement_path_rule_suspected; then
-        CFIP_MEASUREMENT_PATH_BLOCKED=true
-        CFIP_MEASUREMENT_PATH_REASON=measurement_path_rule_intervention
-        fail_run "a local OUTPUT DNAT/REDIRECT rule affects HTTPS measurement and could not be excluded; no new result or learning evidence was published. Confirm or disable the transparent proxy/policy route yourself"
-        return 1
-    else
-        local path_rule_rc=$?
-        if ((path_rule_rc==2)); then
-            CFIP_MEASUREMENT_PATH_RULE_UNKNOWN=true
-            cfip_log "measurement path rule inventory unavailable; continuing without treating it as proof of a direct path"
-        fi
-    fi
+    CFIP_MEASUREMENT_PATH_RULE_UNKNOWN=false
     cfip_rill_process_pending_feedback || cfip_log "pending Rill feedback processing deferred"
     CFIP_PHASE=preflight; CFIP_LAST_RESULT=running
     if [[ "$reuse_allowed" == true ]] && cfip_reuse_try_current; then
@@ -648,7 +637,7 @@ run_v2() {
         return 0
     fi
     if [[ "${CFIP_MEASUREMENT_PATH_BLOCKED:-false}" == true ]]; then
-        jq -cn '{success:false,reason:"measurement_path_intervention",snapshotSaved:false,hostsApplyState:"not_attempted",recoveryState:"not_attempted"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+        jq -cn --arg reason "${CFIP_MEASUREMENT_PATH_REASON:-measurement_path_intervention}" '{success:false,reason:$reason,snapshotSaved:false,hostsApplyState:"not_attempted",recoveryState:"not_attempted"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
         cfip_reuse_record_decision FULL_OPTIMIZE false "${CFIP_MEASUREMENT_PATH_REASON:-measurement_path_intervention}" >/dev/null 2>&1 || true
         fail_run "measurement path intervention during Reuse validation: no CFST fallback, result, Hosts/LAN publication or learning evidence was accepted for this run; verify transparent proxy/DNAT/policy routing manually"
         return 1
@@ -662,6 +651,23 @@ run_v2() {
     CFIP_PHASE=acquiring
     ensure_cfst || { fail_run "failed to prepare CloudflareSpeedTest"; return 1; }
     cfip_prepare_candidate_pool "$CFIP_INPUT_POOL_FILE" "$CFIP_CANDIDATE_INPUT_FILE" "$CFIP_SOURCE_STATUS_FILE" || { fail_run "no candidate IPs available from enabled sources/cache"; return 1; }
+    # The source pool is the full candidate scope for the upcoming CFST and
+    # probes. Do not infer that an address exclusion is irrelevant before it
+    # exists. Unknown inventory remains a capability limit, not direct proof.
+    CFIP_MEASUREMENT_CANDIDATES_FILE="$CFIP_INPUT_POOL_FILE"
+    if cfip_measurement_path_rule_suspected; then
+        CFIP_MEASUREMENT_PATH_BLOCKED=true
+        CFIP_MEASUREMENT_PATH_REASON=measurement_path_rule_intervention
+        jq -cn '{success:false,reason:"measurement_path_rule_intervention",snapshotSaved:false,hostsApplyState:"not_attempted",recoveryState:"not_attempted"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+        fail_run "a local OUTPUT DNAT/REDIRECT rule affects HTTPS measurement and could not be excluded for the full candidate pool; no CFST result, publication or learning evidence was accepted. Confirm the measurement path yourself"
+        return 1
+    else
+        local full_path_rule_rc=$?
+        if ((full_path_rule_rc==2)); then
+            CFIP_MEASUREMENT_PATH_RULE_UNKNOWN=true
+            cfip_log "measurement path rule inventory unavailable; continuing without treating it as proof of a direct path"
+        fi
+    fi
     write_status true "$CFIP_PHASE" "$CFIP_LAST_RESULT" ""
     # One inexpensive CFST-path diagnostic. A transport failure is not proof of
     # interception and is left to the normal candidate gates; an observed
@@ -673,9 +679,13 @@ run_v2() {
         [[ "$path_probe_family" == ipv6 ]] || path_probe_family=ipv4
         path_probe_record="$(cfip_probe_one "$path_probe_ip" "${CFIP_TARGET_DOMAINS%%,*}" "$path_probe_family" "$CFIP_PROBE_TIMEOUT")" || true
         if cfip_probe_record_path_blocked "$path_probe_record"; then
-            CFIP_MEASUREMENT_PATH_BLOCKED=true; CFIP_MEASUREMENT_PATH_REASON=measurement_path_intervention
-            fail_run "measurement path intervention before CFST: observed connection address differs from the pinned candidate; no ranking, learning evidence or publication was accepted"
-            return 1
+            local path_probe_rc=$?
+            if ((path_probe_rc==0)); then
+                CFIP_MEASUREMENT_PATH_BLOCKED=true; CFIP_MEASUREMENT_PATH_REASON=measurement_path_intervention
+                fail_run "measurement path intervention before CFST: observed connection address differs from the pinned candidate; no ranking, learning evidence or publication was accepted"
+                return 1
+            fi
+            cfip_log "optional pre-CFST path diagnostic evidence unavailable (rc=$path_probe_rc); required candidate and final probes remain authoritative"
         fi
     fi
     CFIP_PHASE=measuring
@@ -928,7 +938,7 @@ cmd_hosts_enable(){
     cfip_hosts_status_json
 }
 cmd_hosts_configure(){
-    local input="$1" domains="$CFIP_RUNTIME_DIR/hosts-input.$$.json" normalized="$CFIP_RUNTIME_DIR/hosts-normalized.$$.json" selected="$CFIP_RUNTIME_DIR/hosts-selected.$$.json" enabled error
+    local input="$1" domains="$CFIP_RUNTIME_DIR/hosts-input.$$.json" normalized="$CFIP_RUNTIME_DIR/hosts-normalized.$$.json" selected="$CFIP_RUNTIME_DIR/hosts-selected.$$.json" enabled error json_rc=0
     [[ -f "$input" && ! -L "$input" ]] || { cfip_json_error "invalid Hosts configuration"; return 1; }
     jq -e 'type=="object" and (.domains|type)=="array"' "$input" >/dev/null 2>&1 || { cfip_json_error "invalid Hosts configuration"; return 1; }
     # Accept both the per-binding shape ({domain,count}) and the retired shared
@@ -948,9 +958,10 @@ cmd_hosts_configure(){
         local committed="$CFIP_RUNTIME_DIR/hosts-committed.$$.json" readback=failed
         if cfip_hosts_read_configured_bindings "$committed"; then readback=ok; else rm -f "$committed"; committed=""; fi
         cfip_hosts_status_json | jq -c --arg readback "$readback" --slurpfile committed "${committed:-/dev/null}" '
-            . + {configReadback:$readback,committedBindings:(if $readback=="ok" then $committed[0] else null end)}'
+            . + {success:true,configurationSaved:true,configReadback:$readback,committedBindings:(if $readback=="ok" then $committed[0] else null end)}' || json_rc=$?
         if [[ -n "$committed" ]]; then rm -f "$committed"; fi
         rm -f "$domains" "$normalized" "$selected"
+        return "$json_rc"
     else
         error="${CFIP_HOSTS_ERROR:-hosts_configuration_failed}"
         rm -f "$domains" "$normalized" "$selected"
@@ -959,8 +970,9 @@ cmd_hosts_configure(){
             if cfip_hosts_read_configured_bindings "$committed"; then readback=ok; else rm -f "$committed"; committed=""; fi
             cfip_hosts_status_json | jq -c --arg error "$error" --arg readback "$readback" --slurpfile committed "${committed:-/dev/null}" '
                 . + {success:true,configurationSaved:true,configurationError:$error,configReadback:$readback,
-                     committedBindings:(if $readback=="ok" then $committed[0] else null end)}'
+                     committedBindings:(if $readback=="ok" then $committed[0] else null end)}' || json_rc=$?
             if [[ -n "$committed" ]]; then rm -f "$committed"; fi
+            return "$json_rc"
         else
             cfip_json_error "$error"; return 1
         fi

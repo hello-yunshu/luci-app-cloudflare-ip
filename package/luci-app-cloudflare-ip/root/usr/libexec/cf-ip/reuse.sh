@@ -89,6 +89,24 @@ cfip_reuse_try_current() {
     start="$(date +%s)"; CFIP_PHASE=reuse_validation; CFIP_MEASUREMENT_STARTED_AT="$(cfip_monotonic_seconds)"; CFIP_MEASUREMENT_DEADLINE=$((CFIP_MEASUREMENT_STARTED_AT+CFIP_REUSE_VALIDATION_TIMEOUT))
     CFIP_REUSE_ATTEMPTED=true
     cp "$current" "$CFIP_SELECTED_FILE"
+    # The current IP set is now known. Only definite exclusions may clear an
+    # otherwise relevant rule; unknown context stays possible intervention.
+    if declare -F cfip_measurement_path_rule_suspected >/dev/null 2>&1; then
+        CFIP_MEASUREMENT_CANDIDATES_FILE="$CFIP_SELECTED_FILE"
+        if cfip_measurement_path_rule_suspected; then
+            CFIP_MEASUREMENT_PATH_BLOCKED=true
+            CFIP_MEASUREMENT_PATH_REASON=measurement_path_rule_intervention
+            CFIP_REUSE_FALLBACK_REASON=measurement_path_intervention
+            cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
+            rm -f "$current"; return 1
+        else
+            local reuse_rule_rc=$?
+            if ((reuse_rule_rc==2)); then
+                CFIP_MEASUREMENT_PATH_RULE_UNKNOWN=true
+                cfip_log "measurement path rule inventory unavailable during Reuse; not proof of a direct path"
+            fi
+        fi
+    fi
     probe_output="$(mktemp "${TMPDIR:-/tmp}/cfip-reuse-outcome.XXXXXX")" || { rm -f "$current"; return 1; }
     local probe_rc=0 reuse_path_rc=0
     cfip_post_apply_probe "$current" "$CFIP_TARGET_DOMAINS" "$CFIP_REUSE_VALIDATION_TIMEOUT" "$probe_output" || probe_rc=$?
