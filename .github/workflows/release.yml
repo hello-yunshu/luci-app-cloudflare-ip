@@ -1,0 +1,259 @@
+name: Build and Release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+concurrency:
+  group: release-qualification
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  REPO_NAME: luci-app-cloudflare-ip
+
+jobs:
+  changes:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    outputs:
+      release_needed: ${{ steps.scope.outputs.release_needed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 2
+      - id: scope
+        name: Classify release scope
+        shell: bash
+        env:
+          QUALIFICATION_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          changed=$(git diff-tree --no-commit-id --name-only -r "$QUALIFICATION_SHA^" "$QUALIFICATION_SHA")
+          release_needed=false
+          while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            case "$path" in
+              docs/*|plans/*|README|README.*|LICENSE|.gitignore) ;;
+              *) release_needed=true; break ;;
+            esac
+          done <<< "$changed"
+          echo "release_needed=$release_needed" >> "$GITHUB_OUTPUT"
+          if [[ "$release_needed" == false ]]; then
+            echo 'docs/plans-only change: release promotion is a clean no-op'
+          fi
+
+  check-qualification:
+    needs: changes
+    if: needs.changes.outputs.release_needed == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.verify.outputs.commit }}
+      run_id: ${{ steps.verify.outputs.run_id }}
+      run_attempt: ${{ steps.verify.outputs.run_attempt }}
+      version: ${{ steps.verify.outputs.version }}
+      release: ${{ steps.verify.outputs.release }}
+      channel: ${{ steps.verify.outputs.channel }}
+      tag: ${{ steps.verify.outputs.tag }}
+      ipk_name: ${{ steps.verify.outputs.ipk_name }}
+      apk_name: ${{ steps.verify.outputs.apk_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 1
+      - name: Block promotion when proxy upstream refs need requalification
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/check-proxy-upstreams.py --baseline proxy-upstream-baseline.json --output "$RUNNER_TEMP/proxy-upstreams.json"
+      - id: verify
+        name: Verify exact SHA qualification manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUALIFICATION_RUN_ID: ${{ github.event.workflow_run.id }}
+          QUALIFICATION_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          QUALIFICATION_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/qualification"
+          python3 scripts/download-qualification-artifact.py --repo "$GITHUB_REPOSITORY" --run-id "$QUALIFICATION_RUN_ID" --run-attempt "$QUALIFICATION_RUN_ATTEMPT" --commit "$QUALIFICATION_SHA" --name qualification-evidence --dir "$RUNNER_TEMP/qualification"
+          manifest="$RUNNER_TEMP/qualification/qualification.json"
+          test -f "$manifest"
+          python3 scripts/validate-qualification-evidence.py "$manifest" --commit "$QUALIFICATION_SHA" --require-assets 2 --require-release-eligible --run-id "$QUALIFICATION_RUN_ID" --run-attempt "$QUALIFICATION_RUN_ATTEMPT" --contract contracts/rill-runtime.json
+          version=$(python3 scripts/package_identity.py --field version)
+          release=$(python3 scripts/package_identity.py --field release)
+          python3 scripts/package_identity.py >/dev/null
+          channel=$(jq -er 'select(.schemaVersion == 1) | .channel' release-channel.json)
+          reason=$(jq -er 'select((.reason // "") != "") | .reason' release-channel.json)
+          # Policy (owner decision 2026-11-23): both channels promote
+          # automatically. `stable` publishes a non-prerelease, latest-marked
+          # Release; `prerelease` publishes the 2.0 development line. This
+          # relaxes only the manual promotion step: the exact-SHA
+          # qualification manifest, the proxy-upstream requalification block
+          # and the immutable tag guard stay mandatory for both channels.
+          case "$channel" in
+            prerelease|stable) ;;
+            *)
+              echo "unsupported release channel: $channel" >&2
+              exit 1
+              ;;
+          esac
+          echo "release channel: $channel ($reason)"
+          [[ "$version" != *-dev ]]
+          for format in ipk apk; do
+            name=$(jq -er --arg fmt "$format" '.assetFiles[] | select(.package.format==$fmt) | .path | split("/")[-1]' "$manifest")
+            echo "${format}_name=$name" >> "$GITHUB_OUTPUT"
+          done
+          {
+            echo "commit=$QUALIFICATION_SHA"
+            echo "run_attempt=$QUALIFICATION_RUN_ATTEMPT"
+            echo "run_id=$QUALIFICATION_RUN_ID"
+            echo "version=$version"
+            echo "release=$release"
+            echo "channel=$channel"
+            echo "tag=$(python3 scripts/package_identity.py --field tag)"
+          } >> "$GITHUB_OUTPUT"
+
+  collect:
+    needs: check-qualification
+    if: needs.check-qualification.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.check-qualification.outputs.commit }}
+          fetch-depth: 1
+      - name: Collect exact qualification artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUALIFICATION_RUN_ID: ${{ needs.check-qualification.outputs.run_id }}
+          QUALIFICATION_RUN_ATTEMPT: ${{ needs.check-qualification.outputs.run_attempt }}
+          QUALIFICATION_SHA: ${{ needs.check-qualification.outputs.commit }}
+          VERSION: ${{ needs.check-qualification.outputs.version }}
+          RELEASE: ${{ needs.check-qualification.outputs.release }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/qualification-assets"
+          mkdir -p "$work" release
+          while IFS= read -r artifact; do
+            python3 scripts/download-qualification-artifact.py --repo "$GITHUB_REPOSITORY" --run-id "$QUALIFICATION_RUN_ID" --run-attempt "$QUALIFICATION_RUN_ATTEMPT" --commit "$QUALIFICATION_SHA" --name "$artifact" --dir "$work/$artifact"
+          done < <(python3 scripts/package_identity.py --public-artifacts)
+          python3 scripts/download-qualification-artifact.py --repo "$GITHUB_REPOSITORY" --run-id "$QUALIFICATION_RUN_ID" --run-attempt "$QUALIFICATION_RUN_ATTEMPT" --commit "$QUALIFICATION_SHA" --name qualification-evidence --dir "$work/qualification-evidence"
+          manifest="$work/qualification-evidence/qualification.json"
+          test -f "$manifest"
+          cp "$manifest" release/qualification.json
+          while IFS= read -r rel; do
+            source="$work/$rel"
+            test -f "$source"
+            cp "$source" "release/${rel##*/}"
+          done < <(jq -er '.assetFiles[].path' "$manifest")
+          test "$(find release -maxdepth 1 -type f -name '*.ipk' | wc -l | tr -d ' ')" -eq 1
+          test "$(find release -maxdepth 1 -type f -name '*.apk' | wc -l | tr -d ' ')" -eq 1
+          test -f release/qualification.json
+      - name: Bind exact qualification assets and generate checksums
+        env:
+          EXPECTED_SHA: ${{ needs.check-qualification.outputs.commit }}
+          QUALIFICATION_RUN_ID: ${{ needs.check-qualification.outputs.run_id }}
+          QUALIFICATION_RUN_ATTEMPT: ${{ needs.check-qualification.outputs.run_attempt }}
+          QUALIFICATION_SHA: ${{ needs.check-qualification.outputs.commit }}
+          VERSION: ${{ needs.check-qualification.outputs.version }}
+          RELEASE: ${{ needs.check-qualification.outputs.release }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/validate-release-assets.py release/qualification.json release --commit "$EXPECTED_SHA" --run-id "$QUALIFICATION_RUN_ID" --run-attempt "$QUALIFICATION_RUN_ATTEMPT" --version "$VERSION" --release "$RELEASE" --contract contracts/rill-runtime.json
+          (cd release && sha256sum luci-app-cloudflare-ip*.ipk luci-app-cloudflare-ip*.apk > sha256sums.txt)
+          bash tests/release-asset-contract.sh release "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-bundle
+          path: release/
+          if-no-files-found: error
+
+  release:
+    needs: [check-qualification, collect]
+    if: needs.check-qualification.result == 'success' && needs.collect.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.check-qualification.outputs.commit }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-bundle
+          path: release/
+      - name: Guard immutable release tag before asset upload
+        env:
+          EXPECTED_SHA: ${{ needs.check-qualification.outputs.commit }}
+          QUALIFICATION_SHA: ${{ needs.check-qualification.outputs.commit }}
+          VERSION: ${{ needs.check-qualification.outputs.version }}
+          RELEASE: ${{ needs.check-qualification.outputs.release }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --force --tags origin
+          tag=$(python3 scripts/package_identity.py --field tag)
+          bash scripts/guard-release-tag.sh "$tag" "$EXPECTED_SHA"
+      - name: Publish exact qualified release
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+        with:
+          tag_name: ${{ needs.check-qualification.outputs.tag }}
+          name: ${{ needs.check-qualification.outputs.tag }}
+          prerelease: ${{ needs.check-qualification.outputs.channel != 'stable' }}
+          make_latest: ${{ needs.check-qualification.outputs.channel == 'stable' }}
+          body: |
+            Cloudflare IP ${{ needs.check-qualification.outputs.version }} (package release ${{ needs.check-qualification.outputs.release }})
+            ${{ needs.check-qualification.outputs.channel == 'stable' && 'Stable release line' || '2.0 prerelease development line' }}
+
+            # 下载说明
+
+            OpenWrt 24.10.x：
+            下载 `${{ needs.check-qualification.outputs.ipk_name }}`
+
+            OpenWrt 25.12+：
+            下载 `${{ needs.check-qualification.outputs.apk_name }}`
+
+            只安装 Cloudflare IP 主包即可使用 Native、Adaptive Measurement 和 Operational Health。
+            Rill integration is included in the main package.
+            Runtime is optional and is not included in this release.
+
+            If you need Candidate Rill Intelligence, install `rill-runtime-preview` matching your OpenWrt release and CPU architecture from [rill-openwrt-packages Releases](https://github.com/hello-yunshu/rill-openwrt-packages/releases).
+
+            Compatibility package: the deprecated `luci-app-cloudflare-ip-rill` package is for existing installations only.
+            New users do not need to download this package manually.
+
+            旧版 Rill addon 用户：本版本包含兼容迁移，直接升级主包即可。旧 `luci-app-cloudflare-ip-rill` 可以保留，也可以在升级成功后移除；新主包不再依赖旧 addon 文件。
+
+            校验：`sha256sum -c sha256sums.txt`
+
+            This release is promoted only from the exact SHA and successful automated qualification run recorded in `qualification.json`.
+
+            Public assets contain only the base Cloudflare IP IPK/APK packages, relative SHA256 checksums, and `qualification.json`. The compatibility package remains build-tested but is not a recommended public download. Generic Rill source/runtime contracts are owned by `hello-yunshu/rill-ml`; OpenWrt package distribution is owned by `hello-yunshu/rill-openwrt-packages`.
+
+            Real OpenWrt device runtime, hardware coverage, PassWall/OpenClash version matrix, and 24-hour soak remain separate evidence boundaries unless explicitly recorded in the qualification manifest.
+            ${{ needs.check-qualification.outputs.channel == 'stable' && 'This is a stable release, promoted automatically from the exact SHA and successful automated qualification run recorded in `qualification.json`.' || 'This 2.x release is part of the 2.0 prerelease development line and is not a stable/latest release.' }}
+          files: |
+            release/*.ipk
+            release/*.apk
+            release/sha256sums.txt
+            release/qualification.json
+      - name: Verify published tag identity
+        env:
+          EXPECTED_SHA: ${{ needs.check-qualification.outputs.commit }}
+          QUALIFICATION_SHA: ${{ needs.check-qualification.outputs.commit }}
+          VERSION: ${{ needs.check-qualification.outputs.version }}
+          RELEASE: ${{ needs.check-qualification.outputs.release }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --force --tags origin
+          tag=$(python3 scripts/package_identity.py --field tag)
+          test "$(git rev-parse "refs/tags/${tag}^{commit}")" = "$EXPECTED_SHA"
