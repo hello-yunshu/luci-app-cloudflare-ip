@@ -184,7 +184,7 @@ msgstr ""
 msgid "Diagnostics unavailable"
 msgstr ""
 
-msgid "Diagnostics unavailable. Check the service status, then try again."
+msgid "Could not load Rill diagnostics. Check the service status, then select Retry."
 msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:59

@@ -46,14 +46,16 @@ const source=fs.readFileSync(path.join(__dirname,'../package/luci-app-cloudflare
   observer.callback([{target:observer.target,isIntersecting:true}]);
   await new Promise(resolve=>setImmediate(resolve));
   const text=flatten(root);
+  const alert=find(observer.target,n=>n.attrs.role==='alert');
   assert.equal(diagnosticsCalls,1,'diagnostics RPC did not run after section activation');
   if(response&&response.success===true){
-   assert.ok(text.includes('ready'));assert.ok(!text.includes('Diagnostics unavailable'));
+   assert.ok(text.includes('ready'));assert.ok(!alert);
   }else{
-   assert.ok(text.includes('Diagnostics unavailable'),'failed diagnostics were displayed as an empty success snapshot');
+   assert.ok(alert,'failed diagnostics must display an alert');
+   assert.ok(flatten(alert).includes('Could not load Rill diagnostics'));
    assert.ok(!text.includes('stale-payload'),'failed response data was rendered as a valid snapshot');
-   if(response&&response.error)assert.ok(text.includes(response.error));
-   const retry=find(root,n=>n.tag==='button'&&flatten(n).includes('Retry'));
+   if(response&&response.error)assert.ok(flatten(alert).includes(response.error));
+   const retry=find(alert,n=>n.tag==='button'&&flatten(n).includes('Retry'));
    assert.ok(retry,'failed diagnostics did not provide a retry action');
    await retry.attrs.click.call(retry);
    assert.equal(diagnosticsCalls,2,'retry did not invoke the diagnostics RPC');

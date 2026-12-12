@@ -63,7 +63,7 @@ return view.extend({
 					}
 				}, _('Retry'));
 				diagnosticsContent.appendChild(E('div', { 'class': 'alert-message danger', 'role': 'alert' }, [
-					E('p', {}, _('Diagnostics unavailable. Check the service status, then try again.')),
+					E('p', {}, _('Could not load Rill diagnostics. Check the service status, then select Retry.')),
 					E('details', {}, [
 						E('summary', {}, _('Technical details')),
 						E('pre', { 'class': 'cfi-log-area cfi-log-pre' }, error ? utils.errorText(error) : (diagnostics.error || _('Unknown')))
