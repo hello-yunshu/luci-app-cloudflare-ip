@@ -1,0 +1,19 @@
+#!/bin/sh
+# Run before upgrading from a release that predates the APK commit hook.
+# A surviving old-proxy transaction may still need its old recovery code.
+set -u
+
+runtime_dir="${CFIP_RUNTIME_DIR:-/tmp/cf_ip}"
+found=0
+for txn in "$runtime_dir"/txn-*; do
+    [ -e "$txn" ] || [ -L "$txn" ] || continue
+    echo "unresolved legacy proxy transaction: $txn; resolve it with the previous package before upgrading CFI" >&2
+    found=1
+done
+
+if [ "$found" -ne 0 ]; then
+    echo "upgrade preflight failed; journals were retained and no package files were changed by this check" >&2
+    exit 1
+fi
+
+exit 0

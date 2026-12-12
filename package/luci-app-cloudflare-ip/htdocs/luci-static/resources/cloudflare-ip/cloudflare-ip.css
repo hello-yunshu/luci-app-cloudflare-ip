@@ -1,0 +1,402 @@
+/* ===== Cloudflare IP - LuCI native theme ===== */
+
+/* ===== Command Box ===== */
+.cfi-cmd-box {
+	padding: 0.8em 1em; border-radius: 6px;
+	border: 1px solid;
+	font-family: var(--font-mono); font-size: 12px;
+	overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+}
+
+/* ===== Log Areas ===== */
+.cfi-log-area {
+	width: 100%; box-sizing: border-box;
+	font-size: 12px;
+	font-family: var(--font-mono);
+	white-space: pre;
+	tab-size: 4;
+}
+.cfi-log-area.is-empty,
+.cfi-log-area.is-loading { font-style: italic; }
+.cfi-log-area.is-error { font-weight: bold; }
+.cfi-rill-diagnostics-loading { font-style: italic; }
+#view .cfi-hosts-mappings {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+/* The manual sync action is a native cbi-value row, not a replacement save bar.
+ * Only keep the long label from being clipped inside its native button. */
+#view .cfi-hosts-sync-button { white-space: normal; height: auto; }
+
+/* ===== Hosts status block and binding table =====
+ * Layout only: the three status items are ordinary info items inside one
+ * native section, and the table uses native header/row/cell classes. No theme
+ * name, colour, radius, height or shadow is set here - the theme owns skins. */
+#view .cbi-hosts-page .cfi-hosts-status-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 1em;
+	margin-block: .75em;
+}
+#view .cbi-hosts-page .cfi-hosts-status-item { min-width: 0; }
+#view .cbi-hosts-page .cfi-hosts-status-value,
+#view .cbi-hosts-page .cfi-hosts-row-meta {
+	display: flex; flex-wrap: wrap; align-items: baseline; gap: .35em .6em;
+}
+#view .cbi-hosts-page .cfi-hosts-status-key { margin-block-end: .35em; }
+#view .cbi-hosts-page .cfi-hosts-ip-list { overflow-wrap: anywhere; }
+#view .cbi-hosts-page .cfi-hosts-domain input { max-width: 100%; min-width: 0; }
+#view .cbi-hosts-page .cfi-hosts-mappings { max-height: 18rem; overflow: auto; }
+/* The empty-state row is one message, not a data cell: it must keep the full
+ * row width in both the desktop table layout and the stacked mobile layout,
+ * where the theme otherwise sizes a lone cell like a column. */
+#view .cbi-hosts-page .cfi-hosts-binding-table tr.placeholder > .td {
+	display: block; width: 100%; box-sizing: border-box;
+}
+@media (max-width: 768px) {
+	#view .cbi-hosts-page .cfi-hosts-status-grid { grid-template-columns: minmax(0, 1fr); gap: .65em; }
+	#view .cbi-hosts-page .cfi-hosts-status-item {
+		display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); gap: .5em;
+	}
+	#view .cbi-hosts-page .cfi-hosts-status-key { margin-block-end: 0; }
+}
+@media (max-width: 1024px) {
+	#view .cbi-hosts-page .cfi-hosts-binding-table .cfi-hosts-count { min-width: 8em; }
+}
+#maincontent #cfi-rill-diagnostics > h3 {
+	margin-bottom: calc(var(--spacing, .25rem) * 4);
+}
+
+/* ===== Log Pre Blocks ===== */
+.cfi-log-pre {
+	white-space: pre-wrap;
+	max-height: 12em;
+	overflow: auto;
+	margin: calc(var(--spacing, .25rem) * 4) 0;
+}
+.cfi-log-pre.cfi-log-pre-tall { max-height: 28em; }
+
+/* ===== Log Filter Row ===== */
+.cfi-log-controls {
+	display: flex; flex-wrap: wrap; align-items: center;
+	gap: calc(var(--spacing, .25rem) * 3); margin-bottom: 1em;
+}
+.cfi-log-controls .cfi-log-filter { flex: 1 1 12em; min-width: 0; }
+.cfi-log-controls .cfi-log-level { flex: 0 0 auto; }
+
+/* ===== Overview Stats ===== */
+.cfi-stats-grid {
+	display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+	gap: 1em;
+	margin-top: calc(var(--spacing, .25rem) * 4);
+	margin-bottom: calc(var(--spacing, .25rem) * 4);
+}
+/* The cards retain native CBI surfaces, while the grid owns their spacing. */
+#maincontent .cfi-stats-grid > .cfi-stat-card { margin: 0; }
+.cfi-stat-card {
+	min-width: 0;
+	text-align: center;
+}
+.cfi-stat-card .cfi-stat-value {
+	font-size: 1.8em; font-weight: bold; line-height: 1.2;
+}
+.cfi-stat-card .cfi-stat-value.green,
+.cfi-stat-card .cfi-stat-value.red,
+.cfi-stat-card .cfi-stat-value.orange { color: inherit; }
+.cfi-stat-card .cfi-stat-label {
+	margin-top: 0.3em;
+	font-size: 0.85em;
+}
+
+/* ===== Disclosure ===== */
+.cfi-collapse-body { margin-top: 0.6em; }
+.cfi-form-map .cfi-collapse-toggle { margin: 0.25em 0 0.75em; }
+
+/* ===== Clipboard Fallback ===== */
+.cfi-intel-copy {
+	display: block;
+	margin-top: var(--ys-action-gap, calc(var(--spacing, .25rem) * 3));
+}
+
+.cfi-copy-source {
+	position: fixed;
+	left: -9999px;
+	top: 0;
+	opacity: 0;
+}
+
+/* ===== 原生表格滚动容器（例外 E21） ===== */
+.cfi-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+/* 主题可能把 section 内的表格拉出容器（Vantage 用负侧边距把表格加宽，并带
+ * !important），滚动容器会把这截裁掉：首列内边距被吃掉，单元格贴着卡片左缘，
+ * 还多出一段横向滚动。容器内的表格把宽度和负边距交回容器。 */
+#maincontent .cfi-table-scroll > table.table {
+	width: 100% !important;
+	margin-left: 0 !important;
+	margin-right: 0 !important;
+}
+.cfi-table-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
+.cfi-source-status-table-wrap { margin-top: calc(var(--spacing, .25rem) * 3); }
+.cfi-inline-link { margin-block: calc(var(--spacing, .25rem) * 3) 0; }
+.cfi-runtime-summary {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: calc(var(--spacing, .25rem) * 2);
+}
+
+@media screen and (max-width: 1279px) {
+	/* Keep all plugin routes discoverable on narrow screens. The native LuCI
+	 * strip otherwise clips later tabs when a page is opened directly. */
+	#tabmenu ul.tabs { flex-wrap: wrap; overflow-x: visible; }
+}
+
+@media screen and (max-width: 700px) {
+	.cfi-table-scroll > table.table { min-width: 0; width: 100%; table-layout: fixed; box-sizing: border-box; }
+}
+/* 主题 mobile.css 给 .tr 加了 margin: 0 -3px，在滚动容器里每行右侧多出 3px
+ * 被 V8 判为裁切；容器内把负边距收回。 */
+@media screen and (max-width: 600px) {
+	.cfi-table-scroll > table.table .tr { margin: 0; }
+}
+
+/* LuCI's mobile table layout already labels each stacked data cell. Keep the
+ * source status headings available to assistive technology, but out of the
+ * visual flow where the four desktop columns are collapsed into two mobile
+ * label/value pairs. The default header cells otherwise concatenate at 320px. */
+@media screen and (max-width: 700px) {
+#maincontent .cfi-source-status-table > thead,
+#maincontent .cfi-hosts-binding-table > thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+}
+
+/* ===== 长文本折行：日志与来源错误（例外 E2/E17） ===== */
+.cfi-source-error .cfi-log-area,
+.cfi-log-area,
+#view textarea#log-area { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* 插件自有折叠标题的触摸目标（主题 summary 只有 ~23px）；
+ * diagnostics 的空态提示是手写 <details>，没有 cfi-error-details 类，这里一并覆盖 */
+.cfi-error-details > summary,
+.cfi-source-error summary,
+#view .alert-message details > summary { display: flex; align-items: center; min-height: 32px; }
+
+/* Only separate a technical-details disclosure from an immediately following
+ * action button (e.g. Retry). The spacing lives on the button so standalone
+ * disclosures and the Logs page's technical details keep their native layout. */
+#view .cfi-error-details + .cbi-button,
+#view .cfi-error-details + button {
+	margin-top: calc(var(--spacing, .25rem) * 3);
+}
+
+@media screen and (max-width: 420px) {
+	.cfi-stats-grid { grid-template-columns: 1fr; }
+}
+
+.cfi-env-table .label { white-space: nowrap; }
+/* The environment table owns the gap to the "Refresh Environment" bar that
+ * follows it. Themes disagree on a native table's bottom margin (Bootstrap
+ * keeps 1rem, Vantage drops it to 0), so the bar ended up flush with the last
+ * row. Pin the gap to the shared spacing unit instead of the theme default. */
+#maincontent .cfi-env-table { margin-bottom: calc(var(--spacing, .25rem) * 4); }
+@media screen and (max-width: 600px) {
+	.cfi-dashboard th.cfi-overview-label::after {
+		content: ':';
+		margin-right: .25em;
+	}
+}
+
+/* Shared Yunshu OpenWrt plugin footer. Keep this block identical across
+ * sibling LuCI plugins so every page shows the same version bar. */
+.ys-tool-footer {
+	--ys-footer-blue: #2f7df6;
+	--ys-footer-blue-bg: rgba(47, 125, 246, 0.12);
+	--ys-footer-blue-bg-hover: rgba(47, 125, 246, 0.18);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: .8em 1em;
+	padding: 1em 0 0;
+	color: var(--subtext-color, #666);
+	font-size: .875em;
+}
+.ys-tool-footer-brand,
+.ys-tool-footer-links {
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: .35em;
+}
+.ys-tool-footer-brand { flex-wrap: wrap; }
+/* Keep a 32px link target while drawing its background close to the text. */
+.ys-tool-footer-links {
+	flex: 0 0 auto;
+	white-space: nowrap;
+	gap: calc(var(--spacing, .25rem) * 2);
+}
+.ys-tool-footer-mark {
+	display: inline-flex;
+	align-items: center;
+	box-sizing: border-box;
+	min-height: 1.5rem;
+	padding: .18em .5em;
+	border-radius: 4px;
+	background-color: var(--ys-footer-blue-bg);
+	background: color-mix(in srgb, var(--ys-footer-blue) 12%, transparent);
+	color: var(--ys-footer-blue);
+	font-size: .86em;
+	font-weight: 700;
+	line-height: 1.6;
+}
+.ys-tool-footer-title { color: inherit; font-weight: 600; }
+.ys-tool-footer-separator {
+	margin: 0 .15em;
+	color: color-mix(in srgb, var(--subtext-color, #666) 65%, transparent);
+}
+.ys-tool-footer-version { color: inherit; }
+.ys-tool-footer-link,
+.ys-tool-footer a.ys-tool-footer-link {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	gap: .35em;
+	min-height: 2rem;
+	box-sizing: border-box;
+	padding: .18em .5em;
+	border: 0;
+	border-radius: 4px;
+	position: relative;
+	isolation: isolate;
+	background: transparent;
+	color: var(--ys-footer-blue);
+	font-size: .86em;
+	font-weight: 700;
+	line-height: 1.6;
+	text-decoration: none;
+}
+.ys-tool-footer-link::before,
+.ys-tool-footer a.ys-tool-footer-link::before {
+	position: absolute;
+	inset: .25rem 0;
+	border-radius: inherit;
+	background-color: var(--ys-footer-blue-bg);
+	background: color-mix(in srgb, var(--ys-footer-blue) 12%, transparent);
+	content: "";
+	z-index: -1;
+	pointer-events: none;
+}
+.ys-tool-footer-link:hover,
+.ys-tool-footer a.ys-tool-footer-link:hover {
+	text-decoration: none;
+}
+.ys-tool-footer-link:hover::before,
+.ys-tool-footer a.ys-tool-footer-link:hover::before {
+	background-color: var(--ys-footer-blue-bg-hover);
+	background: color-mix(in srgb, var(--ys-footer-blue) 18%, transparent);
+}
+.ys-tool-footer-link-icon {
+	width: 1em;
+	height: 1em;
+	max-width: 1em;
+	max-height: 1em;
+	display: inline-block;
+	flex: 0 0 auto;
+	vertical-align: -.125em;
+}
+
+@media (max-width: 600px) {
+	.ys-tool-footer { gap: .5em; }
+	.ys-tool-footer-title,
+	.ys-tool-footer-title-separator,
+	.ys-tool-footer-project-link,
+	.ys-tool-footer-project-separator { display: none; }
+	.ys-tool-footer-links { flex-wrap: wrap; white-space: normal; }
+}
+
+/* Plugin-owned action groups use the active theme's spacing scale. Native
+ * .cbi-page-actions remain entirely controlled by the active LuCI theme. */
+#maincontent { --ys-action-gap: calc(var(--spacing, .25rem) * 3); }
+.ys-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ys-action-gap);
+}
+#maincontent .ys-actions { gap: var(--ys-action-gap); }
+.ys-actions > .cbi-button,
+.ys-actions > button,
+.ys-actions > select,
+.ys-actions > input { margin: 0; }
+
+/* Keep service controls apart from the following information section. On
+ * compact themes the native CBI section margin can be zero; use the theme's
+ * spacing scale and trim one unit so the status block's visible lower gap
+ * stays close to its upper gap without changing native section surfaces. */
+#maincontent .cfi-overview-control-section {
+	margin-top: calc(var(--spacing, .25rem) * 3);
+	margin-bottom: calc(var(--spacing, .25rem) * 4);
+}
+#maincontent .cfi-overview-control-section > h3 { margin-top: 0; }
+
+/* Shared table contract: every table on the page shares one first-column
+ * basis (minimum width + alignment) instead of content-driven widths. */
+.table > thead > tr > :first-child,
+.table > tbody > tr > :first-child,
+.table > tr > :first-child {
+	vertical-align: middle;
+}
+@media screen and (min-width: 48rem) {
+	.table > thead > tr > :first-child,
+	.table > tbody > tr > :first-child,
+	.table > tr > :first-child {
+		width: 1%;
+		min-width: 9rem;
+		text-align: left;
+	}
+}
+
+/* Native multiple-select caps the closed preview at three chips and clips
+ * longer labels without an ellipsis. When the selection cannot be shown in
+ * full, replace both the closed chips and the open-state clone strip with a
+ * single count line; the complete checked list is still one click away in
+ * the dropdown panel itself. Scope is the picker element itself because the
+ * sources map does not carry the `.cfi-form-map` class. */
+.cfi-source-picker > .cfi-sel-summary {
+	display: none;
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	align-items: center;
+	/* Same box metrics as a native chip, so folding never changes the
+	 * control's height. */
+	padding-inline: calc(var(--spacing, .25rem) * 2);
+	padding-block: calc(var(--spacing, .25rem) * 1.5);
+}
+.cbi-dropdown.cfi-source-picker[multiple][data-cfi-fold] > ul:not(.dropdown),
+.cbi-dropdown.cfi-source-picker[multiple][data-cfi-fold] > ul.preview,
+.cbi-dropdown.cfi-source-picker[multiple][data-cfi-fold] > .more {
+	display: none !important;
+}
+.cfi-source-picker[data-cfi-fold] > .cfi-sel-summary {
+	display: flex;
+}
+
+/* The update verdict label and its "checked at" time are two adjacent inline
+ * spans. Give the time a little native-scaled breathing room so the label chip
+ * never touches the timestamp on narrow screens. */
+.cfi-check-time {
+	margin-left: calc(var(--spacing, .25rem) * 2);
+}

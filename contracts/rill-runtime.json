@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 3,
+  "policy": {
+    "major": 1,
+    "track": "latest-qualified-stable"
+  },
+  "resolved": {
+    "version": "1.5.6",
+    "tag": "stable-main-50175cd",
+    "upstreamCommit": "50175cd54fce3a8b1cac77ec851dc468719181e8",
+    "sourceType": "immutable-git-commit"
+  },
+  "openwrtPackage": {
+    "repository": "hello-yunshu/rill-openwrt-packages",
+    "commit": "78ba109e9a5a2f4db55d02b62ead5fa93038aeae",
+    "package": "rill-runtime",
+    "packageVersion": "1.5.6",
+    "packageRelease": 11,
+    "channel": "stable",
+    "binary": "/usr/bin/rill-runtime"
+  },
+  "qualification": {
+    "required": true,
+    "workflow": "qualify.yml",
+    "manifestSchemaVersion": 4,
+    "status": "PASS",
+    "runId": 45984125953,
+    "runAttempt": 1,
+    "manifestSha256": "59b02e1a2cdc5fcbf949a7ddd371cf8db06861f9f9762c1aff76e54d195781b9"
+  },
+  "packageMigration": {
+    "legacyVersion": "2.6.0-r2",
+    "sourceTag": "v2.6.0-2",
+    "sourceSHA": "652476bd3cdc410bc16e3a47ee96b685c84acbbb"
+  },
+  "legacyRuntime": {
+    "package": "rill-runtime-preview",
+    "channel": "legacy-preview",
+    "migration": "explicit-uninstall-required"
+  }
+}

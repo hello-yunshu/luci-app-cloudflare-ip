@@ -1,0 +1,21 @@
+{
+	"luci-app-cloudflare-ip": {
+		"description": "Grant access to Cloudflare IP optimization",
+		"read": {
+			"ubus": {
+				"cf_ip": [ "status", "validate-config", "check-env", "speedtest-status", "version", "read-log", "ip-history", "source-status", "source-registry", "publisher-status", "hosts-status" ],
+				"rill-runtime-manager": [ "status" ]
+			},
+			"uci": [ "cf_ip" ],
+				"file": [ "/etc/cf_ip/*", "/tmp/cf_ip/*" ]
+		},
+		"write": {
+			"ubus": {
+				"cf_ip": [ "run", "clear-log", "refresh-env", "self-update", "download-cfst", "source-refresh", "adaptive-status", "rill-self-check", "rill-diagnostics", "start", "stop", "restart", "hosts-sync", "hosts-enable", "hosts-configure", "rill-reset" ],
+				"rill-runtime-manager": [ "refresh", "install", "repair", "update", "uninstall" ],
+				"luci": [ "setInitAction" ]
+			},
+			"uci": [ "cf_ip" ]
+		}
+	}
+}
