@@ -1,6 +1,6 @@
 # 让代理节点使用优选 IP
 
-适用于新版 Hosts 开发包。请先完成[第一次测速](Getting-Started)，并保留一个已经能正常连接的节点。本例只适用于**原节点本身就通过 Cloudflare 接入**，并且能用优选 IP 到达同一项服务的情况。如果你只想查看测速结果，做到[第一次测速](Getting-Started)就可以了。
+适用于 3.0.0 Hosts Only（含 `3.0.0-r2`）。请先完成[第一次测速](Getting-Started)，并保留一个已经能正常连接的节点。本例只适用于**原节点本身就通过 Cloudflare 接入**，并且能用优选 IP 到达同一项服务的情况。2.x 及更早的 PassWall/OpenClash 自动节点写入教程只适用于对应历史版本；CFI 3.x 不会自动修改这些客户端。
 
 ## 先看懂它怎么生效
 
@@ -50,7 +50,7 @@ CFI 测速并验证 → 将优选 IP 写入本地域名表
 
 ### HomeProxy 示例
 
-在节点页面复制原节点，把测试副本的**地址**改成 `cf-a.home.arpa`，TLS 服务器名称沿用原值。先检查你用的版本是否支持让**该节点**通过能读取路由器 Hosts 的方式查询地址，再选择测试副本并发起新连接。如果界面无法指定节点的查询方式，而且测试时无法解析别名，切回原节点。开发版 CFI 写入这条映射后，HomeProxy 仍需要自己的核心读取它。 [HomeProxy 与 sing-box 技术说明](#6-homeproxy-与其他-sing-box-客户端)
+在节点页面复制原节点，把测试副本的**地址**改成 `cf-a.home.arpa`，TLS 服务器名称沿用原值。先检查你用的版本是否支持让**该节点**通过能读取路由器 Hosts 的方式查询地址，再选择测试副本并发起新连接。如果界面无法指定节点的查询方式，而且测试时无法解析别名，切回原节点。3.x CFI 写入这条映射后，HomeProxy 仍需要自己的核心读取它。 [HomeProxy 与 sing-box 技术说明](#6-homeproxy-与其他-sing-box-客户端)
 
 ## 怎么看成功了没有
 
@@ -112,7 +112,7 @@ done
 
 输出用于识别 `--no-hosts`、`--addn-hosts`、配置文件和 ujail 包装。不要直接向不明 PID 发送信号，也不要重启整个路由器。
 
-CFI 当前实现只自动识别并重载满足条件的单个本机 dnsmasq：排除 `--no-hosts`，检查可读配置中的 `no-hosts`，然后向真实 dnsmasq 进程发送 `SIGHUP`。它不接管 MosDNS、OpenClash 或其他 DNS 缓存。
+CFI 3.0.0-r2 在唯一受管的 OpenWrt dnsmasq `conf-dir` 中使用独立 drop-in 和目录 Hosts 投影，以规避 ujail 对 `/etc/hosts` 的旧 inode 绑定。首次启用可能需要一次 dnsmasq 重启；日常更新向真实 dnsmasq 进程发送 `SIGHUP`，不重启 OpenClash。它不接管 MosDNS、OpenClash 或其他 DNS 缓存，也不保证多个 dnsmasq 实例或非标准配置可被自动管理。详见 [Hosts 与 DNS](Hosts-and-DNS#61-openwrt-2512-ujail-与-etchosts-旧-inode)。
 
 CFI 的“本地 DNS 抽样通过”也有范围：依赖 `/etc/resolv.conf` 首选服务器为回环地址、`nslookup` 可用等条件；默认最多抽样 8 个有实际映射的域名，并分别比较存在的 A/AAAA 期望。它不是每个域名、每个客户端、每个代理核心的全量验证。旧映射的抽样结果会在映射变化后失效。
 

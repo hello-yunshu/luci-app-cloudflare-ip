@@ -253,7 +253,15 @@ return view.extend({
 				])
 			]);
 
-		var running = data.running || false;
+		var activeRun = data.active_run === true || data.jobRunning === true;
+		var scheduleState = data.scheduleState || 'unknown';
+		var scheduleKnown = [ 'scheduled', 'missing', 'invalid', 'disabled' ].indexOf(scheduleState) >= 0;
+		var scheduleAttention = scheduleState === 'missing' || scheduleState === 'invalid' || data.schedulingHealthy === false;
+		var scheduleUnknown = !scheduleKnown;
+		// data.running is the legacy UCI-enabled mirror, not proof of a live
+		// task or cron. Unknown schedule state therefore offers Start (which
+		// repairs/validates scheduling) instead of hiding it as running.
+		var running = activeRun || scheduleState === 'scheduled';
 		var lastRun = data.last_run ? utils.formatTimestamp(data.last_run) : '-';
 		var lastResult = data.last_result || '-';
 		var ipType = data.ip_type || uci.get('cf_ip', 'main', 'ip_type') || '-';
@@ -272,7 +280,7 @@ return view.extend({
 
 		container.appendChild(E('h2', { 'name': 'content' }, _('Overview')));
 
-		var isRunningTest = data.active_run === true || data.jobRunning === true;
+		var isRunningTest = activeRun;
 		var banner = E('div', {
 			'class': 'cbi-section alert-message ' + (isRunningTest || running ? 'success' : 'warning'),
 			'role': 'status',
@@ -280,13 +288,74 @@ return view.extend({
 			'aria-atomic': 'true'
 		});
 		banner.appendChild(E('h3', {},
-			isRunningTest ? _('Speed Test Running') : (running ? _('Service Enabled') : _('Service Stopped'))));
+			isRunningTest ? _('Speed Test Running') :
+			(scheduleAttention ? _('Schedule Needs Attention') :
+			(scheduleUnknown ? _('Service Status Unknown') :
+			(running ? _('Service Enabled') : _('Service Stopped'))))));
 		banner.appendChild(E('p', {}, isRunningTest ?
 			_('Cloudflare IP speed test is in progress. Please wait.') :
+			(scheduleAttention ?
+				E('span', {}, [
+					_('CFI is enabled in UCI, but the managed cron entry is missing or the current runtime configuration did not pass read-only validation. Open Settings to check the schedule, verification domains and Rill/runtime settings, then restart the service. The previous run history remains unchanged.'),
+					data.configError ? E('code', {}, ' ' + data.configError) : ''
+				]) :
+			(scheduleUnknown ?
+				_('The current UCI and cron schedule could not be read reliably. CFI does not infer that scheduling is healthy or stopped from stale status alone. Check Settings and the system log before starting or stopping the service.') :
 			(running ?
-				_('Cloudflare IP optimization service is enabled and scheduled.') :
-				_('Cloudflare IP optimization service is not running. Click Start to begin.'))));
+				_('Cloudflare IP optimization is enabled and its managed schedule is present. The next run follows the configured cron schedule.') :
+				_('Cloudflare IP automatic optimization is disabled. Existing Hosts mappings are not removed merely by stopping the schedule; disable Hosts explicitly to remove them.'))))));
 		container.appendChild(banner);
+
+		if (data.migration && data.migration.visible) {
+			var migration = data.migration;
+			var migrationSection = E('div', { 'class': 'cbi-section alert-message warning', 'role': 'status' });
+			migrationSection.appendChild(E('h3', {}, _('Upgrade migration needs confirmation')));
+			migrationSection.appendChild(E('p', {}, migration.reason === 'validation_domains_required'
+				? _('Automatic optimization was paused because no real verification domain could be migrated. CFI 3.x validates candidates against your own target domains; it no longer reads a selected proxy section automatically.')
+				: _('Automatic optimization was paused after the legacy proxy-client mode was retired. This is intentional: CFI 3.x does not rewrite OpenClash, Mihomo or other proxy node settings. Check the migrated verification domains and Hosts aliases, then explicitly enable scheduling. Third-party proxy configuration was not changed.')));
+			if (migration.targetsCarried === true)
+				migrationSection.appendChild(E('p', {}, _('Verification domains were carried forward from the legacy CFI proxy section. Review them before resuming.')));
+			if (migration.backup)
+				migrationSection.appendChild(E('p', {}, _('Pre-upgrade configuration backup: %s').format(migration.backup)));
+			migrationSection.appendChild(E('div', { 'class': 'ys-actions' }, [
+				E('a', { 'class': 'cbi-button', 'href': L.url('admin/services/cf_ip/settings') }, _('Review verification domains')),
+				E('a', { 'class': 'cbi-button', 'href': L.url('admin/services/cf_ip/hosts') }, _('Review Hosts aliases')),
+				E('button', {
+					'class': 'cbi-button cbi-button-apply',
+					'click': function(ev) {
+						if (!window.confirm(_('Resume automatic optimization only after the verification domains and Hosts aliases are correct. CFI will not modify proxy-client settings. Continue?')))
+							return;
+						var btn = ev.currentTarget;
+						utils.setBusy(btn, _('Starting...'));
+						return callServiceStart().then(utils.requireSuccess).then(function() {
+							ui.addNotification(null, E('p', _('Service start validated. Migration notice cleared.')), 'info');
+							return waitReadyAndReload();
+						}).catch(function(err) {
+							utils.noticeError(_('Unable to resume service.'), _('The paused state was retained. Fix the reported configuration problem and try again.'), err);
+							utils.resetBusy(btn);
+						});
+					}
+				}, _('Confirm and resume'))
+			]));
+			container.appendChild(migrationSection);
+		}
+
+		if (data.hostsHealth) {
+			var h = data.hostsHealth;
+			var dnsLabel = h.dnsState === 'verified' ? _('Current mapping sample verified')
+				: h.dnsState === 'mismatch' ? _('Current DNS mismatch')
+				: h.dnsState === 'failed' ? _('Current DNS reload failed') : _('Current DNS not verified');
+			var healthSection = E('div', { 'class': 'cbi-section' }, [
+				E('h3', {}, _('Current Hosts & DNS Health')),
+				E('p', {}, [
+					E('span', { 'class': 'label ' + (h.dnsState === 'verified' ? 'success' : (h.dnsState === 'mismatch' || h.dnsState === 'failed' ? 'warning' : '')) }, dnsLabel),
+					' ',
+					E('a', { 'href': L.url('admin/services/cf_ip/hosts') }, _('Open Hosts diagnostics'))
+				]),
+				E('p', { 'class': 'cbi-value-description' }, _('This describes the mapping currently in the Hosts file. The Last Result below remains the most recent speed-test/publication run, including historical warnings; a later manual synchronization does not rewrite that run result.'))
+			]);
+			container.appendChild(healthSection);
+		}
 
 		if (isRunningTest) {
 			// Auto-refresh status while speedtest is running; user can click the Running button or Last Result badge to view the log
@@ -381,35 +450,34 @@ return view.extend({
 			}
 		}, '\u21BB ' + _('Restart')));
 
-		if (running) {
-			/* Speedtest button: shows "Running..." when test is active, click to view log */
-			var speedtestBtn = E('button', {
-				'class': 'cbi-button cbi-button-apply',
-				'click': function() {
-					if (isRunningTest) {
-						showSpeedtestModal();
-						return;
-					}
-					var btn = this;
-					utils.setBusy(btn, '\u23F3 ' + _('Running...'));
-					isRunningTest = true;
-					// Trigger speedtest in background (non-blocking RPC)
-					return callRun().then(function(result) {
-						return utils.waitForRunStatus(utils.callStatus, result, {
-							isActive: function() { return container.isConnected; }
-						});
-					}).then(function() {
-						if (container.isConnected) utils.reloadSoon(300, function() { return container.isConnected; });
-					}).catch(function(e) {
-						if (container.isConnected && e.code !== 'ServiceReadyCancelled')
-							utils.noticeError(_('Unable to confirm speed test status.'), _('Check the service status and logs before starting another run.'), e);
-						isRunningTest = false;
-						utils.resetBusy(btn);
-					});
+		/* Manual --run is independent of the managed schedule. Keep its entry
+		 * visible even when automatic optimization is stopped or needs repair. */
+		var speedtestBtn = E('button', {
+			'class': 'cbi-button cbi-button-apply',
+			'click': function() {
+				if (isRunningTest) {
+					showSpeedtestModal();
+					return;
 				}
-			}, isRunningTest ? '\u23F3 ' + _('Running...') : '\u26A1 ' + _('Run Speed Test'));
-			btnGroup.appendChild(speedtestBtn);
-		}
+				var btn = this;
+				utils.setBusy(btn, '\u23F3 ' + _('Running...'));
+				isRunningTest = true;
+				// Trigger speedtest in background (non-blocking RPC)
+				return callRun().then(function(result) {
+					return utils.waitForRunStatus(utils.callStatus, result, {
+						isActive: function() { return container.isConnected; }
+					});
+				}).then(function() {
+					if (container.isConnected) utils.reloadSoon(300, function() { return container.isConnected; });
+				}).catch(function(e) {
+					if (container.isConnected && e.code !== 'ServiceReadyCancelled')
+						utils.noticeError(_('Unable to confirm speed test status.'), _('Check the service status and logs before starting another run.'), e);
+					isRunningTest = false;
+					utils.resetBusy(btn);
+				});
+			}
+		}, isRunningTest ? '\u23F3 ' + _('Running...') : '\u26A1 ' + _('Run Speed Test'));
+		btnGroup.appendChild(speedtestBtn);
 
 		controlSection.appendChild(btnGroup);
 
@@ -516,6 +584,14 @@ return view.extend({
 		envSection.appendChild(E('h3', {}, _('Environment Detection')));
 
 		var envTable = buildEnvironmentTable(environment, data.cfst_version);
+
+		if (data.measurementPath && data.measurementPath.state === 'suspected') {
+			envSection.appendChild(E('p', { 'class': 'alert-message warning' },
+				_('Measurement path warning: a previous probe or read-only firewall inventory suggested transparent proxy/DNAT intervention. Direct-network quality is not proven. CFI does not stop proxy clients or change firewall rules; inspect your routing and proxy configuration manually before treating results as direct-ISP measurements.')));
+		} else {
+			envSection.appendChild(E('p', { 'class': 'cbi-value-description' },
+				_('HTTPS candidate probes strip inherited proxy variables and use curl --noproxy. That does not exclude transparent DNAT/TUN routing or prove the CFST path is direct; no proxy-path warning is not proof of a direct path.')));
+		}
 
 		envSection.appendChild(envTable);
 

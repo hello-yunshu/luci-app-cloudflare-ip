@@ -2,17 +2,17 @@
 
 [简体中文首页](Home)
 
-> **Release status:** the latest formal release is `v2.7.2-4` (2026-12-09) and may still use the legacy proxy-node update model. The **Hosts Only development documentation** describes `codex/hosts-only-safety-fixes` at baseline `2ca8252` and later source changes. It is **not yet a new formal release**. Check the actual package and LuCI interface before following development instructions.
+> **Release status:** the 3.0.0 line is **Hosts Only**. This documentation covers current 3.x source and the `3.0.0-r2` fixes; check the Release and qualification pages for actual publication/validation status. `v2.7.2-4` and earlier proxy-node guides are historical and do not describe 3.x behavior.
 
 CFI benchmarks Cloudflare IPs on OpenWrt and verifies them against real HTTPS targets. It can map the leading addresses of one shared ranked pool to names in the local Hosts file, or publish results independently over LAN. It is not a proxy, DNS server, load balancer, or speed guarantee.
 
 ## Read in English
 
-- [Installation and quick start](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/README.en.md) — repository guide and package formats.
-- [Configuration reference](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/REFERENCE.md) — technical reference, currently Chinese.
-- [Runtime compatibility](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/RUNTIME_COMPATIBILITY.md) — Stable Rill Runtime and legacy Preview conflicts.
-- [LAN result protocol](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/LAN_RESULT_PROTOCOL.md).
-- [Rollback and recovery](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/ROLLBACK_AND_RECOVERY.md) — includes independent first-old-APK preflight.
+- [Installation and quick start](../../README.en.md) — repository guide and package formats.
+- [Configuration reference](REFERENCE.md) — technical reference, currently Chinese.
+- [Runtime compatibility](RUNTIME_COMPATIBILITY.md) — Stable Rill Runtime and legacy Preview conflicts.
+- [LAN result protocol](LAN_RESULT_PROTOCOL.md).
+- [Rollback and recovery](ROLLBACK_AND_RECOVERY.md) — includes independent first-old-APK preflight.
 
 ## Full Chinese user guide
 

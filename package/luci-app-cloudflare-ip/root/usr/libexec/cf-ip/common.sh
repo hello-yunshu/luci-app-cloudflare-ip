@@ -85,6 +85,32 @@ cfip_bool() {
     case "${1:-}" in 1|on|true|yes|enabled) printf true ;; *) printf false ;; esac
 }
 
+# Single schedule parser shared by migration and the CLI. Prints the cron
+# expression; returns non-zero without substituting a default for bad input.
+cfip_schedule_expression() {
+    local interval="${1:-}" custom="${2:-}" value minutes hours
+    [[ "$interval" == custom ]] && interval="$custom"
+    [[ -n "$interval" ]] || return 1
+    case "$interval" in
+        15m) printf '*/15 * * * *\n'; return 0 ;;
+        30m) printf '*/30 * * * *\n'; return 0 ;;
+        1h) printf '0 * * * *\n'; return 0 ;;
+        6h) printf '0 */6 * * *\n'; return 0 ;;
+    esac
+    if [[ "$interval" =~ ^([1-9][0-9]*)m$ ]]; then
+        minutes="${BASH_REMATCH[1]}"
+        ((minutes <= 60 && 60 % minutes == 0)) || return 1
+        printf '*/%s * * * *\n' "$minutes"; return 0
+    fi
+    if [[ "$interval" =~ ^([1-9][0-9]*)h$ ]]; then
+        hours="${BASH_REMATCH[1]}"
+        ((hours <= 24 && 24 % hours == 0)) || return 1
+        printf '0 */%s * * *\n' "$hours"; return 0
+    fi
+    cfip_valid_cron "$interval" || return 1
+    printf '%s\n' "$interval"
+}
+
 # UCI list rendering differs across implementations: `uci get` may return a
 # newline-separated list while `uci show` wraps each item in single quotes.
 # Normalize both before the source engine matches registry ids.

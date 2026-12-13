@@ -1,6 +1,6 @@
 # 原生模式、复用旧 IP 与智能优选
 
-> 适用：开发分支 `codex/hosts-only-safety-fixes`（基线 `2ca8252`，后续源码可能继续变化）。最新正式版本 `v2.7.2-4` 可能仍是旧代理模式，功能、版本和阈值以实际安装包为准。
+> 适用：3.0.0 Hosts Only；`3.0.0-r2` 及以后包含本轮修复。功能、版本和阈值以实际安装包为准；v2.x 历史说明只适用于对应旧版本。
 
 这四者不是四个必须同时开启的“加速器”：
 
@@ -52,7 +52,7 @@ Hosts/DNS/LAN 发布警告本身不会使可信候选变成“网络质量失败
 - **`rill-runtime` 正式版包**：独立可选的统一运行环境，CFI 与其他共享消费者使用同一路径和 channel 标记。
 - **`rill-runtime-preview` 旧包**：可能被报告为 `legacy-preview` 迁移冲突。CFI 不会自动卸载它；与其他消费者确认后，需要管理员明确移除，再安装正式版。
 
-当前分支的兼容矩阵要求 **正式版渠道**，最低版本见随包 `rill-runtime-compat.json`，本基线为 **1.5.6**。不要只凭“版本号较新”判断兼容，也不要把旧预览版包当成正式版。具体下载源、OpenWrt 版本和 CPU 架构以 [Rill 运行环境 Releases](https://github.com/hello-yunshu/rill-openwrt-packages/releases) 与 [运行时兼容文档](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/RUNTIME_COMPATIBILITY.md) 为准。
+当前分支的兼容矩阵要求 **正式版渠道**，最低版本见随包 `rill-runtime-compat.json`，本基线为 **1.5.6**。不要只凭“版本号较新”判断兼容，也不要把旧预览版包当成正式版。具体下载源、OpenWrt 版本和 CPU 架构以 [Rill 运行环境 Releases](https://github.com/hello-yunshu/rill-openwrt-packages/releases) 与 [运行时兼容文档](RUNTIME_COMPATIBILITY.md) 为准。
 
 正式版包仍可能使用名为 `preview-serve` / `org.rill.preview.*` 的**协议表面**。`packageChannel=stable` 与 `protocolChannel=preview` 不矛盾；不要把协议字段误判为安装了预览版软件包。
 

@@ -64,58 +64,48 @@ return view.extend({
 		o.placeholder = '6h';
 		o.depends('cron_interval', 'custom');
 
-		// The real verification targets are an independent setting: every
-		// candidate is probed against exactly these hosts over HTTPS. They are
-		// never derived from a proxy package, and the Hosts aliases below are a
-		// separate list of local names.
+		s = m.section(form.TypedSection, 'service', _('Speed Test'));
+		s.anonymous = true;
+
 		o = s.option(form.DynamicList, 'validation_domains', _('Verification Domains'),
 			_('Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. This is not a Hosts alias or proxy server name. Without at least one entry no candidate can be qualified and no new trusted result is published.'));
 		o.placeholder = 'www.cloudflare.com';
 		o.rmempty = false;
-		o.validate = function(section_id, value) {
+		function validateDomain(value) {
 			var domain = String(value == null ? '' : value).trim().toLowerCase().replace(/\.$/, '');
 			if (!domain)
-				return _('Enter at least one verification domain.');
+				return _('Enter a valid DNS hostname.');
 			if (domain.indexOf('://') !== -1 || domain.indexOf('/') !== -1)
 				return _('Enter a hostname only, without a scheme or path.');
 			if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/.test(domain))
 				return _('Enter a valid DNS hostname.');
 			return true;
+		}
+
+		function validateDomains(values) {
+			var domains = L.toArray(values);
+			if (!domains.length)
+				return _('Enter at least one verification domain.');
+			for (var i = 0; i < domains.length; i++) {
+				var result = validateDomain(domains[i]);
+				if (result !== true)
+					return result;
+			}
+			return true;
+		}
+
+		// DynamicList validates its empty add box separately from saved items.
+		o.validate = function(section_id, value) {
+			if (Array.isArray(value))
+				return validateDomains(value);
+			return value == null || value === '' ? true : validateDomain(value);
 		};
-
-		s = m.section(form.TypedSection, 'hosts', _('Hosts'));
-		s.anonymous = true;
-
-		o = s.option(form.Flag, 'enabled', _('Enable Hosts Domain Optimization'),
-			_('Apply the shared optimized result to the domains on the Hosts page. Turning this off does not stop candidate optimization or LAN publishing.'));
-		o.default = '0';
-		o.rmempty = false;
-		o.write = function(section_id, value) {
-			if (value !== hostsEnabledInitial) desiredHostsEnabled = value;
-			return Promise.resolve();
+		o.parse = function(section_id) {
+			var result = validateDomains(this.formvalue(section_id));
+			if (result !== true)
+				return Promise.reject(new TypeError(result));
+			return form.DynamicList.prototype.parse.call(this, section_id);
 		};
-
-		s = m.section(form.TypedSection, 'lan', _('LAN Result Publisher'),
-			_('Optional read-only result endpoint for other LAN tools. CFI does not need it to update the Hosts file.'));
-		s.anonymous = true;
-
-		o = s.option(form.Flag, 'enabled', _('Enable LAN Publisher'));
-		o.default = '0';
-		o.rmempty = false;
-
-		o = s.option(form.Value, 'bind_address', _('Bind IPv4'),
-			_('Leave empty to use the current LAN IPv4 automatically. Public or 0.0.0.0 bindings are refused.'));
-		o.placeholder = _('LAN auto-detect');
-
-		o = s.option(form.Value, 'port', _('HTTP Port'));
-		o.datatype = 'range(1024,65535)';
-		o.default = '12345';
-
-		o = s.option(form.DummyValue, '_paths', _('Published Paths'));
-		o.cfgvalue = function() { return '/ip.txt · /best-ipv4.txt · /best-ipv6.txt · /result.json'; };
-
-		s = m.section(form.TypedSection, 'service', _('Speed Test'));
-		s.anonymous = true;
 
 		o = s.option(form.ListValue, 'speedtest_protocol', _('Speed Test Protocol'),
 			_('HTTPing supports data center filtering; TCPing does not.'));
@@ -181,6 +171,37 @@ return view.extend({
 		o.datatype = 'range(1,9999)';
 		o.placeholder = '200';
 		o.rmempty = true;
+
+		s = m.section(form.TypedSection, 'hosts', _('Hosts mappings'));
+		s.anonymous = true;
+
+		o = s.option(form.Flag, 'enabled', _('Enable Hosts Domain Optimization'),
+			_('Apply the shared optimized result to the domains on the Hosts page. Turning this off does not stop candidate optimization or LAN publishing.'));
+		o.default = '0';
+		o.rmempty = false;
+		o.write = function(section_id, value) {
+			if (value !== hostsEnabledInitial) desiredHostsEnabled = value;
+			return Promise.resolve();
+		};
+
+		s = m.section(form.TypedSection, 'lan', _('LAN Result Publisher'),
+			_('Optional read-only result endpoint for other LAN tools. CFI does not need it to update the Hosts file.'));
+		s.anonymous = true;
+
+		o = s.option(form.Flag, 'enabled', _('Enable LAN Publisher'));
+		o.default = '0';
+		o.rmempty = false;
+
+		o = s.option(form.Value, 'bind_address', _('Bind IPv4'),
+			_('Leave empty to use the current LAN IPv4 automatically. Public or 0.0.0.0 bindings are refused.'));
+		o.placeholder = _('LAN auto-detect');
+
+		o = s.option(form.Value, 'port', _('HTTP Port'));
+		o.datatype = 'range(1024,65535)';
+		o.default = '12345';
+
+		o = s.option(form.DummyValue, '_paths', _('Published Paths'));
+		o.cfgvalue = function() { return '/ip.txt · /best-ipv4.txt · /best-ipv6.txt · /result.json'; };
 
 		s = m.section(form.TypedSection, 'service', _('File Handling'));
 		s.anonymous = true;

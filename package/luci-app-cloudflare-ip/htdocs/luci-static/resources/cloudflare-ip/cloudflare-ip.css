@@ -44,8 +44,20 @@
 	display: flex; flex-wrap: wrap; align-items: baseline; gap: .35em .6em;
 }
 #view .cbi-hosts-page .cfi-hosts-status-key { margin-block-end: .35em; }
-#view .cbi-hosts-page .cfi-hosts-ip-list { overflow-wrap: anywhere; }
-#view .cbi-hosts-page .cfi-hosts-domain input { max-width: 100%; min-width: 0; }
+#view .cbi-hosts-page .cfi-hosts-domain input { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+#view .cbi-hosts-page .cfi-hosts-mapped { overflow-wrap: anywhere; }
+#view .cbi-hosts-page .cfi-hosts-row-meta + .cfi-hosts-ip-list {
+	margin-block-start: calc(var(--spacing, .25rem) * 2);
+}
+#view .cbi-hosts-page .cfi-hosts-ip-list {
+	font-family: monospace;
+	line-height: 1.5;
+}
+#view .cbi-hosts-page details > summary {
+	padding-block: var(--spacing, .25rem);
+	overflow-wrap: anywhere;
+}
+#view .cbi-hosts-page .cfi-hosts-sync-button { max-width: 100%; overflow-wrap: anywhere; }
 #view .cbi-hosts-page .cfi-hosts-mappings { max-height: 18rem; overflow: auto; }
 /* The empty-state row is one message, not a data cell: it must keep the full
  * row width in both the desktop table layout and the stacked mobile layout,

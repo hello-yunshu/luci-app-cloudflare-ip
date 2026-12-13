@@ -4,11 +4,11 @@
 
 CFI is a Cloudflare IP optimization app for OpenWrt LuCI. It collects candidates, benchmarks them, verifies reachability through **real HTTPS validation targets**, and produces one shared ranked result. You can optionally map the first N addresses to selected domain names in the local Hosts file or publish the result independently to other LAN tools.
 
-CFI is **not a proxy, DNS server, or guarantee of faster networking**. The current development branch no longer rewrites node settings in OpenClash, Mihomo, PassWall, PassWall2, or HomeProxy, and does not reconfigure their resolver chains or MosDNS. Whether a proxy client uses a Hosts entry depends on its own name-resolution path.
+CFI is **not a proxy, DNS server, or guarantee of faster networking**. The current 3.0.0 line no longer rewrites node settings in OpenClash, Mihomo, PassWall, PassWall2, or HomeProxy, and does not reconfigure their resolver chains or MosDNS. Whether a proxy client uses a Hosts entry depends on its own name-resolution path.
 
 [Releases](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) · [Wiki](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki) · [Configuration reference](docs/REFERENCE.md)
 
-> **Version status:** the latest formal release is `v2.7.2-4` (2026-12-09), which may still use the legacy proxy-node update model. Pages labelled **development / Hosts Only** here and in the Wiki describe `codex/hosts-only-safety-fixes` and **are not a new formal release**. Follow the actual installed package and LuCI interface; do not upgrade a production router solely from development documentation.
+> **Version status:** the 3.0.0 line uses **Hosts Only** and no longer writes third-party proxy nodes. This source tree corresponds to `3.0.0-r2`; check the [Release page](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) and qualification manifest for whether `v3.0.0-2` is actually published and qualified. Before publication, do not treat the source version as an installable release. Proxy-node guides for `v2.7.2-4` and earlier apply only to those historical versions.
 
 ## Highlights
 
@@ -35,7 +35,7 @@ Do not install both IPK and APK packages. Use the exact filenames listed on the 
 
 `uhttpd` is only required when LAN result publishing is enabled. The optimizer and Hosts updates run independently. Rill integration is included in the main package, and `rill-runtime` is an optional separate install. The current compatibility matrix requires the Stable channel and the minimum version in `rill-runtime-compat.json` (**1.5.6** on this branch). See [runtime compatibility](docs/RUNTIME_COMPATIBILITY.md).
 
-Before the first APK upgrade to a release containing the new commit hook, stop old CFI normally and check for unresolved `txn-*` journals as described in [rollback and recovery](docs/ROLLBACK_AND_RECOVERY.md). The first old APK does not receive retroactive protection from that hook.
+Back up `/etc/config/cf_ip`, `/etc/cf_ip` and `/etc/hosts` before upgrading, and do not use force-reinstall options that erase configuration. `3.0.0-r1 → 3.0.0-r2` preserves existing 3.x configuration and results; upgrades from 2.x still perform the one-time architecture migration and may pause scheduling until confirmed from the overview. Before the first APK upgrade to a release containing the new commit hook, stop old CFI normally and check for unresolved `txn-*` journals as described in [rollback and recovery](docs/ROLLBACK_AND_RECOVERY.md). The first old APK does not receive retroactive protection from that hook.
 
 ## Quick start
 

@@ -1,4 +1,4 @@
-> 适用：开发分支 codex/hosts-only-safety-fixes（基线 2ca8252，后续源码可能继续变化）。正式发布版本 v2.7.2-4 可能仍是旧代理模式，旧包界面/行为以其实际版本为准。
+> 适用：3.0.0 Hosts Only；`3.0.0-r2` 及以后包含本轮修复。v2.7.2-4 及更早版本的界面/行为以对应历史版本文档为准，候选包发布状态以 Release 清单为准。
 
 # 故障排查
 
@@ -8,7 +8,7 @@
 
 | 你看到的现象 | 先在路由器后台做什么 | 详细步骤 |
 | --- | --- | --- |
-| 没有插件菜单 | 刷新页面并重新登录 LuCI | [菜单或服务状态异常](#14-菜单rpc-或服务状态异常) |
+| 没有插件菜单，或残留已废弃的 OpenClash/PassWall 入口 | 先正常刷新一次；CFI 页面会清理自己的旧菜单缓存。仍异常时再看菜单排障 | [菜单或服务状态异常](#14-菜单rpc-或服务状态异常) |
 | 点了测速，提示 CFST 不可用 | 在概览查看测速核心是否已安装 | [CFST 安装问题](#1-没有-cfst无法运行或安装包不匹配) |
 | 跑完没有合格 IP | 检查 **基本设置 → 验证域名**，确认路由器能访问对应站点 | [候选验证失败](#2-候选全部失败或没有合格-ip) |
 | Hosts 显示未应用或只应用一部分 | 在 Hosts 状态区查看是否提示冲突、缺少地址或等待当前结果 | [数量不足](#4-没有新的可信结果或结果数量不足) · [域名冲突](#5-部分或全部-hosts-冲突) |
@@ -24,13 +24,14 @@
 
 ```sh
 cf-ip-auto --version
-cf-ip-auto --status | jq '{package_version,last_result,error,phase,active_run,last_completed_run_at,requested_ip_count,candidate_count,eligible_count,selected: .ip_count,degraded_candidate_count,validationDomains,cfst_installed,cfst_version,reusePolicy,transaction}'
-cf-ip-auto --hosts-status | jq '{state,applyState,error,recoveryState,conflicts,dnsState,dnsCheckedDomains,dnsTotalDomains,dnsUnmappedDomains,lastSuccessAt,canSync}'
+cf-ip-auto --status | jq '{package_version,enabled,scheduleState,schedulingHealthy,last_result,error,phase,active_run,last_completed_run_at,requested_ip_count,candidate_count,eligible_count,selected: .ip_count,degraded_candidate_count,validationDomains,cfst_installed,cfst_version,reusePolicy,transaction,migration,hostsHealth}'
+cf-ip-auto --hosts-status | jq '{state,applyState,error,recoveryState,conflicts,mappingCurrent,dnsCurrent,dnsState,dnsCheckedDomains,dnsTotalDomains,dnsUnmappedDomains,lastSuccessAt,canSync,dnsIntegration,dnsDropinPresent,dnsProjectionPresent,dnsRuntimeState,dnsJailReadback}'
+cf-ip-auto --validate-config | jq '{valid,cron_interval,cron_custom,cron_expression,validation_domains,hosts_enabled}'
 tail -n 120 /tmp/cf_ip/cf-ip-auto.log
 logread 2>/dev/null | grep -Ei 'cf_ip|cf-ip' | tail -n 80
 ```
 
-状态文件在 `/etc/cf_ip/status.json`，运行日志在 `/tmp/cf_ip/cf-ip-auto.log`，Hosts 状态与恢复恢复记录由 CFI 分别保存。`last_result=warning` 可能表示候选验证成功但 Hosts/DNS/LAN 有警告；不要只看页面上的红色或黄色。
+主状态文件在 `/etc/cf_ip/status.json`，运行日志在 `/tmp/cf_ip/cf-ip-auto.log`，Hosts 状态与恢复记录由 CFI 分别保存。`last_result` / `error` 保留最近一次测速或发布运行的历史结论；`hostsHealth` 和 `--hosts-status` 描述当前映射及 DNS 投影。之后一次手动同步成功不会改写历史运行警告，也不应让该警告继续充当“当前 DNS 故障”。`mappingCurrent=true` 只说明当前 Hosts 映射仍是同一代，`dnsCurrent=true` 才说明 DNS 抽样属于同一代映射；`dnsRuntimeState=missing/stale` 表示运行时投影或 jail 回读异常。`last_result=warning` 可能表示候选验证成功但 Hosts/DNS/LAN 有警告；不要只看页面上的红色或黄色。
 
 ## 1. 没有 CFST、无法运行或安装包不匹配
 
@@ -129,12 +130,16 @@ sed -n '/# BEGIN CFI MANAGED HOSTS/,/# END CFI MANAGED HOSTS/p' /etc/hosts
 
 ```sh
 nslookup cf-a.home.arpa 127.0.0.1
-cf-ip-auto --hosts-status | jq '{dnsState,dnsCheckedDomains,dnsTotalDomains,dnsCompletedDomains,dnsUnmappedDomains,dnsCheckedAt}'
+cf-ip-auto --hosts-status | jq '{dnsState,dnsCheckedDomains,dnsTotalDomains,dnsCompletedDomains,dnsUnmappedDomains,dnsCheckedAt,dnsIntegration,dnsProjectionPresent,dnsJailReadback}'
+# 找到真实 dnsmasq 守护进程后，可只读比较主机与 jail 内的 CFI 投影：
+# cmp /tmp/dnsmasq.*/cf_ip-hosts/hosts /proc/<dnsmasq-pid>/root/tmp/dnsmasq.*/cf_ip-hosts/hosts
 ```
 
 `mismatch` 表示已完成的抽样比较得到不同答案；`unverified` 可能是查询失败、答案不完整、缺少 `nslookup`、解析器不在本机、映射变化使旧样本失效，或只完成了部分比较。CFI 最多抽样原有预算内的域名，默认最多 8 个；未映射和冲突域名不算通过。IPv4-only 映射也不会声称 AAAA 已验证。
 
-**下一步：** 确认实际 DNS 链：dnsmasq 是否读取 `/etc/hosts`，是否由 MosDNS、OpenClash、其他转发器、上游缓存或虚拟 IP（fake-IP） 接管。CFI 只识别并重载使用 `/etc/hosts` 的本机 dnsmasq，不会统一刷新所有 DNS 缓存。按对应软件的官方方法处理，不要无差别清空缓存。详见 [Hosts 与 DNS](Hosts-and-DNS) 和 [代理配合](Proxy-Integration)。
+**下一步：** 确认实际 DNS 链：dnsmasq 是否读取 `/etc/hosts`，是否由 MosDNS、OpenClash、其他转发器、上游缓存或虚拟 IP（fake-IP） 接管。CFI 3.0.0-r2 在受管的唯一 OpenWrt dnsmasq 实例上使用独立 conf-dir 投影，日常更新只需 SIGHUP；它不会统一刷新 MosDNS、OpenClash 或其他 DNS 缓存。
+
+若主机 `/etc/hosts` 已更新而 `/proc/<pid>/root/etc/hosts` 仍旧，且 mountinfo 出现 `/etc/hosts//deleted`，这是 ujail 持有旧单文件 inode 的典型迹象。不要把“每次优选后重启 dnsmasq”当长期方案，也不要直接照搬临时补丁。升级到包含目录投影的版本并执行一次 **Sync current optimized result**，让 CFI 首次安装 drop-in；该首次切换可能重启一次 dnsmasq，进行前应确认家庭网络可接受短暂 DNS 中断。之后日常更新不应改变 dnsmasq PID。`dnsJailReadback=stale`、多个 dnsmasq 实例或 `unmanaged` 时，保留证据并按实际拓扑处理，不要删除其他插件的 conf 文件或盲目重启路由器。详见 [Hosts 与 DNS](Hosts-and-DNS#61-openwrt-2512-ujail-与-etchosts-旧-inode) 和 [代理配合](Proxy-Integration)。
 
 **恢复条件：** 同一映射版本下，抽样的 A/AAAA 记录与托管地址一致，状态变为抽样通过；或你已明确确认由其他解析链负责并自行完成验证。抽样通过仍不保证每个客户端都使用该映射。
 
@@ -178,7 +183,7 @@ uci -q get cf_ip.hosts.domains
 logread 2>/dev/null | grep -Ei 'cf_ip|migration|backup' | tail -n 100
 ```
 
-**下一步：** 旧 `passwall` / `passwall2` / `openclash` / `homeproxy` 模式退役时，即使迁移成功，原来启用的计划也会暂停一次。CFI 不修改第三方代理配置。请自行确认节点连接域名与真实验证目标，再到基本设置显式启用；没有额外“暂停标记”需要删除，重复迁移不会再次暂停你已重新启用的新配置。原本禁用的计划不会被打开。
+**下一步：** 旧 `passwall` / `passwall2` / `openclash` / `homeproxy` 模式退役时，即使迁移成功，原来启用的计划也会暂停一次。CFI 不修改第三方代理配置。请自行确认节点连接域名与真实验证目标，再到概览点击 **Confirm and resume**，或到基本设置显式启用。暂停通知由 `/etc/cf_ip/migration.json` 保存，但**不需要也不应手工删除**：重复迁移不会因为看到 `enabled=1` 就提前清除它，只有启动校验、cron 安装和初始状态写入成功后，init 才会清除。启动失败时通知保留。原本禁用的计划不会被打开。
 
 混合非法 Hosts token、超过 32 个唯一域名、异常历史 count 等会使无损迁移中止并恢复 UCI 快照；旧字段和现有托管块保留。此时不要手工删除旧字段冒充迁移成功，应按 [升级与恢复](Upgrade-and-Recovery) 修正报告项或使用备份流程。旧 APK 第一次升级还需独立预检，后续 hook 无法追溯保护；完整步骤也在该文档。
 
@@ -258,7 +263,9 @@ cf-ip-auto --hosts-status >/dev/null && echo 'hosts backend readable'
 logread 2>/dev/null | grep -Ei 'rpcd|cf_ip|cf-ip' | tail -n 80
 ```
 
-**下一步：** 刷新浏览器缓存并重新登录 LuCI；若仍无菜单，可查看 rpcd、CFI init 状态及系统日志。确需重载 rpcd 时，应在理解对当前 LuCI 会话的影响后按你的固件方式操作，不要把它等同于重启路由器。若配置校验失败，先运行只读的 `cf-ip-auto --validate-config` 查看具体键，再回到设置页修正，不要让所有选项静默回退成默认值。
+**下一步：** `3.0.0-r2` 起，CFI 页面会检查自身菜单树中已废弃的 `openclash` / `passwall` / `passwall2` / `homeproxy` 入口。发现旧会话菜单时，只调用 LuCI 官方 `ui.menu.flushCache()` 并自动重载一次；有未保存表单时不自动刷新，已经重载一次仍失败则停止，避免循环。该逻辑只使用 CFI 自己的 session 标记，不清空全部 storage，也不退出登录。若旧书签仍指向已删除页面，应手动打开 CFI 概览或新的 Hosts 页面并更新书签；CFI 不会恢复旧代理配置页。
+
+若仍无菜单，可查看 rpcd、CFI init 状态及系统日志。确需重载 rpcd 时，应在理解对当前 LuCI 会话的影响后按你的固件方式操作，不要把它等同于重启路由器。若配置校验失败，先运行只读的 `cf-ip-auto --validate-config` 查看具体键，再回到设置页修正，不要让所有选项静默回退成默认值。
 
 **恢复条件：** 能重新读取 `status` / `hosts-status`，菜单和设置页显示与 UCI 一致；若涉及升级或包数据库异常，则以对应恢复流程的验证结果为准。
 

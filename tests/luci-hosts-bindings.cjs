@@ -38,7 +38,7 @@ class Node {
   getAttribute(key) { return this.hasAttribute(key) ? this.attrs[key] : null; }
   setAttribute(key, value) { this.attrs[key] = value; }
   removeAttribute(key) { delete this.attrs[key]; }
-  focus() {}
+  focus() { this.focused = true; }
   querySelectorAll(selector) {
     const out = [];
     const walk = n => {
@@ -203,6 +203,7 @@ async function setup(options = {}) {
   return {
     root: rootNode, staged, uciState: staged, calls, footerButtons,
     save: () => view.__cfiHostsSaveApply(),
+    nativeSave: ev => view.handleSave(ev),
     saveApply: ev => view.handleSaveApply(ev),
     resetApply: ev => view.handleReset(ev),
     reset: () => view.__cfiHostsReset(),
@@ -218,11 +219,24 @@ async function setup(options = {}) {
 }
 
 (async () => {
+  // The native Save action must remain available. Hosts configure already
+  // saves and applies atomically, so Save and Save & Apply share that path.
+  {
+    const h = await setup();
+    assert.equal(typeof h.nativeSave, 'function', 'native Save handler must not be hidden');
+    deleteFor(rows(h.root)[0]).listeners.click();
+    await h.nativeSave();
+    const configureCalls = h.calls.filter(call => call.method === 'configure');
+    assert.equal(configureCalls.length, 1);
+    assert.equal(configureCalls[0].input.length, 2);
+  }
+
   // Preserve the original row-identity and explicit deletion safeguards.
   {
     const h = await setup();
     deleteFor(rows(h.root)[0]).listeners.click();
     assert.equal(rows(h.root).length, 2);
+    assert.equal(inputFor(rows(h.root)[0]).focused, true);
     assert.match(text(mappedFor(rows(h.root)[0])), /104\.16\.1\.2/);
     assert.doesNotMatch(text(mappedFor(rows(h.root)[0])), /Pending changes/);
     assert.doesNotMatch(text(mappedFor(rows(h.root)[1])), /Pending changes/);
@@ -234,6 +248,7 @@ async function setup(options = {}) {
 
     while (rows(h.root).length) deleteFor(rows(h.root)[0]).listeners.click();
     assert.equal(rows(h.root).length, 0);
+    assert.ok(h.root.findAll(n => n.tag === 'button' && text(n) === 'Add domain')[0].focused);
     h.setConfigure(input => ({ success: true, state: 'waiting', mappedKnown: true, bindings: input, mappings: [], canSync: false }));
     await h.save();
     assert.equal(h.calls.at(-1).input.length, 0, 'explicit empty list must be submitted');

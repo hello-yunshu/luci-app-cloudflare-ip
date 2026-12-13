@@ -3269,3 +3269,159 @@ msgstr ""
 #: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Unable to synchronize Hosts. Check the status and try again."
 msgstr ""
+
+#: v3.0.0-2 current UI
+msgid "All aliases take their own leading N addresses from the same ranked result pool. Different aliases can share the same IP. N is not “use only the Nth IP”; to select one particular position, publish only that address in the validated result pool or use a separate explicitly managed alias outside CFI."
+msgstr "All aliases take their own leading N addresses from the same ranked result pool. Different aliases can share the same IP. N is not “use only the Nth IP”; to select one particular position, publish only that address in the validated result pool or use a separate explicitly managed alias outside CFI."
+
+#: v3.0.0-2 current UI
+msgid "Automatic optimization was paused after the legacy proxy-client mode was retired. This is intentional: CFI 3.x does not rewrite OpenClash, Mihomo or other proxy node settings. Check the migrated verification domains and Hosts aliases, then explicitly enable scheduling. Third-party proxy configuration was not changed."
+msgstr "Automatic optimization was paused after the legacy proxy-client mode was retired. This is intentional: CFI 3.x does not rewrite OpenClash, Mihomo or other proxy node settings. Check the migrated verification domains and Hosts aliases, then explicitly enable scheduling. Third-party proxy configuration was not changed."
+
+#: v3.0.0-2 current UI
+msgid "Automatic optimization was paused because no real verification domain could be migrated. CFI 3.x validates candidates against your own target domains; it no longer reads a selected proxy section automatically."
+msgstr "Automatic optimization was paused because no real verification domain could be migrated. CFI 3.x validates candidates against your own target domains; it no longer reads a selected proxy section automatically."
+
+#: v3.0.0-2 current UI
+msgid "CFI is enabled in UCI, but the managed cron entry is missing or the current runtime configuration did not pass read-only validation. Open Settings to check the schedule, verification domains and Rill/runtime settings, then restart the service. The previous run history remains unchanged."
+msgstr "CFI is enabled in UCI, but a valid managed cron entry was not found. Open Settings to check the schedule and verification domains, then restart the service. The previous run history remains unchanged."
+
+#: v3.0.0-2 current UI
+msgid "CFI only manages Hosts aliases. The optimized IP is the TCP connection address; the original node domain or your chosen alias still determines TLS SNI and HTTP Host, and the proxy protocol keeps its own parameters. Replacing those fields with the IP would usually break certificate validation or routing."
+msgstr "CFI only manages Hosts aliases. The optimized IP is the TCP connection address; the original node domain or your chosen alias still determines TLS SNI and HTTP Host, and the proxy protocol keeps its own parameters. Replacing those fields with the IP would usually break certificate validation or routing."
+
+#: v3.0.0-2 current UI
+msgid "Check that your proxy client uses system Hosts and, for dnsmasq-based resolution, that use-hosts / use-system-hosts or equivalent options are enabled. Fake-IP, a separate DNS listener, MosDNS caching or remote proxy-side DNS may bypass the router Hosts file; a successful file write therefore does not prove every client path uses it."
+msgstr "Check that your proxy client uses system Hosts and, for dnsmasq-based resolution, that use-hosts / use-system-hosts or equivalent options are enabled. Fake-IP, a separate DNS listener, MosDNS caching or remote proxy-side DNS may bypass the router Hosts file; a successful file write therefore does not prove every client path uses it."
+
+#: v3.0.0-2 current UI
+msgid "Cloudflare IP automatic optimization is disabled. Existing Hosts mappings are not removed merely by stopping the schedule; disable Hosts explicitly to remove them."
+msgstr "Cloudflare IP automatic optimization is disabled. Existing Hosts mappings are not removed merely by stopping the schedule; disable Hosts explicitly to remove them."
+
+#: v3.0.0-2 current UI
+msgid "Confirm and resume"
+msgstr "Confirm and resume"
+
+#: v3.0.0-2 current UI
+msgid "Current DNS mismatch"
+msgstr "Current DNS mismatch"
+
+#: v3.0.0-2 current UI
+msgid "Current DNS not verified"
+msgstr "Current DNS not verified"
+
+#: v3.0.0-2 current UI
+msgid "Current DNS reload failed"
+msgstr "Current DNS reload failed"
+
+#: v3.0.0-2 current UI
+msgid "Current Hosts & DNS Health"
+msgstr "Current Hosts & DNS Health"
+
+#: v3.0.0-2 current UI
+msgid "Current mapping sample verified"
+msgstr "Current mapping sample verified"
+
+#: v3.0.0-2 current UI
+msgid "Example concept: if a node server is cf-best.home.arpa and its original TLS server name / Host remains node.example, CFI maps cf-best.home.arpa to the selected Cloudflare IP. Do not copy subscription URLs, credentials or proxy secrets into CFI. CFI never edits OpenClash, Mihomo, MosDNS or firewall settings."
+msgstr "Example concept: if a node server is cf-best.home.arpa and its original TLS server name / Host remains node.example, CFI maps cf-best.home.arpa to the selected Cloudflare IP. Do not copy subscription URLs, credentials or proxy secrets into CFI. CFI never edits OpenClash, Mihomo, MosDNS or firewall settings."
+
+#: v3.0.0-2 current UI
+msgid "HTTPS candidate probes strip inherited proxy variables and use curl --noproxy. That does not exclude transparent DNAT/TUN routing or prove the CFST path is direct; no proxy-path warning is not proof of a direct path."
+msgstr "HTTPS candidate probes strip inherited proxy variables and use curl --noproxy. That does not exclude transparent DNAT/TUN routing or prove the CFST path is direct; no proxy-path warning is not proof of a direct path."
+
+#: v3.0.0-2 current UI
+msgid "Measurement path warning: a previous probe or read-only firewall inventory suggested transparent proxy/DNAT intervention. Direct-network quality is not proven. CFI does not stop proxy clients or change firewall rules; inspect your routing and proxy configuration manually before treating results as direct-ISP measurements."
+msgstr "Measurement path warning: a previous probe or read-only firewall inventory suggested transparent proxy/DNAT intervention. Direct-network quality is not proven. CFI does not stop proxy clients or change firewall rules; inspect your routing and proxy configuration manually before treating results as direct-ISP measurements."
+
+#: v3.0.0-2 current UI
+msgid "Open Hosts diagnostics"
+msgstr "Open Hosts diagnostics"
+
+#: v3.0.0-2 current UI
+msgid "Pre-upgrade configuration backup: %s"
+msgstr "Pre-upgrade configuration backup: %s"
+
+#: v3.0.0-2 current UI
+msgid "Proxy client and DNS cooperation (OpenClash / Mihomo / others)"
+msgstr "Proxy client and DNS cooperation (OpenClash / Mihomo / others)"
+
+#: v3.0.0-2 current UI
+msgid "Read-only checks: compare the current mappings with local DNS answers; inspect dnsmasq addn-hosts/SIGHUP status and the client DNS path. Do not restart OpenClash or flush unrelated configuration merely to apply CFI Hosts."
+msgstr "Read-only checks: compare the current mappings with local DNS answers; inspect dnsmasq addn-hosts/SIGHUP status and the client DNS path. Do not restart OpenClash or flush unrelated configuration merely to apply CFI Hosts."
+
+#: v3.0.0-2 current UI
+msgid "Resume automatic optimization only after the verification domains and Hosts aliases are correct. CFI will not modify proxy-client settings. Continue?"
+msgstr "Resume automatic optimization only after the verification domains and Hosts aliases are correct. CFI will not modify proxy-client settings. Continue?"
+
+#: v3.0.0-2 current UI
+msgid "Review Hosts aliases"
+msgstr "Review Hosts aliases"
+
+#: v3.0.0-2 current UI
+msgid "Review verification domains"
+msgstr "Review verification domains"
+
+#: v3.0.0-2 current UI
+msgid "Schedule Needs Attention"
+msgstr "Schedule Needs Attention"
+
+#: v3.0.0-2 current UI
+msgid "Service start validated. Migration notice cleared."
+msgstr "Service start validated. Migration notice cleared."
+
+#: v3.0.0-2 current UI
+msgid "Starting..."
+msgstr "Starting..."
+
+#: v3.0.0-2 current UI
+msgid "The paused state was retained. Fix the reported configuration problem and try again."
+msgstr "The paused state was retained. Fix the reported configuration problem and try again."
+
+#: v3.0.0-2 current UI
+msgid "This describes the mapping currently in the Hosts file. The Last Result below remains the most recent speed-test/publication run, including historical warnings; a later manual synchronization does not rewrite that run result."
+msgstr "This describes the mapping currently in the Hosts file. The Last Result below remains the most recent speed-test/publication run, including historical warnings; a later manual synchronization does not rewrite that run result."
+
+#: v3.0.0-2 current UI
+msgid "Unable to resume service."
+msgstr "Unable to resume service."
+
+#: v3.0.0-2 current UI
+msgid "Upgrade migration needs confirmation"
+msgstr "Upgrade migration needs confirmation"
+
+#: v3.0.0-2 current UI
+msgid "Verification domains were carried forward from the legacy CFI proxy section. Review them before resuming."
+msgstr "Verification domains were carried forward from the legacy CFI proxy section. Review them before resuming."
+
+#: v3.0.0-2 current UI
+msgid "dnsmasq integration: %s; runtime projection: %s; daemon namespace readback: %s"
+msgstr "dnsmasq integration: %s; runtime projection: %s; daemon namespace readback: %s"
+
+#: v3.0.0-2 current UI
+msgid "missing"
+msgstr "missing"
+
+#: v3.0.0-2 current UI
+msgid "present"
+msgstr "present"
+
+#: v3.0.0-2 current UI
+msgid "Service Status Unknown"
+msgstr ""
+
+#: v3.0.0-2 current UI
+msgid "The current UCI and cron schedule could not be read reliably. CFI does not infer that scheduling is healthy or stopped from stale status alone. Check Settings and the system log before starting or stopping the service."
+msgstr ""
+
+#: v3.0.0-2 current UI
+msgid "Cloudflare IP optimization is enabled and its managed schedule is present. The next run follows the configured cron schedule."
+msgstr ""
+
+#: v3.0.0-2 current UI
+msgid "The CFI dnsmasq runtime projection is missing, usually after /tmp was cleared or the router rebooted. Run Sync current optimized result; boot recovery recreates it automatically when dnsmasq is ready. The /etc/hosts copy alone cannot update this DNS path."
+msgstr ""
+
+#: v3.0.0-2 current UI
+msgid "The dnsmasq/ujail namespace still exposes an older projection generation. Retry synchronization and inspect the CFI drop-in, addn-hosts path and daemon namespace readback. Do not restart OpenClash or replace firewall/DNS forwarding rules."
+msgstr ""

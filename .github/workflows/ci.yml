@@ -29,7 +29,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install host tools
-        run: sudo apt-get update && sudo apt-get install -y jq ripgrep shellcheck cmake pkg-config libjson-c-dev ruby ruby-psych
+        run: sudo apt-get update && sudo apt-get install -y jq ripgrep shellcheck cmake pkg-config libjson-c-dev ruby ruby-psych dnsmasq-base dnsutils
       - name: Build and verify isolated real UCI rollback
         shell: bash
         run: |
@@ -95,6 +95,11 @@ jobs:
           bash tests/hosts-config-safety.sh
           bash tests/hosts-configure-readback.sh
           bash tests/hosts-apply-state.sh
+          bash tests/v3002-regressions.sh
+          bash tests/v3002-migration-status.sh
+          bash tests/v3002-service-state.sh
+          bash tests/v3002-dnsmasq-real.sh
+          node tests/luci-menu-cache-version.cjs
           bash tests/measurement-path-evidence.sh
           bash tests/rill-observation-path-censor.sh
           bash tests/hosts-real-uci.sh
@@ -161,6 +166,7 @@ jobs:
           bash tests/prefix-colo-intelligence.sh
           bash tests/prefix-failure-decay.sh
           node tests/luci-save-singleflight.cjs
+          node tests/luci-validation-domains.cjs
           node tests/luci-save-readback.cjs
           node tests/luci-ready-state.cjs
           node tests/luci-run-status.cjs

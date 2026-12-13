@@ -14,6 +14,14 @@ var FOOTER_OPTIONS = {
 
 var saveApplySequence = 0;
 
+/* Bump whenever packaged CFI menu entries are removed or their route shape
+ * changes. This is deliberately independent of the package release. */
+var CFI_MENU_SCHEMA = 3;
+var CFI_MENU_RELOAD_KEY = 'cfi.menu-reload.' + CFI_MENU_SCHEMA;
+var CFI_DEPRECATED_MENU_ROUTES = [ 'openclash', 'passwall', 'passwall2', 'homeproxy' ];
+var cfiMenuCheckStarted = false;
+var cfiUserEditedForm = false;
+
 var callApplyConfig = rpc.declare({ object: 'uci', method: 'apply', params: [ 'timeout', 'rollback' ], reject: true });
 var callConfirmConfig = rpc.declare({ object: 'uci', method: 'confirm', reject: true });
 var callReadConfig = rpc.declare({ object: 'uci', method: 'get', params: [ 'config' ], expect: { values: {} }, reject: true });
@@ -531,7 +539,129 @@ function readAppliedConfig(expected) {
 	});
 }
 
+function cfiMenuHasDeprecatedRoute(node, path) {
+	node = node || {};
+	path = path || '';
+	var actionPath = node.action && typeof node.action.path === 'string' ? node.action.path : '';
+	var candidates = [ path, actionPath ];
+	for (var i = 0; i < candidates.length; i++) {
+		var match = /(?:^|\/)cf_ip\/([^/]+)/.exec(candidates[i]);
+		if (match && CFI_DEPRECATED_MENU_ROUTES.indexOf(match[1]) >= 0)
+			return true;
+	}
+	var children = node.children || {};
+	return Object.keys(children).some(function(key) {
+		var childPath = path ? path + '/' + key : key;
+		return cfiMenuHasDeprecatedRoute(children[key], childPath);
+	});
+}
+
+function cfiFormIsDirty() {
+	if (cfiUserEditedForm)
+		return true;
+	if (typeof document === 'undefined' || !document.querySelectorAll)
+		return false;
+	var dirty = false;
+	document.querySelectorAll('#view input, #view select, #view textarea').forEach(function(node) {
+		if (node.disabled || node.readOnly || node.type === 'button' || node.type === 'submit' || node.type === 'reset')
+			return;
+		if ((node.type === 'checkbox' || node.type === 'radio')) {
+			if (node.checked !== node.defaultChecked) dirty = true;
+		} else if (node.value !== node.defaultValue) {
+			dirty = true;
+		}
+	});
+	return dirty;
+}
+
+/* Return true when a reload was scheduled. Only CFI's own session marker is
+ * touched; login data and unrelated LuCI/session storage survive. */
+function cfiMenuReloadMarker(action, value) {
+	// LuCI owns luci-session-store and may drop unrelated top-level keys while
+	// starting a new page. Keep the one-shot marker inside the current session
+	// object when the official Session API is available.
+	if (ui && ui.session && typeof ui.session[action + 'LocalData'] === 'function') {
+		try {
+			if (action === 'get')
+				return ui.session.getLocalData(CFI_MENU_RELOAD_KEY) === '1';
+			ui.session.setLocalData(CFI_MENU_RELOAD_KEY, value);
+			return action === 'set' ? true : null;
+		} catch (e) {}
+	}
+	try {
+		if (action === 'get')
+			return window.sessionStorage.getItem(CFI_MENU_RELOAD_KEY) === '1';
+		if (value == null)
+			window.sessionStorage.removeItem(CFI_MENU_RELOAD_KEY);
+		else
+			window.sessionStorage.setItem(CFI_MENU_RELOAD_KEY, value);
+		return true;
+	} catch (e) {
+		return action === 'get' ? false : null;
+	}
+}
+
+function ensureMenuCacheCurrent(menuRoot) {
+	if (cfiMenuCheckStarted)
+		return false;
+	cfiMenuCheckStarted = true;
+	if (typeof window === 'undefined' || !window.sessionStorage || !ui || !ui.menu ||
+	    typeof ui.menu.flushCache !== 'function')
+		return false;
+	var stale = cfiMenuHasDeprecatedRoute(menuRoot, '');
+	if (!stale) {
+		cfiMenuReloadMarker('set', null);
+		return false;
+	}
+	if (cfiMenuReloadMarker('get')) {
+		console.error('cloudflare-ip: stale CFI menu remains after one cache refresh; not reloading again');
+		return false;
+	}
+	// Re-check at execution time: the menu promise may resolve after the user
+	// started editing even if the initial render was clean.
+	if (cfiFormIsDirty()) {
+		console.warn('cloudflare-ip: stale CFI menu detected with unsaved form data; refresh manually after saving');
+		return false;
+	}
+	try {
+		if (cfiMenuReloadMarker('set', '1') !== true)
+			throw new Error('session marker unavailable');
+		ui.menu.flushCache();
+		ui.menu.menu = null;
+	} catch (e) {
+		console.error('cloudflare-ip: unable to refresh LuCI menu cache', e);
+		return false;
+	}
+	if (typeof location !== 'undefined' && typeof location.reload === 'function') {
+		location.reload();
+		return true;
+	}
+	return false;
+}
+
+function checkMenuCache() {
+	if (typeof document !== 'undefined' && document.addEventListener && !document.__cfiMenuEditListener) {
+		document.__cfiMenuEditListener = true;
+		document.addEventListener('input', function(ev) {
+			if (ev.target && ev.target.closest && ev.target.closest('#view'))
+				cfiUserEditedForm = true;
+		}, true);
+		document.addEventListener('change', function(ev) {
+			if (ev.target && ev.target.closest && ev.target.closest('#view'))
+				cfiUserEditedForm = true;
+		}, true);
+	}
+	if (cfiMenuCheckStarted || !ui || !ui.menu || typeof ui.menu.load !== 'function')
+		return;
+	Promise.resolve(ui.menu.load()).then(function(root) {
+		ensureMenuCacheCurrent(root);
+	}).catch(function(err) {
+		console.warn('cloudflare-ip: menu structure check unavailable', err);
+	});
+}
+
 function loadSharedCSS() {
+	checkMenuCache();
 	if (!document.getElementById('cfi-shared-css')) {
 		var link = E('link', {
 			'id': 'cfi-shared-css',
@@ -771,6 +901,8 @@ return baseclass.extend({
 	waitForRunStatus: waitForRunStatus,
 	requireSuccess: requireSuccess,
 	loadSharedCSS: loadSharedCSS,
+	ensureMenuCacheCurrent: ensureMenuCacheCurrent,
+	cfiMenuHasDeprecatedRoute: cfiMenuHasDeprecatedRoute,
 	callStatus: callStatus,
 	callCheckEnv: callCheckEnv,
 	callHostsSync: callHostsSyncRpc,

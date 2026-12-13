@@ -126,16 +126,83 @@ load_config() {
     else
         CFIP_UCI_CACHE_ACTIVE=true
     fi
-    uci_assign_bool CFIP_ENABLED cf_ip.main.enabled 0; uci_assign CFIP_IP_COUNT cf_ip.main.ip_count 4; uci_assign CFIP_IP_TYPE cf_ip.main.ip_type ipv4
-    uci_assign CFIP_SPEEDTEST_PROTOCOL cf_ip.main.speedtest_protocol tcp; uci_assign CFIP_SPEEDTEST_CFCOLO cf_ip.main.speedtest_cfcolo ''; uci_assign CFIP_SPEEDTEST_DN cf_ip.main.speedtest_dn 8; uci_assign CFIP_SPEEDTEST_DT cf_ip.main.speedtest_dt 6; uci_assign CFIP_SPEEDTEST_TLL cf_ip.main.speedtest_tll 40; uci_assign CFIP_SPEEDTEST_TL cf_ip.main.speedtest_tl ''; uci_assign CFIP_SPEEDTEST_THREADS cf_ip.main.speedtest_threads 200; uci_assign CFIP_SPEEDTEST_PING_COUNT cf_ip.main.speedtest_ping_count 3
-    uci_assign CFIP_STARTUP_DELAY cf_ip.main.startup_delay ''; uci_assign CFIP_WORK_DIR cf_ip.main.work_dir /usr/bin    uci_assign CFIP_CRON_INTERVAL cf_ip.main.cron_interval 6h; uci_assign CFIP_CANDIDATE_BUDGET cf_ip.main.candidate_budget 128; uci_assign _cfg_tmp cf_ip.main.candidate_limit 8; uci_assign CFIP_PROBE_TOP_COUNT cf_ip.main.probe_top_count "$_cfg_tmp"; uci_assign CFIP_PROBE_CONCURRENCY cf_ip.main.probe_concurrency 4; uci_assign CFIP_PROBE_TIMEOUT cf_ip.main.probe_timeout 8; uci_assign CFIP_MEASUREMENT_TIMEOUT cf_ip.main.measurement_timeout 180; uci_assign CFIP_RECOVERY_TIMEOUT cf_ip.main.recovery_timeout 30; uci_assign CFIP_PROBE_BATCH_SIZE cf_ip.main.probe_batch_size 4; uci_assign CFIP_MAX_PROBE_COUNT cf_ip.main.max_probe_count "$CFIP_PROBE_TOP_COUNT"; uci_assign_bool CFIP_EARLY_STOP_ENABLED cf_ip.main.early_stop_enabled 1; uci_assign_bool CFIP_ADAPTIVE_MEASUREMENT_ENABLED cf_ip.main.adaptive_measurement_enabled 1; uci_assign CFIP_ADAPTIVE_MEASUREMENT_MODE cf_ip.main.adaptive_measurement_mode shadow; uci_assign CFIP_ADAPTIVE_TARGET_RATIO_PERCENT cf_ip.main.adaptive_target_ratio_percent 25; uci_assign CFIP_ADAPTIVE_MIN_PROBE_COUNT cf_ip.main.adaptive_min_probe_count 8; uci_assign CFIP_ADAPTIVE_EXPLORATION_RATIO_PERCENT cf_ip.main.adaptive_exploration_ratio_percent 10; uci_assign CFIP_ADAPTIVE_MIN_EVIDENCE cf_ip.main.adaptive_min_evidence 50; uci_assign CFIP_ADAPTIVE_EVIDENCE_WINDOW cf_ip.main.adaptive_evidence_window 100; uci_assign CFIP_ADAPTIVE_EVALUATION_MAX_AGE_SECONDS cf_ip.main.adaptive_evaluation_max_age_seconds 604800; uci_assign CFIP_ADAPTIVE_AUDIT_INTERVAL cf_ip.main.adaptive_audit_interval 20; uci_assign CFIP_ADAPTIVE_MAX_PROBE_COUNT cf_ip.main.adaptive_max_probe_count 60; uci_assign CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE cf_ip.main.adaptive_expansion_batch_size 8; CFIP_BUILTIN_SOURCES="$(cfip_configured_builtin_sources)"; uci_assign CFIP_SOURCE_POLICY cf_ip.main.source_policy balanced; uci_assign CFIP_GITHUB_MIRROR cf_ip.main.github_mirror ''; uci_assign_bool CFIP_VERBOSE cf_ip.main.verbose 0
+    uci_assign_bool CFIP_ENABLED cf_ip.main.enabled 0
+    uci_assign CFIP_IP_COUNT cf_ip.main.ip_count 4
+    uci_assign CFIP_IP_TYPE cf_ip.main.ip_type ipv4
+    uci_assign CFIP_SPEEDTEST_PROTOCOL cf_ip.main.speedtest_protocol tcp
+    uci_assign CFIP_SPEEDTEST_CFCOLO cf_ip.main.speedtest_cfcolo ''
+    uci_assign CFIP_SPEEDTEST_DN cf_ip.main.speedtest_dn 8
+    uci_assign CFIP_SPEEDTEST_DT cf_ip.main.speedtest_dt 6
+    uci_assign CFIP_SPEEDTEST_TLL cf_ip.main.speedtest_tll 40
+    uci_assign CFIP_SPEEDTEST_TL cf_ip.main.speedtest_tl ''
+    uci_assign CFIP_SPEEDTEST_THREADS cf_ip.main.speedtest_threads 200
+    uci_assign CFIP_SPEEDTEST_PING_COUNT cf_ip.main.speedtest_ping_count 3
+    uci_assign CFIP_STARTUP_DELAY cf_ip.main.startup_delay ''
+    uci_assign CFIP_WORK_DIR cf_ip.main.work_dir /usr/bin
+    uci_assign CFIP_CRON_INTERVAL cf_ip.main.cron_interval 6h
+    uci_assign CFIP_CANDIDATE_BUDGET cf_ip.main.candidate_budget 128
+    uci_assign _cfg_tmp cf_ip.main.candidate_limit 8
+    uci_assign CFIP_PROBE_TOP_COUNT cf_ip.main.probe_top_count "$_cfg_tmp"
+    uci_assign CFIP_PROBE_CONCURRENCY cf_ip.main.probe_concurrency 4
+    uci_assign CFIP_PROBE_TIMEOUT cf_ip.main.probe_timeout 8
+    uci_assign CFIP_MEASUREMENT_TIMEOUT cf_ip.main.measurement_timeout 180
+    uci_assign CFIP_RECOVERY_TIMEOUT cf_ip.main.recovery_timeout 30
+    uci_assign CFIP_PROBE_BATCH_SIZE cf_ip.main.probe_batch_size 4
+    uci_assign CFIP_MAX_PROBE_COUNT cf_ip.main.max_probe_count "$CFIP_PROBE_TOP_COUNT"
+    uci_assign_bool CFIP_EARLY_STOP_ENABLED cf_ip.main.early_stop_enabled 1
+    uci_assign_bool CFIP_ADAPTIVE_MEASUREMENT_ENABLED cf_ip.main.adaptive_measurement_enabled 1
+    uci_assign CFIP_ADAPTIVE_MEASUREMENT_MODE cf_ip.main.adaptive_measurement_mode shadow
+    uci_assign CFIP_ADAPTIVE_TARGET_RATIO_PERCENT cf_ip.main.adaptive_target_ratio_percent 25
+    uci_assign CFIP_ADAPTIVE_MIN_PROBE_COUNT cf_ip.main.adaptive_min_probe_count 8
+    uci_assign CFIP_ADAPTIVE_EXPLORATION_RATIO_PERCENT cf_ip.main.adaptive_exploration_ratio_percent 10
+    uci_assign CFIP_ADAPTIVE_MIN_EVIDENCE cf_ip.main.adaptive_min_evidence 50
+    uci_assign CFIP_ADAPTIVE_EVIDENCE_WINDOW cf_ip.main.adaptive_evidence_window 100
+    uci_assign CFIP_ADAPTIVE_EVALUATION_MAX_AGE_SECONDS cf_ip.main.adaptive_evaluation_max_age_seconds 604800
+    uci_assign CFIP_ADAPTIVE_AUDIT_INTERVAL cf_ip.main.adaptive_audit_interval 20
+    uci_assign CFIP_ADAPTIVE_MAX_PROBE_COUNT cf_ip.main.adaptive_max_probe_count 60
+    uci_assign CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE cf_ip.main.adaptive_expansion_batch_size 8
+    CFIP_BUILTIN_SOURCES="$(cfip_configured_builtin_sources)"
+    uci_assign CFIP_SOURCE_POLICY cf_ip.main.source_policy balanced
+    uci_assign CFIP_GITHUB_MIRROR cf_ip.main.github_mirror ''
+    uci_assign_bool CFIP_VERBOSE cf_ip.main.verbose 0
+    if [[ "$CFIP_CRON_INTERVAL" == custom ]]; then
+        uci_assign CFIP_CRON_CUSTOM cf_ip.main.cron_custom ''
+    else
+        CFIP_CRON_CUSTOM=""
+    fi
     uci_assign CFIP_VALIDATION_DOMAINS cf_ip.main.validation_domains ''
-    uci_assign_bool CFIP_PUBLISH_ENABLED cf_ip.lan.enabled 0; uci_assign CFIP_PUBLISH_BIND cf_ip.lan.bind_address ''; uci_assign CFIP_PUBLISH_PORT cf_ip.lan.port 12345
+    uci_assign_bool CFIP_PUBLISH_ENABLED cf_ip.lan.enabled 0
+    uci_assign CFIP_PUBLISH_BIND cf_ip.lan.bind_address ''
+    uci_assign CFIP_PUBLISH_PORT cf_ip.lan.port 12345
     uci_assign_bool CFIP_HOSTS_ENABLED cf_ip.hosts.enabled 0
-    uci_assign_bool CFIP_RILL_ENABLED cf_ip.rill.enabled 0; uci_assign CFIP_RILL_MODE cf_ip.rill.mode shadow; CFIP_RILL_RUNTIME="${CFIP_RILL_RUNTIME_BIN:-/usr/bin/rill-runtime}"; uci_assign CFIP_RILL_STATE cf_ip.rill.state_file "$CFIP_STATUS_DIR/rill-state.json"; uci_assign CFIP_RILL_SAFE_TOP_K cf_ip.rill.safe_top_k 3; uci_assign CFIP_RILL_MIN_FEEDBACK_SAMPLES cf_ip.rill.min_feedback_samples 30; uci_assign CFIP_RILL_EVALUATION_MAX_AGE_SECONDS cf_ip.rill.evaluation_max_age_seconds 86400; uci_assign CFIP_RILL_EVALUATION_STALE_SECONDS cf_ip.rill.evaluation_stale_seconds 604800; uci_assign CFIP_RILL_TRAINING_MAX_AGE_SECONDS cf_ip.rill.training_max_age_seconds 604800; local delayed_minutes; uci_assign delayed_minutes cf_ip.rill.delayed_feedback_minutes 10; [[ "$delayed_minutes" =~ ^[1-9][0-9]*$ ]] || delayed_minutes=10; CFIP_RILL_DELAYED_FEEDBACK_SECONDS="$((delayed_minutes*60))"
-    uci_assign_bool CFIP_REUSE_ENABLED cf_ip.main.reuse_enabled 1; uci_assign CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL cf_ip.main.max_full_optimize_interval 86400; uci_assign CFIP_REUSE_VALIDATION_TIMEOUT cf_ip.main.reuse_validation_timeout 5; uci_assign CFIP_REUSE_LOSS_LIMIT cf_ip.main.reuse_loss_limit 0.25; uci_assign CFIP_REUSE_TTFB_LIMIT cf_ip.main.reuse_ttfb_limit 3000; uci_assign CFIP_REUSE_TOTAL_LIMIT cf_ip.main.reuse_total_limit 5000; CFIP_REUSE_STATE_FILE="$CFIP_STATUS_DIR/reuse-policy.json"
+    uci_assign_bool CFIP_RILL_ENABLED cf_ip.rill.enabled 0
+    uci_assign CFIP_RILL_MODE cf_ip.rill.mode shadow
+    CFIP_RILL_RUNTIME="${CFIP_RILL_RUNTIME_BIN:-/usr/bin/rill-runtime}"
+    uci_assign CFIP_RILL_STATE cf_ip.rill.state_file "$CFIP_STATUS_DIR/rill-state.json"
+    uci_assign CFIP_RILL_SAFE_TOP_K cf_ip.rill.safe_top_k 3
+    uci_assign CFIP_RILL_MIN_FEEDBACK_SAMPLES cf_ip.rill.min_feedback_samples 30
+    uci_assign CFIP_RILL_EVALUATION_MAX_AGE_SECONDS cf_ip.rill.evaluation_max_age_seconds 86400
+    uci_assign CFIP_RILL_EVALUATION_STALE_SECONDS cf_ip.rill.evaluation_stale_seconds 604800
+    uci_assign CFIP_RILL_TRAINING_MAX_AGE_SECONDS cf_ip.rill.training_max_age_seconds 604800
+    local delayed_minutes
+    uci_assign delayed_minutes cf_ip.rill.delayed_feedback_minutes 10
+    [[ "$delayed_minutes" =~ ^[1-9][0-9]*$ ]] || delayed_minutes=10
+    CFIP_RILL_DELAYED_FEEDBACK_SECONDS="$((delayed_minutes*60))"
+    uci_assign_bool CFIP_REUSE_ENABLED cf_ip.main.reuse_enabled 1
+    uci_assign CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL cf_ip.main.max_full_optimize_interval 86400
+    uci_assign CFIP_REUSE_VALIDATION_TIMEOUT cf_ip.main.reuse_validation_timeout 5
+    uci_assign CFIP_REUSE_LOSS_LIMIT cf_ip.main.reuse_loss_limit 0.25
+    uci_assign CFIP_REUSE_TTFB_LIMIT cf_ip.main.reuse_ttfb_limit 3000
+    uci_assign CFIP_REUSE_TOTAL_LIMIT cf_ip.main.reuse_total_limit 5000
+    CFIP_REUSE_STATE_FILE="$CFIP_STATUS_DIR/reuse-policy.json"
     cfip_operational_apply_guardrails || true
-    local timeout_ms; uci_assign timeout_ms cf_ip.rill.timeout_ms 2000; [[ "$timeout_ms" =~ ^[0-9]+$ ]] && ((timeout_ms>0)) && CFIP_RILL_TIMEOUT_S=$(((timeout_ms+999)/1000)) || CFIP_RILL_TIMEOUT_S=2
+    local timeout_ms
+    uci_assign timeout_ms cf_ip.rill.timeout_ms 2000
+    if [[ "$timeout_ms" =~ ^[0-9]+$ ]] && ((timeout_ms>0)); then
+        CFIP_RILL_TIMEOUT_S=$(((timeout_ms+999)/1000))
+    else
+        CFIP_RILL_TIMEOUT_S=2
+    fi
     if [[ "$CFIP_IP_COUNT" =~ ^[1-9][0-9]*$ && "$CFIP_PROBE_TOP_COUNT" =~ ^[1-9][0-9]*$ ]] && ((CFIP_PROBE_TOP_COUNT < CFIP_IP_COUNT)); then CFIP_PROBE_TOP_COUNT="$CFIP_IP_COUNT"; fi
     validate_config "${1:-run}" || rc=$?
     CFIP_UCI_CACHE=(); CFIP_UCI_CACHE_ACTIVE=false; CFIP_UCI_VALUE=""
@@ -205,11 +272,11 @@ validate_config() {
     fi
     local schedule="$CFIP_CRON_INTERVAL" custom_schedule=""
     if [[ "$schedule" == custom ]]; then
-        custom_schedule="$(uci_get cf_ip.main.cron_custom '')"
+        custom_schedule="${CFIP_CRON_CUSTOM:-$(uci_get cf_ip.main.cron_custom '')}"
         [[ -n "$custom_schedule" ]] || { cfip_json_error "custom cron schedule is empty"; return 1; }
         schedule="$custom_schedule"
     fi
-    to_cron "$schedule" >/dev/null || { cfip_json_error "invalid cron schedule"; return 1; }
+    CFIP_CRON_EXPRESSION="$(to_cron "$CFIP_CRON_INTERVAL" "$custom_schedule")" || { cfip_json_error "invalid cron schedule"; return 1; }
     if [[ -n "$CFIP_GITHUB_MIRROR" ]]; then cfip_https_url_or_empty "$CFIP_GITHUB_MIRROR" || { cfip_json_error "github_mirror must use https"; return 1; }; [[ "$CFIP_GITHUB_MIRROR" == */ ]] || { cfip_json_error "github_mirror must end with /"; return 1; }; fi
     # The real verification targets no longer come from a proxy integration.
     # They are an independent setting; without one there is nothing to verify
@@ -532,6 +599,13 @@ run_signal_cleanup(){ cfip_cancel_active_operation; run_cleanup 143; }
 
 run_locked_entry(){
     local needs_config="$1"; shift
+    if [[ "${CF_IP_LOCK_HELD:-0}" == 1 ]]; then
+        # The init script already owns the shared writer lock for this start
+        # transaction. A child must neither reacquire nor release its PID row.
+        if [[ "$needs_config" == true ]]; then load_config || return 1; fi
+        "$@"
+        return $?
+    fi
     acquire_lock || { cfip_json_error "$(cf_ip_writer_lock_message)"; return 1; }
     CFIP_CLEANUP_DONE=false
     trap 'run_cleanup "$?"' EXIT
@@ -871,8 +945,69 @@ run_v2() {
     jq -cn --arg runId "$CFIP_RUN_ID" --arg result "$completion_result" --arg notice "$completion_notice" --argjson speedtestCompleted "$CFIP_SPEEDTEST_COMPLETED" --argjson hostsSaved "$hosts_saved" --argjson hostsApplied "$hosts_applied" --arg hostsApplyState "$hosts_apply_state" --arg recoveryState "$recovery_state" --argjson best "$(jq '[.[].ip]' "$CFIP_SELECTED_FILE")" --argjson eligible "$eligible" --argjson requested "$CFIP_IP_COUNT" --argjson measured "$(jq 'length' "$CFIP_INPUT_POOL_FILE")" '{success:true,runId:$runId,best_ips:$best,measurement_input_count:$measured,eligible:$eligible,requested:$requested,degraded:($eligible<$requested),speedtestCompleted:$speedtestCompleted,hostsSaved:$hostsSaved,hostsApplied:$hostsApplied,hostsApplyState:$hostsApplyState,recoveryState:$recoveryState,last_result:$result,warning:(if $notice=="" then null else $notice end)}'
 }
 
+cfip_service_schedule_state() {
+    local expr="$1" tab="${CFIP_CRONTAB_FILE:-/etc/crontabs/root}" expected found=false
+    [[ -n "$expr" ]] || { printf 'disabled'; return 0; }
+    expected="$expr /usr/bin/cf-ip-auto --run >/dev/null 2>&1 # cf_ip managed"
+    if [[ -f "$tab" && ! -L "$tab" ]] && grep -Fqx "$expected" "$tab" >/dev/null 2>&1; then found=true; fi
+    if [[ "$found" == true ]]; then printf 'scheduled'; else printf 'missing'; fi
+}
+
+cfip_migration_status_json() {
+    local file="${CFIP_MIGRATION_STATE_FILE:-$CFIP_STATUS_DIR/migration.json}"
+    if [[ -f "$file" && ! -L "$file" ]] && jq -e 'type=="object" and .state=="paused"' "$file" >/dev/null 2>&1; then
+        jq -c '. + {visible:true}' "$file"
+    else
+        printf 'null'
+    fi
+}
+
+cfip_current_hosts_health_json() {
+    local file="${CFIP_HOSTS_STATUS_FILE:-$CFIP_STATUS_DIR/hosts-status.json}" enabled raw
+    [[ -f "$file" && ! -L "$file" ]] || { printf 'null'; return 0; }
+    # Use the same read-only serializer as --hosts-status/RPC: it invalidates
+    # old mapping generations and observes missing/stale DNS projection state.
+    enabled="$(cfip_bool "$(uci -q get cf_ip.hosts.enabled 2>/dev/null || printf 0)")"
+    raw="$(CFIP_HOSTS_ENABLED="$enabled" cfip_hosts_status_json 2>/dev/null)" || { printf 'null'; return 0; }
+    jq -ce 'type=="object"' <<<"$raw" >/dev/null 2>&1 || { printf 'null'; return 0; }
+    jq -c '{current:(.mappingCurrent == true),dnsCurrent:(.dnsCurrent == true),
+         writeState:.applyState,dnsState:.dnsState,
+         lastOperationState:.state,lastError:.error,lastCheckedAt:.dnsCheckedAt,
+         checkedDomains:(.dnsCheckedDomains // 0),totalDomains:(.dnsTotalDomains // 0),
+         mappingFingerprint:.mappingFingerprint,dnsIntegration:.dnsIntegration,
+         dnsDropinPresent:(.dnsDropinPresent // false),dnsProjectionPresent:(.dnsProjectionPresent // false),
+         dnsJailReadback:(.dnsJailReadback // "unknown"),dnsRuntimeState:(.dnsRuntimeState // "unknown"),
+         dnsRetryRequired:(.dnsRetryRequired == true),recoveryState:.recoveryState,fileChanged:.fileChanged}' <<<"$raw"
+}
+
 cmd_status(){
-    local version="" metadata work_dir cfst_installed=false
+    local version="" metadata work_dir cfst_installed=false schedule="unknown" schedule_expr="" migration hosts_health enabled config_valid="" config_error="" validation_output
+    if ! command -v uci >/dev/null 2>&1 || ! uci -q show cf_ip.main >/dev/null 2>&1; then
+        schedule="unknown"
+        enabled=""
+    else
+    enabled="$(cfip_bool "$(uci -q get cf_ip.main.enabled 2>/dev/null || printf 0)")"
+    if [[ "$enabled" == true ]]; then
+        local schedule_interval schedule_custom
+        schedule_interval="$(uci -q get cf_ip.main.cron_interval 2>/dev/null || printf 6h)"
+        schedule_custom="$(uci -q get cf_ip.main.cron_custom 2>/dev/null || true)"
+        schedule_expr="$(to_cron "$schedule_interval" "$schedule_custom" 2>/dev/null || true)"
+        if [[ -n "$schedule_expr" ]]; then schedule="$(cfip_service_schedule_state "$schedule_expr")"; else schedule="invalid"; fi
+        # A present crontab line does not prove the next --run can pass
+        # semantic validation. Run the same read-only config load in a
+        # subshell so status variables and UCI cache remain untouched.
+        if validation_output="$(load_config run 2>/dev/null)"; then
+            config_valid=true
+        else
+            config_valid=false
+            config_error="$(jq -r '.error // empty' <<<"$validation_output" 2>/dev/null | head -n1 || true)"
+        fi
+    else
+        schedule="disabled"
+    fi
+    fi
+    migration="$(cfip_migration_status_json)"
+    hosts_health="$(cfip_current_hosts_health_json)"
     # Status must stay readable even when unrelated run configuration is invalid.
     work_dir="$(uci_get cf_ip.main.work_dir "$CFIP_WORK_DIR")"; [[ -n "$work_dir" ]] || work_dir=/usr/bin
     if [[ -x "$work_dir/cfst/cfst" ]]; then
@@ -884,19 +1019,33 @@ cmd_status(){
       --argjson jq "$(command -v jq >/dev/null 2>&1 && printf true || printf false)" \
       --argjson cfst "$cfst_installed" \
       '{script_version:$script,package_version:$packageVersion,env:{tar:$tar,jq:$jq,cfst_installed:$cfst}}')" || return 1
+    local measurement_risk=null
+    if [[ -f "$CFIP_TXN_RESULT_FILE" ]] && jq -e '.reason=="measurement_path_intervention" or .reason=="measurement_path_rule_intervention"' "$CFIP_TXN_RESULT_FILE" >/dev/null 2>&1; then
+        measurement_risk="$(jq -c '{state:"suspected",reason:.reason,directPathProven:false}' "$CFIP_TXN_RESULT_FILE" 2>/dev/null || printf null)"
+    fi
     if [[ -f "$CFIP_STATUS_FILE" ]]; then
-        jq -es --argjson current "$metadata" --arg version "$version" '
+        jq -es --argjson current "$metadata" --arg version "$version" --arg schedule "$schedule" \
+          --arg enabled "$enabled" --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" '
           if length != 1 or (.[0]|type) != "object" then error("invalid status file") else .[0] end |
           . + ($current|del(.env)) + {
             env:((if (.env|type)=="object" then .env else {} end)
                  | del(.passwall_installed,.passwall_running,.passwall2_installed,.passwall2_running,
                        .homeproxy_installed,.homeproxy_running,.openclash_installed,.openclash_running)
                  + $current.env),
+            scheduleState:$schedule,
+            enabled:(if $enabled=="true" then true elif $enabled=="false" then false else .enabled end),
+            migration:$migration,hostsHealth:$hostsHealth,
+            measurementPath:(if (.transaction|type)=="object" and (.transaction.reason=="measurement_path_intervention" or .transaction.reason=="measurement_path_rule_intervention") then {state:"suspected",reason:.transaction.reason,directPathProven:false} else $measurementRisk end),
+            configValid:(if $configValid=="true" then true elif $configValid=="false" then false else null end),
+            configError:(if $configError=="" then null else $configError end),
+            schedulingHealthy:(($schedule=="scheduled" or $schedule=="disabled" or $schedule=="unknown") and ($configValid!="false")),
             cfst_version:(if $version=="" then null else $version end)
           }' "$CFIP_STATUS_FILE" || { cfip_json_error "status file is empty or invalid"; return 1; }
         return
     fi
-    jq -cn --argjson current "$metadata" --arg cfstVersion "$version" '$current + {schemaVersion:2,running:false,enabled:false,active_run:false,phase:"idle",last_result:"unknown",best_ips:[],cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),intelligence:{available:false}}'
+    jq -cn --argjson current "$metadata" --arg cfstVersion "$version" --arg schedule "$schedule" --arg enabled "$enabled" \
+      --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" \
+      '$current + {schemaVersion:2,running:false,enabled:($enabled=="true"),active_run:false,phase:"idle",last_result:"unknown",best_ips:[],scheduleState:$schedule,configValid:(if $configValid=="true" then true elif $configValid=="false" then false else null end),configError:(if $configError=="" then null else $configError end),schedulingHealthy:(($schedule=="scheduled" or $schedule=="disabled" or $schedule=="unknown") and ($configValid!="false")),migration:$migration,hostsHealth:$hostsHealth,measurementPath:(if (.transaction|type)=="object" and (.transaction.reason=="measurement_path_intervention" or .transaction.reason=="measurement_path_rule_intervention") then {state:"suspected",reason:.transaction.reason,directPathProven:false} else $measurementRisk end),cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),intelligence:{available:false}}'
 }
 cmd_check_env(){
     local legacy='{}'
@@ -1047,7 +1196,7 @@ cmd_validate_config(){
         cfip_json_error "invalid staged candidate"
         return 1
     fi
-    CFIP_VALIDATE_CANDIDATE_JSON="$candidate" load_config save && jq -cn --arg schedule "$CFIP_CRON_INTERVAL" --arg domains "$CFIP_TARGET_DOMAINS" --argjson hostsEnabled "$CFIP_HOSTS_ENABLED" '{success:true,valid:true,cron_interval:$schedule,validation_domains:($domains|split(",")|map(select(length>0))),hosts_enabled:$hostsEnabled}'
+    CFIP_VALIDATE_CANDIDATE_JSON="$candidate" load_config save && jq -cn --arg schedule "$CFIP_CRON_INTERVAL" --arg custom "${CFIP_CRON_CUSTOM:-}" --arg expression "$CFIP_CRON_EXPRESSION" --arg domains "$CFIP_TARGET_DOMAINS" --argjson hostsEnabled "$CFIP_HOSTS_ENABLED" '{success:true,valid:true,cron_interval:$schedule,cron_custom:(if $schedule=="custom" then $custom else null end),cron_expression:($expression|rtrimstr("\n")),validation_domains:($domains|split(",")|map(select(length>0))),hosts_enabled:$hostsEnabled}'
 }
 cmd_refresh_env(){ [[ -x "$CFIP_LEGACY_BIN" ]] && "$CFIP_LEGACY_BIN" --refresh-env || cmd_check_env; }
 cmd_write_status(){
@@ -1099,27 +1248,7 @@ cmd_mark_stopped(){
 cmd_adaptive_status(){ load_config aux >/dev/null || return 1; CFIP_ADAPTIVE_READONLY=true; jq -cn --argjson adaptive "$(cfip_adaptive_status_json)" '{success:true,adaptiveMeasurement:$adaptive}'; }
 
 to_cron(){
-    local interval="${1:-}" custom="${2:-}" value minutes hours
-    [[ "$interval" == custom ]] && interval="$custom"
-    [[ -n "$interval" ]] || return 1
-    case "$interval" in
-        15m) printf '*/15 * * * *\n'; return 0 ;;
-        30m) printf '*/30 * * * *\n'; return 0 ;;
-        1h) printf '0 * * * *\n'; return 0 ;;
-        6h) printf '0 */6 * * *\n'; return 0 ;;
-    esac
-    if [[ "$interval" =~ ^([1-9][0-9]*)m$ ]]; then
-        minutes="${BASH_REMATCH[1]}"
-        ((minutes <= 60 && 60 % minutes == 0)) || return 1
-        printf '*/%s * * * *\n' "$minutes"; return 0
-    fi
-    if [[ "$interval" =~ ^([1-9][0-9]*)h$ ]]; then
-        hours="${BASH_REMATCH[1]}"
-        ((hours <= 24 && 24 % hours == 0)) || return 1
-        printf '0 */%s * * *\n' "$hours"; return 0
-    fi
-    cfip_valid_cron "$interval" || return 1
-    printf '%s\n' "$interval"
+    cfip_schedule_expression "$@"
 }
 
 usage() {

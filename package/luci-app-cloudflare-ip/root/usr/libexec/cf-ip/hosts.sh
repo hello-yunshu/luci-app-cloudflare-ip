@@ -300,8 +300,14 @@ cfip_hosts_result_is_current() {
         and .verified==true' "$CFIP_HOSTS_RESULT_FILE" >/dev/null 2>&1 || return 1
     fp="$(cfip_reuse_config_fingerprint)" || return 1
     [[ "$(jq -r '.contextFingerprint' "$CFIP_HOSTS_RESULT_FILE")" == "$fp" ]] || return 1
-    at="$(jq -r '.createdAt' "$CFIP_HOSTS_RESULT_FILE")"; now="$(date +%s)"; max_age="${CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL:-86400}"
-    [[ "$at" =~ ^[0-9]+$ && "$max_age" =~ ^[0-9]+$ ]] && ((at>0 && at<=now && now-at<=max_age))
+    at="$(jq -r '.createdAt' "$CFIP_HOSTS_RESULT_FILE")"; now="$(date +%s)"
+    # Reuse's full-optimize interval decides when a new measurement is due;
+    # it is not the lifetime of the last verified Hosts snapshot. Otherwise a
+    # valid manual Hosts sync becomes "no current result" between short reuse
+    # intervals. Keep a separate, explicit and much wider snapshot bound.
+    max_age="${CFIP_HOSTS_RESULT_MAX_AGE:-604800}"
+    [[ "$max_age" =~ ^[1-9][0-9]*$ ]] || max_age=604800
+    [[ "$at" =~ ^[0-9]+$ ]] && ((at>0 && at<=now && now-at<=max_age))
 }
 
 cfip_hosts_check_structure() {
@@ -654,6 +660,7 @@ cfip_hosts_update_file() {
     fi
     if cmp -s "$current" "$next"; then
         rm -rf "$tempdir"
+        cfip_hosts_dns_publish_from_live || return 1
         return 0
     fi
     local mode owner before after old_owner rollback_tmp meta_tmp staged_hash replacement
@@ -700,44 +707,286 @@ cfip_hosts_update_file() {
     rm -f "$CFIP_HOSTS_PENDING_FILE"
     rm -rf "$tempdir"
     CFIP_HOSTS_FILE_CHANGED=true
+    cfip_hosts_dns_publish_from_live || {
+        if cfip_hosts_dns_project_preimage_and_rollback; then
+            CFIP_HOSTS_ERROR=dns_projection_failed
+            CFIP_HOSTS_RECOVERY_STATE=verified
+        else
+            CFIP_HOSTS_RECOVERY_STATE=failed
+        fi
+        return 1
+    }
 }
 
-cfip_hosts_dns_reload() {
-    local pids pid daemon_pid="" count=0 argv0 prog cmdline conf
-    CFIP_HOSTS_DNS_RELOAD=skipped
+CFIP_HOSTS_DNS_DAEMON_PID=""
+CFIP_HOSTS_DNS_CMDLINE=""
+CFIP_HOSTS_DNS_CONF=""
+CFIP_HOSTS_DNS_CONF_DIR=""
+CFIP_HOSTS_DNS_INTEGRATION_FILE=""
+CFIP_HOSTS_DNS_RUNTIME_DIR=""
+CFIP_HOSTS_DNS_USER_NO_HOSTS=false
+CFIP_HOSTS_DNS_MANAGED=false
+CFIP_HOSTS_DNS_OUTPUT_CHANGED=false
+CFIP_HOSTS_DNS_NEEDS_RELOAD=false
+CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE="${CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE:-${CFIP_STATUS_DIR:-/etc/cf_ip}/dnsmasq-restart-required}"
+
+# Find the real daemon, not the ujail wrapper. A single instance is required
+# before CFI changes global dnsmasq loading; unsupported topologies remain
+# explicitly unverified instead of guessing which resolver owns the LAN.
+cfip_hosts_dns_discover() {
+    local pids pid count=0 argv0 prog cmdline conf=""
+    CFIP_HOSTS_DNS_DAEMON_PID=""; CFIP_HOSTS_DNS_CMDLINE=""; CFIP_HOSTS_DNS_CONF=""; CFIP_HOSTS_DNS_CONF_DIR=""
     pids="$(pidof dnsmasq 2>/dev/null || true)"
-    [[ -n "$pids" ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
-    # OpenWrt 25.12 starts dnsmasq inside a ujail sandbox, so pidof also matches the
-    # wrapper (/sbin/ujail -n dnsmasq ... -- /usr/sbin/dnsmasq ...). Identify the
-    # daemon by its own argv[0] and ignore the wrapper: counting the sandbox as a
-    # second instance skipped the reload and pinned the state to unverified.
     for pid in $pids; do
         [[ -r "/proc/$pid/cmdline" ]] || continue
         argv0="$(tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | head -n 1)"
         prog="${argv0%% *}"
         [[ "${prog##*/}" == dnsmasq ]] || continue
-        count=$((count+1))
-        daemon_pid="$pid"
+        count=$((count+1)); CFIP_HOSTS_DNS_DAEMON_PID="$pid"
+        CFIP_HOSTS_DNS_CMDLINE="$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null || true)"
     done
-    if ((count!=1)) || [[ -z "$daemon_pid" ]]; then CFIP_HOSTS_DNS_STATE=unverified; return 0; fi
-    pid="$daemon_pid"
-    cmdline="$(tr '\0' ' ' <"/proc/$pid/cmdline")"
-    [[ "$cmdline" == *dnsmasq* && "$cmdline" != *--no-hosts* && "$cmdline" != *' -h '* ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
-    conf="$(printf '%s\n' "$cmdline" | sed -n 's/.*--conf-file=\([^ ]*\).*/\1/p')"
-    if [[ -z "$conf" ]]; then
-        # procd passes the configuration with the short -C form.
-        conf="$(printf '%s\n' "$cmdline" | sed -n 's/.* -C \([^ ]*\).*/\1/p')"
+    if ((count>1)); then
+        CFIP_HOSTS_DNS_DAEMON_PID=""; CFIP_HOSTS_DNS_CMDLINE=""
+        CFIP_HOSTS_DNS_INTEGRATION=multiple_instances; return 1
     fi
-    if [[ -n "$conf" ]]; then
-        [[ -r "$conf" ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
-        grep -Eq '^[[:space:]]*(no-hosts|no-hosts=)[[:space:]]*$' "$conf" && { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    if ((count==1)); then
+        cmdline="$CFIP_HOSTS_DNS_CMDLINE"
+        conf="$(printf '%s\n' "$cmdline" | sed -n 's/.*--conf-file=\([^ ]*\).*/\1/p')"
+        [[ -n "$conf" ]] || conf="$(printf '%s\n' "$cmdline" | sed -n 's/.* -C \([^ ]*\).*/\1/p')"
+        CFIP_HOSTS_DNS_CONF="$conf"
+    else
+        # During early boot or a stopped resolver there is no PID. Still allow
+        # boot reconciliation to stage files for the unique generated config.
+        local candidate
+        for candidate in /var/etc/dnsmasq.conf.*; do
+            [[ -f "$candidate" && ! -L "$candidate" ]] || continue
+            [[ -z "$conf" ]] || { conf=""; break; }
+            conf="$candidate"
+        done
+        CFIP_HOSTS_DNS_CONF="$conf"
     fi
-    kill -HUP "$pid" 2>/dev/null || {
-        if cfip_hosts_rollback_write; then CFIP_HOSTS_DNS_STATE=refresh_failed; CFIP_HOSTS_ERROR=dns_refresh_failed
-        else CFIP_HOSTS_DNS_STATE=rollback_failed; CFIP_HOSTS_ERROR="${CFIP_HOSTS_ERROR:-rollback_failed}"; fi
-        return 1
+    # Disposable test roots cannot create /var/etc or /proc/<pid>/cmdline.
+    # Production never reads these environment overrides from UCI/RPC.
+    [[ -z "${CFIP_HOSTS_DNSMASQ_CONF:-}" ]] || conf="$CFIP_HOSTS_DNSMASQ_CONF"
+    CFIP_HOSTS_DNS_CONF="$conf"
+    [[ -n "$conf" && -r "$conf" ]] || { CFIP_HOSTS_DNS_INTEGRATION=unavailable; return 1; }
+    if grep -Eq '^[[:space:]]*(no-hosts|no-hosts=1)[[:space:]]*$' "$conf"; then
+        CFIP_HOSTS_DNS_USER_NO_HOSTS=true
+    else
+        CFIP_HOSTS_DNS_USER_NO_HOSTS=false
+    fi
+    if [[ -n "${CFIP_HOSTS_DNSMASQ_CONF_DIR:-}" ]]; then
+        CFIP_HOSTS_DNS_CONF_DIR="$CFIP_HOSTS_DNSMASQ_CONF_DIR"
+    else
+        CFIP_HOSTS_DNS_CONF_DIR="$(sed -n 's/^[[:space:]]*conf-dir=\([^[:space:]]*\).*$/\1/p' "$conf" | head -n1)"
+        CFIP_HOSTS_DNS_CONF_DIR="${CFIP_HOSTS_DNS_CONF_DIR%%,*}"
+    fi
+    [[ -n "$CFIP_HOSTS_DNS_CONF_DIR" ]] || { CFIP_HOSTS_DNS_INTEGRATION=unmanaged; return 1; }
+    cfip_path_absolute_safe "$CFIP_HOSTS_DNS_CONF_DIR" || { CFIP_HOSTS_DNS_INTEGRATION=unsafe_confdir; return 1; }
+    [[ ! -L "$CFIP_HOSTS_DNS_CONF_DIR" && -d "$CFIP_HOSTS_DNS_CONF_DIR" ]] || { CFIP_HOSTS_DNS_INTEGRATION=confdir_missing; return 1; }
+    CFIP_HOSTS_DNS_INTEGRATION_FILE="$CFIP_HOSTS_DNS_CONF_DIR/50-cf_ip-hosts-only.conf"
+    CFIP_HOSTS_DNS_RUNTIME_DIR="$CFIP_HOSTS_DNS_CONF_DIR/cf_ip-hosts"
+    if grep -Eq '^[[:space:]]*(no-hosts|no-hosts=1)[[:space:]]*$' "$conf"; then
+        CFIP_HOSTS_DNS_USER_NO_HOSTS=true
+    else
+        CFIP_HOSTS_DNS_USER_NO_HOSTS=false
+    fi
+    CFIP_HOSTS_DNS_INTEGRATION=managed
+    return 0
+}
+
+cfip_hosts_dns_safe_runtime_dir() {
+    local dir="${1:-}" parent
+    [[ -n "$dir" && "$dir" == "$CFIP_HOSTS_DNS_CONF_DIR/cf_ip-hosts" ]] || return 1
+    [[ ! -L "$dir" ]] || return 1
+    if [[ -d "$dir" ]]; then
+        cfip_path_owner_trusted "$dir" || return 1
+        cfip_path_mode_private "$dir" || return 1
+    fi
+    parent="${dir%/*}"
+    [[ ! -L "$parent" ]] || return 1
+    cfip_path_owner_trusted "$parent" || return 1
+}
+
+# Project the committed /etc/hosts into one atomically replaced file. With
+# normal dnsmasq Hosts semantics this is an exact copy. If the user already
+# set no-hosts, preserve that choice and project only the CFI block. One output
+# file avoids a cross-file partial commit and stale records in ujail's old
+# /etc/hosts inode cannot be combined with the new addn-hosts generation.
+cfip_hosts_dns_project() {
+    local source="$1" dir="$2" tmp projected
+    cfip_hosts_dns_safe_runtime_dir "$dir" || { CFIP_HOSTS_ERROR=dns_runtime_unsafe; return 1; }
+    mkdir -p "$dir" || { CFIP_HOSTS_ERROR=dns_runtime_unavailable; return 1; }
+    chmod 755 "$dir" 2>/dev/null || true
+    tmp="$(mktemp "$dir/.hosts.XXXXXX")" || { CFIP_HOSTS_ERROR=dns_stage_failed; return 1; }
+    if [[ "$CFIP_HOSTS_DNS_USER_NO_HOSTS" == true ]]; then
+        awk -v b="$CFIP_HOSTS_BEGIN" -v e="$CFIP_HOSTS_END" '$0==b{s=1}s{print}$0==e{s=0}' "$source" >"$tmp"
+    else
+        cat "$source" >"$tmp"
+    fi || { rm -f "$tmp"; CFIP_HOSTS_ERROR=dns_projection_failed; return 1; }
+    chmod 644 "$tmp" || { rm -f "$tmp"; CFIP_HOSTS_ERROR=dns_stage_failed; return 1; }
+    projected="$(sha256sum "$tmp" | awk '{print $1}')"
+    if [[ -f "$dir/hosts" ]] && cmp -s "$tmp" "$dir/hosts"; then
+        rm -f "$tmp"; CFIP_HOSTS_DNS_OUTPUT_CHANGED=false
+    else
+        mv -f "$tmp" "$dir/hosts" || { rm -f "$tmp"; CFIP_HOSTS_ERROR=dns_publish_failed; return 1; }
+        [[ "$(sha256sum "$dir/hosts" | awk '{print $1}')" == "$projected" ]] || { CFIP_HOSTS_ERROR=dns_readback_failed; return 1; }
+        CFIP_HOSTS_DNS_OUTPUT_CHANGED=true
+    fi
+    CFIP_HOSTS_DNS_NEEDS_RELOAD="$CFIP_HOSTS_DNS_OUTPUT_CHANGED"
+}
+
+# Called after every successful /etc/hosts commit and after rollback. In a
+# non-OpenWrt/test environment without a generated conf-dir this is a no-op and
+# the legacy direct-/etc/hosts behaviour remains available.
+cfip_hosts_dns_publish_from_live() {
+    local has_block=false
+    CFIP_HOSTS_DNS_MANAGED=false
+    CFIP_HOSTS_DNS_NEEDS_RELOAD=false
+    cfip_hosts_dns_discover || {
+        case "${CFIP_HOSTS_DNS_INTEGRATION:-}" in
+            unmanaged|unavailable|multiple_instances|confdir_missing)
+                CFIP_HOSTS_DNS_STATE=unverified; return 0 ;;
+            *) return 1 ;;
+        esac
     }
+    CFIP_HOSTS_DNS_MANAGED=true
+    cfip_hosts_dns_project "$CFIP_HOSTS_FILE" "$CFIP_HOSTS_DNS_RUNTIME_DIR" || return 1
+    grep -Fqx "$CFIP_HOSTS_BEGIN" "$CFIP_HOSTS_FILE" 2>/dev/null && has_block=true
+    if [[ (! -f "$CFIP_HOSTS_DNS_INTEGRATION_FILE" || -f "$CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE") \
+        && ( "$has_block" == true || -f "$CFIP_HOSTS_OWNERSHIP_FILE" || -f "$CFIP_HOSTS_REFRESH_FILE" ) ]]; then
+        CFIP_HOSTS_DNS_NEEDS_RELOAD=true
+    fi
+}
+
+# Rollback has to restore both sides when the runtime projection was already
+# replaced. The preimage is read before rollback discards the journal.
+cfip_hosts_dns_project_preimage_and_rollback() {
+    CFIP_HOSTS_DNS_PROJECTION_ROLLBACK_FAILED=false
+    if [[ "$CFIP_HOSTS_DNS_MANAGED" == true && -f "$CFIP_HOSTS_PREIMAGE_FILE" ]]; then
+        cfip_hosts_dns_project "$CFIP_HOSTS_PREIMAGE_FILE" "$CFIP_HOSTS_DNS_RUNTIME_DIR" \
+            || CFIP_HOSTS_DNS_PROJECTION_ROLLBACK_FAILED=true
+    fi
+    cfip_hosts_rollback_write
+}
+
+cfip_hosts_dns_reload_failed() {
+    if cfip_hosts_dns_project_preimage_and_rollback; then
+        CFIP_HOSTS_DNS_STATE=refresh_failed
+        if [[ "$CFIP_HOSTS_DNS_PROJECTION_ROLLBACK_FAILED" == true ]]; then
+            CFIP_HOSTS_ERROR=dns_projection_rollback_failed
+        else
+            CFIP_HOSTS_ERROR=dns_refresh_failed
+        fi
+    else
+        CFIP_HOSTS_DNS_STATE=rollback_failed
+        CFIP_HOSTS_ERROR="${CFIP_HOSTS_ERROR:-rollback_failed}"
+    fi
+    return 1
+}
+
+cfip_hosts_dns_dropin() {
+    local action="${1:-activate}" tmp
+    [[ -n "$CFIP_HOSTS_DNS_INTEGRATION_FILE" && -n "$CFIP_HOSTS_DNS_RUNTIME_DIR" ]] || return 1
+    if [[ "$action" == deactivate ]]; then
+        rm -f "$CFIP_HOSTS_DNS_INTEGRATION_FILE" || return 1
+        return 0
+    fi
+    tmp="$(mktemp "${CFIP_HOSTS_DNS_CONF_DIR}/.cf_ip-dropin.XXXXXX")" || return 1
+    {
+        printf '# BEGIN CFI MANAGED DNSMASQ\n'
+        [[ "$CFIP_HOSTS_DNS_USER_NO_HOSTS" == true ]] || printf 'no-hosts\n'
+        printf 'addn-hosts=%s/hosts\n' "$CFIP_HOSTS_DNS_RUNTIME_DIR"
+        printf '# END CFI MANAGED DNSMASQ\n'
+    } >"$tmp" || { rm -f "$tmp"; return 1; }
+    chmod 644 "$tmp" && mv -f "$tmp" "$CFIP_HOSTS_DNS_INTEGRATION_FILE" || { rm -f "$tmp"; return 1; }
+}
+
+cfip_hosts_dns_test_config() {
+    local conf="$1" output rc
+    command -v dnsmasq >/dev/null 2>&1 || return 0
+    output="$(dnsmasq --test -C "$conf" 2>&1)"; rc=$?
+    if ((rc!=0)); then CFIP_HOSTS_DNS_TEST_OUTPUT="$output"; fi
+    return "$rc"
+}
+
+cfip_hosts_dns_restart() {
+    local init="${CFIP_HOSTS_DNSMASQ_INIT:-/etc/init.d/dnsmasq}" pid before=""
+    [[ -x "$init" ]] || { CFIP_HOSTS_ERROR=dns_init_unavailable; return 1; }
+    [[ ! -f "$CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE" ]] || before="$(cat "$CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE" 2>/dev/null || true)"
+    mkdir -p "${CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE%/*}" || return 1
+    printf '%s\n' "${before:-restart}" >"$CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE" || return 1
+    "$init" restart >/dev/null 2>&1 || { CFIP_HOSTS_ERROR=dns_restart_failed; return 1; }
+    rm -f "$CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE" || return 1
+    CFIP_HOSTS_DNS_RELOAD=restarted
+}
+
+cfip_hosts_dns_reload() {
+    local pid pids count=0 argv0 prog
+    CFIP_HOSTS_DNS_RELOAD=skipped
+    cfip_hosts_dns_discover || {
+        if [[ "${CFIP_HOSTS_DNS_INTEGRATION:-}" == unmanaged || "${CFIP_HOSTS_DNS_INTEGRATION:-}" == unavailable ]]; then
+            # Preserve the old single-instance HUP path for non-OpenWrt/test
+            # fixtures; production OpenWrt always has a generated conf-dir.
+            pids="$(pidof dnsmasq 2>/dev/null || true)"
+            for pid in $pids; do
+                [[ -r "/proc/$pid/cmdline" ]] || continue
+                argv0="$(tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | head -n1)"
+                prog="${argv0%% *}"; [[ "${prog##*/}" == dnsmasq ]] || continue
+                count=$((count+1)); CFIP_HOSTS_DNS_DAEMON_PID="$pid"
+            done
+            if ((count!=1)); then CFIP_HOSTS_DNS_STATE=unverified; return 0; fi
+            if [[ -n "$CFIP_HOSTS_DNS_CONF" ]] && grep -Eq '^[[:space:]]*(no-hosts|no-hosts=1)[[:space:]]*$' "$CFIP_HOSTS_DNS_CONF"; then
+                CFIP_HOSTS_DNS_STATE=unverified; return 0
+            fi
+            pid="$CFIP_HOSTS_DNS_DAEMON_PID"
+            kill -HUP "$pid" 2>/dev/null || return 1
+            CFIP_HOSTS_DNS_RELOAD=ok; return 0
+        fi
+        CFIP_HOSTS_DNS_STATE=unverified; return 0
+    }
+    pid="$CFIP_HOSTS_DNS_DAEMON_PID"
+    if [[ ! -f "$CFIP_HOSTS_DNS_INTEGRATION_FILE" || -f "$CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE" ]]; then
+        cfip_hosts_dns_dropin activate || { CFIP_HOSTS_DNS_STATE=refresh_failed; CFIP_HOSTS_ERROR=dns_integration_failed; return 1; }
+        if ! cfip_hosts_dns_test_config "$CFIP_HOSTS_DNS_CONF"; then
+            cfip_hosts_dns_dropin deactivate || true
+            CFIP_HOSTS_DNS_STATE=refresh_failed; CFIP_HOSTS_ERROR=dns_config_invalid; return 1
+        fi
+        cfip_hosts_dns_restart || { CFIP_HOSTS_DNS_STATE=refresh_failed; return 1; }
+        return 0
+    fi
+    [[ -n "$pid" ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
+    kill -HUP "$pid" 2>/dev/null || return 1
     CFIP_HOSTS_DNS_RELOAD=ok
+}
+
+# Explicitly restore direct /etc/hosts loading when Hosts is disabled or the
+# package is removed. This is the only disable path that may restart dnsmasq;
+# ordinary optimization runs never reach it.
+cfip_hosts_dns_deactivate() {
+    local had_dropin=false
+    [[ "$CFIP_HOSTS_DNS_MANAGED" == true ]] || return 0
+    if [[ -f "$CFIP_HOSTS_DNS_INTEGRATION_FILE" ]]; then
+        had_dropin=true
+        cfip_hosts_dns_dropin deactivate || return 1
+        if ! cfip_hosts_dns_test_config "$CFIP_HOSTS_DNS_CONF"; then
+            cfip_hosts_dns_dropin activate || true
+            CFIP_HOSTS_ERROR=dns_config_invalid; return 1
+        fi
+        cfip_hosts_dns_restart || return 1
+    fi
+    rm -f "$CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE" || true
+    # Remove only files CFI owns inside its dedicated directory. Unknown files
+    # are left untouched and prevent rmdir from deleting the directory.
+    if ! rm -f "$CFIP_HOSTS_DNS_RUNTIME_DIR/hosts" \
+              "$CFIP_HOSTS_DNS_RUNTIME_DIR/system.hosts" \
+              "$CFIP_HOSTS_DNS_RUNTIME_DIR/aliases.hosts"; then
+        CFIP_HOSTS_ERROR=dns_runtime_cleanup_failed
+        return 1
+    fi
+    rmdir "$CFIP_HOSTS_DNS_RUNTIME_DIR" 2>/dev/null || true
+    [[ "$had_dropin" == true || -d "$CFIP_HOSTS_DNS_RUNTIME_DIR" ]] || return 0
+    return 0
 }
 
 # Print only answer-section addresses. The first Address line belongs to the
@@ -790,12 +1039,67 @@ cfip_hosts_mappings_fingerprint() {
     jq -c 'sort_by(.domain,.ip)' <<<"$mappings" | sha256sum | awk '{print $1}'
 }
 
+# Read-only runtime observation shared by --status and --hosts-status. Unlike
+# the last-operation snapshot, this detects a projection removed from tmpfs or
+# a jail that still sees a different file generation.
+cfip_hosts_dns_observe_runtime() {
+    CFIP_HOSTS_DNS_DROPIN_PRESENT=false
+    CFIP_HOSTS_DNS_PROJECTION_PRESENT=false
+    CFIP_HOSTS_DNS_JAIL_READBACK=unknown
+    CFIP_HOSTS_DNS_RUNTIME_STATE=inactive
+    CFIP_HOSTS_DNS_INTEGRATION="${CFIP_HOSTS_DNS_INTEGRATION:-unavailable}"
+    if ! cfip_hosts_dns_discover >/dev/null 2>&1; then
+        CFIP_HOSTS_DNS_RUNTIME_STATE=unavailable
+        return 0
+    fi
+    CFIP_HOSTS_DNS_INTEGRATION=managed
+    [[ ! -f "$CFIP_HOSTS_DNS_INTEGRATION_FILE" ]] || CFIP_HOSTS_DNS_DROPIN_PRESENT=true
+    [[ ! -f "$CFIP_HOSTS_DNS_RUNTIME_DIR/hosts" ]] || CFIP_HOSTS_DNS_PROJECTION_PRESENT=true
+    if [[ "$CFIP_HOSTS_DNS_DROPIN_PRESENT" != true ]]; then
+        CFIP_HOSTS_DNS_RUNTIME_STATE=inactive
+        return 0
+    fi
+    if [[ "$CFIP_HOSTS_DNS_PROJECTION_PRESENT" != true ]]; then
+        CFIP_HOSTS_DNS_RUNTIME_STATE=missing
+        return 0
+    fi
+    CFIP_HOSTS_DNS_RUNTIME_STATE=present
+    local pid="$CFIP_HOSTS_DNS_DAEMON_PID" jailed
+    if [[ -n "$pid" && -r "/proc/$pid/root$CFIP_HOSTS_DNS_RUNTIME_DIR/hosts" ]]; then
+        jailed="/proc/$pid/root$CFIP_HOSTS_DNS_RUNTIME_DIR/hosts"
+        if cmp -s "$CFIP_HOSTS_DNS_RUNTIME_DIR/hosts" "$jailed"; then
+            CFIP_HOSTS_DNS_JAIL_READBACK=current
+        else
+            CFIP_HOSTS_DNS_JAIL_READBACK=stale
+            CFIP_HOSTS_DNS_RUNTIME_STATE=stale
+        fi
+    fi
+}
+
+cfip_hosts_dns_jail_readback() {
+    local pid="$CFIP_HOSTS_DNS_DAEMON_PID" jailed
+    [[ "$CFIP_HOSTS_DNS_MANAGED" == true ]] || return 0
+    if [[ -z "$pid" || ! -d "/proc/$pid/root" ]]; then
+        cfip_hosts_dns_discover >/dev/null 2>&1 || return 0
+        pid="$CFIP_HOSTS_DNS_DAEMON_PID"
+    fi
+    [[ -n "$pid" ]] || return 0
+    jailed="/proc/$pid/root$CFIP_HOSTS_DNS_RUNTIME_DIR/hosts"
+    [[ -r "$jailed" ]] || return 0
+    if ! cmp -s "$CFIP_HOSTS_DNS_RUNTIME_DIR/hosts" "$jailed"; then
+        CFIP_HOSTS_DNS_STATE=mismatch
+        CFIP_HOSTS_ERROR=dns_jail_stale
+        return 1
+    fi
+    return 0
+}
+
 cfip_hosts_dns_verify() {
     local bindings="${1:-/dev/null}" conflicts="${2:-[]}" server domain family response rc actual_v4 actual_v6
     local checked=0 total=0 completed=0 mismatch=false query_failed=false unverified=false failed_a failed_aaaa expected_v4 expected_v6 max_check timeout mappings fingerprint
     local -a domain_v4=() domain_v6=()
     CFIP_HOSTS_DNS_CHECKED=0; CFIP_HOSTS_DNS_COMPLETED=0; CFIP_HOSTS_DNS_UNMAPPED=0; CFIP_HOSTS_DNS_TOTAL=0; CFIP_HOSTS_DNS_CHECKED_AT=""; CFIP_HOSTS_DNS_MAPPING_FINGERPRINT=""
-    server="$(awk '$1=="nameserver"{print $2;exit}' /etc/resolv.conf 2>/dev/null || true)"
+    server="${CFIP_HOSTS_DNS_SERVER:-$(awk '$1=="nameserver"{print $2;exit}' /etc/resolv.conf 2>/dev/null || true)}"
     [[ "$server" == 127.* || "$server" == ::1 ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
     command -v nslookup >/dev/null 2>&1 || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
     if ! mappings="$(cfip_hosts_block_mappings)"; then
@@ -805,6 +1109,7 @@ cfip_hosts_dns_verify() {
     [[ "$(jq 'length' <<<"$mappings")" != 0 ]] || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
     fingerprint="$(cfip_hosts_mappings_fingerprint "$mappings")" || { CFIP_HOSTS_DNS_STATE=unverified; return 0; }
     CFIP_HOSTS_DNS_MAPPING_FINGERPRINT="$fingerprint"
+    cfip_hosts_dns_jail_readback || return 0
     max_check="${CFIP_HOSTS_DNS_MAX_CHECK:-8}"; [[ "$max_check" =~ ^[1-9][0-9]*$ ]] || max_check=8
     timeout="${CFIP_HOSTS_DNS_TIMEOUT:-2}"; [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || timeout=2
     while IFS= read -r domain; do
@@ -878,11 +1183,23 @@ cfip_hosts_dns_verify() {
     else CFIP_HOSTS_DNS_STATE=verified; fi
 }
 
+cfip_hosts_dns_verify_with_retry() {
+    local domains="${1:-/dev/null}" conflicts="${2:-[]}" attempt max
+    max="${CFIP_HOSTS_DNS_VERIFY_RETRIES:-3}"; [[ "$max" =~ ^[1-5]$ ]] || max=3
+    for ((attempt=1; attempt<=max; attempt++)); do
+        cfip_hosts_dns_verify "$domains" "$conflicts"
+        [[ "$CFIP_HOSTS_DNS_STATE" != unverified ]] && return 0
+        ((attempt==max)) && break
+        sleep "$attempt"
+    done
+    return 0
+}
+
 cfip_hosts_dns_refresh() {
     local domains="${1:-/dev/null}" conflicts="${2:-[]}"
     cfip_hosts_dns_reload || return 1
-    [[ "$CFIP_HOSTS_DNS_RELOAD" == ok ]] || return 0
-    cfip_hosts_dns_verify "$domains" "$conflicts"
+    [[ "$CFIP_HOSTS_DNS_RELOAD" == ok || "$CFIP_HOSTS_DNS_RELOAD" == restarted ]] || return 0
+    cfip_hosts_dns_verify_with_retry "$domains" "$conflicts"
 }
 
 # One status shape for every outcome. `mappings` is read back from the live
@@ -958,11 +1275,9 @@ cfip_hosts_waiting_status() {
     else
         mappings='[]'; CFIP_HOSTS_MAPPINGS_KNOWN=false; stale=0
     fi
-    CFIP_HOSTS_DNS_CHECKED=0; CFIP_HOSTS_DNS_TOTAL=0; CFIP_HOSTS_DNS_CHECKED_AT=""
-    CFIP_HOSTS_DNS_STATE=unverified
     cfip_hosts_status_payload waiting "$reason" '[]' "$bindings" "$mappings" \
       | jq --argjson old "$previous" --argjson stale "$stale" \
-          '$old + . + {mappingStale:($stale>0),canSync:false,dnsState:"unverified",dnsCheckedDomains:0,dnsTotalDomains:0,dnsCheckedAt:null}' \
+          '. as $current | $old + $current + {mappingStale:($stale>0),canSync:false}' \
       | cfip_hosts_atomic_json "$CFIP_HOSTS_STATUS_FILE"
 }
 
@@ -996,10 +1311,26 @@ cfip_hosts_apply_config() {
         if [[ -f "$CFIP_HOSTS_FILE" && ! -L "$CFIP_HOSTS_FILE" && ( "${CFIP_HOSTS_TESTING:-0}" == 1 || "$CFIP_HOSTS_FILE" == /etc/hosts ) ]] && grep -Fqx "$CFIP_HOSTS_BEGIN" "$CFIP_HOSTS_FILE"; then
             has_managed_marker=true
         fi
+        cfip_hosts_dns_discover >/dev/null 2>&1 || true
+        local had_dns_integration=false
+        if [[ "$CFIP_HOSTS_DNS_INTEGRATION" == managed ]]; then
+            # The drop-in may already have vanished from tmpfs while its
+            # projection/journal remains. Deactivate whenever the instance is
+            # manageable; deactivate() also cleans a drop-in-less projection
+            # without restarting dnsmasq. A generic reload here would mistake
+            # the missing drop-in for first activation and recreate it.
+            had_dns_integration=true
+            has_managed_marker=true
+        fi
         if [[ -e "$CFIP_HOSTS_OWNERSHIP_FILE" || -L "$CFIP_HOSTS_OWNERSHIP_FILE" || -e "$CFIP_HOSTS_PENDING_FILE" || -e "$CFIP_HOSTS_REFRESH_FILE" || -L "$CFIP_HOSTS_REFRESH_FILE" || "$has_managed_marker" == true ]]; then
             cfip_hosts_update_file "$tmp_bindings" "$tmp_selected" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
         fi
-        if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true ]]; then cfip_hosts_dns_reload || dns_rc=$?; fi
+        if [[ "$had_dns_integration" == true ]]; then
+            CFIP_HOSTS_DNS_MANAGED=true
+            cfip_hosts_dns_deactivate || dns_rc=$?
+        elif [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true || "$CFIP_HOSTS_DNS_NEEDS_RELOAD" == true ]]; then
+            cfip_hosts_dns_reload || { dns_rc=$?; if ((dns_rc!=0)); then cfip_hosts_dns_reload_failed; fi; }
+        fi
         if ((dns_rc!=0)); then
             [[ "$CFIP_HOSTS_FILE_ROLLED_BACK" == true ]] && CFIP_HOSTS_FILE_CHANGED=false
             cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" '[]' "$tmp_bindings"
@@ -1017,7 +1348,9 @@ cfip_hosts_apply_config() {
         CFIP_HOSTS_OPERATION_STATE=empty
         printf '[]\n' >"$tmp_selected"
         cfip_hosts_update_file "$tmp_bindings" "$tmp_selected" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
-        if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true ]]; then cfip_hosts_dns_reload || dns_rc=$?; fi
+        if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true || "$CFIP_HOSTS_DNS_NEEDS_RELOAD" == true ]]; then
+            cfip_hosts_dns_reload || { dns_rc=$?; cfip_hosts_dns_reload_failed; }
+        fi
         if ((dns_rc!=0)); then
             [[ "$CFIP_HOSTS_FILE_ROLLED_BACK" == true ]] && CFIP_HOSTS_FILE_CHANGED=false
             cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" '[]' "$tmp_bindings"
@@ -1038,13 +1371,15 @@ cfip_hosts_apply_config() {
             cfip_hosts_error failed "${CFIP_HOSTS_ERROR:-no_current_result}"
             return 1
         fi
-        if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true ]]; then
-            cfip_hosts_dns_reload || dns_rc=$?
+        if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true || "$CFIP_HOSTS_DNS_NEEDS_RELOAD" == true ]]; then
+            cfip_hosts_dns_reload || { dns_rc=$?; if ((dns_rc!=0)); then cfip_hosts_dns_reload_failed; fi; }
             if ((dns_rc!=0)); then
                 [[ "$CFIP_HOSTS_FILE_ROLLED_BACK" == true ]] && CFIP_HOSTS_FILE_CHANGED=false
                 cfip_hosts_render_status failed "$CFIP_HOSTS_ERROR" '[]' "$tmp_bindings"
                 return 1
             fi
+        elif [[ "$CFIP_HOSTS_DNS_MANAGED" == true && -f "$CFIP_HOSTS_DNS_INTEGRATION_FILE" ]]; then
+            cfip_hosts_dns_verify_with_retry "$tmp_bindings" '[]'
         fi
         cfip_hosts_discard_preimage
         cfip_hosts_waiting_status no_current_result "$tmp_bindings"
@@ -1059,10 +1394,10 @@ cfip_hosts_apply_config() {
     cfip_hosts_update_file "$tmp_bindings" "$tmp_selected" || { cfip_hosts_error failed "$CFIP_HOSTS_ERROR"; return 1; }
     conflicts="${CFIP_HOSTS_CONFLICTS:-[]}"
     jq -e 'type=="array" and all(.[];type=="string")' <<<"$conflicts" >/dev/null 2>&1 || { cfip_hosts_error failed conflict_scan_failed; return 1; }
-    if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true ]]; then
-        cfip_hosts_dns_reload || dns_rc=$?
-        if ((dns_rc==0)) && [[ "$CFIP_HOSTS_DNS_RELOAD" == ok ]]; then
-            cfip_hosts_dns_verify "$tmp_bindings" "$conflicts"
+    if [[ "$CFIP_HOSTS_FILE_CHANGED" == true || "$CFIP_HOSTS_REFRESH_PENDING" == true || "$CFIP_HOSTS_DNS_NEEDS_RELOAD" == true ]]; then
+        cfip_hosts_dns_reload || { dns_rc=$?; if ((dns_rc!=0)); then cfip_hosts_dns_reload_failed; fi; }
+        if ((dns_rc==0)) && [[ "$CFIP_HOSTS_DNS_RELOAD" == ok || "$CFIP_HOSTS_DNS_RELOAD" == restarted ]]; then
+            cfip_hosts_dns_verify_with_retry "$tmp_bindings" "$conflicts"
         fi
     elif [[ "${CFIP_HOSTS_FORCE_DNS_VERIFY:-false}" == true ]]; then
         cfip_hosts_dns_verify "$tmp_bindings" "$conflicts"
@@ -1074,6 +1409,7 @@ cfip_hosts_apply_config() {
                 CFIP_HOSTS_DNS_STATE="$previous_dns_state"
                 CFIP_HOSTS_DNS_COMPLETED="$previous_completed"
                 CFIP_HOSTS_DNS_UNMAPPED="$previous_unmapped"
+                CFIP_HOSTS_DNS_MAPPING_FINGERPRINT="$previous_dns_fingerprint"
             else
                 # The live block changed (possibly externally). A previous DNS
                 # sample belongs to different bytes and must not be reused.
@@ -1299,22 +1635,37 @@ cfip_hosts_status_json() {
     [[ "$CFIP_HOSTS_ENABLED" != true ]] || { cfip_hosts_result_is_current && current=true; }
     local live_fp=""
     if [[ "$live_known" == true ]]; then live_fp="$(cfip_hosts_mappings_fingerprint "$live_mappings")"; fi
+    cfip_hosts_dns_observe_runtime
+    local dns_integration="$CFIP_HOSTS_DNS_INTEGRATION" dns_projection=false dns_dropin=false dns_jail_readback="$CFIP_HOSTS_DNS_JAIL_READBACK" dns_runtime="$CFIP_HOSTS_DNS_RUNTIME_STATE"
+    [[ "$CFIP_HOSTS_DNS_PROJECTION_PRESENT" != true ]] || dns_projection=true
+    [[ "$CFIP_HOSTS_DNS_DROPIN_PRESENT" != true ]] || dns_dropin=true
     jq -c --argjson canSync "$current" --argjson known "$live_known" --argjson mappings "$live_mappings" \
        --arg dns "$live_dns_state" --argjson checked "$live_checked" --argjson total "$live_total" --arg checkedAt "$live_checked_at" \
-       --arg mappingFp "$live_fp" '
+       --arg mappingFp "$live_fp" --arg dnsIntegration "$dns_integration" --argjson dnsProjection "$dns_projection" \
+       --argjson dnsDropin "$dns_dropin" --arg dnsJail "$dns_jail_readback" --arg dnsRuntime "$dns_runtime" \
+       --argjson hostsEnabled "$([[ "$CFIP_HOSTS_ENABLED" == true ]] && printf true || printf false)" '
         (.bindings // []) as $bindings
         | ($mappings // []) as $m
         | ($m|map(.ip)|unique) as $ips
-        | . + {canSync:$canSync,mappedKnown:$known,mappings:(if $known then $m else [] end),
+        | ($known and (.mappingFingerprint // null) == $mappingFp) as $mapping_current
+        | ($known and (.dnsMappingFingerprint // null) == $mappingFp) as $dns_current
+        | ($hostsEnabled and $known and ($m|length)>0 and $dnsIntegration=="managed"
+           and ($dnsRuntime == "inactive" or $dnsRuntime == "missing" or $dnsRuntime == "stale")) as $runtime_bad
+        | ($dnsIntegration == "confdir_missing") as $dns_retry
+        | . + {canSync:$canSync,mappedKnown:$known,mappingCurrent:$mapping_current,dnsCurrent:$dns_current,dnsRetryRequired:$dns_retry,mappings:(if $known then $m else [] end),
                ips:(if $known then $ips else [] end),actualIpCount:(if $known then ($ips|length) else null end),
                mappedDomains:(if $known then ($m|map(.domain)|unique) else [] end),
                statusSource:(if (.updatedAt != null) then "last-operation" else "none" end),
-               dnsState:(if $known and (.dnsMappingFingerprint // null) == $mappingFp then $dns else "unverified" end),
-               dnsCheckedDomains:(if $known and (.dnsMappingFingerprint // null) == $mappingFp then $checked else 0 end),
-               dnsCompletedDomains:(if $known and (.dnsMappingFingerprint // null) == $mappingFp then (.dnsCompletedDomains // 0) else 0 end),
+               dnsState:(if $runtime_bad then (if $dnsRuntime == "stale" then "mismatch"
+                                               elif $dnsRuntime == "missing" then "failed" else "unverified" end)
+                         elif $dns_current then $dns else "unverified" end),
+               dnsCheckedDomains:(if $dns_current and ($dnsRuntime != "missing" and $dnsRuntime != "stale") then $checked else 0 end),
+               dnsCompletedDomains:(if $dns_current and ($dnsRuntime != "missing" and $dnsRuntime != "stale") then (.dnsCompletedDomains // 0) else 0 end),
                dnsUnmappedDomains:(.dnsUnmappedDomains // 0),
-               dnsTotalDomains:(if $known and (.dnsMappingFingerprint // null) == $mappingFp then $total else 0 end),
-               dnsCheckedAt:(if $known and (.dnsMappingFingerprint // null) == $mappingFp and $checkedAt != "" then ($checkedAt|tonumber? // null) else null end),
+               dnsTotalDomains:(if $dns_current and ($dnsRuntime != "missing" and $dnsRuntime != "stale") then $total else 0 end),
+               dnsCheckedAt:(if $dns_current and ($dnsRuntime != "missing" and $dnsRuntime != "stale") and $checkedAt != "" then ($checkedAt|tonumber? // null) else null end),
+               dnsIntegration:$dnsIntegration,dnsDropinPresent:$dnsDropin,dnsProjectionPresent:$dnsProjection,
+               dnsJailReadback:$dnsJail,dnsRuntimeState:$dnsRuntime,
                mappingFingerprint:$mappingFp}' <<<"$snapshot"
 }
 

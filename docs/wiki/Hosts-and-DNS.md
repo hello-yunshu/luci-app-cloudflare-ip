@@ -1,6 +1,6 @@
 # Hosts 域名绑定与 DNS
 
-> 适用：开发分支 `codex/hosts-only-safety-fixes`（基线 `2ca8252`，后续源码可能继续变化）。最新正式版本 `v2.7.2-4` 可能仍是旧代理模式，实际字段以安装包为准。
+> 适用：3.0.0 Hosts Only，含 `3.0.0-r2` 的 dnsmasq/ujail 修复。`v2.7.2-4` 及更早版本的代理节点写法只适用于对应历史版本；未发布的候选包以实际安装版本为准。
 
 ## 第一次绑定
 
@@ -23,6 +23,8 @@ CFI 每轮优选产生一个共享、已排序的可信地址池。Hosts 页的�
 ```
 
 例如池中依次有 A、B、C、D 四个地址，`cf-a.home.arpa=1` 取 A，`cf-b.home.arpa=2` 分别取 A、B。两个域名不会各自启动测速，也不是两个独立 IP 池。
+
+**这里的 N 是“取共享池最前面的 N 个地址”，不是“只取第 N 个地址”。** 因此不同别名很可能得到相同的首个 IP，不能据此假设它们会分散到不同节点。若必须让某个别名只使用池中特定位置的地址，应在发布结果或独立管理的 Hosts 中明确控制该地址；CFI 3.x 不提供“每个域名自动跳过前 N-1 个”的隐式分配。
 
 - IPv4/IPv6 共用这个数量：如果池同时有 IPv4 和 IPv6 两种地址，实际按同一个结果列表取前几名。填 2 时，可能取到同一种类型的两个地址。
 - 实际可用地址不足时只写真实存在的地址，并显示数量不足/映射不足；不会复制同一个 IP 凑数。
@@ -86,7 +88,20 @@ Hosts 文件写入、DNS 应答和客户端使用是三层证据：
    └─ 由 sing-box/Xray 内置解析器处理 → 可能绕过系统 Hosts
 ```
 
-CFI 只识别并在条件满足时重载使用 `/etc/hosts` 的本机 dnsmasq（包括部分 ujail 包装）。它不接管 MosDNS、OpenClash/Mihomo、PassWall 或 HomeProxy 的 DNS，也不会自动为它们添加 hosts 条目。
+### 6.1 OpenWrt 25.12 ujail 与 `/etc/hosts` 旧 inode
+
+OpenWrt 25.12 的 dnsmasq 可能运行在 ujail 中。若 jail 对 `/etc/hosts` 做的是**单文件绑定**，CFI 用临时文件加 `mv` 原子替换 `/etc/hosts` 后，jail 仍可能持有已删除的旧 inode；此时即使主机上的 `/etc/hosts` 已是新 IP，向 dnsmasq 发送 `SIGHUP` 也可能只重读 jail 内的旧文件，`/proc/<pid>/root/etc/hosts` 与 mountinfo 可看到旧内容或 `/etc/hosts//deleted`。
+
+`3.0.0-r2` 起，在识别到**唯一、受管的 OpenWrt dnsmasq 实例及其已挂载 `conf-dir`** 时：
+
+1. CFI 在该目录写入自己的 `50-cf_ip-hosts-only.conf`，并在 `cf_ip-hosts/hosts` 保存同一份 Hosts 投影。
+2. 默认配置下 drop-in 使用 `no-hosts` 停止直接读取可能失效的 `/etc/hosts` 单文件映射，再用 `addn-hosts` 加载目录中的完整投影；如果你原本显式配置了 `no-hosts`，则保留该选择，只投影 CFI 块。
+3. `/etc/hosts` 本身仍保留 CFI 托管块并继续更新，供 OpenClash、Mihomo 和其他直接读取该文件的组件使用。
+4. **首次安装/启用或 drop-in 丢失时允许一次 dnsmasq 重启**，因为新的 `conf-dir`/`addn-hosts` 指令需要进程重新读取主配置。此后日常优选只原子替换投影并发送 `SIGHUP`，dnsmasq PID 应保持不变。
+5. 不修改 `/etc/config/dhcp`，不重启 OpenClash，不改防火墙或 DNS 转发链。重启后 CFI 启动对账会重建 `/tmp` 中丢失的运行时投影；由于 dnsmasq 的 `/tmp` conf-dir 与 drop-in 也会随重启消失，**每次路由器重启后的首次恢复可能需要再加载一次 drop-in 并重启 dnsmasq**，这不属于日常优选重启。若启动时 dnsmasq 尚未生成 conf-dir，CFI 会安排一次有界的延迟重试；无法识别多个 dnsmasq 实例、非标准配置或不可读路径时，会显示未验证/不支持，而不是猜测修改。
+6. 关闭 Hosts 或卸载 CFI 时只删除上述 CFI drop-in 与 `cf_ip-hosts/` 数据，并恢复 dnsmasq 原有直接 Hosts 加载方式。仅停止 CFI 定时任务不会删除 Hosts。
+
+如果状态显示 `dnsIntegration=unmanaged/multiple_instances`、投影缺失或 daemon namespace readback 为 `stale`，说明当前环境未满足自动管理条件。此时不要反复重启 dnsmasq；先保留状态并按[故障排查](Troubleshooting)确认实际 DNS 拓扑。
 
 排查时先确认“谁收到了查询”，再检查对应缓存。`nslookup` 只证明它向指定解析器得到了什么答案。代理内部 DNS 缓存、虚拟 IP（fake-IP） 映射、已有长连接、连接池和上游缓存都可能继续使用旧地址。
 

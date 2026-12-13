@@ -1,6 +1,6 @@
 # 局域网结果发布与高级功能
 
-> 适用：开发分支 `codex/hosts-only-safety-fixes`（基线 `2ca8252`，后续源码可能继续变化）。最新正式版本 `v2.7.2-4` 可能仍是旧代理模式，实际字段以安装包为准。
+> 适用：3.0.0 Hosts Only；`3.0.0-r2` 及以后包含本轮修复。v2.7.2-4 及更早版本的界面/代理节点行为以对应历史版本文档为准，候选包发布状态以 Release 清单为准。
 
 ## 1. 局域网结果发布有什么用
 
@@ -28,7 +28,7 @@ Hosts 关闭时仍可使用 LAN；LAN 关闭也不影响优选和 Hosts。
 
 ## 3. 输出与协议
 
-当前参考实现提供以下路径（以实际安装版本和 [LAN_RESULT_PROTOCOL.md](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/LAN_RESULT_PROTOCOL.md) 为准）：
+当前参考实现提供以下路径（以实际安装版本和 [LAN_RESULT_PROTOCOL.md](LAN_RESULT_PROTOCOL.md) 为准）：
 
 ```text
 /ip.txt
@@ -52,7 +52,7 @@ Hosts 关闭时仍可使用 LAN；LAN 关闭也不影响优选和 Hosts。
 - 镜像只改变下载来源，不会提高候选质量，也不应绕过哈希/身份校验；
 - 详细日志可能包含域名、地址或路径，公开分享前先脱敏。
 
-每项含义见 [测速参数](Test-Settings) 和 [技术参考](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/REFERENCE.md)。
+每项含义见 [测速参数](Test-Settings) 和 [技术参考](REFERENCE.md)。
 
 ## 5. 诊断入口与有用证据
 
@@ -80,7 +80,7 @@ Hosts 关闭时仍可使用 LAN；LAN 关闭也不影响优选和 Hosts。
 
 ## 7. 相关技术文档
 
-- [配置与排错参考](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/REFERENCE.md)
-- [LAN 结果协议](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/LAN_RESULT_PROTOCOL.md)
-- [Rill 运行时兼容](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/RUNTIME_COMPATIBILITY.md)
-- [回滚与恢复](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/ROLLBACK_AND_RECOVERY.md)
+- [配置与排错参考](REFERENCE.md)
+- [LAN 结果协议](LAN_RESULT_PROTOCOL.md)
+- [Rill 运行时兼容](RUNTIME_COMPATIBILITY.md)
+- [回滚与恢复](ROLLBACK_AND_RECOVERY.md)

@@ -1,8 +1,8 @@
 # 升级、备份与恢复
 
-> 适用：开发分支 `codex/hosts-only-safety-fixes`（基线 `2ca8252`，后续源码可能继续变化）。最新正式版本 `v2.7.2-4` 可能仍是旧代理模式。本文不表示开发包已经发布，也不替代具体发布版本的升级说明。
+> 适用：3.0.0 Hosts Only，包括 `3.0.0-r1 → 3.0.0-r2` 与 `2.7.2 → 3.x`。`v3.0.0-2` 的发布状态和实机资格以 Release/qualification 清单为准；本文不表示候选包已经发布。
 
-完整、已核实的运维流程在仓库文档 [ROLLBACK_AND_RECOVERY.md](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/ROLLBACK_AND_RECOVERY.md)。本页只给普通用户决策顺序，不重新实现包迁移或事务系统。
+完整、已核实的运维流程在仓库文档 [ROLLBACK_AND_RECOVERY.md](ROLLBACK_AND_RECOVERY.md)。本页只给普通用户决策顺序，不重新实现包迁移或事务系统。
 
 ## 1. 升级前先确认版本和备份
 
@@ -13,15 +13,19 @@
 
 ## 2. 旧代理模式升级后的“暂停一次”
 
-从 PassWall、PassWall2、OpenClash、HomeProxy 等旧模式迁移时，CFI 会尽量无损保留 UCI，并可能**暂停一次自动优选**。这是因为旧的第三方目标域名不再自动成为新的真实验证目标。
+从 PassWall、PassWall2、OpenClash、HomeProxy 等旧模式迁移时，CFI 会保留测速参数、候选来源、cron、Hosts 与 Rill 设置，并可能**暂停一次自动优选**。原因有两类：没有可迁移的真实验证域名，或旧代理节点写入模式已退役。即使验证域名成功迁入，旧代理模式也不会被盲目恢复。
+
+`3.0.0-r2` 起，概览会显示具体暂停原因、旧模式、验证域名是否由旧代理段迁入，以及 `/etc/cf_ip/backups/pre-upgrade-*` 备份位置。该提示只记录原因码和路径，不复制订阅、节点或密钥。
 
 升级后：
 
 1. 检查 **Verification Domains**，填入你确认有权使用、真实可访问的 HTTPS 目标。
 2. 如果准备让代理使用 Hosts 别名，另行确认节点连接域名、TLS SNI/servername 和解析链；不要把它们与验证域名混为一谈。
-3. 检查 Hosts 现有绑定、外部冲突和状态。
-4. 手动运行并确认结果，再显式启用定时服务。
-5. 重复执行迁移不应再次暂停已经重新启用的新配置；如果仍被暂停，查看具体迁移原因，不要反复清除状态。
+3. 检查 Hosts 现有绑定、外部冲突和当前 DNS 健康。
+4. 可先手动运行并确认结果；随后在概览点击 **Confirm and resume**，或显式启用定时服务。配置校验、cron 安装和初始状态写入成功后，暂停提示才会清除；Hosts 运行时若尚未就绪，会单独显示当前健康异常并执行有限的启动恢复，不会被迁移提示掩盖。
+5. 重复执行迁移不会再次暂停已经明确重新启用的配置，也不会仅凭 UCI `enabled=1` 提前清除上一条暂停通知；只有启动校验、cron 安装和初始状态写入成功后才清除。如果仍显示暂停提示，查看具体迁移原因和启动日志，不要反复删除状态文件。
+
+`3.0.0-r1 → 3.0.0-r2` 属于同一 Hosts schema 的软件包修复升级，保留 `/etc/config/cf_ip`、`/etc/cf_ip` 结果/历史/Rill 状态与备份。首次运行新版 Hosts 同步时可能进行一次 dnsmasq 重启以加载新 drop-in，之后日常更新不需要重启；路由器重启后 `/tmp` 中的 conf-dir/drop-in 需要重建，首次启动恢复仍可能进行一次 dnsmasq 重启。
 
 非法或超限的旧绑定、损坏配置、无法无损解析的 UCI 可能被迁移拒绝并保留旧字段/备份。此时应按错误码修正或恢复备份，不能通过删除证据让迁移“继续”。
 
@@ -37,7 +41,7 @@
 4. 检查未决 `txn-*`。发现任何未决旧代理事务时，**停止升级**，保留恢复记录和旧包，按旧版恢复说明处理。
 5. 保持旧运行停止，完成同一 APK 的校验和安装；检查与安装之间不要重新启动 CFI 或手动同步。
 
-可复制的完整命令、SHA-256 校验和 `apk extract` 示例见 [第一次旧 APK 升级前的独立检查](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/ROLLBACK_AND_RECOVERY.md) 中“第一次旧 APK 升级”一节。
+可复制的完整命令、SHA-256 校验和 `apk extract` 示例见 [第一次旧 APK 升级前的独立检查](ROLLBACK_AND_RECOVERY.md) 中“第一次旧 APK 升级”一节。
 
 后续已安装检查的版本中，恢复记录会在明确 CFI 包事务或保守的 `apk upgrade` / `apk fix` 边界触发阻断；普通无关 `apk add nano` 不应仅因全局检查被拦截。检查命令参数的规则不是所有 APK 操作的万能保证，升级前仍应主动执行升级前检查。
 
@@ -66,12 +70,13 @@ Hosts 自有事务与旧代理 `txn-*` 是不同层次。常见文件位于 `/et
 3. 如果 `/etc/hosts` 被外部修改或回滚冲突，先备份当前文件和恢复记录，再由能核对内容的管理员决定是否合并。
 4. 恢复后检查：UCI 能读、CFI 状态可读、Hosts block 所有权一致、没有未决事务、验证域名仍有效。
 5. 只有在确认没有活动进程和未决写入后，才按完整恢复文档处理旧状态文件；不要删除 Rill 学习数据、候选历史或恢复记录来掩盖网络/DNS 问题。
+6. **3.x 降回 2.7.x 时，不要只降级软件包。** 新版 `hosts.binding` 列表、验证域名和状态 schema 与旧版并不完全双向兼容。先停止 CFI 定时任务和运行，备份当前 `/etc/config/cf_ip`、`/etc/cf_ip` 与 `/etc/hosts`，再恢复升级前与目标旧包匹配的配置副本，然后安装旧包。若旧版没有 CFI DNS drop-in 管理逻辑，需在确认 CFI Hosts 已禁用/清理后，检查 `/tmp/dnsmasq.*/cf_ip-hosts/` 与 `50-cf_ip-hosts-only.conf` 是否仍存在；不要删除其他插件的 conf 文件。必要时由管理员恢复升级前 dnsmasq 配置并重启一次 dnsmasq。
 
 ## 6. Rill 运行环境升级冲突
 
 CFI 只接受正式版 `rill-runtime` channel。旧 `rill-runtime-preview` 不会被自动卸载，可能显示迁移冲突并使 Rill 停用，但原生模式优选仍可用。
 
-按 [运行时兼容性](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/codex/hosts-only-safety-fixes/docs/RUNTIME_COMPATIBILITY.md) 明确移除旧预览版，再安装匹配的正式版包。安装运行环境不等于启用 Rill，也不等于开启辅助模式。
+按 [运行时兼容性](RUNTIME_COMPATIBILITY.md) 明确移除旧预览版，再安装匹配的正式版包。安装运行环境不等于启用 Rill，也不等于开启辅助模式。
 
 ## 7. 何时不应继续升级
 

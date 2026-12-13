@@ -44,12 +44,22 @@ command_result_input() {
 service_running_state() {
 	case "$(uci -q get cf_ip.main.enabled 2>/dev/null)" in
 		1|on|true|enabled)
-			if [ -f /etc/cf_ip/status.json ] && grep -q '"running"[[:space:]]*:[[:space:]]*true' /etc/cf_ip/status.json 2>/dev/null; then
-				return 0
-			fi
+			# Cron-scheduled mode is not a long-running procd daemon. Accept
+			# either an active task or fresh scheduled status; --status also
+			# verifies the exact managed crontab entry and config validity.
+			_status="$("$CF_IP_AUTO_BIN" --status 2>/dev/null)" || return 1
+			# Legacy .running mirrors UCI enabled, not a live task or healthy
+			# cron. Accept only an active job or the exact scheduled contract.
+			printf '%s' "$_status" | jq -e '.enabled==true and ((.active_run==true or .jobRunning==true) or (.schedulingHealthy==true and .scheduleState=="scheduled"))' >/dev/null 2>&1
+			return $?
 			;;
 	esac
 	return 1
+}
+
+service_stopped_state() {
+	_status="$("$CF_IP_AUTO_BIN" --status 2>/dev/null)" || return 1
+	printf '%s' "$_status" | jq -e '.enabled==false and .scheduleState=="disabled"' >/dev/null 2>&1
 }
 
 cf_ip_rpc_lock_acquire() {
@@ -116,7 +126,7 @@ service_action_unlocked() {
 	_wait=0
 	while [ "$_wait" -lt 4 ]; do
 		if [ "$action" = "stop" ]; then
-			if ! service_running_state; then
+			if service_stopped_state; then
 				printf '{"success":true,"action":"%s","running":false}\n' "$action"
 				return 0
 			fi

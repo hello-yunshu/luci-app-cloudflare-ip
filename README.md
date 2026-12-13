@@ -4,11 +4,11 @@
 
 CFI 是运行在 OpenWrt LuCI 中的 Cloudflare IP 优选工具。它从多个候选来源收集地址，通过测速和**真实 HTTPS 验证目标**筛选可用 IP，生成共享优选结果；你可以按需把结果中的前 N 个地址写入指定域名的本机 Hosts，或通过 LAN 接口独立发布给其他工具。
 
-CFI **不是代理软件、DNS 服务器或网络加速保证**。当前开发分支不再主动改写 OpenClash、Mihomo、PassWall、PassWall2、HomeProxy 的节点配置，也不会自动修改这些软件或 MosDNS 的解析设置。代理客户端是否采用 Hosts 地址，取决于它自己的域名解析链路。
+CFI **不是代理软件、DNS 服务器或网络加速保证**。当前 3.0.0 不再主动改写 OpenClash、Mihomo、PassWall、PassWall2、HomeProxy 的节点配置，也不会自动修改这些软件或 MosDNS 的解析设置。代理客户端是否采用 Hosts 地址，取决于它自己的域名解析链路。
 
 [发布版本](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) · [完整 Wiki](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki) · [配置参考](docs/REFERENCE.md)
 
-> **版本状态**：最新正式 Release 为 `v2.7.2-4`（2026-12-09），可能仍是旧的代理节点更新模式。本文及 Wiki 中标注“开发版 / Hosts Only”的界面和行为来自 `codex/hosts-only-safety-fixes` 开发分支，**尚未作为新的正式版本发布**。请以实际安装包和 LuCI 页面为准；不要仅凭开发文档升级生产路由器。
+> **版本状态**：3.0.0 系列采用 **Hosts Only** 架构，不再写入第三方代理节点。本文对应当前 `3.0.0-r2` 源码；`v3.0.0-2` 是否正式发布以 [Release 页面](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) 和资格清单为准，未发布前不要把源码版本号当作可下载的正式包。`v2.7.2-4` 及更早版本的代理节点教程只适用于对应历史版本。
 
 ## 核心功能
 
@@ -35,7 +35,7 @@ sha256sum -c sha256sums.txt
 
 `uhttpd` 不是硬依赖。只有启用局域网结果发布时，发布器才需要 `uhttpd` 提供 HTTP 服务。优选和 Hosts 更新可以独立运行。Rill 集成已包含在主包中，但 `rill-runtime` 需按 [运行时兼容性](docs/RUNTIME_COMPATIBILITY.md) 单独安装；当前兼容矩阵的 Stable 最低版本以 `rill-runtime-compat.json` 为准（本分支为 **1.5.6**）。
 
-从旧 APK 第一次升级到带新提交 hook 的版本前，先按 [回滚与恢复](docs/ROLLBACK_AND_RECOVERY.md) 停止旧运行并检查未决 `txn-*`。首次旧 APK 不会获得新 hook 的追溯保护。
+升级前备份 `/etc/config/cf_ip`、`/etc/cf_ip` 与 `/etc/hosts`，不要用会清除配置的强制重装参数。`3.0.0-r1 → 3.0.0-r2` 保留现有 3.x 配置与结果；从 2.x 升级仍会执行一次性架构迁移并可能暂停自动优选，需按概览提示确认。从旧 APK 第一次升级到带新提交 hook 的版本前，先按 [回滚与恢复](docs/ROLLBACK_AND_RECOVERY.md) 停止旧运行并检查未决 `txn-*`。首次旧 APK 不会获得新 hook 的追溯保护。
 
 ## 快速开始
 
@@ -59,7 +59,7 @@ sha256sum -c sha256sums.txt
 - [升级、备份与恢复](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Upgrade-and-Recovery)
 - [LAN 发布与高级功能](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Advanced-and-LAN)
 
-仓库内也保留可审阅的 [Wiki Markdown 源文件](docs/wiki/)。历史 OpenClash/PassWall 专属教程仅适用于对应旧版本，不应作为当前 Hosts Only 开发版的操作步骤。
+仓库内也保留可审阅的 [Wiki Markdown 源文件](docs/wiki/)。历史 OpenClash/PassWall 专属内容仅适用于 v2.x 对应旧版本；当前 3.0.0 的代理配合只通过 Hosts 别名，不恢复旧节点写入。
 
 ## 依赖与许可
 

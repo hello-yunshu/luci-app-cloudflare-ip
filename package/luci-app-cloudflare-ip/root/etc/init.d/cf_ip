@@ -139,6 +139,7 @@ cf_ip_cron_remove() {
 
 _start_service_unlocked() {
 	local enabled cfst_persist cron_interval cron_custom startup_delay work_dir cfst_path sysupgrade_tmp first_run=0
+	local hosts_sync_rc hosts_sync_output
 	config_load cf_ip
 	config_get_bool enabled main enabled 0
 
@@ -165,6 +166,24 @@ _start_service_unlocked() {
 	}
 
 	mkdir -p /etc/cf_ip /tmp/cf_ip
+
+	# /tmp and its dnsmasq projection disappear on reboot. Reconcile the
+	# committed result without making cron installation depend on DNS being
+	# fully up. A failed attempt gets one delayed retry; optimization runs and
+	# later manual synchronization also reconcile the same runtime files.
+	if [ "$(uci -q get cf_ip.hosts.enabled 2>/dev/null)" = 1 ]; then
+		hosts_sync_rc=0
+		hosts_sync_output="$(CF_IP_LOCK_HELD=1 "$CF_IP_AUTO_BIN" --hosts-sync 2>/dev/null)" || hosts_sync_rc=$?
+		if [ "$hosts_sync_rc" -ne 0 ] || printf '%s\n' "$hosts_sync_output" | \
+			jq -e '.dnsRetryRequired == true' >/dev/null 2>&1; then
+			# dnsmasq may not have generated its conf-dir yet even at START=99.
+			# One bounded delayed retry avoids turning boot ordering into a
+			# permanent Hosts/DNS outage; it does not loop or reboot the router.
+			( sleep 20; "$CF_IP_AUTO_BIN" --hosts-sync >/dev/null 2>&1 || \
+				logger -t cf_ip -p daemon.err "delayed Hosts/DNS reconciliation failed" ) &
+			logger -t cf_ip -p daemon.warn "Hosts/DNS runtime not ready at boot; one delayed reconciliation scheduled"
+		fi
+	fi
 
 	# Handle CFST sysupgrade persistence
 	config_get_bool cfst_persist main cfst_persist 1
@@ -208,6 +227,11 @@ _start_service_unlocked() {
 
 	# Write initial status for crontab-managed mode
 	"$CF_IP_AUTO_BIN" --write-status-held || return 1
+	# UCI validation, cron installation and initial status all succeeded.
+	# Current Hosts/DNS health remains independently visible if reconciliation
+	# needs the delayed retry; it must not be hidden by the migration notice.
+	rm -f "$CF_IP_STATUS_DIR/migration.json" 2>/dev/null || \
+		logger -t cf_ip -p daemon.warn "could not clear migration pause notice; it will be retried on next start"
 	# One background job only: two concurrent jobs raced for the same
 	# attempts=1 writer lock and the loser silently dropped the first run.
 	# A first run already installs CFST itself (ensure_cfst), so it does not

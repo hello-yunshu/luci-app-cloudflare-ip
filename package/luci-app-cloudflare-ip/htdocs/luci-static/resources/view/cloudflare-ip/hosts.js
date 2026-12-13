@@ -195,8 +195,10 @@ function renderStatus(status, enabled) {
 
 	/* 2/3 is the sampled coverage, not "one of three failed". Only a backend
 	 * sample count may produce this text. */
-	var dnsCurrent = state.mappedKnown === true &&
-		(!state.dnsMappingFingerprint || state.dnsMappingFingerprint === state.mappingFingerprint);
+	var dnsCurrent = Object.prototype.hasOwnProperty.call(state, 'dnsCurrent')
+		? state.dnsCurrent === true
+		: state.mappedKnown === true &&
+			(!state.dnsMappingFingerprint || state.dnsMappingFingerprint === state.mappingFingerprint);
 	if (!dnsCurrent) {
 		dns = dnsState('unchecked');
 		dnsValue = [ label(dns[0], dns[1]) ];
@@ -234,7 +236,11 @@ function renderStatus(status, enabled) {
 		section.appendChild(E('p', { 'class': 'alert-message important' }, _('The update failed and rollback could not be verified. Do not assume the file is unchanged; inspect it and the retained recovery journal before retrying.')));
 	if (state.state === 'failed')
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The Hosts application failed. The verified optimization result and saved domain list were kept; this is not a candidate-quality failure. Inspect the error before retrying.')));
-	if (dnsCurrent && state.dnsState === 'mismatch')
+	if (enabled && state.dnsDropinPresent === true && state.dnsRuntimeState === 'missing')
+		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The CFI dnsmasq runtime projection is missing, usually after /tmp was cleared or the router rebooted. Run Sync current optimized result; boot recovery recreates it automatically when dnsmasq is ready. The /etc/hosts copy alone cannot update this DNS path.')));
+	else if (enabled && state.dnsJailReadback === 'stale')
+		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The dnsmasq/ujail namespace still exposes an older projection generation. Retry synchronization and inspect the CFI drop-in, addn-hosts path and daemon namespace readback. Do not restart OpenClash or replace firewall/DNS forwarding rules.')));
+	else if (dnsCurrent && state.dnsState === 'mismatch')
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The local DNS response does not match the CFI-managed mappings. The Hosts entries were kept; check whether the active DNS service reads /etc/hosts.')));
 	else if (dnsCurrent && state.dnsState === 'unverified' && state.state !== 'disabled')
 		section.appendChild(E('p', {}, _('The file update does not confirm that clients use this Hosts data. DNS may be served by another resolver, cached, or rewritten by a local DNS chain.')));
@@ -248,6 +254,11 @@ function renderStatus(status, enabled) {
 		details.push(E('p', {}, _('The previous DNS sample belongs to a different mapping and is not current for the addresses shown now.')));
 	if (state.lastSuccessAt)
 		details.push(E('p', {}, _('Last successful Hosts write/synchronization: %s').format(formatTime(state.lastSuccessAt))));
+	if (state.dnsIntegration)
+		details.push(E('p', {}, _('dnsmasq integration: %s; runtime projection: %s; daemon namespace readback: %s').format(
+			state.dnsIntegration,
+			state.dnsProjectionPresent ? _('present') : _('missing'),
+			state.dnsJailReadback || _('unknown'))));
 	if (dnsCurrent && Number(state.dnsUnmappedDomains) > 0)
 		details.push(E('p', {}, _('%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked.').format(state.dnsUnmappedDomains)));
 	if (dnsCurrent && Number(state.dnsCheckedDomains) > Number(state.dnsCompletedDomains))
@@ -270,10 +281,11 @@ function renderStatus(status, enabled) {
 }
 
 return view.extend({
-	/* The configure RPC applies immediately, so a plain Save and Save & Apply
-	 * would be the same action twice. Keep the native footer with the single
-	 * honest action plus Reset; never hand-draw the action bar. */
-	handleSave: null,
+	/* The configure RPC saves and applies atomically, so Save and Save &
+	 * Apply share the same idempotent action plus Reset in the native footer. */
+	handleSave: function(ev) {
+		return this.__cfiHostsSaveApply ? this.__cfiHostsSaveApply(ev) : Promise.resolve();
+	},
 	handleReset: function(ev) {
 		return this.__cfiHostsReset ? this.__cfiHostsReset(ev) : Promise.resolve();
 	},
@@ -330,8 +342,8 @@ return view.extend({
 
 		var raw = E('pre', { 'class': 'cfi-hosts-mappings' });
 		var notice = E('div', { 'aria-live': 'polite' });
-		var syncHint = E('p', { 'class': 'cbi-value-description' });
-		var syncButton = E('button', { 'id': 'cfi-hosts-sync', 'class': 'cbi-button cfi-hosts-sync-button', 'type': 'button' }, _('Sync current optimized result'));
+		var syncHint = E('p', { 'id': 'cfi-hosts-sync-hint', 'aria-live': 'polite', 'class': 'cbi-value-description' });
+		var syncButton = E('button', { 'id': 'cfi-hosts-sync', 'aria-describedby': 'cfi-hosts-sync-hint', 'class': 'cbi-button cfi-hosts-sync-button', 'type': 'button' }, _('Sync current optimized result'));
 		var syncRow = E('div', { 'class': 'cbi-value' }, [
 			E('label', { 'for': 'cfi-hosts-sync', 'class': 'cbi-value-title' }, _('Manual synchronization')),
 			E('div', { 'class': 'cbi-value-field' }, [ syncButton, syncHint ])
@@ -378,17 +390,21 @@ return view.extend({
 			refreshSync();
 		}
 		function refreshSync() {
-			syncButton.disabled = busy || configUnconfirmed || isDirty() || !enabled || status.canSync !== true;
+			var dirty = isDirty();
+			var hint;
+			syncButton.disabled = busy || configUnconfirmed || dirty || !enabled || status.canSync !== true;
 			if (configUnconfirmed)
-				syncHint.textContent = _('Reload the page and confirm the saved Hosts configuration before synchronizing.');
-			else if (isDirty())
-				syncHint.textContent = _('Save changes before synchronizing the current result.');
+				hint = _('Reload the page and confirm the saved Hosts configuration before synchronizing.');
+			else if (dirty)
+				hint = _('Save changes before synchronizing the current result.');
 			else if (!enabled)
-				syncHint.textContent = _('Enable Hosts in Basic Settings before synchronizing.');
+				hint = _('Enable Hosts in Basic Settings before synchronizing.');
 			else if (status.canSync !== true)
-				syncHint.textContent = _('No compatible result is available yet; the next optimization run provides one.');
+				hint = _('No compatible result is available yet; the next optimization run provides one.');
 			else
-				syncHint.textContent = _('Apply the latest compatible optimization result to the saved domain list.');
+				hint = _('Apply the latest compatible optimization result to the saved domain list.');
+			if (syncHint.textContent !== hint)
+				syncHint.textContent = hint;
 		}
 		function refreshRaw() {
 			var lines = actual.map(function(row) { return row.ip + '  ' + row.domain; });
@@ -525,6 +541,8 @@ return view.extend({
 					draft.splice(index, 1);
 					renderRows();
 					refreshSync();
+					var inputs = tbody.querySelectorAll('input');
+					(inputs[index] || inputs[index - 1] || addButton).focus();
 				});
 				renderMapping(row, index, mapped);
 				tbody.appendChild(E('tr', { 'class': 'tr cbi-section-table-row' }, [
@@ -693,6 +711,17 @@ return view.extend({
 		addButton.addEventListener('click', addRow);
 		syncButton.addEventListener('click', sync);
 
+		var proxyHelp = E('details', { 'class': 'cbi-section cfi-proxy-hosts-guide' }, [
+			E('summary', {}, _('Proxy client and DNS cooperation (OpenClash / Mihomo / others)')),
+			E('div', {}, [
+				E('p', {}, _('CFI only manages Hosts aliases. The optimized IP is the TCP connection address; the original node domain or your chosen alias still determines TLS SNI and HTTP Host, and the proxy protocol keeps its own parameters. Replacing those fields with the IP would usually break certificate validation or routing.')),
+				E('p', {}, _('Example concept: if a node server is cf-best.home.arpa and its original TLS server name / Host remains node.example, CFI maps cf-best.home.arpa to the selected Cloudflare IP. Do not copy subscription URLs, credentials or proxy secrets into CFI. CFI never edits OpenClash, Mihomo, MosDNS or firewall settings.')),
+				E('p', {}, _('Check that your proxy client uses system Hosts and, for dnsmasq-based resolution, that use-hosts / use-system-hosts or equivalent options are enabled. Fake-IP, a separate DNS listener, MosDNS caching or remote proxy-side DNS may bypass the router Hosts file; a successful file write therefore does not prove every client path uses it.')),
+				E('p', {}, _('All aliases take their own leading N addresses from the same ranked result pool. Different aliases can share the same IP. N is not “use only the Nth IP”; to select one particular position, publish only that address in the validated result pool or use a separate explicitly managed alias outside CFI.')),
+				E('p', {}, _('Read-only checks: compare the current mappings with local DNS answers; inspect dnsmasq addn-hosts/SIGHUP status and the client DNS path. Do not restart OpenClash or flush unrelated configuration merely to apply CFI Hosts.'))
+			])
+		]);
+
 		var bindings = E('section', { 'class': 'cbi-section' }, [
 			E('h3', {}, _('Domain bindings')),
 			E('div', { 'class': 'cfi-table-scroll' }, table),
@@ -711,6 +740,7 @@ return view.extend({
 		refreshSync();
 		root.appendChild(statusNode);
 		root.appendChild(bindings);
+		root.appendChild(proxyHelp);
 		return utils.renderWithFooter(root, utils.FOOTER_OPTIONS);
 	}
 });

@@ -42,5 +42,31 @@ function row(root,label){const found=find(root,node=>node.tag==='tr'&&node.child
  assert.match(row(root,'tar'),/Installed/);
  for(const label of ['jq','CFST'])assert.match(row(root,label),/Unknown/);
  for(const label of ['PassWall','PassWall2','HomeProxy','OpenClash','Proxy Software'])assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===label),undefined);
- console.log('PASS actual Overview load preserves unknown dependency state and ignores retired proxy fields before and after refresh');
+ for (const [patch, expected] of [
+  [{enabled:true,scheduleState:'scheduled',schedulingHealthy:true,running:false},'Service Enabled'],
+  [{enabled:true,scheduleState:'missing',schedulingHealthy:false,running:false},'Schedule Needs Attention'],
+  [{enabled:true,scheduleState:'invalid',schedulingHealthy:false,running:false},'Schedule Needs Attention'],
+  [{enabled:true,scheduleState:'unknown',schedulingHealthy:true,running:true},'Service Status Unknown'],
+  [{enabled:false,scheduleState:'disabled',schedulingHealthy:true,running:false},'Service Stopped'],
+  [{enabled:true,scheduleState:'missing',schedulingHealthy:false,active_run:true},'Speed Test Running']
+ ]) {
+  const data=Object.assign({running:false,env:{}},patch);
+  const rendered=makeView(data).render(data);
+  const banner=find(rendered,node=>node.tag==='div'&&String(node.attrs&&node.attrs.class||'').includes('alert-message')&&node.children.some(child=>child.tag==='h3'));
+  assert(banner,'status banner missing');
+  assert.match(text(banner),new RegExp(expected),`wrong banner for ${JSON.stringify(patch)}`);
+  const runButton=find(rendered,node=>node.tag==='button'&&(text(node).includes('Run Speed Test')||text(node).includes('Running...')));
+  assert(runButton,`manual speed test action must remain available for ${JSON.stringify(patch)}`);
+  const startButton=find(rendered,node=>node.tag==='button'&&text(node).includes('Start'));
+  const stopButton=find(rendered,node=>node.tag==='button'&&text(node).includes('Stop'));
+  if (patch.scheduleState==='scheduled'||patch.active_run===true) {
+   assert(stopButton,'scheduled/active service must keep Stop action');
+   assert.equal(startButton,undefined,'scheduled/active service must not show Start');
+  } else {
+   assert(startButton,'stopped/unscheduled service must keep Start action');
+   assert.equal(stopButton,undefined,'stopped/unscheduled service must not show Stop');
+  }
+  if (patch.scheduleState==='scheduled') assert.doesNotMatch(text(banner),/Speed Test Running/);
+ }
+ console.log('PASS actual Overview load preserves unknown dependency state, ignores retired proxy fields and renders current schedule/run states');
 })().catch(error=>{console.error(error);process.exitCode=1;});

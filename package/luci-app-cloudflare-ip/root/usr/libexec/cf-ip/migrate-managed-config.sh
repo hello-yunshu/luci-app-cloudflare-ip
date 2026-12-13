@@ -217,6 +217,7 @@ normalize_enum cf_ip.rill.mode "off shadow assisted" shadow
 # carry a valid target_domain list forward into the independent setting.
 legacy_mode="$(uci -q get cf_ip.main.mode 2>/dev/null)" || legacy_mode=""
 legacy_proxy_mode=""
+MIGRATION_TARGETS_CARRIED=false
 targets="$(uci -q get cf_ip.main.validation_domains 2>/dev/null)" || targets=""
 # Write the carried targets as a UCI list, one domain per entry: the LuCI field
 # is a DynamicList and a single comma-joined option would render as one row.
@@ -242,6 +243,7 @@ case "$legacy_mode" in
             if [[ -n "$carried" ]]; then
                 write_domain_list cf_ip.main.validation_domains "$targets" "$carried"
                 targets="$carried"
+                MIGRATION_TARGETS_CARRIED=true
             fi
         fi
         ;;
@@ -263,14 +265,12 @@ fi
 
 interval="$(uci -q get cf_ip.main.cron_interval 2>/dev/null)" || interval=""
 custom="$(uci -q get cf_ip.main.cron_custom 2>/dev/null)" || custom=""
-if [[ "$interval" == custom ]]; then
-    # Legacy installs stored the expression in cron_custom; keep it rather
-    # than silently replacing a user schedule with the 6h default.
-    if [[ -z "$custom" ]] || ! /usr/bin/cf-ip-auto --to-cron custom "$custom" >/dev/null 2>&1; then
-        set_value cf_ip.main.cron_interval "$interval" "6h"
-    fi
-elif [[ -z "$interval" ]] || ! /usr/bin/cf-ip-auto --to-cron "$interval" >/dev/null 2>&1; then
+if ! cfip_schedule_expression "$interval" "$custom" >/dev/null 2>&1; then
+    # Only an absent or genuinely invalid schedule receives the safe default;
+    # a valid custom expression must survive upgrade without invoking the
+    # package binary being replaced.
     set_value cf_ip.main.cron_interval "$interval" "6h"
+    logger -t cf_ip -p daemon.warn "cf_ip: missing or invalid cron schedule migrated to 6h; previous value retained in the pre-upgrade backup"
 fi
 
 # Keep probe_top_count >= ip_count, max_probe_count within that range, and
@@ -409,18 +409,24 @@ for key in cf_ip.main.stop_service cf_ip.main.mode cf_ip.passwall cf_ip.passwall
     CHANGED=true
 done
 
-# A scheduled run without real verification targets could only publish
-# unverified candidates, so it is paused instead of silently downgraded. The
-# user re-enables it after configuring main.validation_domains.
+# Record why migration paused a schedule so the LuCI overview can explain it
+# after main.mode is retired. This contains reason codes and paths only, never
+# proxy credentials or subscription data. Explicit re-enable clears it through
+# normal service start; a repeated migration must not pause that choice again.
+MIGRATION_PAUSE_REASON=""
+MIGRATION_PAUSE_DETAIL=""
 if [[ "$(cfip_bool "$(uci -q get cf_ip.main.enabled 2>/dev/null)")" == true ]]; then
     targets="$(uci -q get cf_ip.main.validation_domains 2>/dev/null)" || targets=""
     if [[ -z "$(cfip_normalize_domain_list "$targets" 2>/dev/null || true)" ]]; then
         set_value cf_ip.main.enabled "1" "0"
+        MIGRATION_PAUSE_REASON="validation_domains_required"
         logger -t cf_ip -p daemon.warn "cf_ip paused: set the real verification domains (main.validation_domains) and re-enable it"
     elif [[ -n "$legacy_proxy_mode" ]]; then
         # legacy_proxy_mode is read before this run deletes main.mode. On the
         # next run it is absent, so an explicit re-enable is never paused again.
         set_value cf_ip.main.enabled "1" "0"
+        MIGRATION_PAUSE_REASON="legacy_proxy_mode_retired"
+        MIGRATION_PAUSE_DETAIL="$legacy_proxy_mode"
         logger -t cf_ip -p daemon.warn "cf_ip paused after retiring $legacy_proxy_mode: configure the node connection domain yourself, verify main.validation_domains, then explicitly re-enable automatic optimization; third-party proxy settings were not changed"
     fi
 fi
@@ -440,6 +446,26 @@ if [[ "$CHANGED" == true ]]; then
     fi
     logger -t cf_ip -p daemon.warn "legacy configuration migrated; backup=$BACKUP_DIR"
     printf '%s\n' "$BACKUP_DIR"
+fi
+
+# Persist the pause explanation after the UCI commit. Failure to write this
+# diagnostic must not roll back an already committed, valid migration; the
+# existing system log remains available. Never overwrite a newer explicit
+# recovery acknowledgement unless this run actually paused the service.
+migration_state="${CFIP_MIGRATION_STATE_FILE:-${CFIP_STATUS_DIR:-/etc/cf_ip}/migration.json}"
+# Do not clear an earlier pause merely because a repeated migration sees
+# enabled=1. Package upgrade stops the service before running migration, and
+# the init script removes this notice only after a successful explicit start.
+if [[ -n "$MIGRATION_PAUSE_REASON" ]]; then
+    if mkdir -p "${migration_state%/*}" 2>/dev/null; then
+        tmp="$(mktemp "${migration_state}.tmp.XXXXXX" 2>/dev/null)" || tmp=""
+        if [[ -n "$tmp" ]]; then
+            jq -cn --arg schema 1 --arg reason "$MIGRATION_PAUSE_REASON" --arg legacyMode "$MIGRATION_PAUSE_DETAIL" \
+              --arg backup "$BACKUP_DIR" --argjson targetsCarried "$MIGRATION_TARGETS_CARRIED" \
+              '{schemaVersion:$schema,state:"paused",reason:$reason,legacyMode:(if $legacyMode=="" then null else $legacyMode end),targetsCarried:$targetsCarried,backup:(if $backup=="" then null else $backup end),architecture:"hosts-only",automaticResume:false,updatedAt:(now|floor)}' \
+              >"$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$migration_state" || { rm -f "$tmp"; logger -t cf_ip -p daemon.warn "migration pause state could not be written"; }
+        fi
+    fi
 fi
 MIGRATION_SUCCEEDED=true
 exit 0

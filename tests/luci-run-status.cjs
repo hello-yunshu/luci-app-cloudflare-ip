@@ -29,7 +29,7 @@ const viewSource=fs.readFileSync(path.join(base,'view/cloudflare-ip/overview.js'
   };
   const response=scenario==='incomplete acknowledgement'?{success:true,accepted:true,acknowledged:true}:scenario==='unconfirmed startup'?{success:false,accepted:null,unconfirmed:true,error:'startup unconfirmed'}:ack;
   const view=new Function('view','ui','rpc','uci','form','utils','E','_','setTimeout',viewSource)({extend:x=>x},{addNotification:(a,n,k)=>notices.push({text:n.textContent,kind:k})},{declare:()=>()=>Promise.resolve(response)},{get:()=>undefined},{},utils,E,x=>x,()=>{});
-  const root=view.render({running:true,last_result:'success'});
+  const root=view.render({running:true,enabled:true,scheduleState:'scheduled',schedulingHealthy:true,last_result:'success'});
   const button=find(root,n=>n.tag==='button'&&n.textContent.includes('Run Speed Test'));assert.ok(button);
   const pending=button.attrs.click.call(button);
   if(scenario==='navigation cancellation')root.isConnected=false;
