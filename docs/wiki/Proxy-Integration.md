@@ -395,15 +395,18 @@ CFI 3.1.0 把原来主要面向 OpenClash 的“绕过代理”升级为通用�
 | --- | --- |
 | 无代理的规则夹具、Native 判定 | 自动化测试通过 |
 | 进程身份（GID/UID）豁免、降权失败拒绝测速 | 自动化测试与隔离网络命名空间内核行为验证通过 |
-| 带掩码的 mark、仅 mark 环境 | 自动化测试确认报告 `unsupported`，不宣称直连 |
-| OpenClash、PassWall、PassWall2、HomeProxy 实机 | **尚未验证**：本阶段没有可用的 OpenWrt 实机或真实代理集成环境 |
+| 带掩码的 mark、仅 mark 环境 | 可选执行包已在隔离 Linux netns 与 OpenWrt 24.10.8/musl 完成真实 CFST/HTTPS 验证；未安装执行包时仍报告 `unsupported`。真实插件仅 PassWall2 特定 REDIRECT 模式完成 Mark 代表验证 |
+| OpenClash 实机 | mihomo v1.19.35 本机代理模式：GID 65534 身份豁免、真实 HTTPS/CFST 与前后指纹检查通过；仅代表该隔离环境和模式 |
+| PassWall2 实机 | 26.12.1 + Xray 的特定 REDIRECT 模式：Mark 255 直连、普通/错误 Mark 254 进代理、真实 HTTPS/CFST 与前后指纹检查通过；不覆盖全部核心和模式 |
+| HomeProxy 实机 | 真实多 hook/sing-box 1.12.22 已启动，但最新规则仍为 intercept，报告 `socket_mark_not_enforceable`，数据面直连未完成 |
+| PassWall 实机 | **安装受阻**：测试环境缺少 `chinadns-ng`、`dns2socks`，未取得兼容结论 |
 | TUN、VPN、多 WAN、IPv6 复杂拓扑 | **尚未验证**，按 `Unsupported` 保守处理 |
 | 临时防火墙规则方案 | **明确不支持**，未作为默认路径 |
 
 如果页面显示“暂无法建立可信直连路径”，先查看概览中的原因：
 
 - `local_output_interception_unresolved`：本机 OUTPUT 链重定向了测量流量，但没有找到适用的身份豁免。检查代理软件的“本机代理/透明代理”设置，或改用仍保留身份豁免的运行模式。
-- `socket_mark_not_enforceable`：规则只按 mark 放行。CFI 不会伪造标记；需要让代理软件同时提供 UID/GID 豁免，或关闭本机透明代理后测量。
+- `socket_mark_not_enforceable`：规则只按 mark 放行，但缺少经过验证的 CFI Mark 执行能力，或预检未通过。安装匹配架构的 `cloudflare-ip-mark-exec`，或改用已证明的 UID/GID 豁免、关闭本机透明代理后测量；仅有 mark 检测值不代表可执行直连。
 - `legacy_iptables_interception`：检测到旧 xtables 本机重定向。CFI 不修改这些规则，请自行调整代理软件或豁免测量身份。
 - `family_unusable`：所选地址族没有可用直连路由，可先只测另一侧。
 - `measurement_path_changed`：测速期间规则变化，本轮结果已丢弃；确认代理稳定后重试。
@@ -418,7 +421,7 @@ CFI 3.1.0 把原来主要面向 OpenClash 的“绕过代理”升级为通用�
 - 滚动文档不一定对应实际二进制；插件字段取决于版本、协议和核心，HomeProxy 必须记录本机包版本，sing-box 1.12/1.14 等迁移也可能使旧示例失效；
 - 虚拟 IP（fake-IP）、缓存、节点专用解析器和系统 Hosts 的优先级由实际配置共同决定。
 
-本文没有操作真实代理账户、订阅或节点，也没有对上述组合作实机兼容测试。若界面或生成配置与本文不同，以对应版本官方源码、文档和日志为准；无法核实时保留原状，并到 [排障](Troubleshooting) 收集脱敏证据。
+第三阶段仅在隔离环境对 OpenClash 与 PassWall2 的下列代表模式取得真实数据面证据，未操作真实代理账户或订阅，也未覆盖上述全部组合。若界面或生成配置与本文不同，以对应版本官方源码、文档和日志为准；无法核实时保留原状，并到 [排障](Troubleshooting) 收集脱敏证据。
 
 继续阅读：[快速开始](Getting-Started) · [Hosts 与 DNS](Hosts-and-DNS) · [排障](Troubleshooting)。
 

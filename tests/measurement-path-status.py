@@ -116,6 +116,13 @@ with tempfile.TemporaryDirectory(prefix='cfip-path-status-') as directory:
             '  *) exit 0 ;;\n'
             'esac\n')
         (tools / 'ip').chmod(0o755)
+        # This fixture models an nftables-only OpenWrt host. Do not inherit a
+        # developer workstation's iptables-legacy-save: permission/read failure
+        # there is intentionally fail-closed and has its own legacy tests.
+        for legacy_tool in ('iptables-save', 'ip6tables-save',
+                            'iptables-legacy-save', 'ip6tables-legacy-save'):
+            (tools / legacy_tool).write_text('#!/bin/sh\nexit 127\n')
+            (tools / legacy_tool).chmod(0o755)
         worker = root / 'worker.sh'
         worker.write_text(
             'source "$CFIP_TEST_CLI"\n'

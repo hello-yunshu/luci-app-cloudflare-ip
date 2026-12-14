@@ -8,8 +8,8 @@ PKG_VERSION:=3.1.0
 PKG_RELEASE:=1
 
 PKG_SOURCE:=cfst-v2.3.5.tar.gz
-PKG_SOURCE_URL:=https://codeload.github.com/XIU2/CloudflareSpeedTest/tar.gz/refs/tags/v2.3.5
-PKG_SOURCE_URL_FILE:=cfst-v2.3.5.tar.gz
+PKG_SOURCE_URL:=https://github.com/XIU2/CloudflareSpeedTest/archive/refs/tags
+PKG_SOURCE_URL_FILE:=v2.3.5.tar.gz
 PKG_HASH:=50cdb7fe8fba26b5e2564772605860a5b8843b797b7f8ab58626d5e1a493b00f
 PKG_BUILD_DIR:=$(BUILD_DIR)/CloudflareSpeedTest-2.3.5
 

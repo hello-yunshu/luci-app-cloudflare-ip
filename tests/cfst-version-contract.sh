@@ -25,4 +25,27 @@ printf 'CloudflareSpeedTest unknown\n'
 EOF_UNKNOWN
 chmod +x "$CFIP_WORK_DIR/cfst/cfst"
 if cfip_cfst_version "$CFIP_WORK_DIR/cfst/cfst" >/dev/null 2>&1; then exit 1; fi
-echo 'CFST version detection contract passed'
+# The optional Mark package must name the remote archive explicitly. A cached
+# PKG_SOURCE filename otherwise hides a 404 in clean SDK/CI downloads.
+python3 - "$ROOT" <<'PY'
+import pathlib, re, sys, urllib.parse
+root = pathlib.Path(sys.argv[1])
+mk = root / 'package/cloudflare-ip-mark/Makefile'
+text = mk.read_text()
+def value(name):
+    match = re.search(rf'(?m)^{name}\s*:?=\s*(\S+)\s*$', text)
+    assert match, f'{name} missing from {mk}'
+    return match.group(1)
+source = value('PKG_SOURCE')
+url = value('PKG_SOURCE_URL')
+url_file = value('PKG_SOURCE_URL_FILE')
+assert source == 'cfst-v2.3.5.tar.gz', source
+assert url_file == 'v2.3.5.tar.gz', url_file
+assert source != url_file, 'cache filename must not be appended to the codeload tag URL'
+assert urllib.parse.urlparse(url).scheme == 'https'
+assert url == 'https://github.com/XIU2/CloudflareSpeedTest/archive/refs/tags', url
+assert f'{url.rstrip("/")}/{url_file}' == \
+    'https://github.com/XIU2/CloudflareSpeedTest/archive/refs/tags/v2.3.5.tar.gz'
+assert value('PKG_HASH') == '50cdb7fe8fba26b5e2564772605860a5b8843b797b7f8ab58626d5e1a493b00f'
+PY
+echo 'CFST version and pinned Mark source URL contract passed'

@@ -234,7 +234,7 @@ cf-ip-auto --status | jq '{reusePolicy,speedtestCompleted,last_result,error,best
 | 原因 | 含义与处理 |
 | --- | --- |
 | `local_output_interception_unresolved` | 本机规则重定向测量流量，但没有找到适用的 UID/GID 豁免。检查代理软件的“本机/透明代理”设置，或改用仍保留身份豁免的模式。 |
-| `socket_mark_not_enforceable` | 规则只按 mark 放行。CFI 不会伪造套接字标记；需要代理软件同时提供 UID/GID 豁免，或关闭本机透明代理后测量。 |
+| `socket_mark_not_enforceable` | 规则只按 mark 放行，且当前没有可用的 CFI Mark 执行能力。安装与架构匹配的 `cloudflare-ip-mark-exec` 并确认预检通过，或改用已证明的 UID/GID 豁免、关闭本机透明代理后测量。不要把“检测到 mark”当成已直连。 |
 | `legacy_iptables_interception` | 检测到旧 xtables 本机重定向。CFI 不修改这些规则，请自行调整代理软件或豁免测量身份。 |
 | `family_unusable` | 所选 IPv4/IPv6 没有可用直连路由；可先只测另一侧。 |
 | `identity_enforcement_failed` | 规则给出的身份无法实际用于测量子进程，本轮按失败关闭处理。 |

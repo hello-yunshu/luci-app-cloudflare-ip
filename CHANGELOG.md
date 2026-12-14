@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.1.0 — 通用测量直连能力（开发线，尚未发布）
+## 3.1.0 — 测量直连能力（开发线，尚未发布）
 
 - 新增统一的 Measurement Direct Path 层（`usr/libexec/cf-ip/direct-path.sh`）：在测量前用 `nft -j list ruleset` 的结构化结果判断本机 OUTPUT 链是否会影响候选地址的 HTTPS/TCP 流量，优先复用防火墙中已经存在的进程身份豁免，而不是假设某个固定 GID 或链名。
 - 直连结果分为 `native` / `identity` / `mark` / `combined` / `unsupported` / `disabled`，并记录 `proven` 与具体原因（如 `socket_mark_not_enforceable`、`local_output_interception_unresolved`）。无法建立可信直连路径时停止发布新结果，保留上一份可信结果与 Hosts 映射。
@@ -22,14 +22,14 @@
 - IPv6 与 PPPoE：身份豁免候选按实际地址族提取（不再固定 IPv4）；`pppoe-wan`/`pppN` 视为普通 WAN 出口，只有 TUN/WireGuard 等明确隧道设备才拒绝。
 - Hosts 页面：恢复轨道+滑块的滑动开关，移除冗余启用文字；启用/停用、域名保存、手动同步共用同一写操作互斥；保留未保存草稿；诊断折叠改名为“检查详情”。
 - 设置页：绕过代理保留原生 `form.Flag`，状态区固定为代理环境、直连机制、IPv4、IPv6 四项，其余放入折叠诊断；未识别代理品牌显示“未识别”，不按机制猜测。
-- **未完成**：Mark-only（仅有 `meta mark` 豁免）的测量执行能力仍未交付。SO_MARK 需要能设置套接字标记的辅助进程，CFST 为静态 Go 二进制、curl 无该选项；nft cgroup/Mark 注入会改动用户防火墙，未在隔离环境取得可复核证据。当前仅在报告中如实标注 `socket_mark_not_enforceable`，不冒充兼容完成。
+- **Mark-only 已提供可选实现**：新增独立 `cloudflare-ip-mark-exec` 包，包含固定 CFST v2.3.5 的最小 `SO_MARK` 补丁和受限 HTTPS 适配器。隔离 Linux netns 24/24 与 OpenWrt 24.10.8/musl 预检通过；只有执行包、Mark/掩码、完整规则路径及同 Mark 候选路由均获证明时才进入 `mode=mark`。未安装或证据不足时仍安全报告 `socket_mark_not_enforceable` / `mark_execution_not_proven` / `route_evidence_uncertain`。真实插件只完成 PassWall2 特定 REDIRECT 模式和 OpenClash 身份模式的代表验证，不代表所有品牌、下载阶段、PPPoE 或复杂策略路由均已兼容；详见 `validation/PHASE3-REPORT.md`。
 
 ### 模拟直连 harness（本地验证，未发布）
 
 - 新增 `tests/simulation/` 四层 harness：A 用真实 nft 规则夹具驱动解析器，B 验证 `probe-exec` 执行契约，C 用真实 `run_v2` 发布门禁验证成功/失败关闭与 Reuse 拒绝，D 在一次性 user+network namespace 中用真实内核验证 redirect 与 socket-group 豁免。
 - 夹具由真实 nftables 载入后 `nft -j list ruleset` 导出，覆盖 OpenClash `skgid`、PassWall `skuid`、PassWall2 掩码 mark、HomeProxy 多 hook/TPROXY/IPv6 的代表性形态；唯一手写夹具 `unknown_cgroup_mark` 在文件内说明原因，生成脚本会拒绝来源不明的 JSON。
 - 本机恢复 nftables/tcpdump 后，D 层实测：OUTPUT redirect 命中假代理、`skgid 65534` 直连同一地址、早链 `return` 不豁免晚链、规则计数器增长、解析器对实时规则集给出 `identity/proven`。同时记录 OUTPUT redirect 对 `getpeername` 不可见，直连只能由应答端点、计数器与规则共同证明。
-- 四层全部通过（A 17、B 9、C 6、D 13 项），原始证据保存在 `tests/simulation/evidence/`。四种代理插件本身仍未安装，结果是规则级与内核级验证，不是实机兼容结论；Mark-only 执行能力仍未交付。
+- 四层全部通过（A 17、B 9、C 6、D 13 项），原始证据保存在 `tests/simulation/evidence/`。该记录属于早期规则级与内核级验证；后续真实插件与 Mark 执行证据以第三阶段报告为准，不把早期夹具数量当作最终实机兼容结论。
 
 
 ## 3.0.0-r2 — 候选修复，尚未发布

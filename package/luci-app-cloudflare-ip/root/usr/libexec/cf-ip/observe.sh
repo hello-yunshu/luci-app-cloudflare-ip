@@ -105,7 +105,7 @@ cfip_probe_guard_mode() {
 
 
 cfip_probe_one() {
-    local ip="$1" domain="$2" family="$3" timeout_s="${4:-5}" resolve_ip proto rc=0 raw remaining
+    local ip="$1" domain="$2" family="$3" timeout_s="${4:-5}" resolve_ip proto rc=0 raw='' remaining
     resolve_ip="$ip"
     remaining="$(cfip_deadline_remaining 2>/dev/null || printf 86400)"
     ((remaining>0)) || { jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" '{schemaVersion:1,ip:$ip,domain:$domain,family:$family,success:false,errorClass:"measurement_budget",curlExit:124,httpCode:0,connectMs:0,tlsMs:0,ttfbMs:0,totalMs:0,remoteIp:"",expectedIp:$ip,pathEvidence:"unavailable",pathInterventionSuspected:false}'; return 0; }
@@ -116,13 +116,15 @@ cfip_probe_one() {
     # with the address pinned by --resolve. An environment proxy would silently
     # turn that into "reachable through something else", so the common HTTP(S)
     # proxy variables are dropped for this command only.
-    local helper="${CFIP_PROBE_EXEC:-$(dirname "${BASH_SOURCE[0]}")/probe-exec}" curl_bin=curl
+    local helper="${CFIP_PROBE_EXEC:-$(dirname "${BASH_SOURCE[0]}")/probe-exec}" curl_bin
     if [[ "${CFIP_DP_MODE:-}" == mark ]]; then
         curl_bin="${CFIP_MARK_CURL_BIN:-$(dirname "${BASH_SOURCE[0]}")/cfip-mark-curl}"
-    fi
-    if [[ ! -x "$curl_bin" ]]; then
-        rc=125
+        [[ -x "$curl_bin" ]] || rc=125
     else
+        curl_bin="$(command -v curl 2>/dev/null || true)"
+        [[ -n "$curl_bin" && -x "$curl_bin" ]] || rc=125
+    fi
+    if ((rc == 0)); then
         raw="$("$helper" "$curl_bin" -q -sS "$proto" --noproxy '*' --connect-timeout "$timeout_s" --max-time "$timeout_s" \
             --resolve "${domain}:443:${resolve_ip}" "https://${domain}/" -o /dev/null \
             -w '%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip}' 2>/dev/null)" || rc=$?
