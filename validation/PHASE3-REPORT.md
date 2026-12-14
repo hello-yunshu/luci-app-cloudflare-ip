@@ -1,6 +1,6 @@
 # CFI 3.1.0 · Phase 3 收敛验证报告
 
-> 状态：**收敛实现与隔离验证完成；干净 CI / 最终 APK 仍在收尾，未合入 main、未创建 Tag/Release。**
+> 状态：**收敛实现、隔离验收与最终代码 CI 全部完成；未合入 main、未创建 Tag/Release。**
 > 本报告只把实际执行过的命令记为通过；不同 SHA 的证据分别标注。未验证的插件、模式、主题、架构和网络条件见第 6 节。
 
 ## 1. 基线与授权边界
@@ -10,6 +10,8 @@
 - 主要提交：
   - `41c04808d197f8215342fff44f3b41bdb3c8c8f2`：Mark 执行、路径可信性、学习边界、UI 与首轮证据。
   - `c1e4b4dbda9c588e60414432c1fbaf4947a78c81`：修复 PATH 中 curl 被误判、Mark 干净 SDK 下载 404、测试宿主隔离及过时文档。
+  - `c2a8364a05696bbda177d8fe1a7ac4cd75b5e8e6`：将被 `*.patch` 忽略的 SO_MARK 源码补丁纳入 Git，并固定补丁哈希。
+  - `51e420ee3c3eab5277c78fd269a6c029d98132a1`：干净 CI 显式构建 feed Go host；归档代理摘要和最终证据。**本报告对应的最终代码/CI SHA。**
 - 已 fetch 远程并保留既有修改；无回退、无覆盖用户工作。未合入 `main`，未创建正式 Tag/Release。
 - 生产 `192.168.2.1` 只做过只读盘点；**未安装实验包、未停止代理/Hosts、未修改生产 DNS、防火墙、路由或 UCI**。
 - 实际使用：MacBook Pro；Ubuntu `192.168.3.223`（`windows-ubuntu`）；其上的隔离 QEMU OpenWrt 24.10.8、25.12.6 与代理 VM。`192.168.3.87` 在线但 SSH 公钥未授权，Windows/Hyper-V 未使用；`192.168.2.223` 不可达。
@@ -19,11 +21,11 @@
 
 | 工作包 | 结论 | 实际边界 |
 |---|---|---|
-| A. Mark-only 执行 | **原型 PASS；产品已实现并在 OpenWrt/PassWall2 代表场景验证** | 隔离 Linux netns `24/24`；真实 CFST TCP/HTTPing/download 与 libcurl HTTPS，v4/v6、错误 Mark、EPERM 反例。OpenWrt 24.10.8/musl 的 CFST 与 curl 适配器预检 rc=0。PassWall2 特定 REDIRECT 模式完成真实 Mark 数据面验证。未覆盖所有代理、下载测速产品流程、conntrack-mark、复杂 fwmark 策略路由、PPPoE/多 WAN。 |
+| A. Mark-only 执行 | **原型 PASS；产品已实现并在 OpenWrt/PassWall2 代表场景验证；四组 CI 架构构建通过** | 隔离 Linux netns `24/24`；真实 CFST TCP/HTTPing/download 与 libcurl HTTPS，v4/v6、错误 Mark、EPERM 反例。OpenWrt 24.10.8/musl 的 CFST 与 curl 适配器预检 rc=0。PassWall2 特定 REDIRECT 模式完成真实 Mark 数据面验证。未覆盖所有代理、下载测速产品流程、conntrack-mark、复杂 fwmark 策略路由、PPPoE/多 WAN。 |
 | B. nft / legacy / 路由 / 双栈 | **定向回归 PASS；真实代表规则通过** | 真实 JSON mangle、未知动作/条件、端口与身份、取反目的地址、legacy nat+mangle、双栈重算、候选 scope、UID/GID/Mark 路由和指纹均有反例。修复 BusyBox `ip route get ... mark` 把 mark 当第二目标及无 Oniguruma jq 的兼容性问题。不是完整 nft 模拟器；复杂隧道、多 WAN、真实 PPPoE 仍保守 unsupported。 |
 | C. Reuse / Rill / Adaptive | **指定回归 PASS** | Reuse 在质量/学习提交前做权威路径检查；路径改变或不可用不写普通质量事件。Holdout/Shadow/延迟反馈逐项准备并重查目标路径，不可信观测被 censor，不形成普通样本或比较。修复 jq 优先级导致有效原始测量被误拒。真实 Rill Runtime 1.5.6 已安装；完整多日学习质量未评估。 |
 | D. Hosts / Settings / UI | **定向契约 PASS；真实 LuCI 视觉部分通过** | Hosts 依据已知映射数、配置回读、DNS 清理状态和错误区分成功/残留/未知；未知不显示为零或清理成功。Settings 优先 `measurementPathCurrent`，分离 last-run 历史、已检查范围、当前配置和真实暂存状态；重新检查有旧响应/配置变更保护。Hosts 2×2 卡片、滑动开关、强调色及 ≤480px 密度保留。未覆盖所有失败/草稿/英文/缩放状态。 |
-| E. 最终包与真实集成 | **24.10 IPK 最终候选已安装验证；25.12 APK 已在 `41c0480` 验证，`c1e4b4d` 干净 CI 收尾中** | `41c0480` APK 真实安装 rc=0、依赖模拟无强制忽略、CLI/Hosts/Status 正常。`c1e4b4d` IPK 包内容契约通过并安装到 ui2410，真实 HTTPS 函数不再发生 `set -u` 退出（该次公网 TLS 超时，不是 HTTP 成功）。最终 APK/Mark 多架构结果以本次 CI 完成情况为准。 |
+| E. 最终包与真实集成 | **24.10 IPK / 25.12 APK 最终 CI 包均已真实安装；四组 OpenWrt 构建成功** | `51e420e` 的 24.10.8 IPK 与 25.12.6 APK 均在隔离 VM 安装 rc=0、关键文件哈希匹配；25.12 的 Hosts/Status 新字段和 UI 哈希通过。`51e420e` 四组 24.10.5/24.10.8、25.12.0/25.12.6 包构建全部 success。真实 HTTPS 函数返回结构化公网 timeout，不记为 HTTP 成功；代理证据仍属于相同 `direct-path.sh` 的 `41c0480` 时期。 |
 
 ## 3. 关键实现与反例
 
@@ -65,11 +67,11 @@
 
 | 产物 | SHA256 / 结果 |
 |---|---|
-| `c1e4b4d` 主 IPK（24.10.8 x86_64 SDK 本地重建） | `5078c681bd70e5de33810d2ba0fe827349c076ee23ca77e315783dff150006a6`，290,159 B；`package-content-contract.sh ipk base` PASS；ui2410 强制同版本重装 rc=0，UCI 保留 |
+| `51e420e` 主 IPK（CI run 49417922383，24.10.8） | `97f6ae532740da75b526894b06e72afa5a914df2adad86a257b69bb1f8b91ff4`，290,147 B；CI 包内容/metadata 检查通过；ui2410 强制重装 rc=0，`observe.sh` 哈希匹配。本地 `c1e4b4d` 重建 IPK 另为 `5078c681…006a6`，不与 CI 字节混同 |
 | `c1e4b4d` `observe.sh` | `e847d33573eb7447964a5d2c816a7a9e14f34ba54f1c5ecf5ae4c673a8b06560`；包内与安装后一致 |
 | `41c0480` 主 IPK | `fdc69ca76459a1e88f00b3f2644c7cb7374d71573b71b06807a3066902161cfa`；早前真实安装与文件哈希通过，**不是最终 SHA** |
 | `41c0480` 主 APK（同一 SHA 的 CI artifact） | `0f878afd73d6be2f44678c5b3cf84c44f425664aa554bc0b69ea431fc6e3c0fb`；包内容契约 PASS；apk2512 安装 rc=0，21 个包（含真实依赖）成功，未使用 `--force-depends` |
-| `c1e4b4d` 主 APK（run 49413041493） | `0d2ee41781d790e0e28489225e4743042106e9895128db6d4d83cc0be7d8d21c`；包内容契约 PASS；apk2512 同版本替换 rc=0，安装后 `observe.sh` 哈希匹配。真实 `cfip_probe_one` 经 `command -v curl` 执行并返回结构化 timeout（公网 TLS 超时，非 HTTP 成功），第二次无 stderr |
+| `51e420e` 主 APK（CI run 49417922383，25.12.6） | `87b4e21f5eaa2b2f8b4fa5078c88d71311a2f59cee4fcd5df9ee6f274236d5fb`；CI 包内容检查通过；apk2512 同版本替换 rc=0，`observe.sh` 哈希匹配。早前 `c1e4b4d` APK `0d2ee417…d21c` 已完成真实 `cfip_probe_one`：经 `command -v curl` 返回结构化 timeout（公网 TLS 超时，非 HTTP 成功），第二次无 stderr |
 | Mark IPK | `06c271a2be70f62e766954df6c4e6c1dbb50c8ab0a62021b0ba93f625f00e829`，3,017,353 B（重建后的实际文件大小；哈希不变）；CFST/curl 预检 rc=0。`c2a8364` 前的干净 CI 还因 `*.patch` 忽略规则漏掉 SO_MARK 补丁，已修正并纳入 Git；最终多架构结果以新 CI 为准 |
 | Rill | `rill-runtime-manager 1.0.0-r4` 与真实 `rill-runtime 1.5.6-r11` 安装；`rill-runtime --version` = 1.5.6。APK manager SHA256 `3c756e14dc5c10730c73e0d9e5f7377d5ee0684db4a04d9f04f24ef9e747633e` |
 
@@ -114,7 +116,8 @@ Mark 包在 ui2410 还完成一次真实卸载/重装：卸载 rc=0 后两个二
 - 测试清单：262 个本地测试文件，243 个被 workflow 引用，26 个有文档化排除；“all executable tests are wired or documented”。
 - `c1e4b4d` 源码树在 Ubuntu `umask 022` 下串行复跑了 host-contract 主体：前 200 项中仅 `release-tag-immutability.sh` 因源码归档无 `.git` 失败；该测试在完整 Git 工作树另行验证。末尾 `managed-path-policy`、`legacy-start-status`、`runtime-channel-matrix` 直接在普通 Ubuntu 用户下因 `/var/lock` 权限失败，改在真实 OpenWrt rootfs 容器按 CI 前置执行后 **3/3 rc=0**；Docker replay 两项 jq 断言属于独立 `docker-replay` job，该 job 在 `c2a8364` CI 已成功。提取器误收的 `bash "$test"` / SDK helper 行不是测试用例，不计入结果。默认 `umask 0002` 会使 source-cache 权限负例前提失效；`022` 下相关 6 项均 rc=0。
 - `41c0480` CI：Build LuCI UI 成功；CI 的 host-contract 曾暴露 `observe.sh` 的真实 `raw: unbound variable`，四条 openwrt-package 任务暴露 Mark 源码 404。两者均在 `c1e4b4d` 修复。`evidence-manifest` / `qualification-guard` 因必需任务失败及精确 attempt 产物缺失而失败，不能单独当作证据内容通过。
-- `c2a8364` CI run `49415358860`：**host-contract 已完整 PASS**；rootfs-contract、docker-replay、legacy-contract、i18n-contract、rpc-luci-contract、publisher-runtime、workflow-lint、real-cfst-smoke、Startup race 等也已 success。四组 openwrt-package 与后续 package-migration / qualification 任务以最终 run 结论为准，运行中不视为通过。
+- `51e420e` CI run [`49417922383`](https://github.com/hello-yunshu/luci-app-cloudflare-ip/actions/runs/49417922383)：**completed / success，30 个 job 全部 success，0 skipped、0 failed**。四组 openwrt-package、真实 IPK/APK migration、24.10.8/25.12.6 package drill、Same-release generic Runtime integration、evidence-manifest 和 qualification-guard 均通过。摘要见 [ci-run-49417922383.json](phase3/ci-run-49417922383.json)。
+- `c2a8364` CI run `49415358860`：**host-contract 已完整 PASS**；rootfs-contract、docker-replay、legacy-contract、i18n-contract、rpc-luci-contract、publisher-runtime、workflow-lint、real-cfst-smoke、Startup race 等也已 success。其四组 package 构建暴露 Go host 未构建，已由 `51e420e` 修复。
 - `c1e4b4d` CI run `49413041468` 因后续推送被取消；其 LuCI APK run `49413041493` 已成功，产物用于上述真实安装。`c1e4b4d` 的四条 package 构建曾定位到 SO_MARK 补丁未跟踪；由 `c2a8364` 修复，不把取消 run 记为通过。
 
 ### 4.5 体积与性能边界
@@ -149,7 +152,7 @@ Mark 包在 ui2410 还完成一次真实卸载/重装：卸载 rc=0 后两个二
 4. **Rill 未做多日/全量学习效果评估**：本轮证明的是提交与证据污染边界及指定生命周期，不证明模型收益或长期资格。
 5. **视觉矩阵不完整**：Aurora 有主题兼容异常；英文、缩放、若干异常/草稿状态及更多断点未保存最终 PNG。
 6. **架构覆盖有限**：真实包安装仅 x86_64；CFST arm64/ARMv7 只完成交叉编译，未在对应硬件运行。Windows/Hyper-V 因 SSH 未授权 BLOCKED。
-7. **最终 CI 状态必须以 `c1e4b4d` 新 run 为准**；不得沿用 `41c0480` 的包或视觉证据声称所有最终检查通过。
+7. **构建不等于全架构运行**：`51e420e` 四组 x86_64 SDK 构建及主包迁移/演练通过；Mark 包在各矩阵完成编译，但 workflow 未单独上传 Mark 包，实际安装/预检仅覆盖 x86_64 24.10.8 IPK。arm64/ARMv7 只有早期交叉编译，未在对应硬件运行。
 
 ## 7. 发布控制
 
