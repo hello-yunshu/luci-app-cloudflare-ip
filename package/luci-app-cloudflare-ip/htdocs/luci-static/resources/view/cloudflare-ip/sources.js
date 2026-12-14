@@ -128,7 +128,8 @@ return view.extend({
         E('td',{'class':'td','data-title':_('Last Error')},utils.sourceErrorNode(q.lastError))
       ]));});
     }
-    box.appendChild(E('button',{'class':'btn cbi-button-action','click':function(){var btn=this;utils.setBusy(btn,_('Refreshing...'));return callRefresh().then(function(r){if(r&&r.success===true){ui.addNotification(null,E('p',{},_('Sources refreshed; candidate pool prepared. Unsaved edits were kept.')),'info');}else{utils.noticeError(_('Unable to refresh sources.'), _('The previous candidate pool is unchanged; unsaved edits are still kept.'), (r&&r.error)||_('Unknown'));}}).catch(function(e){utils.noticeError(_('Unable to refresh sources.'), _('The previous candidate pool is unchanged; unsaved edits are still kept.'), e);}).finally(function(){utils.resetBusy(btn);});}},_('Refresh Sources')));
+    var refreshButton = E('button',{'type':'button','class':'btn cbi-button-action','click':function(){var btn=this;utils.setBusy(btn,_('Refreshing...'));return callRefresh().then(function(r){if(r&&r.success===true){ui.addNotification(null,E('p',{},_('Sources refreshed; candidate pool prepared. Unsaved edits were kept.')),'info');}else{utils.noticeError(_('Unable to refresh sources.'), _('The previous candidate pool is unchanged; unsaved edits are still kept.'), (r&&r.error)||_('Unknown'));}}).catch(function(e){utils.noticeError(_('Unable to refresh sources.'), _('The previous candidate pool is unchanged; unsaved edits are still kept.'), e);}).finally(function(){utils.resetBusy(btn);});}},_('Refresh Sources'));
+    box.appendChild(E('div', { 'class': 'cbi-section-create' }, refreshButton));
     utils.createHandleSave(m, this);
     utils.createHandleSaveApply(m, this);
     // Map.save() renders again before validation. Keep runtime controls on that render too.

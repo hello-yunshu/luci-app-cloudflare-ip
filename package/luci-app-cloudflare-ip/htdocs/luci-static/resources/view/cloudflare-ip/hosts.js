@@ -179,6 +179,27 @@ function statusItem(name, children) {
 	]);
 }
 
+function disclosure(title, children, extraClass) {
+	return E('details', { 'class': 'cfi-hosts-details' + (extraClass ? ' ' + extraClass : '') }, [
+		E('summary', {}, title),
+		E('div', { 'class': 'cfi-hosts-details-body' }, children)
+	]);
+}
+
+function dnsDetail(value) {
+	switch (value) {
+	case 'managed': return _('Managed by CFI');
+	case 'unmanaged': return _('Not managed by CFI');
+	case 'unavailable': return _('Integration unavailable');
+	case 'confdir_missing': return _('Configuration directory missing');
+	case 'multiple_instances': return _('Multiple dnsmasq instances');
+	case 'unsafe_confdir': return _('Unsafe configuration directory');
+	case 'current': return _('Current mapping loaded');
+	case 'stale': return _('Previous mapping still loaded');
+	default: return value || _('unknown');
+	}
+}
+
 function renderStatus(status, enabled) {
 	var section = E('section', { 'class': 'cbi-section' }, [ E('h3', {}, _('Status')) ]);
 	var state = status || {};
@@ -249,16 +270,16 @@ function renderStatus(status, enabled) {
 	 * statements above stay visible. */
 	var details = [];
 	if (state.dnsCheckedAt && dnsCurrent)
-		details.push(E('p', {}, _('Last DNS check: %s').format(formatTime(state.dnsCheckedAt))));
+		details.push(statusItem(_('Last DNS check'), [ formatTime(state.dnsCheckedAt) ]));
 	else if (state.dnsCheckedAt)
 		details.push(E('p', {}, _('The previous DNS sample belongs to a different mapping and is not current for the addresses shown now.')));
 	if (state.lastSuccessAt)
-		details.push(E('p', {}, _('Last successful Hosts write/synchronization: %s').format(formatTime(state.lastSuccessAt))));
-	if (state.dnsIntegration)
-		details.push(E('p', {}, _('dnsmasq integration: %s; runtime projection: %s; daemon namespace readback: %s').format(
-			state.dnsIntegration,
-			state.dnsProjectionPresent ? _('present') : _('missing'),
-			state.dnsJailReadback || _('unknown'))));
+		details.push(statusItem(_('Last successful write'), [ formatTime(state.lastSuccessAt) ]));
+	if (state.dnsIntegration) {
+		details.push(statusItem(_('dnsmasq integration'), [ dnsDetail(state.dnsIntegration) ]));
+		details.push(statusItem(_('Runtime projection'), [ state.dnsProjectionPresent ? _('present') : _('missing') ]));
+		details.push(statusItem(_('Namespace readback'), [ dnsDetail(state.dnsJailReadback) ]));
+	}
 	if (dnsCurrent && Number(state.dnsUnmappedDomains) > 0)
 		details.push(E('p', {}, _('%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked.').format(state.dnsUnmappedDomains)));
 	if (dnsCurrent && Number(state.dnsCheckedDomains) > Number(state.dnsCompletedDomains))
@@ -268,7 +289,7 @@ function renderStatus(status, enabled) {
 		state.ips.forEach(function(ip) {
 			if (String(ip).indexOf(':') >= 0) hasV6 = true; else hasV4 = true;
 		});
-		details.push(E('p', {}, _('Selected IP addresses: %s').format(state.ips.join(', '))));
+		details.push(statusItem(_('Selected IP addresses'), state.ips.map(function(ip) { return E('span', { 'class': 'cfi-hosts-address' }, ip); })));
 		if (hasV4 !== hasV6)
 			details.push(E('p', {}, hasV4
 				? _('Only IPv4 mappings are present; the IPv6 (AAAA) path is not verified.')
@@ -276,7 +297,7 @@ function renderStatus(status, enabled) {
 	}
 	details.push(E('p', {}, _('Only the sampled domains and the selected address families were checked. This does not guarantee that every client or application uses these mappings.')));
 	if (details.length)
-		section.appendChild(E('details', {}, [ E('summary', {}, _('Check details')), E('div', {}, details) ]));
+		section.appendChild(disclosure(_('Check details'), details));
 	return section;
 }
 
@@ -327,33 +348,26 @@ return view.extend({
 		var configUnconfirmed = false;
 		var busy = false;
 
-		var statusNode = renderStatus(status, enabled);
 
 		var tbody = E('tbody');
 		var table = E('table', { 'class': 'table cfi-hosts-binding-table' }, [
 			E('thead', {}, E('tr', { 'class': 'tr cbi-section-table-titles' }, [
-				E('th', { 'class': 'th', 'scope': 'col' }, _('Domain')),
-				E('th', { 'class': 'th', 'scope': 'col' }, _('Number of optimized IPs')),
+				E('th', { 'class': 'th cfi-hosts-domain', 'scope': 'col' }, _('Domain')),
+				E('th', { 'class': 'th cfi-hosts-count', 'scope': 'col' }, _('Number of optimized IPs')),
 				E('th', { 'class': 'th', 'scope': 'col' }, _('Current mappings')),
 				E('th', { 'class': 'th', 'scope': 'col' }, _('Actions'))
 			])),
 			tbody
 		]);
 
-		var raw = E('pre', { 'class': 'cfi-hosts-mappings' });
+		var liveMappings = E('div', { 'class': 'cfi-hosts-mappings' });
 		var notice = E('div', { 'aria-live': 'polite' });
 		var syncHint = E('p', { 'id': 'cfi-hosts-sync-hint', 'aria-live': 'polite', 'class': 'cbi-value-description' });
 		var syncButton = E('button', { 'id': 'cfi-hosts-sync', 'aria-describedby': 'cfi-hosts-sync-hint', 'class': 'cbi-button cfi-hosts-sync-button', 'type': 'button' }, _('Sync current optimized result'));
-		var syncRow = E('div', { 'class': 'cbi-value' }, [
-			E('label', { 'for': 'cfi-hosts-sync', 'class': 'cbi-value-title' }, _('Manual synchronization')),
-			E('div', { 'class': 'cbi-value-field' }, [ syncButton, syncHint ])
-		]);
+		var statusNode = renderStatus(status, enabled);
 
 		function cell(name, cls, children) {
 			return E('td', { 'class': 'td ' + cls, 'data-title': name }, children);
-		}
-		function detail(title, children) {
-			return E('details', {}, [ E('summary', {}, title), children ]);
 		}
 		function savedRowFor(row) {
 			return row.savedId ? saved.find(function(candidate) { return candidate.id === row.savedId; }) : null;
@@ -406,9 +420,30 @@ return view.extend({
 			if (syncHint.textContent !== hint)
 				syncHint.textContent = hint;
 		}
-		function refreshRaw() {
-			var lines = actual.map(function(row) { return row.ip + '  ' + row.domain; });
-			raw.textContent = mappingsKnown ? (lines.join('\n') || _('No managed mappings')) : _('The managed mappings could not be read.');
+		function refreshMappings() {
+			liveMappings.replaceChildren();
+			if (!mappingsKnown || !actual.length) {
+				liveMappings.textContent = mappingsKnown ? _('No managed mappings') : _('The managed mappings could not be read.');
+				return;
+			}
+			// Group only live entries. Draft changes must not affect this list.
+			var groups = new Map();
+			actual.forEach(function(row) {
+				var key = normalized(row.domain);
+				if (!groups.has(key))
+					groups.set(key, { domain: row.domain, ips: [] });
+				groups.get(key).ips.push(row.ip);
+			});
+			var list = E('dl');
+			groups.forEach(function(group) {
+				list.appendChild(E('div', { 'class': 'cfi-hosts-entry' }, [
+					E('dt', {}, group.domain),
+					E('dd', { 'class': 'cfi-hosts-ip-list' }, group.ips.map(function(ip) {
+						return E('span', {}, ip);
+					}))
+				]));
+			});
+			liveMappings.appendChild(list);
 		}
 		function optionsFor(count) {
 			// Only the new-input range is generated. A historical value above
@@ -487,7 +522,7 @@ return view.extend({
 				var visible = ips.slice(0, 3).map(function(ip) { return E('div', {}, ip); });
 				children.push(E('div', { 'class': 'cfi-hosts-ip-list' }, visible));
 				if (ips.length > 3)
-					children.push(detail(_('More addresses'), E('div', { 'class': 'cfi-hosts-ip-list' }, ips.slice(3).map(function(ip) { return E('div', {}, ip); }))));
+					children.push(disclosure(_('More addresses'), E('div', { 'class': 'cfi-hosts-ip-list' }, ips.slice(3).map(function(ip) { return E('div', {}, ip); }))));
 			}
 			if (orphan)
 				children.push(E('div', { 'class': 'cbi-value-description' }, _('The mappings for %s remain in the Hosts file until this change is saved.').format(orphan.domain)));
@@ -509,7 +544,7 @@ return view.extend({
 				if (!row.savedId && savedRowFor(row))
 					row.savedId = row.id;
 				var nameInput = E('input', {
-					'type': 'text', 'class': 'cbi-input-text', 'spellcheck': 'false', 'value': row.domain,
+					'type': 'text', 'class': 'cbi-input-text', 'spellcheck': 'false', 'autocapitalize': 'none', 'autocomplete': 'off', 'value': row.domain,
 					'aria-label': _('Domain %s').format(index + 1)
 				});
 				var countInput = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Number of optimized IPs for domain %s').format(index + 1) });
@@ -578,7 +613,7 @@ return view.extend({
 			statusNode.replaceWith(replacement);
 			statusNode = replacement;
 			renderRows();
-			refreshRaw();
+			refreshMappings();
 			refreshControls();
 		}
 		function refreshStatus() {
@@ -711,24 +746,19 @@ return view.extend({
 		addButton.addEventListener('click', addRow);
 		syncButton.addEventListener('click', sync);
 
-		var proxyHelp = E('details', { 'class': 'cbi-section cfi-proxy-hosts-guide' }, [
-			E('summary', {}, _('Proxy client and DNS cooperation (OpenClash / Mihomo / others)')),
-			E('div', {}, [
-				E('p', {}, _('CFI only manages Hosts aliases. The optimized IP is the TCP connection address; the original node domain or your chosen alias still determines TLS SNI and HTTP Host, and the proxy protocol keeps its own parameters. Replacing those fields with the IP would usually break certificate validation or routing.')),
-				E('p', {}, _('Example concept: if a node server is cf-best.home.arpa and its original TLS server name / Host remains node.example, CFI maps cf-best.home.arpa to the selected Cloudflare IP. Do not copy subscription URLs, credentials or proxy secrets into CFI. CFI never edits OpenClash, Mihomo, MosDNS or firewall settings.')),
-				E('p', {}, _('Check that your proxy client uses system Hosts and, for dnsmasq-based resolution, that use-hosts / use-system-hosts or equivalent options are enabled. Fake-IP, a separate DNS listener, MosDNS caching or remote proxy-side DNS may bypass the router Hosts file; a successful file write therefore does not prove every client path uses it.')),
-				E('p', {}, _('All aliases take their own leading N addresses from the same ranked result pool. Different aliases can share the same IP. N is not “use only the Nth IP”; to select one particular position, publish only that address in the validated result pool or use a separate explicitly managed alias outside CFI.')),
-				E('p', {}, _('Read-only checks: compare the current mappings with local DNS answers; inspect dnsmasq addn-hosts/SIGHUP status and the client DNS path. Do not restart OpenClash or flush unrelated configuration merely to apply CFI Hosts.'))
-			])
-		]);
+		var proxyHelp = disclosure(_('Proxy client and DNS cooperation (OpenClash / Mihomo / others)'), [
+			statusItem(_('Connection address'), [ _('CFI only manages Hosts aliases. The optimized IP is the TCP connection address; the original node domain or your chosen alias still determines TLS SNI and HTTP Host, and the proxy protocol keeps its own parameters. Replacing those fields with the IP would usually break certificate validation or routing.') ]),
+			statusItem(_('Node example'), [ _('Example concept: if a node server is cf-best.home.arpa and its original TLS server name / Host remains node.example, CFI maps cf-best.home.arpa to the selected Cloudflare IP. Do not copy subscription URLs, credentials or proxy secrets into CFI. CFI never edits OpenClash, Mihomo, MosDNS or firewall settings.') ]),
+			statusItem(_('Client DNS'), [ _('Check that your proxy client uses system Hosts and, for dnsmasq-based resolution, that use-hosts / use-system-hosts or equivalent options are enabled. Fake-IP, a separate DNS listener, MosDNS caching or remote proxy-side DNS may bypass the router Hosts file; a successful file write therefore does not prove every client path uses it.') ]),
+			statusItem(_('IP allocation'), [ _('All aliases take their own leading N addresses from the same ranked result pool. Different aliases can share the same IP. N is not “use only the Nth IP”; to select one particular position, publish only that address in the validated result pool or use a separate explicitly managed alias outside CFI.') ]),
+			statusItem(_('Check the mapping'), [ _('Read-only checks: compare the current mappings with local DNS answers; inspect dnsmasq addn-hosts/SIGHUP status and the client DNS path. Do not restart OpenClash or flush unrelated configuration merely to apply CFI Hosts.') ])
+		], 'cbi-section cfi-proxy-hosts-guide');
 
 		var bindings = E('section', { 'class': 'cbi-section' }, [
 			E('h3', {}, _('Domain bindings')),
+			E('p', { 'class': 'cbi-section-descr' }, _('Each alias takes its own leading N addresses from one shared ranked result, not a separate speed test. IPv4 and IPv6 share that count; fewer real addresses are shown as insufficient rather than duplicated.')),
 			E('div', { 'class': 'cfi-table-scroll' }, table),
 			E('div', { 'class': 'cbi-section-create' }, addButton),
-			E('p', { 'class': 'cbi-value-description' }, _('Each alias takes its own leading N addresses from one shared ranked result, not a separate speed test. IPv4 and IPv6 share that count; fewer real addresses are shown as insufficient rather than duplicated.')),
-			detail(_('Current CFI-managed mappings'), raw),
-			syncRow,
 			notice
 		]);
 
@@ -736,10 +766,15 @@ return view.extend({
 		self.__cfiHostsReset = reset;
 
 		renderRows();
-		refreshRaw();
+		refreshMappings();
 		refreshSync();
 		root.appendChild(statusNode);
 		root.appendChild(bindings);
+		root.appendChild(E('section', { 'class': 'cbi-section' }, [
+			E('h3', {}, _('Current CFI-managed mappings')),
+			liveMappings,
+			disclosure(_('Manual synchronization'), E('div', {}, [ syncButton, syncHint ]))
+		]));
 		root.appendChild(proxyHelp);
 		return utils.renderWithFooter(root, utils.FOOTER_OPTIONS);
 	}

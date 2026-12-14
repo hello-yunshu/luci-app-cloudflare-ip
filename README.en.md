@@ -42,7 +42,7 @@ Back up `/etc/config/cf_ip`, `/etc/cf_ip` and `/etc/hosts` before upgrading, and
 1. Open LuCI **Services → Cloudflare IP Optimization** and install or check the architecture-matched CloudflareSpeedTest (CFST) from the overview/diagnostics entry.
 2. In **Basic Settings**, enter at least one real **verification domain**: an HTTPS hostname you actually use and can reach, without `https://` or a path. This is not a Hosts alias and is no longer imported from proxy software.
 3. Keep the scheduled service disabled while you manually run one optimization. Wait for authoritative HTTPS revalidation, then inspect the candidate count, log and trusted snapshot. Do not proceed to Hosts changes if every candidate failed.
-4. If you want local name mappings, enable **Hosts Domain Optimization** in Basic Settings, open **Hosts**, add aliases and a separate IP count for each, and save/apply. Then use **Sync current optimized result**. Manual synchronization applies the current trusted result and does not start a speed test.
+4. Fresh installs enable **Hosts mappings** with an empty list. Upgrades preserve the existing switch. Add aliases and an IP count for each on the **Hosts** page, then save and apply. Expand **Manual synchronization** to reapply the current result without starting a speed test.
 5. Check file mappings, sampled local DNS, and the client/proxy connection separately. A successful `nslookup` only proves that the queried resolver answered; it does not prove that a proxy or another client used that address.
 6. Enable **Enable Service** and scheduling only after the connection and rollback path are understood. Hosts can remain disabled while CFI optimizes and saves results independently. LAN publishing is optional.
 

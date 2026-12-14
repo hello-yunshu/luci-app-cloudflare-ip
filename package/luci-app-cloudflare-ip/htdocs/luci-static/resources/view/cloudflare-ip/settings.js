@@ -154,6 +154,11 @@ return view.extend({
 		o.default = 'ipv4';
 		o.rmempty = false;
 
+		o = s.option(form.Flag, 'bypass_proxy', _('Bypass proxy'),
+			_('Check IPv4 and IPv6 routes for the selected IP type before testing. If CFI cannot bypass a detected proxy, it keeps the previous results.'));
+		o.default = '1';
+		o.rmempty = false;
+
 		o = s.option(form.Value, 'speedtest_ping_count', _('Ping Count'),
 			_('Number of latency samples per candidate.'));
 		o.datatype = 'range(1,20)';
@@ -177,7 +182,7 @@ return view.extend({
 
 		o = s.option(form.Flag, 'enabled', _('Enable Hosts Domain Optimization'),
 			_('Apply the shared optimized result to the domains on the Hosts page. Turning this off does not stop candidate optimization or LAN publishing.'));
-		o.default = '0';
+		o.default = '1';
 		o.rmempty = false;
 		o.write = function(section_id, value) {
 			if (value !== hostsEnabledInitial) desiredHostsEnabled = value;

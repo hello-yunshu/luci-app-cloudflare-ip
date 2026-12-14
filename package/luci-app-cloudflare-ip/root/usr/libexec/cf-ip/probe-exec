@@ -2,4 +2,13 @@
 # Run measurement-only network clients without inherited proxy variables.
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 unset FTP_PROXY ftp_proxy NO_PROXY no_proxy
+# OpenClash fw4 exempts its socket group. Change only the measurement child,
+# never the service, configuration writers, or the system firewall. BusyBox
+# uses the pidfile for matching; /dev/null avoids matching parallel probes.
+if [ "${CFIP_PROBE_GUARD:-}" = openclash ] || [ "${CFIP_PROBE_GUARD:-}" = exempt ]; then
+    exec /bin/busybox start-stop-daemon -S -p /dev/null -c 0:65534 -x /bin/sh -- -c '
+        [ "$(id -u)" = 0 ] && [ "$(id -g)" = 65534 ] || exit 125
+        exec "$@"
+    ' cfip-measure "$@"
+fi
 exec "$@"

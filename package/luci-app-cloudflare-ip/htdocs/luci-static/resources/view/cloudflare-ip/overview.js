@@ -340,23 +340,6 @@ return view.extend({
 			container.appendChild(migrationSection);
 		}
 
-		if (data.hostsHealth) {
-			var h = data.hostsHealth;
-			var dnsLabel = h.dnsState === 'verified' ? _('Current mapping sample verified')
-				: h.dnsState === 'mismatch' ? _('Current DNS mismatch')
-				: h.dnsState === 'failed' ? _('Current DNS reload failed') : _('Current DNS not verified');
-			var healthSection = E('div', { 'class': 'cbi-section' }, [
-				E('h3', {}, _('Current Hosts & DNS Health')),
-				E('p', {}, [
-					E('span', { 'class': 'label ' + (h.dnsState === 'verified' ? 'success' : (h.dnsState === 'mismatch' || h.dnsState === 'failed' ? 'warning' : '')) }, dnsLabel),
-					' ',
-					E('a', { 'href': L.url('admin/services/cf_ip/hosts') }, _('Open Hosts diagnostics'))
-				]),
-				E('p', { 'class': 'cbi-value-description' }, _('This describes the mapping currently in the Hosts file. The Last Result below remains the most recent speed-test/publication run, including historical warnings; a later manual synchronization does not rewrite that run result.'))
-			]);
-			container.appendChild(healthSection);
-		}
-
 		if (isRunningTest) {
 			// Auto-refresh status while speedtest is running; user can click the Running button or Last Result badge to view the log
 			utils.waitForServiceReady(utils.callStatus, {
@@ -557,6 +540,30 @@ return view.extend({
 			E('td', { 'class': 'td' }, bestIpsText)
 		]));
 
+		if (uci.get('cf_ip', 'hosts', 'enabled') === '1') {
+			var h = data.hostsHealth || {};
+			var dnsLabel = h.dnsState === 'verified' ? _('Current mapping sample verified')
+				: h.dnsState === 'mismatch' ? _('Current DNS mismatch')
+				: h.dnsState === 'failed' ? _('Current DNS reload failed') : _('Current DNS not verified');
+			infoTable.appendChild(E('tr', { 'class': 'tr' }, [
+				E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Current Hosts & DNS Health')),
+				E('td', { 'class': 'td' }, E('span', { 'class': 'cfi-runtime-summary' }, [
+					E('span', { 'class': 'label ' + (h.dnsState === 'verified' ? 'success' : (h.dnsState === 'mismatch' || h.dnsState === 'failed' ? 'warning' : '')) }, dnsLabel),
+					E('a', { 'href': L.url('admin/services/cf_ip/hosts') }, _('Open Hosts diagnostics'))
+				]))
+			]));
+		}
+
+		if (['standard', 'openclash', 'exempt', 'off', 'blocked'].indexOf(data.probeGuard) >= 0) {
+			var blocked = data.probeGuard === 'blocked';
+			infoTable.appendChild(E('tr', { 'class': 'tr' }, [
+				E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Measurement protection')),
+				E('td', { 'class': 'td' }, E('span', { 'class': blocked || data.probeGuard === 'off' ? 'label warning' : 'label success' },
+					blocked ? _('Proxy bypass unavailable') : data.probeGuard === 'off' ? _('Bypass disabled') :
+					data.probeGuard === 'openclash' ? _('OpenClash bypass ready') : _('Route checks passed')))
+			]));
+		}
+
 		infoTable.appendChild(E('tr', { 'class': 'tr' }, [
 			E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Script Version')),
 			E('td', { 'class': 'td' }, scriptVersion)
@@ -585,9 +592,19 @@ return view.extend({
 
 		var envTable = buildEnvironmentTable(environment, data.cfst_version);
 
-		if (data.measurementPath && data.measurementPath.state === 'suspected') {
+		if (data.probeGuard === 'blocked') {
+			envSection.appendChild(E('p', { 'class': 'alert-message warning' },
+				_('A proxy or tunnel may affect measurements. CFI will stop before publishing until the measurement path is available. Check router proxy and routing rules.')));
+		} else if (data.probeGuard === 'off') {
+			envSection.appendChild(E('p', { 'class': 'cbi-value-description' }, _('Proxy bypass is off. Transparent proxies may affect results. HTTPS destination checks remain active.')));
+		} else if (data.measurementPath && data.measurementPath.state === 'suspected') {
 			envSection.appendChild(E('p', { 'class': 'alert-message warning' },
 				_('Measurement path warning: a previous probe or read-only firewall inventory suggested transparent proxy/DNAT intervention. Direct-network quality is not proven. CFI does not stop proxy clients or change firewall rules; inspect your routing and proxy configuration manually before treating results as direct-ISP measurements.')));
+		} else if (data.probeGuard === 'standard' || data.probeGuard === 'exempt') {
+			envSection.appendChild(E('p', { 'class': 'cbi-value-description' }, _('CFI checks local routing and proxy rules. Upstream proxies may still affect results.')));
+		} else if (data.probeGuard === 'openclash') {
+			envSection.appendChild(E('p', { 'class': 'cbi-value-description' },
+				_('CFST and HTTPS probes use the OpenClash bypass. Other tunnels and upstream proxies may still affect results.')));
 		} else {
 			envSection.appendChild(E('p', { 'class': 'cbi-value-description' },
 				_('HTTPS candidate probes strip inherited proxy variables and use curl --noproxy. That does not exclude transparent DNAT/TUN routing or prove the CFST path is direct; no proxy-path warning is not proof of a direct path.')));

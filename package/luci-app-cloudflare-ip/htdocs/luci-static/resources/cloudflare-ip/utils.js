@@ -470,7 +470,7 @@ function requireSuccess(result) {
 
 function buildStagedCandidate() {
 	var sections = {
-		main: [ 'enabled', 'ip_count', 'validation_domains', 'ip_type', 'speedtest_protocol', 'speedtest_cfcolo',
+		main: [ 'enabled', 'ip_count', 'validation_domains', 'ip_type', 'bypass_proxy', 'speedtest_protocol', 'speedtest_cfcolo',
 			'speedtest_dn', 'speedtest_dt', 'speedtest_threads', 'speedtest_ping_count', 'speedtest_tll',
 			'speedtest_tl', 'startup_delay', 'work_dir', 'cron_interval', 'cron_custom',
 			'cfst_persist', 'candidate_budget', 'probe_top_count', 'probe_concurrency', 'probe_timeout',
@@ -666,7 +666,7 @@ function loadSharedCSS() {
 		var link = E('link', {
 			'id': 'cfi-shared-css',
 			'rel': 'stylesheet',
-			'href': L.resource('cloudflare-ip/cloudflare-ip.css') + '?v=@PKG_FULL_VERSION@&ui=cfi-hosts-bindings-3'
+			'href': L.resource('cloudflare-ip/cloudflare-ip.css') + '?v=@PKG_FULL_VERSION@&ui=cfi-hosts-bindings-8'
 		});
 		document.head.appendChild(link);
 	}

@@ -9,10 +9,10 @@ function E(tag,attrs={},children=[]){
 function text(node){return typeof node==='string'?node:!node?'':node.children.map(text).join(' ');}
 function find(node,predicate){if(node&&typeof node==='object'){if(predicate(node))return node;for(const child of node.children){const result=find(child,predicate);if(result)return result;}}}
 const source=fs.readFileSync(process.env.CFIP_TEST_OVERVIEW || path.join(__dirname,'../package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js'),'utf8');
-function makeView(status,response={success:true,env:{tar:true,jq:null,passwall_installed:false,passwall2_installed:false,homeproxy_installed:false,openclash_installed:false,cfst_installed:null}}){
+function makeView(status,hostsEnabled, response={success:true,env:{tar:true,jq:null,passwall_installed:false,passwall2_installed:false,homeproxy_installed:false,openclash_installed:false,cfst_installed:null}}){
  const utils={callStatus:()=>Promise.resolve(status),loadSharedCSS(){},waitForServiceReady:()=>new Promise(()=>{}),appendFooter:x=>x,FOOTER_OPTIONS:{},setBusy(){},resetBusy(){},noticeError(){}};
- return new Function('view','ui','rpc','uci','form','utils','E','_','setTimeout',source)(
-  {extend:x=>x},{addNotification(){}},{declare:()=>()=>Promise.resolve(response)},{load:()=>Promise.resolve(),get:()=>undefined},{},utils,E,x=>x,()=>{});
+ return new Function('view','ui','rpc','uci','form','utils','E','_','setTimeout','L',source)(
+  {extend:x=>x},{addNotification(){}},{declare:()=>()=>Promise.resolve(response)},{load:()=>Promise.resolve(),get:(c,s,k)=>s==="hosts"&&k==="enabled"?hostsEnabled:undefined},{},utils,E,x=>x,()=>{},{url:x=>x});
 }
 function row(root,label){const found=find(root,node=>node.tag==='tr'&&node.children[0]&&node.children[0].tag==='th'&&text(node.children[0])===label);assert(found,label+' row missing');return text(found);}
 (async()=>{
@@ -22,6 +22,19 @@ function row(root,label){const found=find(root,node=>node.tag==='tr'&&node.child
   assert.match(result._loadError.message,/Unable to load status:/);
  }
  const status={running:false,env:{}};
+ for(const [probeGuard,expected] of [['off','Bypass disabled'],['standard','Route checks passed'],['exempt','Route checks passed'],['openclash','OpenClash bypass ready'],['blocked','Proxy bypass unavailable']]){
+  const data={...status,probeGuard};
+  assert.ok(row(makeView(data).render(data),'Measurement protection').includes(expected));
+ }
+ const healthLabel='Current Hosts & DNS Health';
+ const previous={...status,hostsHealth:{dnsState:'verified'}};
+ assert.doesNotMatch(text(makeView(previous,'0').render(previous)),/Current Hosts & DNS Health|Open Hosts diagnostics/);
+ assert.match(row(makeView(status,'1').render(status),healthLabel),/Current DNS not verified/);
+ assert.match(row(makeView(previous,'1').render(previous),healthLabel),/Current mapping sample verified.*Open Hosts diagnostics/);
+ for(const [dnsState,label] of [['mismatch','Current DNS mismatch'],['failed','Current DNS reload failed']]){
+  const data={...status,hostsHealth:{dnsState}};
+  assert.ok(row(makeView(data,'1').render(data),healthLabel).includes(label));
+ }
  assert.equal(await makeView(status).load(),status);
  let root=makeView(status).render(status);
  for(const label of ['tar','jq','CFST']){

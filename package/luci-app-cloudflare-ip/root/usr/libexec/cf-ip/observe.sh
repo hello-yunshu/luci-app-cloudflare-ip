@@ -53,6 +53,102 @@ cfip_parse_cfst() {
     rm -rf "$stage"
 }
 
+# Follow all local OUTPUT hooks, including jumps into third-party tables.
+# Only a literal socket-group return can terminate inspection of that chain.
+cfip_output_guard() {
+    awk '
+    $1=="table" { t=$2 SUBSEP $3; c=""; next }
+    $1=="chain" { c=t SUBSEP $2; known[c]=1; next }
+    $1=="}" { c=""; next }
+    c!="" {
+        sub(/[[:space:]]+comment .*/, "")
+        gsub(/counter packets [0-9]+ bytes [0-9]+ /, "")
+        sub(/^[[:space:]]+/, "")
+        if (/ hook output /) active[c]=1
+        if (done[c]) next
+        if (/^meta skgid 65534 return[[:space:]]*$/) {
+            done[c]=1
+            if (c ~ /openclash_mangle_output(_v6)?$/) clash[c]=1
+            next
+        }
+        if (/ dport 53 / && / redirect to :53$/) next
+        if (/mark set|(^| )(dnat|redirect|tproxy|queue|fwd|dup)( |$)|vmap @/) unsafe[c]=1
+        for (i=1;i<NF;i++) if ($i=="jump" || $i=="goto") {
+            dest=t SUBSEP $(i+1)
+            edge[c,++count[c]]=dest
+            if ($(i+1) ~ /^openclash_mangle_output(_v6)?$/) require_group[dest]=1
+        }
+    }
+    END {
+        do {
+            changed=0
+            for (c in active) {
+                if (seen[c]) continue
+                seen[c]=1; changed=1
+                if (!known[c] || unsafe[c] || (require_group[c] && !done[c])) exit 1
+                if (done[c]) group=1
+                if (clash[c]) oc=1
+                for (i=1;i<=count[c];i++) active[edge[c,i]]=1
+            }
+        } while (changed)
+        print (oc ? "openclash" : (group ? "exempt" : "standard"))
+    }'
+}
+
+cfip_guard_route() {
+    local family="$1" address="$2" mode="$3" route policy routes legacy
+    if ! route="$(ip "-$family" route get "$address" 2>/dev/null)"; then
+        # netifd installs source-specific IPv6 defaults. A lookup without
+        # a source can fail even though a local socket selects a WAN address.
+        [[ "$family" == 6 ]] || return 1
+        local src sources
+        sources="$(ip -6 -o addr show scope global 2>/dev/null | awk '$4 ~ /^[23]/ && !/ tentative | deprecated / {split($4,a,"/"); print a[1]}')" || return 1
+        [[ -n "$sources" ]] || return 1
+        route=""
+        while read -r src; do
+            route+="$(ip -6 route get "$address" from "$src" 2>/dev/null) " || return 1
+        done <<<"$sources"
+    fi
+    [[ " $route " == *" dev "* ]] || return 1
+    routes="$(ip "-$family" route show table main 2>/dev/null)" || return 1
+    if grep -Eiq ' dev (tun|utun|tap|wg|tailscale|zt|mihomo|Meta|singtun|clash|vpn)[^ ]*( |$)' <<<" $route"; then return 1; fi
+    if grep -Eiq '^(default|[0-9a-f.:]+/1) .*dev (tun|utun|tap|wg|tailscale|zt|mihomo|Meta|singtun|clash|vpn)' <<<"$routes"; then return 1; fi
+    policy="$(ip "-$family" rule show 2>/dev/null)" || return 1
+    awk -v mode="$mode" '
+        /^[0-9]+:[[:space:]]+from all lookup (local|main|default)[[:space:]]*$/ {next}
+        mode=="openclash" && /^[0-9]+:[[:space:]]+from all fwmark 0x162 lookup 354[[:space:]]*$/ {next}
+        NF {exit 1}' <<<"$policy" || return 1
+    # Legacy xtables can coexist with nft. Unknown interception is unsafe.
+    legacy=iptables-save
+    [[ "$family" == 6 ]] && legacy=ip6tables-save
+    if command -v "$legacy" >/dev/null 2>&1; then
+        local inventory
+        inventory="$("$legacy" 2>/dev/null)" || return 1
+        if grep -Eq ' -j (MARK|CONNMARK|TPROXY|REDIRECT|DNAT|NFQUEUE)( |$)' <<<"$inventory"; then return 1; fi
+    fi
+}
+
+cfip_probe_guard_mode() {
+    local mode snapshot
+    if [[ "${CFIP_BYPASS_PROXY:-1}" == 0 ]]; then printf off; return; fi
+    snapshot="$(nft -t list ruleset 2>/dev/null)" || { printf blocked; return; }
+    mode="$(cfip_output_guard <<<"$snapshot")" || { printf blocked; return; }
+    if [[ "$mode" != openclash && "$(uci -q get openclash.config.enable 2>/dev/null)" == 1 &&
+          "$(uci -q get openclash.config.router_self_proxy 2>/dev/null)" == 1 ]]; then
+        printf blocked; return
+    fi
+    if [[ "$mode" != standard && "$(CFIP_PROBE_GUARD="$mode" "$CFIP_PROBE_EXEC" id -g 2>/dev/null)" != 65534 ]]; then
+        printf blocked; return
+    fi
+    if [[ "${CFIP_IP_TYPE:-ipv4}" != ipv6 ]]; then
+        cfip_guard_route 4 1.1.1.1 "$mode" || { printf blocked; return; }
+    fi
+    if [[ "${CFIP_IP_TYPE:-ipv4}" != ipv4 ]]; then
+        cfip_guard_route 6 2606:4700:4700::1111 "$mode" || { printf blocked; return; }
+    fi
+    printf '%s' "$mode"
+}
+
 cfip_probe_one() {
     local ip="$1" domain="$2" family="$3" timeout_s="${4:-5}" resolve_ip proto rc=0 raw remaining
     resolve_ip="$ip"
@@ -65,8 +161,8 @@ cfip_probe_one() {
     # with the address pinned by --resolve. An environment proxy would silently
     # turn that into "reachable through something else", so the common HTTP(S)
     # proxy variables are dropped for this command only.
-    raw="$(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY -u no_proxy -u NO_PROXY \
-        curl -sS "$proto" --noproxy '*' --connect-timeout "$timeout_s" --max-time "$timeout_s" \
+    local helper="${CFIP_PROBE_EXEC:-$(dirname "${BASH_SOURCE[0]}")/probe-exec}"
+    raw="$("$helper" curl -q -sS "$proto" --noproxy '*' --connect-timeout "$timeout_s" --max-time "$timeout_s" \
         --resolve "${domain}:443:${resolve_ip}" "https://${domain}/" -o /dev/null \
         -w '%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip}' 2>/dev/null)" || rc=$?
     local code=0 connect=0 tls=0 ttfb=0 total=0 remote_ip='' success=false err=none

@@ -101,6 +101,7 @@ jobs:
           bash tests/v3002-dnsmasq-real.sh
           node tests/luci-menu-cache-version.cjs
           bash tests/measurement-path-evidence.sh
+          bash tests/measurement-proxy-guard.sh
           bash tests/rill-observation-path-censor.sh
           bash tests/hosts-real-uci.sh
           node tests/luci-hosts-bindings.cjs

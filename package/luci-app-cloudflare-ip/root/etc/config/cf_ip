@@ -5,6 +5,7 @@ config service 'main'
 	# independent of the Hosts aliases below and never derived from a proxy.
 	option validation_domains ''
 	option ip_type 'ipv4'
+	option bypass_proxy '1'
 	option speedtest_protocol 'tcp'
 	option speedtest_cfcolo ''
 	option speedtest_dn '8'
@@ -74,5 +75,5 @@ config lan 'lan'
 	option port '12345'
 
 config hosts 'hosts'
-	option enabled '0'
+	option enabled '1'
 	# Per-domain binding list: every entry is `domain=count`.

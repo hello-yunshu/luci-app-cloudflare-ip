@@ -128,6 +128,7 @@ load_config() {
     fi
     uci_assign_bool CFIP_ENABLED cf_ip.main.enabled 0
     uci_assign CFIP_IP_COUNT cf_ip.main.ip_count 4
+    uci_assign CFIP_BYPASS_PROXY cf_ip.main.bypass_proxy 1
     uci_assign CFIP_IP_TYPE cf_ip.main.ip_type ipv4
     uci_assign CFIP_SPEEDTEST_PROTOCOL cf_ip.main.speedtest_protocol tcp
     uci_assign CFIP_SPEEDTEST_CFCOLO cf_ip.main.speedtest_cfcolo ''
@@ -235,6 +236,7 @@ validate_config() {
     [[ "$CFIP_RECOVERY_TIMEOUT" =~ ^[1-9][0-9]*$ ]] && ((CFIP_RECOVERY_TIMEOUT>=10 && CFIP_RECOVERY_TIMEOUT<=120)) || { cfip_json_error "recovery_timeout must be 10..120"; return 1; }
     [[ "$CFIP_SPEEDTEST_DN" =~ ^[0-9]+$ && "$CFIP_SPEEDTEST_DT" =~ ^[1-9][0-9]*$ && "$CFIP_SPEEDTEST_THREADS" =~ ^[1-9][0-9]*$ && "$CFIP_SPEEDTEST_PING_COUNT" =~ ^[1-9][0-9]*$ ]] || { cfip_json_error "invalid CFST limits"; return 1; }
     ((CFIP_SPEEDTEST_DN<=100 && CFIP_SPEEDTEST_DT<=60 && CFIP_SPEEDTEST_THREADS<=1000 && CFIP_SPEEDTEST_PING_COUNT<=20)) || { cfip_json_error "CFST limits out of range"; return 1; }
+    [[ "$CFIP_BYPASS_PROXY" == 0 || "$CFIP_BYPASS_PROXY" == 1 ]] || { cfip_json_error "invalid bypass_proxy"; return 1; }
     [[ "$CFIP_IP_TYPE" == ipv4 || "$CFIP_IP_TYPE" == ipv6 || "$CFIP_IP_TYPE" == both ]] || { cfip_json_error "invalid ip_type"; return 1; }
     [[ "$CFIP_SPEEDTEST_PROTOCOL" == tcp || "$CFIP_SPEEDTEST_PROTOCOL" == http ]] || { cfip_json_error "invalid speedtest_protocol"; return 1; }
     [[ "$CFIP_RILL_MODE" == off || "$CFIP_RILL_MODE" == shadow || "$CFIP_RILL_MODE" == assisted ]] || { cfip_json_error "invalid rill mode"; return 1; }
@@ -647,6 +649,20 @@ acknowledge_run_start() {
     unset CFIP_RUN_ACK_FD
 }
 
+cfip_check_probe_guard() {
+    local mode="${1:-}"
+    if [[ -z "$mode" ]]; then
+        mode="$(cfip_probe_guard_mode)" || mode=blocked
+    fi
+    if [[ "$mode" == blocked || "$mode" != "$CFIP_PROBE_GUARD" ]]; then
+        CFIP_MEASUREMENT_PATH_BLOCKED=true
+        CFIP_MEASUREMENT_PATH_REASON=measurement_path_rule_intervention
+        jq -cn '{success:false,reason:"measurement_path_rule_intervention",snapshotSaved:false,hostsApplyState:"not_attempted",recoveryState:"not_attempted"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+        fail_run "measurement proxy guard unavailable or changed; refusing to publish results"
+        return 1
+    fi
+}
+
 run_v2() {
     local reuse_allowed=true
     CFIP_RUN_ENTERED=false; CFIP_RUN_STATUS_CAPTURED=false; CFIP_ERROR=""
@@ -673,9 +689,14 @@ run_v2() {
     CFIP_MEASUREMENT_PATH_BLOCKED=false
     CFIP_MEASUREMENT_PATH_REASON=""
     CFIP_MEASUREMENT_PATH_RULE_UNKNOWN=false
+    CFIP_PROBE_GUARD="$(cfip_probe_guard_mode)" || CFIP_PROBE_GUARD=blocked
+    export CFIP_PROBE_GUARD
+    cfip_check_probe_guard "$CFIP_PROBE_GUARD" || return 1
+    cfip_log "measurement proxy guard: $CFIP_PROBE_GUARD"
     cfip_rill_process_pending_feedback || cfip_log "pending Rill feedback processing deferred"
     CFIP_PHASE=preflight; CFIP_LAST_RESULT=running
     if [[ "$reuse_allowed" == true ]] && cfip_reuse_try_current; then
+        cfip_check_probe_guard || return 1
         # Reuse only revalidates the persisted candidate; it never re-measures.
         local reuse_result=success reuse_notice="" hosts_apply_state=disabled recovery_state=not_attempted hosts_applied=false hosts_saved=true
         CFIP_LAST_RESULT="$reuse_result"; CFIP_PHASE=done; CFIP_ERROR=""
@@ -768,6 +789,7 @@ run_v2() {
     CFIP_MEASUREMENT_DEADLINE=$((CFIP_MEASUREMENT_STARTED_AT+CFIP_MEASUREMENT_TIMEOUT))
     write_status true "$CFIP_PHASE" "$CFIP_LAST_RESULT" ""
     local cfstrc=0
+    cfip_check_probe_guard || return 1
     run_cfst || cfstrc=$?
     if ((cfstrc!=0)); then
         fail_run "$(cfip_cfst_failure_message "$cfstrc")"
@@ -798,6 +820,7 @@ run_v2() {
     else
         cfip_adaptive_probe "$CFIP_PROBE_INPUT_FILE" "$CFIP_PROBED_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" "$CFIP_IP_COUNT" "$CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE" "$CFIP_ADAPTIVE_MAX_PROBE_COUNT" "$CFIP_ADAPTIVE_PLAN_FILE" "$CFIP_PROBE_METRICS_FILE" "$CFIP_ADAPTIVE_EFFECTIVE_MODE" || { fail_run "candidate probing failed"; return 1; }
     fi
+    cfip_check_probe_guard || return 1
     if cfip_probe_records_path_blocked "$CFIP_PROBED_FILE"; then
         CFIP_MEASUREMENT_PATH_BLOCKED=true; CFIP_MEASUREMENT_PATH_REASON=measurement_path_intervention
         jq -cn '{success:false,reason:"measurement_path_intervention",snapshotSaved:false,hostsApplyState:"not_attempted",recoveryState:"not_attempted"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
@@ -840,6 +863,7 @@ run_v2() {
     CFIP_DECISION_ACTION_ID="$(jq -r '.authorityActionId // .selectedActionId // empty' "$CFIP_DECISION_FILE")"
     local publication_probe_rc=0
     cfip_post_apply_probe "$CFIP_SELECTED_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" "$CFIP_OUTCOME_FILE" || publication_probe_rc=$?
+    cfip_check_probe_guard || return 1
     if cfip_probe_records_path_blocked "$CFIP_OUTCOME_FILE"; then
         CFIP_MEASUREMENT_PATH_BLOCKED=true; CFIP_MEASUREMENT_PATH_REASON=measurement_path_intervention
         jq -cn '{success:false,reason:"measurement_path_intervention",snapshotSaved:false,hostsApplyState:"not_attempted",recoveryState:"not_attempted"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
@@ -1014,11 +1038,14 @@ cmd_status(){
         cfst_installed=true
         version="$(cfip_cfst_version "$work_dir/cfst/cfst" 2>/dev/null || true)"
     fi
-    metadata="$(jq -cn --arg script "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" \
+    local CFIP_BYPASS_PROXY CFIP_IP_TYPE
+    CFIP_BYPASS_PROXY="$(uci_get cf_ip.main.bypass_proxy 1)"
+    CFIP_IP_TYPE="$(uci_get cf_ip.main.ip_type ipv4)"
+    metadata="$(jq -cn --arg guard "$(cfip_probe_guard_mode)" --arg script "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" \
       --argjson tar "$(command -v tar >/dev/null 2>&1 && printf true || printf false)" \
       --argjson jq "$(command -v jq >/dev/null 2>&1 && printf true || printf false)" \
       --argjson cfst "$cfst_installed" \
-      '{script_version:$script,package_version:$packageVersion,env:{tar:$tar,jq:$jq,cfst_installed:$cfst}}')" || return 1
+      '{probeGuard:$guard,script_version:$script,package_version:$packageVersion,env:{tar:$tar,jq:$jq,cfst_installed:$cfst}}')" || return 1
     local measurement_risk=null
     if [[ -f "$CFIP_TXN_RESULT_FILE" ]] && jq -e '.reason=="measurement_path_intervention" or .reason=="measurement_path_rule_intervention"' "$CFIP_TXN_RESULT_FILE" >/dev/null 2>&1; then
         measurement_risk="$(jq -c '{state:"suspected",reason:.reason,directPathProven:false}' "$CFIP_TXN_RESULT_FILE" 2>/dev/null || printf null)"

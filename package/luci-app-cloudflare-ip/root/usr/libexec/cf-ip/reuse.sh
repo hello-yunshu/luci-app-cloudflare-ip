@@ -36,10 +36,10 @@ cfip_reuse_write_event() {
     if [[ "$event" == full-optimize-success && -s "$candidates_file" ]]; then
         candidates="$(jq -c '[.[]|select((.ip|type)=="string")|{ip:.ip,family:(.family//null),lossRate:(if (.lossRate|type)=="number" and (.lossRate>=0 and .lossRate<=1) then .lossRate else null end)}]' "$candidates_file")"
     fi
-    jq --arg event "$event" --arg reason "$reason" --arg fp "$fp" --argjson validationProbes "$validation_probes" --argjson validationRuntime "$validation_runtime" --argjson now "$now" --argjson candidates "$candidates" \
+    jq --arg guard "${CFIP_PROBE_GUARD:-standard}" --arg event "$event" --arg reason "$reason" --arg fp "$fp" --argjson validationProbes "$validation_probes" --argjson validationRuntime "$validation_runtime" --argjson now "$now" --argjson candidates "$candidates" \
       '. as $state | (($state.recent // []) + [{event:$event,reason:(if $reason=="" then null else $reason end),at:$now}])[-32:] as $recent |
        $state + {schemaVersion:1,configFingerprint:$fp,recent:$recent} |
-       if $event=="full-optimize-success" then .lastFullOptimizeAt=$now | .lastValidationAt=$now | .validationSuccess=true | .fullOptimizeCount=((.fullOptimizeCount//0)+1) | .fullOptimizeCandidates=$candidates
+       if $event=="full-optimize-success" then .probeGuard=$guard | .lastFullOptimizeAt=$now | .lastValidationAt=$now | .validationSuccess=true | .fullOptimizeCount=((.fullOptimizeCount//0)+1) | .fullOptimizeCandidates=$candidates
        elif $event=="reuse-success" then .lastValidationAt=$now | .validationSuccess=true | .reuseCount=((.reuseCount//0)+1) | .savedProbes=null | .savedRuntimeSeconds=null | .validationProbeCount=((.validationProbeCount//0)+$validationProbes) | .validationRuntimeSeconds=((.validationRuntimeSeconds//0)+$validationRuntime)
        elif $event=="reuse-failure" then .lastValidationAt=$now | .validationSuccess=false
        else . end' <<<"$state" | cfip_atomic_write "$CFIP_REUSE_STATE_FILE"
@@ -52,6 +52,8 @@ cfip_reuse_hard_gate_reason() {
     [[ "$(jq -r '(.best_ips|type=="array") and (.best_ips|length)>0' "$CFIP_STATUS_FILE" 2>/dev/null || printf false)" == true ]] || { printf 'current_ip_missing'; return 0; }
     state="$(cfip_reuse_state_json)"; fp="$(cfip_reuse_config_fingerprint)"; now="$(date +%s)"
     [[ "$(jq -r '.configFingerprint // empty' <<<"$state")" == "$fp" ]] || { printf 'configuration_changed'; return 0; }
+    # Never reuse a ranking measured through a different proxy path.
+    [[ "$(jq -r '.probeGuard // "standard"' <<<"$state")" == "${CFIP_PROBE_GUARD:-standard}" ]] || { printf 'configuration_changed'; return 0; }
     last_full="$(jq -r '.lastFullOptimizeAt // 0' <<<"$state")"; last_validation="$(jq -r '.lastValidationAt // 0' <<<"$state")"
     [[ "$last_full" =~ ^[0-9]+$ && $last_full -gt 0 ]] || { printf 'no_completed_full_optimize'; return 0; }
     ((now-last_full <= CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL)) || { printf 'full_optimize_interval_expired'; return 0; }

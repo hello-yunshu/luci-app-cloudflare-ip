@@ -24,6 +24,9 @@ const settings = new Function('view', 'form', 'uci', 'utils', '_', 'L', source)(
     { loadSharedCSS: noop, createHandleSave: noop, createHandleSaveApply: noop, renderWithFooter: noop },
     v => v, { toArray: v => Array.isArray(v) ? v : v ? [v] : [] });
 settings.render();
+assert.equal(options.find(o => o.title === 'Hosts mappings' && o.key === 'enabled').default, '1');
+const defaults = fs.readFileSync(path.join(__dirname, '../package/luci-app-cloudflare-ip/root/etc/config/cf_ip'), 'utf8');
+assert.match(defaults, /config hosts 'hosts'\s+option enabled '1'/);
 const field = options.find(o => o.title === 'Speed Test');
 assert.equal(field.key, 'validation_domains');
 const domains = ['one.example.org', 'two.example.org'];

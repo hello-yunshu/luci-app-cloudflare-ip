@@ -219,10 +219,28 @@ async function setup(options = {}) {
 }
 
 (async () => {
+  {
+    const h = await setup({ mappings: [
+      { domain: 'edge.example', ip: '192.0.2.1' },
+      { domain: 'second.example', ip: '192.0.2.1' },
+      { domain: 'edge.example', ip: '2001:db8::1' }
+    ] });
+    const entries = h.root.findAll(n => n.tag === 'dt');
+    assert.equal(entries.length, 2);
+    assert.equal(h.root.findAll(n => n.tag === 'details' && text(n).includes('edge.example')).length, 0);
+    assert.match(text(entries[0].parent), /192\.0\.2\.1.*2001:db8::1/);
+    assert.match(text(entries[1].parent), /192\.0\.2\.1/);
+  }
   // The native Save action must remain available. Hosts configure already
   // saves and applies atomically, so Save and Save & Apply share that path.
   {
     const h = await setup();
+    const mappingDetails = h.root.findAll(n => n.tag === 'section' && text(n).includes('Current CFI-managed mappings'));
+    assert.equal(mappingDetails.length, 1);
+    assert.equal(mappingDetails[0].parent, h.root, 'live mappings are separate from editable bindings');
+    assert.match(mappingDetails[0].attrs.class, /\bcbi-section\b/);
+    assert.ok(syncFor(mappingDetails[0].findAll(n => n.tag === 'details')[0]), 'only manual sync is folded');
+    assert.equal(syncFor(h.root.findAll(n => n.tag === 'section')[0]), undefined);
     assert.equal(typeof h.nativeSave, 'function', 'native Save handler must not be hidden');
     deleteFor(rows(h.root)[0]).listeners.click();
     await h.nativeSave();
@@ -630,7 +648,7 @@ async function setup(options = {}) {
     const statusText = text(h.root.children[0]);
     assert.doesNotMatch(statusText, /Sample check passed|2\/2 domains sampled/);
     assert.doesNotMatch(statusText, /1 configured domain\(s\) have no address/);
-    assert.doesNotMatch(statusText, new RegExp(`Last DNS check: ${formatTime(checkedAt).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+    assert.doesNotMatch(statusText, /Last DNS check/, "stale samples must not be shown as the current DNS check");
     assert.match(statusText, /previous DNS sample belongs to a different mapping/i);
     assert.match(statusText, new RegExp(formatTime(lastSuccessAt).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }

@@ -2683,7 +2683,7 @@ msgstr "每行填一个域名，例如 www.cloudflare.com。只填域名，省�
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Number of optimized IPs"
-msgstr "使用优选 IP 数量"
+msgstr "优选 IP 数"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Save"
@@ -3193,10 +3193,10 @@ msgid "The saved Hosts configuration is unconfirmed. Reload the page before rese
 msgstr "已保存的 Hosts 配置尚未确认。请重新加载页面后再重置已提交的行。"
 
 msgid "Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. This is not a Hosts alias or proxy server name. Without at least one entry no candidate can be qualified and no new trusted result is published."
-msgstr "每个候选 IP 都必须通过 HTTPS 访问这些主机。请使用你获授权测试、真实可访问的主机名，每条一个，不要带 https:// 或路径。此处不是 Hosts 别名或代理服务器名称。至少填写一个目标，否则无法认定候选资格，也不会发布新的可信结果。"
+msgstr "测速后，CFI 会逐个检查候选 IP 能否通过 HTTPS 连接你的目标网站。请填写你实际使用且有权测试的 Cloudflare 站点域名，至少一个，每条一个。例如，网址是 https://www.cloudflare.com/learning/，就只填 www.cloudflare.com。不要填本地 Hosts 别名。若填多个域名，候选 IP 必须通过所有域名的检查才会保留。"
 
 msgid "Each alias takes its own leading N addresses from one shared ranked result, not a separate speed test. IPv4 and IPv6 share that count; fewer real addresses are shown as insufficient rather than duplicated."
-msgstr "每个别名从同一个排序结果中取自己的前 N 个地址，不会启动独立测速。IPv4 和 IPv6 共用该数量；真实地址不足时会显示数量不足，而不会重复补齐。"
+msgstr "各域名共用一次测速结果，按排名取前 N 个 IP。IPv4 和 IPv6 合计，数量不足时只写入可用地址。"
 
 msgid "No current compatible result is available. Saving keeps the configuration and waits for the next optimization; Hosts synchronization does not start a speed test."
 msgstr "当前没有兼容的有效结果。保存会保留配置并等待下次优选；Hosts 同步不会启动测速。"
@@ -3273,7 +3273,7 @@ msgstr "无法同步 Hosts。请检查状态后重试。"
 
 #: v3.0.0-2 current UI
 msgid "All aliases take their own leading N addresses from the same ranked result pool. Different aliases can share the same IP. N is not “use only the Nth IP”; to select one particular position, publish only that address in the validated result pool or use a separate explicitly managed alias outside CFI."
-msgstr "所有域名都从同一份排序结果池中取各自的前 N 个地址，不同域名可能共享同一 IP。N 不是“只使用第 N 个 IP”；若只需要某个指定位置，请让已验证结果池仅包含该地址，或在 CFI 之外使用单独明确管理的别名。"
+msgstr "每个别名取排名前 N 个地址，不同别名可以共用 IP。填 2 会取前两个地址。若只要某个指定 IP，可仅发布该已验证地址，或在 CFI 外单独管理别名。"
 
 #: v3.0.0-2 current UI
 msgid "Automatic optimization was paused after the legacy proxy-client mode was retired. This is intentional: CFI 3.x does not rewrite OpenClash, Mihomo or other proxy node settings. Check the migrated verification domains and Hosts aliases, then explicitly enable scheduling. Third-party proxy configuration was not changed."
@@ -3289,11 +3289,11 @@ msgstr "CFI 已在 UCI 中启用，但托管 cron 条目缺失，或当前运行
 
 #: v3.0.0-2 current UI
 msgid "CFI only manages Hosts aliases. The optimized IP is the TCP connection address; the original node domain or your chosen alias still determines TLS SNI and HTTP Host, and the proxy protocol keeps its own parameters. Replacing those fields with the IP would usually break certificate validation or routing."
-msgstr "CFI 只管理 Hosts 别名。优选 IP 是 TCP 连接地址；原始节点域名或你选择的别名仍决定 TLS SNI 和 HTTP Host，代理协议也保留自己的参数。把这些字段直接替换成 IP 通常会导致证书校验或路由失败。"
+msgstr "CFI 只管理 Hosts 别名。优选 IP 用于 TCP 连接。保留节点原有的 TLS SNI、HTTP Host 和协议参数，直接换成 IP 可能导致证书校验或路由失败。"
 
 #: v3.0.0-2 current UI
 msgid "Check that your proxy client uses system Hosts and, for dnsmasq-based resolution, that use-hosts / use-system-hosts or equivalent options are enabled. Fake-IP, a separate DNS listener, MosDNS caching or remote proxy-side DNS may bypass the router Hosts file; a successful file write therefore does not prove every client path uses it."
-msgstr "请确认代理客户端使用系统 Hosts；对于 dnsmasq 解析，请确认 use-hosts / use-system-hosts 或等效选项已启用。Fake-IP、独立 DNS 监听器、MosDNS 缓存或远端代理侧 DNS 都可能绕过路由器 Hosts；因此文件写入成功不能证明所有客户端路径都使用了该文件。"
+msgstr "确认客户端读取系统 Hosts，检查 use-hosts、use-system-hosts 或同类选项。Fake-IP、独立 DNS、MosDNS 缓存或远端解析可能绕过路由器的 Hosts。"
 
 #: v3.0.0-2 current UI
 msgid "Cloudflare IP automatic optimization is disabled. Existing Hosts mappings are not removed merely by stopping the schedule; disable Hosts explicitly to remove them."
@@ -3305,27 +3305,27 @@ msgstr "确认并恢复"
 
 #: v3.0.0-2 current UI
 msgid "Current DNS mismatch"
-msgstr "当前 DNS 不一致"
+msgstr "解析不一致"
 
 #: v3.0.0-2 current UI
 msgid "Current DNS not verified"
-msgstr "当前 DNS 未验证"
+msgstr "未验证"
 
 #: v3.0.0-2 current UI
 msgid "Current DNS reload failed"
-msgstr "当前 DNS 重载失败"
+msgstr "DNS 重载失败"
 
 #: v3.0.0-2 current UI
 msgid "Current Hosts & DNS Health"
-msgstr "当前 Hosts 与 DNS 健康状态"
+msgstr "Hosts 与 DNS"
 
 #: v3.0.0-2 current UI
 msgid "Current mapping sample verified"
-msgstr "当前映射抽样校验通过"
+msgstr "抽检通过"
 
 #: v3.0.0-2 current UI
 msgid "Example concept: if a node server is cf-best.home.arpa and its original TLS server name / Host remains node.example, CFI maps cf-best.home.arpa to the selected Cloudflare IP. Do not copy subscription URLs, credentials or proxy secrets into CFI. CFI never edits OpenClash, Mihomo, MosDNS or firewall settings."
-msgstr "示例：节点服务器地址为 cf-best.home.arpa，而原始 TLS 服务器名称 / Host 仍为 node.example；CFI 只把 cf-best.home.arpa 映射到所选 Cloudflare IP。不要把订阅地址、凭据或代理密钥复制到 CFI。CFI 不会修改 OpenClash、Mihomo、MosDNS 或防火墙设置。"
+msgstr "例如，服务器地址填 cf-best.home.arpa，TLS 服务器名和 Host 保留 node.example。CFI 只映射前者，不修改 OpenClash、Mihomo、MosDNS 或防火墙。请勿在 CFI 中填写订阅链接、凭据或密钥。"
 
 #: v3.0.0-2 current UI
 msgid "HTTPS candidate probes strip inherited proxy variables and use curl --noproxy. That does not exclude transparent DNAT/TUN routing or prove the CFST path is direct; no proxy-path warning is not proof of a direct path."
@@ -3337,7 +3337,7 @@ msgstr "测量路径警告：此前的探测或只读防火墙检查提示可能
 
 #: v3.0.0-2 current UI
 msgid "Open Hosts diagnostics"
-msgstr "打开 Hosts 诊断"
+msgstr "查看详情"
 
 #: v3.0.0-2 current UI
 msgid "Pre-upgrade configuration backup: %s"
@@ -3349,7 +3349,7 @@ msgstr "代理客户端与 DNS 配合（OpenClash / Mihomo / 其他）"
 
 #: v3.0.0-2 current UI
 msgid "Read-only checks: compare the current mappings with local DNS answers; inspect dnsmasq addn-hosts/SIGHUP status and the client DNS path. Do not restart OpenClash or flush unrelated configuration merely to apply CFI Hosts."
-msgstr "只读检查：将当前映射与本地 DNS 应答对比；检查 dnsmasq addn-hosts/SIGHUP 状态及客户端 DNS 路径。不要为了应用 CFI Hosts 而重启 OpenClash 或刷新无关配置。"
+msgstr "先对比当前映射和本机 DNS 应答，再检查 dnsmasq 的 addn-hosts、SIGHUP 重载状态和客户端解析路径。无需重启 OpenClash 或清空其他配置。"
 
 #: v3.0.0-2 current UI
 msgid "Resume automatic optimization only after the verification domains and Hosts aliases are correct. CFI will not modify proxy-client settings. Continue?"
@@ -3426,3 +3426,117 @@ msgstr "CFI dnsmasq 运行时投影缺失，通常发生在 /tmp 被清理或路
 #: v3.0.0-2 current UI
 msgid "The dnsmasq/ujail namespace still exposes an older projection generation. Retry synchronization and inspect the CFI drop-in, addn-hosts path and daemon namespace readback. Do not restart OpenClash or replace firewall/DNS forwarding rules."
 msgstr "dnsmasq/ujail 命名空间仍在读取旧一代投影。请重试同步，并检查 CFI drop-in、addn-hosts 路径和守护进程命名空间回读。不要为此重启 OpenClash，也不要替换防火墙或 DNS 转发规则。"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Last DNS check"
+msgstr "最近 DNS 校验"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Last successful write"
+msgstr "最近成功写入"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "dnsmasq integration"
+msgstr "dnsmasq 接入方式"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Runtime projection"
+msgstr "运行时映射文件"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Namespace readback"
+msgstr "命名空间回读"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Selected IP addresses"
+msgstr "已选 IP"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Connection address"
+msgstr "连接地址"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Node example"
+msgstr "节点示例"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Client DNS"
+msgstr "客户端解析"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "IP allocation"
+msgstr "IP 分配"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Check the mapping"
+msgstr "排查映射"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Managed by CFI"
+msgstr "由 CFI 管理"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Not managed by CFI"
+msgstr "未由 CFI 管理"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Integration unavailable"
+msgstr "暂不可用"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Configuration directory missing"
+msgstr "缺少配置目录"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Multiple dnsmasq instances"
+msgstr "存在多个 dnsmasq 实例"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Unsafe configuration directory"
+msgstr "配置目录不安全"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Current mapping loaded"
+msgstr "已加载当前映射"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Previous mapping still loaded"
+msgstr "仍在使用旧映射"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Measurement protection"
+msgstr "测速保护"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Proxy bypass unavailable"
+msgstr "代理绕行不可用"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "OpenClash bypass ready"
+msgstr "OpenClash 直连规则就绪"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "A proxy or tunnel may affect measurements. CFI will stop before publishing until the measurement path is available. Check router proxy and routing rules."
+msgstr "检测到可能影响测速的代理或隧道，无法确认绕行规则。CFI 会中止本次优选，保留已有映射。请检查路由器本机代理和路由规则。"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "CFST and HTTPS probes use the OpenClash bypass. Other tunnels and upstream proxies may still affect results."
+msgstr "CFST 测速和 HTTPS 验证使用 OpenClash 的直连规则。其他隧道或上游代理仍可能影响结果。"
+
+msgid "Bypass proxy"
+msgstr "绕过代理"
+
+msgid "Check IPv4 and IPv6 routes for the selected IP type before testing. If CFI cannot bypass a detected proxy, it keeps the previous results."
+msgstr "测速和 HTTPS 验证按所选 IP 类型检查直连路径。无法绕过代理时，保留上次结果。"
+
+msgid "Bypass disabled"
+msgstr "绕过代理已关闭"
+
+msgid "Route checks passed"
+msgstr "路由检查通过"
+
+msgid "Proxy bypass is off. Transparent proxies may affect results. HTTPS destination checks remain active."
+msgstr "已关闭绕过代理，透明代理可能影响测速结果。仍会校验 HTTPS 连接目标。"
+
+msgid "CFI checks local routing and proxy rules. Upstream proxies may still affect results."
+msgstr "已检查本机路由与代理规则。上游代理仍可能影响结果。"

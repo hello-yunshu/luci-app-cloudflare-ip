@@ -3425,3 +3425,117 @@ msgstr ""
 #: v3.0.0-2 current UI
 msgid "The dnsmasq/ujail namespace still exposes an older projection generation. Retry synchronization and inspect the CFI drop-in, addn-hosts path and daemon namespace readback. Do not restart OpenClash or replace firewall/DNS forwarding rules."
 msgstr ""
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Last DNS check"
+msgstr "Last DNS check"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Last successful write"
+msgstr "Last successful write"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "dnsmasq integration"
+msgstr "dnsmasq integration"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Runtime projection"
+msgstr "Runtime projection"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Namespace readback"
+msgstr "Namespace readback"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Selected IP addresses"
+msgstr "Selected IP addresses"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Connection address"
+msgstr "Connection address"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Node example"
+msgstr "Node example"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Client DNS"
+msgstr "Client DNS"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "IP allocation"
+msgstr "IP allocation"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Check the mapping"
+msgstr "Check the mapping"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Managed by CFI"
+msgstr "Managed by CFI"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Not managed by CFI"
+msgstr "Not managed by CFI"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Integration unavailable"
+msgstr "Integration unavailable"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Configuration directory missing"
+msgstr "Configuration directory missing"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Multiple dnsmasq instances"
+msgstr "Multiple dnsmasq instances"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Unsafe configuration directory"
+msgstr "Unsafe configuration directory"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Current mapping loaded"
+msgstr "Current mapping loaded"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
+msgid "Previous mapping still loaded"
+msgstr "Previous mapping still loaded"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Measurement protection"
+msgstr "Measurement protection"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Proxy bypass unavailable"
+msgstr "Proxy bypass unavailable"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "OpenClash bypass ready"
+msgstr "OpenClash bypass ready"
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "A proxy or tunnel may affect measurements. CFI will stop before publishing until the measurement path is available. Check router proxy and routing rules."
+msgstr "A proxy or tunnel may affect measurements. CFI will stop before publishing until the measurement path is available. Check router proxy and routing rules."
+
+#: htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "CFST and HTTPS probes use the OpenClash bypass. Other tunnels and upstream proxies may still affect results."
+msgstr "CFST and HTTPS probes use the OpenClash bypass. Other tunnels and upstream proxies may still affect results."
+
+msgid "Bypass proxy"
+msgstr ""
+
+msgid "Check IPv4 and IPv6 routes for the selected IP type before testing. If CFI cannot bypass a detected proxy, it keeps the previous results."
+msgstr ""
+
+msgid "Bypass disabled"
+msgstr ""
+
+msgid "Route checks passed"
+msgstr ""
+
+msgid "Proxy bypass is off. Transparent proxies may affect results. HTTPS destination checks remain active."
+msgstr ""
+
+msgid "CFI checks local routing and proxy rules. Upstream proxies may still affect results."
+msgstr ""
