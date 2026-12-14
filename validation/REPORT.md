@@ -1,8 +1,8 @@
 # CFI 3.1.0 真实环境验证报告（OpenWrt 24.10 / QEMU / 真实 nftables + mihomo）
 
 日期：2026-12-14　分支：`trae/agent-38a61e7f7a8e6e03`　包版本：`3.1.0-r1`
-测试包 sha256：`7ea1e46fead131a2c438613c1f6cf9ac85c25db3d51a2b5dfc82d31cc90b4981`
-（`dist/luci-app-cloudflare-ip_3.1.0-r1_all.ipk`，构建脚本见 `scripts/` 之外的 `/tmp/build-dev-ipk.sh` 同款流程）
+测试包 sha256：`393ecb8e51d7791621428376eac76f72ecb603c3dfdff8fa8da067e14305b142`
+（`dist/luci-app-cloudflare-ip_3.1.0-r1_all.ipk`；已重装该最终产物并复跑成功，见 `raw/18-final-artifact-run.txt`）
 
 本报告只记录实际执行过的内容。未执行或环境不具备的项在最后一节逐条标注。
 
