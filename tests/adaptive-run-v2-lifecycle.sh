@@ -32,7 +32,10 @@ write_status() { :; }
 remember_history() { :; }
 cfip_post_apply_probe() { local selected="$1"; jq -cn --arg ip "$(jq -r '.[0].ip' "$selected")" '{schemaVersion:2,validated:true,candidateOutcome:"success",hostOutcome:"success",censored:false,observedIp:$ip,decisionActionId:$ip,probes:[{ip:$ip,success:true,totalMs:40,ttfbMs:20}]}' >"$4"; }
 
-cfip_dp_capture() { CFIP_MEASUREMENT_PATH_MODE=native; CFIP_PROBE_GUARD=standard; CFIP_DP_MODE=native; CFIP_DP_REASON=direct_egress; CFIP_DP_PROVEN=true; CFIP_DP_FINGERPRINT=fixture; return 0; }
+eval "$(declare -f cfip_dp_capture | sed '1s/cfip_dp_capture/cfip_dp_capture_system/')"
+eval "$(declare -f cfip_dp_check | sed '1s/cfip_dp_check/cfip_dp_check_system/')"
+cfip_dp_capture() { CFIP_MEASUREMENT_PATH_MODE=native; CFIP_PROBE_GUARD=standard; CFIP_DP_MODE=native; CFIP_DP_REASON=direct_egress; CFIP_DP_PROVEN=true; CFIP_DP_FINGERPRINT=fixture; CFIP_MEASUREMENT_PATH_FINGERPRINT=fixture; return 0; }
+cfip_dp_check() { CFIP_DP_PROVEN=true; CFIP_DP_MODE=native; CFIP_PROBE_GUARD=standard; CFIP_MEASUREMENT_PATH_FINGERPRINT=fixture; return 0; }
 run_one() { run_v2 >/dev/null; ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1; }
 
 first="$(run_one)"
@@ -325,14 +328,20 @@ run_cfst() {
 }
 cfip_hosts_publish_final() { touch "$TMP/s2-hosts-published"; return 0; }
 cfip_rill_update_history() { touch "$TMP/s2-history"; }
-CFIP_MEASUREMENT_RULE_FIXTURE='-A OUTPUT -p tcp -d 198.51.100.0/24 --dport 443 -j REDIRECT --to-ports 7890'
+export CFIP_DP_NFT_JSON_FIXTURE="$ROOT/tests/fixtures/measurement-direct-path/native.json"
+export CFIP_DP_DISABLE_LEGACY_BACKEND_PROBE=1
+export CFIP_TEST_NAT_RULE='-A OUTPUT -p tcp -d 198.51.100.0/24 --dport 443 -j REDIRECT --to-ports 7890'
 s2_context_snapshot="$TMP/s2-context.json"
-eval "$(declare -f cfip_dp_capture | sed '1s/cfip_dp_capture/cfip_dp_capture_real/')"
+# Feed the real legacy inventory through its nat/mangle-specific command path.
+# The unrelated destination must not match any of the three measured addresses.
+iptables-save() { [[ "$*" != *"-t nat"* ]] || printf '%s\n' "$CFIP_TEST_NAT_RULE"; }
+ip6tables-save() { :; }
 cfip_dp_capture() {
     [[ -n "${CFIP_MEASUREMENT_CANDIDATES_FILE:-}" && -r "${CFIP_MEASUREMENT_CANDIDATES_FILE:-/nonexistent}" ]] &&
         jq -c '[.[].ip]' "$CFIP_MEASUREMENT_CANDIDATES_FILE" >"$s2_context_snapshot" || true
-    cfip_dp_capture_real "$@"
+    cfip_dp_capture_system "$@"
 }
+cfip_dp_check() { cfip_dp_check_system "$@"; }
 run_v2 >"$TMP/s2-clear.out" 2>&1
 clear_run="$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)"
 jq -e 'length==3' "$clear_run/input-pool.json" >/dev/null
@@ -341,7 +350,7 @@ test "$s2_cfst_calls" -eq 1
 echo 'PASS S2 Full unrelated destination rule cleared with complete candidate pool'
 
 rm -f "$TMP/s2-hosts-published" "$TMP/s2-history"
-CFIP_MEASUREMENT_RULE_FIXTURE='-A OUTPUT -p tcp --dport 443 -j REDIRECT --to-ports 7890'
+CFIP_TEST_NAT_RULE='-A OUTPUT -p tcp --dport 443 -j REDIRECT --to-ports 7890'
 set +e
 run_v2 >"$TMP/s2-blocked.out" 2>&1
 s2_block_rc=$?
@@ -358,12 +367,13 @@ release_lock || true
 trap - EXIT INT TERM
 echo 'PASS S2 Full relevant rule blocks before CFST/history/Hosts publication'
 
-unset CFIP_MEASUREMENT_RULE_FIXTURE
+unset CFIP_TEST_NAT_RULE CFIP_DP_NFT_JSON_FIXTURE
 nft() { return 1; }
 iptables-save() { return 1; }
+ip6tables-save() { return 1; }
 # Drop the earlier capture wrapper and reload the real resolver so this case
 # actually exercises an unreadable firewall inventory.
-unset -f cfip_dp_capture cfip_dp_capture_real
+unset -f cfip_dp_capture cfip_dp_capture_real cfip_dp_check
 source "$CFIP_LIB_DIR/direct-path.sh"
 set +e
 run_v2 >"$TMP/s2-unknown.out" 2>&1
@@ -376,8 +386,11 @@ test "$s2_cfst_calls" -eq 1
 test ! -e "$TMP/s2-hosts-published"
 test ! -e "$TMP/s2-history"
 unknown_run="$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)"
-jq -e '.reason=="measurement_path_rule_intervention" and .snapshotSaved==false' "$unknown_run/transaction.json" >/dev/null
-grep -q 'no trustworthy direct measurement path' "$CFIP_LOG_FILE"
+jq -e '.reason=="measurement_path_rule_intervention" and .snapshotSaved==false
+    and .measurementPath.proven==false
+    and (.detail|test("firewall_inventory_unavailable|rule_inventory_unreadable|legacy_inventory_unreadable"))' \
+    "$unknown_run/transaction.json" >/dev/null
+grep -q 'measurement direct path unavailable or changed' "$CFIP_LOG_FILE"
 echo 'PASS S2 unreadable rule inventory blocks publication instead of proving a direct path'
 
 echo 'run_v2 Adaptive lifecycle covered Shadow, audit, Guarded subset, fallback downgrade, applied/unapplied evidence, partial Hosts success, independent LAN failure, hard snapshot failure, final-recheck, Reuse path quarantine and S2 rule timing'

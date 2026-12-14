@@ -109,6 +109,8 @@ jobs:
           bash tests/hosts-real-uci.sh
           node tests/luci-hosts-bindings.cjs
           node tests/luci-settings-direct-path.cjs
+          node tests/phase3-ui-settings.cjs
+          bash tests/phase3-ui-hosts-status.sh
           sh tests/publisher-lan-policy.sh
           bash tests/publisher-init-errors.sh
           bash tests/publisher-status-honesty.sh
@@ -165,6 +167,7 @@ jobs:
           bash tests/reuse-policy-contract.sh
           bash tests/reuse-runtime-independence.sh
           bash tests/reuse-fresh-lifecycle.sh
+          bash tests/phase3-learning-boundaries.sh
           bash tests/reuse-loss-semantics.sh
           bash tests/delayed-feedback-lifecycle-contract.sh
           bash tests/delayed-feedback-reset-lineage.sh
@@ -417,6 +420,7 @@ jobs:
               ./scripts/prepare_rust_toolchain.sh
           )
           cp -r "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/package/luci-app-cloudflare-ip" ./package/
+          cp -r "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/package/cloudflare-ip-mark" ./package/
           cp "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/VERSION" VERSION
           cp "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/package-version.mk" package-version.mk
           cp -r "$GITHUB_WORKSPACE/rill-openwrt-packages/package/rill-runtime-manager" ./package/
@@ -429,6 +433,7 @@ jobs:
             echo 'CONFIG_PACKAGE_flock=y'
             echo 'CONFIG_PACKAGE_rill-runtime=y'
             echo 'CONFIG_PACKAGE_luci-app-cloudflare-ip=y'
+            echo 'CONFIG_PACKAGE_cloudflare-ip-mark-exec=m'
             echo 'CONFIG_PACKAGE_luci-app-cloudflare-ip-rill=y'
           } >> .config
           make defconfig
@@ -455,6 +460,7 @@ jobs:
           else
             bash "$build_helper" package/luci-app-cloudflare-ip/compile
           fi
+          bash "$build_helper" package/cloudflare-ip-mark/compile
       - name: Execute SDK target writer-lock utility
         id: writer_lock
         shell: bash

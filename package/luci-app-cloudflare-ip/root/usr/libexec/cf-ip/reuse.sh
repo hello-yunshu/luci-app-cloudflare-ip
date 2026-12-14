@@ -73,8 +73,36 @@ cfip_reuse_record_decision() {
       '{schemaVersion:1,decisionKind:"native-reuse",actualPolicy:$actual,forced:$forced,reason:(if $reason=="" then null else $reason end),authority:"native-hard-gate",at:(now|floor)}' | cfip_atomic_write "$output"
 }
 
+# The initial authoritative capture only covers the start of validation. No
+# quality event (including an ordinary failure) may be committed after the
+# rules, route or execution identity changed during the probe. Standalone unit
+# shells that do not load the resolver retain the old seam; the packaged run
+# always has cfip_dp_check.
+cfip_reuse_final_path_check() {
+    local required="$1" rc=0
+    [[ "$required" == true ]] || return 0
+    declare -F cfip_dp_check >/dev/null 2>&1 || return 2
+    cfip_dp_check || rc=$?
+    if ((rc != 0)) || [[ "${CFIP_DP_PROVEN:-false}" != true ]]; then
+        ((rc != 0)) || rc=1
+        CFIP_MEASUREMENT_PATH_BLOCKED=true
+        if ((rc == 2)); then
+            CFIP_MEASUREMENT_PATH_REASON=measurement_path_changed
+            CFIP_REUSE_FALLBACK_REASON=measurement_path_changed
+        else
+            CFIP_MEASUREMENT_PATH_REASON=measurement_path_unavailable
+            CFIP_REUSE_FALLBACK_REASON=measurement_path_unavailable
+        fi
+        cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
+        cfip_log "reuse validation suppressed: final path re-check failed (rc=$rc, ${CFIP_DP_MODE:-unknown}/${CFIP_DP_REASON:-unknown}); no reuse quality event was recorded"
+        return 1
+    fi
+    return 0
+}
+
 cfip_reuse_try_current() {
     local reason current probe_output saved_probes saved_runtime="0" start state
+    local reuse_dp_required=false
     CFIP_REUSE_ATTEMPTED=false
     CFIP_MEASUREMENT_PATH_BLOCKED=false
     CFIP_MEASUREMENT_EVIDENCE_INVALID=false
@@ -97,6 +125,7 @@ cfip_reuse_try_current() {
     # destination-scoped exemption. Tests may source this file alone, so the
     # capture is skipped only when the resolver is not loaded.
     if [[ "${CFIP_BYPASS_PROXY:-1}" != 0 ]] && declare -F cfip_dp_capture >/dev/null 2>&1; then
+        reuse_dp_required=true
         CFIP_MEASUREMENT_CANDIDATES_FILE="$CFIP_SELECTED_FILE"
         cfip_dp_capture authoritative || CFIP_MEASUREMENT_PATH_MODE=unsupported
         if [[ "$CFIP_MEASUREMENT_PATH_MODE" == unsupported ]] || [[ "${CFIP_DP_PROVEN:-false}" != true ]]; then
@@ -114,8 +143,8 @@ cfip_reuse_try_current() {
     # The legacy text heuristic walks the same table without modelling socket-id
     # exemptions, so it would flag the rules the resolver accepted (an
     # OpenClash/PassWall-style `meta skgid ... return` in front of a redirect).
-    # A proven native/identity decision therefore supersedes it.
-    if [[ "${CFIP_DP_PROVEN:-false}" == true && ( "${CFIP_DP_MODE:-}" == native || "${CFIP_DP_MODE:-}" == identity ) ]]; then
+    # A proven native/identity/mark decision therefore supersedes it.
+    if [[ "${CFIP_DP_PROVEN:-false}" == true && ( "${CFIP_DP_MODE:-}" == native || "${CFIP_DP_MODE:-}" == identity || "${CFIP_DP_MODE:-}" == mark ) ]]; then
         :
     elif [[ "${CFIP_BYPASS_PROXY:-1}" != 0 ]] && declare -F cfip_measurement_path_rule_suspected >/dev/null 2>&1; then
         CFIP_MEASUREMENT_CANDIDATES_FILE="$CFIP_SELECTED_FILE"
@@ -136,6 +165,11 @@ cfip_reuse_try_current() {
     probe_output="$(mktemp "${TMPDIR:-/tmp}/cfip-reuse-outcome.XXXXXX")" || { rm -f "$current"; return 1; }
     local probe_rc=0 reuse_path_rc=0
     cfip_post_apply_probe "$current" "$CFIP_TARGET_DOMAINS" "$CFIP_REUSE_VALIDATION_TIMEOUT" "$probe_output" || probe_rc=$?
+    # Re-check after the network operation, before interpreting either a
+    # transport failure or a quality regression as ordinary candidate quality.
+    if ! cfip_reuse_final_path_check "$reuse_dp_required"; then
+        rm -f "$current" "$probe_output"; return 1
+    fi
     if declare -F cfip_probe_records_path_blocked >/dev/null 2>&1; then
         cfip_probe_records_path_blocked "$probe_output" 2>/dev/null || reuse_path_rc=$?
     else

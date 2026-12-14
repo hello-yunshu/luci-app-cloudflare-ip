@@ -213,13 +213,63 @@ function savedBindingCount(rows) {
 	}).length;
 }
 
+/* mappedKnown and the actual row array must agree. Newer backends also send
+ * managedMappingCount; a mismatch is inconsistent evidence, not a zero count. */
+function mappingSnapshot(status) {
+	var state = status && typeof status === 'object' ? status : {};
+	var hasRows = Object.prototype.hasOwnProperty.call(state, 'mappings');
+	var known = state.mappedKnown === true && (!hasRows || Array.isArray(state.mappings));
+	var rows = known && Array.isArray(state.mappings) ? state.mappings : [];
+	var count = known ? rows.length : null;
+	if (known && state.managedMappingCount !== undefined && state.managedMappingCount !== null) {
+		var reported = Number(state.managedMappingCount);
+		if (!Number.isInteger(reported) || reported < 0 || reported !== count) {
+			known = false;
+			count = null;
+		}
+	}
+	return { known: known, rows: known ? rows : [], count: count };
+}
+
+function cleanupProblem(status) {
+	var state = status || {};
+	var cleanup = state.dnsCleanupState;
+	if (!cleanup) {
+		if (state.dnsDropinPresent === true || state.dnsProjectionPresent === true ||
+				state.dnsJailReadback === 'stale' || state.dnsRuntimeState === 'missing' ||
+				state.dnsRuntimeState === 'stale')
+			cleanup = 'residual';
+		else if (state.dnsIntegration === 'unmanaged')
+			cleanup = 'not_applicable';
+		else if (state.dnsIntegration && state.dnsIntegration !== 'managed')
+			cleanup = 'unknown';
+		else if (!state.dnsIntegration && state.dnsDropinPresent === undefined &&
+				state.dnsProjectionPresent === undefined && state.dnsRuntimeState === undefined)
+			cleanup = 'legacy_unreported';
+		else
+			cleanup = 'unknown';
+	}
+	return cleanup;
+}
+
+function operationHasError(status) {
+	var state = status || {};
+	return state.state === 'failed' || state.success === false || !!state.error ||
+		!!state.configurationError || state.rolledBack === true || state.rollbackFailed === true ||
+		state.recoveryState === 'failed' || state.recoveryState === 'unknown';
+}
+
 /* Top control card: one entry point for the Hosts feature. The switch uses the
  * existing hosts-enable RPC; the domain bindings keep their own save path. */
 function renderControlCard(status, ctx) {
 	var state = status || {};
 	var enabled = ctx.enabled();
 	var savedCount = ctx.savedCount();
-	var mappings = Array.isArray(state.mappings) ? state.mappings : [];
+	var mapping = mappingSnapshot(state);
+	var mappings = mapping.rows;
+	var mappingsKnown = mapping.known;
+	if (state.mappedKnown === true && !mappingsKnown)
+		state = Object.assign({}, state, { mappedKnown: false });
 	var section = E('section', { 'class': 'cbi-section cfi-hosts-control-card' });
 
 	var toggleText = E('span', { 'class': 'cfi-hosts-toggle-text' });
@@ -264,7 +314,10 @@ function renderControlCard(status, ctx) {
 
 	/* A disabled feature with no remaining managed mappings is a normal state,
 	 * not an error. Any leftover managed mapping is reported instead of hidden. */
-	var disabledCompact = !enabled && state.mappedKnown !== false && !mappings.length && state.state !== 'failed';
+	var cleanup = cleanupProblem(state);
+	var disabledClean = !enabled && mappingsKnown && !mappings.length &&
+		!operationHasError(state) && (cleanup === 'clean' || cleanup === 'not_applicable' || cleanup === 'legacy_unreported');
+	var disabledCompact = disabledClean;
 	if (disabledCompact) {
 		section.appendChild(E('div', { 'class': 'cfi-hosts-control-disabled' }, [
 			E('p', { 'class': 'cfi-hosts-control-disabled-title' }, _('Hosts mappings are disabled')),
@@ -289,8 +342,14 @@ function renderControlCard(status, ctx) {
 		else if (Number(state.dnsCheckedDomains) > 0 && Number(state.dnsTotalDomains) > 0)
 			dnsValue.push(E('span', {}, _('%s/%s domains sampled').format(state.dnsCheckedDomains, state.dnsTotalDomains)));
 
-		if (state.mappedKnown === false)
+		if (!mappingsKnown)
 			written = [ _('Mapping state unknown'), 'warning' ];
+		else if (!enabled && mappings.length)
+			written = [ _('Cleanup incomplete: mappings remain'), 'warning' ];
+		else if (!enabled && cleanup === 'residual')
+			written = [ _('Hosts file clear; DNS projection remains'), 'warning' ];
+		else if (!enabled && (cleanup === 'unknown' || cleanup === 'not_reported'))
+			written = [ _('Hosts file clear; DNS cleanup unknown'), 'warning' ];
 		else if (state.state === 'waiting' && state.mappingStale)
 			written = [ _('Previous mappings retained'), 'warning' ];
 		else if (!savedCount && !mappings.length && state.state !== 'conflict' && state.state !== 'dns_mismatch')
@@ -315,9 +374,13 @@ function renderControlCard(status, ctx) {
 			section.appendChild(E('p', { 'class': 'cbi-value-description' }, _('Add a domain to apply optimized results.')));
 	}
 
-	if (!enabled && state.mappedKnown !== false && mappings.length)
+	if (!enabled && mappingsKnown && mappings.length)
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('Hosts mappings are disabled, but CFI-managed mappings are still present. The removal did not complete; review the error and retry, or inspect the Hosts file.')));
-	if (state.mappedKnown === false)
+	if (!enabled && mappingsKnown && !mappings.length && cleanup === 'residual')
+		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The Hosts file has no CFI mappings, but a CFI DNS drop-in or runtime projection remains. DNS cleanup is not confirmed; inspect the dnsmasq integration before assuming removal completed.')));
+	else if (!enabled && mappingsKnown && !mappings.length && (cleanup === 'unknown' || cleanup === 'not_reported'))
+		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The Hosts file has no CFI mappings, but DNS integration or projection cleanup could not be confirmed. This is not reported as a complete DNS cleanup.')));
+	if (!mappingsKnown)
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The live managed block could not be read. CFI is not showing an empty mapping list and will not remove or rebuild it from unknown state. Check the Hosts file, its permissions and CFI service access before retrying.')));
 	else if (state.state === 'waiting' && state.mappingStale)
 		section.appendChild(E('p', { 'class': 'alert-message warning' }, _('The last verified mappings remain in the Hosts file until a new compatible optimization result is available. This operation did not expand them.')));
@@ -355,6 +418,9 @@ function renderControlCard(status, ctx) {
 		details.push(statusItem(_('dnsmasq integration'), [ dnsDetail(state.dnsIntegration) ]));
 		details.push(statusItem(_('Runtime projection'), [ state.dnsProjectionPresent ? _('present') : _('missing') ]));
 		details.push(statusItem(_('Namespace readback'), [ dnsDetail(state.dnsJailReadback) ]));
+		if (!enabled && cleanup && cleanup !== 'not_requested')
+			details.push(statusItem(_('DNS cleanup'), [ cleanup === 'clean' || cleanup === 'not_applicable'
+				? _('confirmed or not applicable') : cleanup === 'residual' ? _('residual state remains') : _('unknown') ]));
 	}
 	if (dnsCurrent && Number(state.dnsUnmappedDomains) > 0)
 		details.push(E('p', {}, _('%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked.').format(state.dnsUnmappedDomains)));
@@ -418,8 +484,9 @@ return view.extend({
 			copy.savedId = row.savedId;
 			return copy;
 		});
-		var actual = (status.mappings || []).map(function(row) { return { ip: row.ip, domain: row.domain }; });
-		var mappingsKnown = status.mappedKnown === true;
+		var initialMapping = mappingSnapshot(status);
+		var actual = initialMapping.rows.map(function(row) { return { ip: row.ip, domain: row.domain }; });
+		var mappingsKnown = initialMapping.known;
 		var configUnconfirmed = false;
 		var busy = false;
 		var toggleBusy = false;
@@ -477,8 +544,11 @@ return view.extend({
 			if (detail)
 				notice.appendChild(utils.technicalDetails(detail));
 		}
+		function hostsConfigReadUncertain() {
+			return status.hostsEnabledKnown === false;
+		}
 		function writeLocked() {
-			return busy || configUnconfirmed || toggleBusy || toggleUncertain;
+			return busy || configUnconfirmed || toggleBusy || toggleUncertain || hostsConfigReadUncertain();
 		}
 		function refreshControls() {
 			var locked = writeLocked();
@@ -502,7 +572,7 @@ return view.extend({
 		function refreshToggle() {
 			if (!currentToggle)
 				return;
-			var locked = busy || configUnconfirmed || toggleBusy || toggleUncertain;
+			var locked = writeLocked();
 			currentToggle.disabled = locked;
 			if (toggleBusy)
 				currentToggle.setAttribute('aria-busy', 'true');
@@ -722,8 +792,9 @@ return view.extend({
 		 * changes. Only the read-only mapping cells are re-derived. */
 		function applyStatus(next) {
 			status = next || {};
-			actual = (status.mappings || []).map(function(row) { return { ip: row.ip, domain: row.domain }; });
-			mappingsKnown = status.mappedKnown === true;
+			var nextMapping = mappingSnapshot(status);
+			actual = nextMapping.rows.map(function(row) { return { ip: row.ip, domain: row.domain }; });
+			mappingsKnown = nextMapping.known;
 			var replacement = renderControlCard(status, cardContext);
 			statusNode.replaceWith(replacement);
 			statusNode = replacement;
@@ -739,7 +810,7 @@ return view.extend({
 			});
 		}
 		function changeHostsEnabled(next) {
-			if (toggleBusy || toggleUncertain || busy || configUnconfirmed) {
+			if (toggleBusy || toggleUncertain || busy || configUnconfirmed || hostsConfigReadUncertain()) {
 				if (currentToggle)
 					currentToggle.checked = enabled;
 				return Promise.resolve();
@@ -800,13 +871,18 @@ return view.extend({
 			});
 		}
 		function notifyToggleOutcome(next, outcome) {
+			var mapping = mappingSnapshot(status);
+			var cleanup = cleanupProblem(status);
+			var enabledConfirmed = status.hostsEnabledKnown === true
+				? status.hostsEnabled === next
+				: enabled === next && status.hostsEnabledKnown !== false;
 			if (outcome.failure) {
 				var code = outcome.failure.error || outcome.failure.code;
 				notify(code ? _('Unable to change the Hosts setting: %s').format(errorLabel(code)) :
 					_('Unable to change the Hosts setting.'), true, outcome.failure);
 				return;
 			}
-			if (outcome.readError) {
+			if (outcome.readError || status.hostsEnabledKnown === false) {
 				notify(_('The Hosts setting could not be read back. Reload the page to confirm the actual state.'), true, outcome.readError);
 				return;
 			}
@@ -814,16 +890,36 @@ return view.extend({
 				notify(_('Unable to refresh Hosts status. The displayed mapping may be outdated. Check the service and try again.'), true, outcome.statusError);
 				return;
 			}
+			if (!enabledConfirmed) {
+				notify(next
+					? _('The enable request finished, but UCI still reports Hosts disabled or did not confirm the requested value. Check the status before retrying.')
+					: _('The disable request finished, but UCI did not confirm that Hosts is disabled. Reload and check the actual setting before retrying.'), true);
+				return;
+			}
 			if (next) {
-				if (status.state === 'waiting')
+				if (!mapping.known)
+					notify(_('Hosts is enabled, but the live mapping state could not be read. Enabled does not mean that mappings were applied; inspect the status before synchronizing.'), true);
+				else if (operationHasError(status))
+					notify(_('Hosts is enabled and its setting was read back, but the mapping operation failed or was rolled back. Review the status above; this is not a successful application confirmation.'), true);
+				else if (status.state === 'waiting')
 					notify(_('Hosts mappings enabled. The current result will be applied when a compatible result is available.'), false);
 				else
-					notify(_('Hosts mappings enabled.'), false);
+					notify(_('Hosts is enabled and the UCI setting was read back. Mapping application is shown separately above.'), false);
 			}
-			else if ((status.mappings || []).length)
+			else if (!mapping.known)
+				notify(_('Hosts was disabled in UCI, but the live managed mapping state is unknown. No cleanup success is claimed; inspect the Hosts file and CFI service access.'), true);
+			else if (mapping.count > 0)
 				notify(_('Hosts mappings disabled, but the CFI-managed mappings are still present. Review the error and retry, or inspect the Hosts file.'), true);
+			else if (operationHasError(status))
+				notify(_('Hosts is disabled in UCI and the managed block has no readable mappings, but the operation failed, rolled back, or has an unverified recovery state. Cleanup success is not claimed.'), true);
+			else if (cleanup === 'residual')
+				notify(_('The Hosts file was cleared, but CFI DNS drop-in/runtime state remains. Hosts file cleanup is visible; DNS cleanup is not complete. Review the status before retrying.'), true);
+			else if (cleanup === 'legacy_unreported')
+				notify(_('Hosts mappings disabled. CFI-managed mappings were removed from the Hosts file; the domain list was kept.'), false);
+			else if (cleanup === 'unknown' || cleanup === 'not_reported')
+				notify(_('Hosts is disabled and the managed block is empty, but applicable DNS cleanup was not confirmed. The domain list was kept; inspect DNS integration if CFI projection was in use.'), true);
 			else
-				notify(_('Hosts mappings disabled. CFI-managed mappings were removed; the domain list was kept.'), false);
+				notify(_('Hosts mappings disabled. CFI-managed mappings were removed from the Hosts file; the domain list was kept.'), false);
 		}
 		function refreshStatus() {
 			return callHostsStatus().then(function(next) { applyStatus(next); }).catch(function(error) {
@@ -838,6 +934,10 @@ return view.extend({
 			});
 		}
 		function save() {
+			if (hostsConfigReadUncertain()) {
+				notify(_('The saved Hosts enabled setting could not be read from UCI. Reload the page before changing domain bindings.'), true);
+				return Promise.resolve();
+			}
 			if (toggleBusy || toggleUncertain) {
 				notify(_('Wait for the Hosts switch to finish before saving domain changes.'), true);
 				return Promise.resolve();

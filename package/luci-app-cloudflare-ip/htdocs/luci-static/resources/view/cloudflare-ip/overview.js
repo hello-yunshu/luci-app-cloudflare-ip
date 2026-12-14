@@ -570,7 +570,7 @@ return view.extend({
 		else if (pathMode) { pathLabel = _('Checking measurement path'); }
 		else if (data.probeGuard === 'blocked') { pathLabel = _('Proxy bypass unavailable'); pathCls = 'warning'; }
 		else if (data.probeGuard === 'openclash') { pathLabel = _('OpenClash bypass ready'); pathCls = 'success'; }
-		else if (data.probeGuard === 'standard' || data.probeGuard === 'exempt') { pathLabel = _('Route checks passed'); pathCls = 'success'; }
+		else if (data.probeGuard === 'standard' || data.probeGuard === 'exempt' || data.probeGuard === 'mark') { pathLabel = _('Route checks passed'); pathCls = 'success'; }
 		if (pathLabel) {
 			infoTable.appendChild(E('tr', { 'class': 'tr' }, [
 				E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Measurement path')),
@@ -632,7 +632,9 @@ return view.extend({
 			candidate_scope_pending: _('The candidate scope is not known yet; the path is verified again before measuring.'),
 			local_output_interception_unresolved: _('Local output rules redirect HTTPS traffic and no existing exemption matches a measurement identity.'),
 			legacy_iptables_interception: _('Legacy iptables rules redirect local HTTPS traffic. CFI does not change them; remove the local output redirect or exempt the measurement group yourself.'),
-			socket_mark_not_enforceable: _('Only a packet-mark exemption was found. Measurement clients cannot set socket marks, so CFI does not claim a direct path.'),
+			socket_mark_not_enforceable: _('A packet-mark exemption was found, but the optional CFI Mark measurement executables are not installed. CFI does not claim a direct path.'),
+			mark_execution_not_proven: _('A packet-mark exemption was found, but the pinned CFST/HTTPS executables could not both apply and verify that mark. CFI does not claim a direct path.'),
+			socket_mark_exempt: _('CFST and HTTPS probes use the verified packet-mark exemption.'),
 			identity_enforcement_failed: _('The measurement identity could not be applied, so no direct path is claimed.'),
 			family_unusable: _('A measured address family has no direct route.'),
 			firewall_inventory_unavailable: _('The firewall inventory is unavailable, so this run does not verify the direct path.'),
@@ -657,7 +659,7 @@ return view.extend({
 		} else if (data.probeGuard === 'blocked') {
 			envSection.appendChild(E('p', { 'class': 'alert-message warning' },
 				_('A proxy or tunnel may affect measurements. CFI will stop before publishing until the measurement path is available. Check router proxy and routing rules.')));
-		} else if (data.probeGuard === 'standard' || data.probeGuard === 'exempt') {
+		} else if (data.probeGuard === 'standard' || data.probeGuard === 'exempt' || data.probeGuard === 'mark') {
 			envSection.appendChild(E('p', { 'class': 'cbi-value-description' }, _('CFI checks local routing and proxy rules. Upstream proxies may still affect results.')));
 		} else if (data.probeGuard === 'openclash') {
 			envSection.appendChild(E('p', { 'class': 'cbi-value-description' },

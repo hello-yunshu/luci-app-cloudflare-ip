@@ -49,16 +49,124 @@ function controlValue(name) {
 	return String(node.value);
 }
 
-function hasStagedPathChange(changes) {
+function isPathOption(name) {
+	return name === BYPASS_OPTION || name === IPTYPE_OPTION ||
+		String(name || '').slice(-(BYPASS_OPTION.length + 1)) === '.' + BYPASS_OPTION ||
+		String(name || '').slice(-(IPTYPE_OPTION.length + 1)) === '.' + IPTYPE_OPTION;
+}
+
+/* uci.changes() returns {cf_ip: [['set', sid, option, value], ...]} on 24.10.
+ * Accept the equivalent section->option object shape as well; string matching
+ * alone misses every structured operation and therefore Save-without-Apply. */
+function changeTouchesPath(entry) {
+	if (typeof entry === 'string')
+		return isPathOption(entry);
+	if (Array.isArray(entry))
+		/* LuCI has emitted both [op, section, option, value] and
+		 * [op, config, section, option, value]. Matching the option token is
+		 * stable across those forms and never requires a fixed index. */
+		return entry.some(function(part) { return isPathOption(part); });
+	if (entry && typeof entry === 'object')
+		return isPathOption(entry.option != null ? entry.option : entry.key);
+	return false;
+}
+
+function pathChangeEntries(changes) {
 	var entries = changes && changes.cf_ip;
-	if (!Array.isArray(entries))
-		return false;
-	return entries.some(function(entry) {
-		var name = String(entry || '');
-		return name === BYPASS_OPTION || name === IPTYPE_OPTION ||
-			name.slice(-(BYPASS_OPTION.length + 1)) === '.' + BYPASS_OPTION ||
-			name.slice(-(IPTYPE_OPTION.length + 1)) === '.' + IPTYPE_OPTION;
-	});
+	var found = [];
+	if (!entries)
+		return found;
+	if (Array.isArray(entries)) {
+		entries.forEach(function(entry) {
+			if (changeTouchesPath(entry))
+				found.push(entry);
+		});
+	}
+	else if (typeof entries === 'object') {
+		Object.keys(entries).forEach(function(section) {
+			var record = entries[section];
+			if (!record)
+				return;
+			if (Array.isArray(record)) {
+				record.forEach(function(entry) {
+					if (changeTouchesPath(entry))
+						found.push(entry);
+				});
+			}
+			else if (typeof record === 'object') {
+				[ BYPASS_OPTION, IPTYPE_OPTION ].forEach(function(option) {
+					if (Object.prototype.hasOwnProperty.call(record, option))
+						found.push([ 'set', section, option, record[option] ]);
+				});
+			}
+		});
+	}
+	return found;
+}
+
+function hasStagedPathChange(changes) {
+	return pathChangeEntries(changes).length > 0;
+}
+
+function pathChangeSignature(changes) {
+	try {
+		return JSON.stringify(pathChangeEntries(changes));
+	}
+	catch (error) {
+		return 'unserializable';
+	}
+}
+
+function currentMeasurementPath(status) {
+	if (!status || typeof status !== 'object')
+		return null;
+	if (Object.prototype.hasOwnProperty.call(status, 'measurementPathCurrent')) {
+		var current = status.measurementPathCurrent;
+		return current && typeof current === 'object' ? current : null;
+	}
+	if (Object.prototype.hasOwnProperty.call(status, 'measurementPath')) {
+		var legacy = status.measurementPath;
+		if (legacy && typeof legacy === 'object') {
+			/* Older backends could mix last-run success into this field. With
+			 * no current object, retain its diagnostic mode but not a proven
+			 * claim about the present. */
+			var cautious = {};
+			Object.keys(legacy).forEach(function(key) { cautious[key] = legacy[key]; });
+			cautious.proven = false;
+			cautious.legacyEvidence = true;
+			return cautious;
+		}
+	}
+	return null;
+}
+
+function candidateScope(status) {
+	if (!status || typeof status !== 'object')
+		return { known: false, limited: false, label: null };
+	var scope = Array.isArray(status.measurementScope) ? status.measurementScope : null;
+	var fallback = false;
+	if (!scope || !scope.length) {
+		scope = Array.isArray(status.best_ips) ? status.best_ips : [];
+		fallback = scope.length > 0;
+	}
+	var total = Number(status.measurement_input_count);
+	var count = scope.length;
+	var known = count > 0;
+	var truncated = isFinite(total) && total > count;
+	return {
+		known: known,
+		count: count,
+		total: isFinite(total) && total >= 0 ? total : null,
+		truncated: truncated,
+		fallback: fallback,
+		limited: fallback || truncated || (known && total === null),
+		label: known ? (truncated
+			? _('Status contains only the first %s of %s measured input candidates; the remainder was truncated.').format(count, total)
+			: fallback
+				? _('Selected best IPs only (%s); this legacy fallback is not the complete measured candidate pool.').format(count)
+				: _('Recorded input scope: %s address(es).').format(count))
+			: _('No recorded candidate scope; destination-sensitive checks remain unconfirmed.')
+	};
 }
 
 function formatTime(value) {
@@ -78,7 +186,9 @@ function reasonText(reason) {
 		candidate_scope_pending: _('The candidate scope is not known yet; the path is verified again before measuring.'),
 		local_output_interception_unresolved: _('Local output rules redirect HTTPS traffic and no existing exemption matches a measurement identity.'),
 		legacy_iptables_interception: _('Legacy iptables rules redirect local HTTPS traffic. CFI does not change them.'),
-		socket_mark_not_enforceable: _('Only a packet-mark exemption was found. Measurement clients cannot set socket marks, so CFI does not claim a direct path.'),
+		socket_mark_not_enforceable: _('A packet-mark exemption was found, but the optional CFI Mark measurement executables are not installed. CFI does not claim a direct path.'),
+		mark_execution_not_proven: _('A packet-mark exemption was found, but the pinned CFST/HTTPS executables could not both apply and verify that mark. CFI does not claim a direct path.'),
+		socket_mark_exempt: _('The pinned CFST and HTTPS measurement executables apply the verified socket mark and match the output exemption.'),
 		identity_enforcement_failed: _('The measurement identity could not be applied, so no direct path is claimed.'),
 		family_unusable: _('A measured address family has no direct route.'),
 		firewall_inventory_unavailable: _('The firewall inventory is unavailable, so this run does not verify the direct path.'),
@@ -131,10 +241,15 @@ function proxyEnvironment(path) {
 /* Lightweight measurement path widget. Rechecking calls the same read-only
  * status RPC: it never starts CFST, rewrites firewall state or touches the
  * saved optimization result. */
-function buildDirectPathStatus(initialPath, initialError, stagedPending, applied, initialLastRun) {
-	var path = initialPath || null;
+function buildDirectPathStatus(initialStatus, initialError, initialChanges, applied, initialLastRun) {
+	var status = initialStatus && typeof initialStatus === 'object' ? initialStatus : {};
+	var path = currentMeasurementPath(status);
 	var error = initialError || null;
 	var lastRun = initialLastRun || null;
+	var changes = initialChanges || {};
+	var changesKnown = !!initialChanges && typeof initialChanges === 'object' && !Array.isArray(initialChanges);
+	var appliedAtCheck = { bypass: applied.bypass, ipType: applied.ipType };
+	var requestSequence = 0;
 	var checking = false;
 	var node = E('div', { 'class': 'cfi-direct-path-status', 'role': 'status' });
 
@@ -142,19 +257,30 @@ function buildDirectPathStatus(initialPath, initialError, stagedPending, applied
 		var value = controlValue(BYPASS_OPTION);
 		if (value !== null)
 			return value === '1';
-		return applied.bypass === '1';
+		return appliedAtCheck.bypass === '1';
 	}
 
 	function pending() {
-		if (stagedPending)
+		if (hasStagedPathChange(changes))
+			return true;
+		if (!changesKnown)
 			return true;
 		var bypass = controlValue(BYPASS_OPTION);
 		var ipType = controlValue(IPTYPE_OPTION);
-		if (bypass !== null && bypass !== applied.bypass)
+		if (bypass !== null && bypass !== appliedAtCheck.bypass)
 			return true;
-		if (ipType !== null && ipType !== applied.ipType)
+		if (ipType !== null && ipType !== appliedAtCheck.ipType)
 			return true;
 		return false;
+	}
+
+	function scopeRows() {
+		var scope = candidateScope(status);
+		var rows = [[ _('Checked candidate scope'), scope.label ]];
+		rows.push([ _('Current configuration'), _('UCI applied basis: bypass_proxy=%s, ip_type=%s. The status check is evidence for this basis only.')
+			.format(appliedAtCheck.bypass, appliedAtCheck.ipType) ]);
+		rows.push([ _('Future candidates'), _('The next run may probe a different candidate set. Recheck after Apply and before relying on whole-run readiness; this record does not prove every future candidate.') ]);
+		return rows;
 	}
 
 	function headline() {
@@ -175,8 +301,16 @@ function buildDirectPathStatus(initialPath, initialError, stagedPending, applied
 			return { title: _('Not checked yet'), desc: _('Waiting for a measurement path check'), tone: 'is-idle', icon: '?' };
 		if (path.mode === 'disabled')
 			return { title: _('Proxy bypass is disabled'), desc: _('Measurements may be affected by a transparent proxy'), tone: 'is-off', icon: '\u2013' };
-		if (path.proven === true)
-			return { title: _('Direct measurement conditions passed'), desc: _('The current network environment can attempt a direct measurement'), tone: 'is-ready', icon: '\u2713' };
+		if (path.proven === true) {
+			var scope = candidateScope(status);
+			return {
+				title: scope.limited ? _('Checked path ready; full candidate range pending') : _('Direct measurement conditions passed'),
+				desc: scope.limited
+					? _('Only the recorded scope and applied configuration were checked; future candidates need confirmation')
+					: _('The checked network scope can attempt a direct measurement; the next candidate set is still confirmed before running'),
+				tone: scope.limited ? 'is-pending' : 'is-ready', icon: scope.limited ? '!' : '\u2713'
+			};
+		}
 		return { title: _('No trustworthy direct path yet'), desc: _('CFI will not publish results without a trustworthy direct path'), tone: 'is-warning', icon: '!' };
 	}
 
@@ -204,10 +338,17 @@ function buildDirectPathStatus(initialPath, initialError, stagedPending, applied
 			if (identity.length)
 				rows.push([ _('Socket group exemption'), identity.join(':') ]);
 		}
+		if (path && path.socketMark && typeof path.socketMark === 'object' &&
+			typeof path.socketMark.value === 'number') {
+			rows.push([ _('Socket mark'), String(path.socketMark.value) +
+				(path.socketMark.mask === undefined || path.socketMark.mask === null ? '' :
+					'/' + String(path.socketMark.mask)) ]);
+		}
 		if (path && path.fingerprint)
 			rows.push([ _('Path fingerprint'), String(path.fingerprint).slice(0, 16) ]);
-		rows.push([ _('Saved configuration'), BYPASS_OPTION + '=' + applied.bypass + ', ' + IPTYPE_OPTION + '=' + applied.ipType ]);
-		rows.push([ _('Configuration state'), pending() ? _('Unsaved or unapplied changes are present') : _('The saved configuration has been applied') ]);
+		rows.push([ _('Checked configuration basis'), BYPASS_OPTION + '=' + appliedAtCheck.bypass + ', ' + IPTYPE_OPTION + '=' + appliedAtCheck.ipType ]);
+		rows.push([ _('Configuration state'), pending() ? _('Unsaved or unapplied changes are present; the path facts below are not for those drafts') : _('No staged bypass/IP-type change detected; other unsaved edits may still be present') ]);
+		scopeRows().forEach(function(row) { rows.push(row); });
 		rows.push([ _('Measurement executor'), _('CFST, HTTPS verification, Reuse, Adaptive and Rill sampling share one measurement execution context.') ]);
 		if (lastRun && lastRun.mode) {
 			rows.push([ _('Last measurement run'), mechanismText(lastRun.mode) +
@@ -285,15 +426,61 @@ function buildDirectPathStatus(initialPath, initialError, stagedPending, applied
 		if (ev && ev.currentTarget)
 			ev.currentTarget.disabled = true;
 		render();
-		return utils.callStatus().then(function(result) {
+		var sequence = ++requestSequence;
+		var basis = { bypass: appliedAtCheck.bypass, ipType: appliedAtCheck.ipType };
+		var before = {
+			bypass: controlValue(BYPASS_OPTION),
+			ipType: controlValue(IPTYPE_OPTION)
+		};
+		var result = null;
+		var stale = false;
+		var changeSignature = pathChangeSignature(changes);
+		return Promise.all([
+			utils.callStatus(),
+			typeof uci.changes === 'function' ? uci.changes().catch(function() { return null; }) : Promise.resolve(null)
+		]).then(function(results) {
+			if (sequence !== requestSequence)
+				return;
+			result = results[0];
 			if (!result || typeof result !== 'object' || result.success === false)
 				throw new Error(result && result.error ? result.error : 'status_unavailable');
-			path = result.measurementPath && typeof result.measurementPath === 'object' ? result.measurementPath : null;
+			var after = { bypass: controlValue(BYPASS_OPTION), ipType: controlValue(IPTYPE_OPTION) };
+			if (before.bypass !== after.bypass || before.ipType !== after.ipType) {
+				stale = true;
+				return;
+			}
+			return (typeof uci.changes === 'function'
+				? uci.changes().catch(function() { return null; })
+				: Promise.resolve(results[1])).then(function(latestChanges) {
+				if (sequence !== requestSequence)
+					return;
+				if (pathChangeSignature(latestChanges) !== changeSignature) {
+					stale = true;
+					error = new Error(_('Settings changed while checking. Review pending changes and check again after Apply.'));
+				}
+				changes = latestChanges && typeof latestChanges === 'object' ? latestChanges : null;
+				changesKnown = !!latestChanges;
+			});
+		}).then(function() {
+			if (sequence !== requestSequence || stale || !result)
+				return;
+			appliedAtCheck = {
+				bypass: result.measurementPathCurrent && typeof result.measurementPathCurrent === 'object' &&
+					typeof result.measurementPathCurrent.bypassEnabled === 'boolean'
+					? (result.measurementPathCurrent.bypassEnabled ? '1' : '0') : basis.bypass,
+				ipType: result.measurementPathCurrent && typeof result.measurementPathCurrent === 'object' &&
+					result.measurementPathCurrent.ipType ? String(result.measurementPathCurrent.ipType) : basis.ipType
+			};
+			status = result;
+			path = currentMeasurementPath(result);
 			if (result.measurementPathLastRun && typeof result.measurementPathLastRun === 'object')
 				lastRun = result.measurementPathLastRun;
 		}).catch(function(failure) {
-			error = failure;
+			if (sequence === requestSequence)
+				error = failure;
 		}).finally(function() {
+			if (sequence !== requestSequence)
+				return;
 			checking = false;
 			render();
 		});
@@ -329,8 +516,7 @@ return view.extend({
 		data = data || [];
 		var statusResult = data[1] || {};
 		var status = statusResult.status && typeof statusResult.status === 'object' ? statusResult.status : null;
-		var path = status && status.measurementPath && typeof status.measurementPath === 'object'
-			? status.measurementPath : null;
+		var path = currentMeasurementPath(status);
 		var lastRun = status && status.measurementPathLastRun && typeof status.measurementPathLastRun === 'object'
 			? status.measurementPathLastRun : null;
 		var applied = {
@@ -341,8 +527,7 @@ return view.extend({
 				? String(path.ipType)
 				: (uci.get('cf_ip', 'main', 'ip_type') || 'ipv4')
 		};
-		var stagedPending = hasStagedPathChange(data[2]);
-		var pathStatus = buildDirectPathStatus(path, statusResult.error || null, stagedPending, applied, lastRun);
+		var pathStatus = buildDirectPathStatus(status, statusResult.error || null, data[2], applied, lastRun);
 		var m, s, o;
 
 		m = new form.Map('cf_ip', _('Settings'));

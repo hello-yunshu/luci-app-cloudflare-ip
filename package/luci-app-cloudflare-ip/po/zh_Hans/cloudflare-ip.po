@@ -3874,3 +3874,123 @@ msgstr "未证明"
 
 msgid "proven then"
 msgstr "当时已证明"
+
+msgid "Checked candidate scope"
+msgstr "已检查的候选范围"
+
+msgid "Checked configuration basis"
+msgstr "本次检查的配置基准"
+
+msgid "Checked path ready; full candidate range pending"
+msgstr "已检查路径就绪；完整候选范围仍待确认"
+
+msgid "Cleanup incomplete: mappings remain"
+msgstr "清理未完成：仍有映射残留"
+
+msgid "Current configuration"
+msgstr "当前生效配置"
+
+msgid "DNS cleanup"
+msgstr "DNS 清理"
+
+msgid "Future candidates"
+msgstr "未来候选"
+
+msgid "Hosts file clear; DNS cleanup unknown"
+msgstr "Hosts 文件已清空；DNS 清理状态未知"
+
+msgid "Hosts file clear; DNS projection remains"
+msgstr "Hosts 文件已清空；DNS 投影仍有残留"
+
+msgid "Hosts is disabled and the managed block is empty, but applicable DNS cleanup was not confirmed. The domain list was kept; inspect DNS integration if CFI projection was in use."
+msgstr "Hosts 已停用且托管块为空，但适用的 DNS 清理尚未确认。域名列表已保留；如果启用过 CFI DNS 投影，请检查 DNS 集成。"
+
+msgid "Hosts is disabled in UCI and the managed block has no readable mappings, but the operation failed, rolled back, or has an unverified recovery state. Cleanup success is not claimed."
+msgstr "UCI 中 Hosts 已停用，托管块也没有可读映射，但操作失败、发生回滚或恢复状态尚未验证。不宣称清理成功。"
+
+msgid "Hosts is enabled and its setting was read back, but the mapping operation failed or was rolled back. Review the status above; this is not a successful application confirmation."
+msgstr "Hosts 已启用且设置已回读，但映射操作失败或已回滚。请检查上方状态；这不是映射应用成功的确认。"
+
+msgid "Hosts is enabled and the UCI setting was read back. Mapping application is shown separately above."
+msgstr "Hosts 已启用且 UCI 设置已回读。映射应用状态单独显示在上方。"
+
+msgid "Hosts is enabled, but the live mapping state could not be read. Enabled does not mean that mappings were applied; inspect the status before synchronizing."
+msgstr "Hosts 已启用，但无法读取实时映射状态。已启用不代表映射已应用；同步前请检查状态。"
+
+msgid "Hosts mappings disabled. CFI-managed mappings were removed from the Hosts file; the domain list was kept."
+msgstr "Hosts 映射已停用。CFI 托管映射已从 Hosts 文件移除；域名列表已保留。"
+
+msgid "Hosts was disabled in UCI, but the live managed mapping state is unknown. No cleanup success is claimed; inspect the Hosts file and CFI service access."
+msgstr "UCI 中 Hosts 已停用，但实时托管映射状态未知。不宣称清理成功；请检查 Hosts 文件和 CFI 服务访问权限。"
+
+msgid "No recorded candidate scope; destination-sensitive checks remain unconfirmed."
+msgstr "没有已记录的候选范围；依赖目的地址的检查仍未确认。"
+
+msgid "No staged bypass/IP-type change detected; other unsaved edits may still be present"
+msgstr "未发现暂存的代理绕过/IP 类型变更；仍可能存在其他未保存编辑"
+
+msgid "Only the recorded scope and applied configuration were checked; future candidates need confirmation"
+msgstr "仅检查了已记录范围和已生效配置；未来候选仍需确认"
+
+msgid "Recorded input scope: %s address(es)."
+msgstr "已记录的输入范围：%s 个地址。"
+
+msgid "Selected best IPs only (%s); this legacy fallback is not the complete measured candidate pool."
+msgstr "仅选定的最佳 IP（%s 个）；这一旧版回退范围不是完整的已测量候选池。"
+
+msgid "Status contains only the first %s of %s measured input candidates; the remainder was truncated."
+msgstr "状态仅包含前 %s 个候选，共记录 %s 个已测量输入候选；其余已被截断。"
+
+msgid "The Hosts file has no CFI mappings, but DNS integration or projection cleanup could not be confirmed. This is not reported as a complete DNS cleanup."
+msgstr "Hosts 文件中没有 CFI 映射，但无法确认 DNS 集成或投影清理。不能将其报告为完整的 DNS 清理。"
+
+msgid "The Hosts file has no CFI mappings, but a CFI DNS drop-in or runtime projection remains. DNS cleanup is not confirmed; inspect the dnsmasq integration before assuming removal completed."
+msgstr "Hosts 文件中没有 CFI 映射，但仍有 CFI DNS drop-in 或运行时投影。DNS 清理尚未确认；在认定移除完成前请检查 dnsmasq 集成。"
+
+msgid "The Hosts file was cleared, but CFI DNS drop-in/runtime state remains. Hosts file cleanup is visible; DNS cleanup is not complete. Review the status before retrying."
+msgstr "Hosts 文件已清空，但 CFI DNS drop-in/运行时状态仍存在。可见的是 Hosts 文件已清理；DNS 清理尚未完成。重试前请检查状态。"
+
+msgid "The checked network scope can attempt a direct measurement; the next candidate set is still confirmed before running"
+msgstr "已检查的网络范围可尝试直连测量；下一批候选仍会在运行前再次确认"
+
+msgid "The disable request finished, but UCI did not confirm that Hosts is disabled. Reload and check the actual setting before retrying."
+msgstr "停用请求已结束，但 UCI 未确认 Hosts 已停用。重试前请重新加载并检查实际设置。"
+
+msgid "The enable request finished, but UCI still reports Hosts disabled or did not confirm the requested value. Check the status before retrying."
+msgstr "启用请求已结束，但 UCI 仍报告 Hosts 停用或未确认请求值。重试前请检查状态。"
+
+msgid "The next run may probe a different candidate set. Recheck after Apply and before relying on whole-run readiness; this record does not prove every future candidate."
+msgstr "下次运行可能探测不同的候选集合。应用后以及依赖整轮就绪状态前请重新检查；本记录不能证明所有未来候选。"
+
+msgid "The saved Hosts enabled setting could not be read from UCI. Reload the page before changing domain bindings."
+msgstr "无法从 UCI 读取已保存的 Hosts 启用设置。修改域名绑定前请重新加载页面。"
+
+msgid "UCI applied basis: bypass_proxy=%s, ip_type=%s. The status check is evidence for this basis only."
+msgstr "UCI 已生效基准：bypass_proxy=%s，ip_type=%s。本次状态检查仅作为该基准的证据。"
+
+msgid "Unsaved or unapplied changes are present; the path facts below are not for those drafts"
+msgstr "存在未保存或未应用的更改；以下路径事实不适用于这些草稿"
+
+msgid "confirmed or not applicable"
+msgstr "已确认或不适用"
+
+msgid "residual state remains"
+msgstr "仍有残留状态"
+
+msgid "Settings changed while checking. Review pending changes and check again after Apply."
+msgstr "检查期间设置发生变化。请检查待应用更改，并在应用后重新检查。"
+
+msgid "A packet-mark exemption was found, but the optional CFI Mark measurement executables are not installed. CFI does not claim a direct path."
+msgstr "发现数据包 Mark 豁免，但尚未安装可选的 CFI Mark 测量执行程序。CFI 不会宣称直连路径可用。"
+
+msgid "A packet-mark exemption was found, but the pinned CFST/HTTPS executables could not both apply and verify that mark. CFI does not claim a direct path."
+msgstr "发现数据包 Mark 豁免，但固定版本的 CFST/HTTPS 执行程序未能同时应用并验证该 Mark。CFI 不会宣称直连路径可用。"
+
+msgid "CFST and HTTPS probes use the verified packet-mark exemption."
+msgstr "CFST 与 HTTPS 探测使用已验证的数据包 Mark 豁免。"
+
+msgid "Socket mark"
+msgstr "套接字 Mark"
+
+msgid "The pinned CFST and HTTPS measurement executables apply the verified socket mark and match the output exemption."
+msgstr "固定版本的 CFST 与 HTTPS 测量执行程序会应用已验证的套接字 Mark，并匹配 OUTPUT 豁免。"

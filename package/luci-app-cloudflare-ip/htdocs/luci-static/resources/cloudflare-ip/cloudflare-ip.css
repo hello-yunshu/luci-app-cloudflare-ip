@@ -133,8 +133,8 @@
 #view .cbi-hosts-page .cfi-hosts-control-heading h3 { margin: 0 0 .25rem; font-size: 1.0625rem; }
 #view .cbi-hosts-page .cfi-hosts-control-heading .cbi-section-descr { margin: 0; }
 /* Compact sliding switch: a real focusable checkbox drives the track/thumb.
- * Colours are derived from the theme foreground so no light/dark palette is
- * hard-coded, and the label keeps a ~44px touch target. */
+ * On uses the active theme accent; off stays neutral. The label keeps a ~44px
+ * touch target and no per-theme skin is maintained here. */
 #view .cbi-hosts-page .cfi-hosts-toggle {
 	position: relative;
 	display: inline-flex; align-items: center; gap: .5rem; flex: 0 0 auto;
@@ -162,7 +162,11 @@
 	transition: transform 150ms ease;
 }
 #view .cbi-hosts-page .cfi-hosts-toggle-input:checked + .cfi-hosts-toggle-track {
-	background: color-mix(in srgb, currentColor 42%, transparent);
+	background: var(--primary-color, var(--accent-color, var(--success-color, color-mix(in srgb, currentColor 62%, transparent))));
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent);
+}
+#view .cbi-hosts-page .cfi-hosts-toggle-input:checked + .cfi-hosts-toggle-track .cfi-hosts-toggle-thumb {
+	background: var(--primary-color-contrast, var(--on-primary, #fff));
 }
 #view .cbi-hosts-page .cfi-hosts-toggle-input:checked + .cfi-hosts-toggle-track .cfi-hosts-toggle-thumb {
 	transform: translate(.9375rem, -50%);
@@ -251,8 +255,11 @@
 #view .cfi-direct-path-actions:empty { display: none; }
 #view .cfi-direct-path-recheck { white-space: normal; height: auto; }
 @media (max-width: 480px) {
-	#view .cfi-direct-path-fact { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
-	#view .cfi-direct-path-fact-value { margin-block-end: .35rem; }
+	/* Keep compact key/value pairs where they fit; long values wrap instead of
+	 * forcing every diagnostic row into a tall single column. */
+	#view .cfi-direct-path-fact { grid-template-columns: minmax(5.5rem, 38%) minmax(0, 1fr); gap: .25rem .5rem; }
+	#view .cfi-direct-path-fact-key,
+	#view .cfi-direct-path-fact-value { overflow-wrap: anywhere; }
 }
 #maincontent #cfi-rill-diagnostics > h3 {
 	margin-bottom: calc(var(--spacing, .25rem) * 4);

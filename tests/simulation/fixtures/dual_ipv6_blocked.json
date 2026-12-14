@@ -1,0 +1,129 @@
+{
+  "nftables": [
+    {
+      "table": {
+        "family": "ip",
+        "name": "fw4"
+      }
+    },
+    {
+      "chain": {
+        "family": "ip",
+        "hook": "output",
+        "name": "output",
+        "policy": "accept",
+        "prio": -105,
+        "table": "fw4",
+        "type": "nat"
+      }
+    },
+    {
+      "rule": {
+        "chain": "output",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "meta": {
+                  "key": "skgid"
+                }
+              },
+              "op": "==",
+              "right": 65534
+            }
+          },
+          {
+            "counter": {
+              "bytes": 0,
+              "packets": 0
+            }
+          },
+          {
+            "return": null
+          }
+        ],
+        "family": "ip",
+        "table": "fw4"
+      }
+    },
+    {
+      "rule": {
+        "chain": "output",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "payload": {
+                  "field": "dport",
+                  "protocol": "tcp"
+                }
+              },
+              "op": "==",
+              "right": 443
+            }
+          },
+          {
+            "counter": {
+              "bytes": 0,
+              "packets": 0
+            }
+          },
+          {
+            "redirect": {
+              "port": 7892
+            }
+          }
+        ],
+        "family": "ip",
+        "table": "fw4"
+      }
+    },
+    {
+      "table": {
+        "family": "ip6",
+        "name": "fw6"
+      }
+    },
+    {
+      "chain": {
+        "family": "ip6",
+        "hook": "output",
+        "name": "output",
+        "policy": "accept",
+        "prio": 0,
+        "table": "fw6",
+        "type": "filter"
+      }
+    },
+    {
+      "rule": {
+        "chain": "output",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "payload": {
+                  "field": "dport",
+                  "protocol": "tcp"
+                }
+              },
+              "op": "==",
+              "right": 443
+            }
+          },
+          {
+            "counter": {
+              "bytes": 0,
+              "packets": 0
+            }
+          },
+          {
+            "drop": null
+          }
+        ],
+        "family": "ip6",
+        "table": "fw6"
+      }
+    }
+  ]
+}

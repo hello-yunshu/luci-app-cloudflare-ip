@@ -14,13 +14,36 @@ unset FTP_PROXY ftp_proxy NO_PROXY no_proxy
 mode="${CFIP_DP_MODE:-}"
 uid="${CFIP_DP_UID:-}"
 gid="${CFIP_DP_GID:-}"
+mark="${CFIP_DP_MARK:-}"
 # Backward compatibility with the pre-3.1 guard values.
 if [ -z "$mode" ]; then
     case "${CFIP_PROBE_GUARD:-}" in
         openclash|exempt) mode=identity; uid=0; gid=65534 ;;
     esac
 fi
-[ "$mode" = identity ] || exec "$@"
+case "$mode" in
+    native|disabled|'') exec "$@" ;;
+    identity|mark) ;;
+    *) exit 125 ;;
+esac
+
+# Mark mode is available only for the two purpose-built measurement binaries.
+# Never set SO_MARK on a shell or an arbitrary child through this wrapper.
+if [ "$mode" = mark ]; then
+    case "$mark" in ''|*[!0-9]*) exit 125 ;; esac
+    [ "$mark" -gt 0 ] && [ "$mark" -le 2147483647 ] || exit 125
+    case "${1##*/}" in
+        cfst|cfst-mark)
+            client="$1"; shift
+            # Stock CFST rejects this unknown flag and fails closed; only the
+            # CFI-pinned SO_MARK build is eligible for mark mode.
+            exec "$client" -so-mark "$mark" "$@" ;;
+        cfip-mark-curl)
+            CFIP_SO_MARK="$mark"; export CFIP_SO_MARK
+            exec "$@" ;;
+        *) exit 125 ;;
+    esac
+fi
 
 # Refuse anything that is not a plain numeric identity.
 case "$uid:$gid" in

@@ -835,5 +835,51 @@ async function setup(options = {}) {
     await flush(); await flush();
   }
 
+  // Phase3 D1: a zero-length array is not proof of cleanup unless UCI, the
+  // live block and applicable DNS/runtime state are all known-good.
+  {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+    async function disableWith(status, options = {}) {
+      const h = await setup({ enabled: '1', status: { state: 'synced', mappedKnown: true, mappings: [], canSync: false }, ...options });
+      h.setStatus({ success: true, state: 'disabled', canSync: false, ...status });
+      const toggle = h.toggleInput();
+      toggle.checked = false;
+      await toggle.listeners.change();
+      await flush();
+      return h;
+    }
+    let h = await disableWith({ mappings: [], mappedKnown: undefined });
+    assert.doesNotMatch(text(h.root), /CFI-managed mappings were removed/, 'missing mappedKnown must not claim cleanup');
+    assert.match(text(h.root), /could not be read|unknown|not confirmed/i);
+    assert.doesNotMatch(text(h.root.children[0]), /Hosts mappings are disabled/, 'unknown block cannot use clean compact card');
+
+    h = await disableWith({ mappings: [], mappedKnown: true, rolledBack: true, recoveryState: 'verified', error: 'hosts_readback_failed' });
+    assert.doesNotMatch(text(h.root), /CFI-managed mappings were removed/, 'rollback/restoration is not cleanup');
+    assert.match(text(h.root), /restored|rollback|failed/i);
+
+    h = await disableWith({ mappings: [], mappedKnown: true, dnsIntegration: 'managed', dnsDropinPresent: true,
+      dnsProjectionPresent: false, dnsRuntimeState: 'missing' });
+    assert.doesNotMatch(text(h.root), /CFI-managed mappings were removed/, 'remaining DNS drop-in/projection state blocks cleanup success');
+    assert.match(text(h.root), /DNS|projection|removal/i);
+
+    h = await disableWith({ mappings: [], mappedKnown: true, dnsIntegration: 'unmanaged',
+      dnsDropinPresent: false, dnsProjectionPresent: false, dnsRuntimeState: 'unavailable' });
+    assert.match(text(h.root), /CFI-managed mappings were removed from the Hosts file/, 'explicitly unmanaged DNS must not fail file cleanup');
+
+    h = await disableWith({ mappings: [{ domain: INITIAL[0].split('=')[0], ip: '104.16.9.9' }], mappedKnown: true });
+    assert.match(text(h.root), /still present/, 'actual residual mapping is reported');
+  }
+  {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+    const h = await setup({ enabled: '0', status: { state: 'disabled', mappedKnown: true, mappings: [], canSync: false } });
+    h.setEnableImpl(() => Promise.resolve({ success: true }));
+    h.toggleInput().checked = true;
+    await h.toggleInput().listeners.change();
+    await flush();
+    assert.equal(h.toggleInput().checked, false);
+    assert.doesNotMatch(text(h.root), /Hosts mappings enabled\./, 'requested enable is not a UCI readback');
+    assert.match(text(h.root), /could not be confirmed|still reports Hosts disabled|did not confirm|still disabled|read back/i);
+  }
+
   console.log('PASS real hosts.js R4 errors, R7 identity, R8 readback, R9 counts/priority/DNS freshness, long-domain/IPv6 evidence and unknown state');
 })().catch(err => { console.error(err); process.exit(1); });

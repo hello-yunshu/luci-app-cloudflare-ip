@@ -91,7 +91,8 @@ cfip_publish_result() { :; }
 
 # The lifecycle under test is not the firewall walk; prove a native path so the
 # authoritative gate does not depend on nft being available in the test image.
-cfip_dp_capture() { CFIP_MEASUREMENT_PATH_MODE=native; CFIP_PROBE_GUARD=standard; CFIP_DP_MODE=native; CFIP_DP_REASON=direct_egress; CFIP_DP_PROVEN=true; CFIP_DP_FINGERPRINT=fixture; return 0; }
+cfip_dp_capture() { CFIP_MEASUREMENT_PATH_MODE=native; CFIP_PROBE_GUARD=standard; CFIP_DP_MODE=native; CFIP_DP_REASON=direct_egress; CFIP_DP_PROVEN=true; CFIP_DP_FINGERPRINT=fixture; CFIP_MEASUREMENT_PATH_FINGERPRINT=fixture; return 0; }
+cfip_dp_check() { cfip_dp_capture; }
 for function_name in $(declare -F | awk '{print $3}'); do
     export -f "$function_name"
 done

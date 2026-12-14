@@ -1,0 +1,51 @@
+{
+  "nftables": [
+    {
+      "table": {
+        "family": "inet",
+        "name": "fw4"
+      }
+    },
+    {
+      "chain": {
+        "family": "inet",
+        "hook": "output",
+        "name": "output",
+        "policy": "accept",
+        "prio": -150,
+        "table": "fw4",
+        "type": "route"
+      }
+    },
+    {
+      "rule": {
+        "chain": "output",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "meta": {
+                  "key": "cgroup"
+                }
+              },
+              "op": "==",
+              "right": 65536
+            }
+          },
+          {
+            "mangle": {
+              "key": {
+                "meta": {
+                  "key": "mark"
+                }
+              },
+              "value": 16
+            }
+          }
+        ],
+        "family": "inet",
+        "table": "fw4"
+      }
+    }
+  ]
+}

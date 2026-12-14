@@ -22,13 +22,14 @@ function row(root,label){const found=find(root,node=>node.tag==='tr'&&node.child
   assert.match(result._loadError.message,/Unable to load status:/);
  }
  const status={running:false,env:{}};
- for(const [probeGuard,expected] of [['off','Proxy bypass is disabled'],['standard','Route checks passed'],['exempt','Route checks passed'],['openclash','OpenClash bypass ready'],['blocked','Proxy bypass unavailable']]){
+ for(const [probeGuard,expected] of [['off','Proxy bypass is disabled'],['standard','Route checks passed'],['exempt','Route checks passed'],['mark','Route checks passed'],['openclash','OpenClash bypass ready'],['blocked','Proxy bypass unavailable']]){
   const data={...status,probeGuard};
   assert.ok(row(makeView(data).render(data),'Measurement path').includes(expected),`legacy ${probeGuard} label`);
  }
  for(const [measurementPath,expected] of [
   [{mode:'native',proven:true,reason:'direct_egress'},'Direct conditions passed'],
   [{mode:'identity',proven:true,reason:'identity_exempt',identity:{uid:0,gid:65534}},/Process identity exemption matched.*Socket group exemption 0:65534/],
+  [{mode:'mark',proven:true,reason:'socket_mark_exempt',socketMark:{value:354,mask:4294967295}},'Traffic mark exemption matched'],
   [{mode:'unsupported',proven:false,reason:'socket_mark_not_enforceable'},'No trustworthy direct path yet'],
   [{mode:'disabled',proven:false,reason:'bypass_disabled'},'Proxy bypass is disabled'],
   [{mode:'native',proven:false,reason:'candidate_scope_pending'},'Checking measurement path'],
@@ -42,7 +43,7 @@ function row(root,label){const found=find(root,node=>node.tag==='tr'&&node.child
  }
  assert.match(text(makeView(status).render({...status,measurementPath:{mode:'identity',proven:true,identity:{uid:0,gid:65534},families:{ipv4:{state:'direct'},ipv6:{state:'blocked'}}}})),/IPv4: ready · IPv6: unavailable/);
  const unsupported={mode:'unsupported',proven:false,reason:'socket_mark_not_enforceable'};
- assert.match(text(makeView(status).render({...status,measurementPath:unsupported})),/Only a packet-mark exemption was found/);
+ assert.match(text(makeView(status).render({...status,measurementPath:unsupported})),/optional CFI Mark measurement executables are not installed/);
  const healthLabel='Current Hosts & DNS Health';
  const previous={...status,hostsHealth:{dnsState:'verified'}};
  assert.doesNotMatch(text(makeView(previous,'0').render(previous)),/Current Hosts & DNS Health|Open Hosts diagnostics/);

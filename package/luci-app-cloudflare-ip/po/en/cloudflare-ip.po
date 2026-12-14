@@ -3845,3 +3845,123 @@ msgstr "not proven"
 
 msgid "proven then"
 msgstr "proven then"
+
+msgid "Checked candidate scope"
+msgstr "Checked candidate scope"
+
+msgid "Checked configuration basis"
+msgstr "Checked configuration basis"
+
+msgid "Checked path ready; full candidate range pending"
+msgstr "Checked path ready; full candidate range pending"
+
+msgid "Cleanup incomplete: mappings remain"
+msgstr "Cleanup incomplete: mappings remain"
+
+msgid "Current configuration"
+msgstr "Current configuration"
+
+msgid "DNS cleanup"
+msgstr "DNS cleanup"
+
+msgid "Future candidates"
+msgstr "Future candidates"
+
+msgid "Hosts file clear; DNS cleanup unknown"
+msgstr "Hosts file clear; DNS cleanup unknown"
+
+msgid "Hosts file clear; DNS projection remains"
+msgstr "Hosts file clear; DNS projection remains"
+
+msgid "Hosts is disabled and the managed block is empty, but applicable DNS cleanup was not confirmed. The domain list was kept; inspect DNS integration if CFI projection was in use."
+msgstr "Hosts is disabled and the managed block is empty, but applicable DNS cleanup was not confirmed. The domain list was kept; inspect DNS integration if CFI projection was in use."
+
+msgid "Hosts is disabled in UCI and the managed block has no readable mappings, but the operation failed, rolled back, or has an unverified recovery state. Cleanup success is not claimed."
+msgstr "Hosts is disabled in UCI and the managed block has no readable mappings, but the operation failed, rolled back, or has an unverified recovery state. Cleanup success is not claimed."
+
+msgid "Hosts is enabled and its setting was read back, but the mapping operation failed or was rolled back. Review the status above; this is not a successful application confirmation."
+msgstr "Hosts is enabled and its setting was read back, but the mapping operation failed or was rolled back. Review the status above; this is not a successful application confirmation."
+
+msgid "Hosts is enabled and the UCI setting was read back. Mapping application is shown separately above."
+msgstr "Hosts is enabled and the UCI setting was read back. Mapping application is shown separately above."
+
+msgid "Hosts is enabled, but the live mapping state could not be read. Enabled does not mean that mappings were applied; inspect the status before synchronizing."
+msgstr "Hosts is enabled, but the live mapping state could not be read. Enabled does not mean that mappings were applied; inspect the status before synchronizing."
+
+msgid "Hosts mappings disabled. CFI-managed mappings were removed from the Hosts file; the domain list was kept."
+msgstr "Hosts mappings disabled. CFI-managed mappings were removed from the Hosts file; the domain list was kept."
+
+msgid "Hosts was disabled in UCI, but the live managed mapping state is unknown. No cleanup success is claimed; inspect the Hosts file and CFI service access."
+msgstr "Hosts was disabled in UCI, but the live managed mapping state is unknown. No cleanup success is claimed; inspect the Hosts file and CFI service access."
+
+msgid "No recorded candidate scope; destination-sensitive checks remain unconfirmed."
+msgstr "No recorded candidate scope; destination-sensitive checks remain unconfirmed."
+
+msgid "No staged bypass/IP-type change detected; other unsaved edits may still be present"
+msgstr "No staged bypass/IP-type change detected; other unsaved edits may still be present"
+
+msgid "Only the recorded scope and applied configuration were checked; future candidates need confirmation"
+msgstr "Only the recorded scope and applied configuration were checked; future candidates need confirmation"
+
+msgid "Recorded input scope: %s address(es)."
+msgstr "Recorded input scope: %s address(es)."
+
+msgid "Selected best IPs only (%s); this legacy fallback is not the complete measured candidate pool."
+msgstr "Selected best IPs only (%s); this legacy fallback is not the complete measured candidate pool."
+
+msgid "Status contains only the first %s of %s measured input candidates; the remainder was truncated."
+msgstr "Status contains only the first %s of %s measured input candidates; the remainder was truncated."
+
+msgid "The Hosts file has no CFI mappings, but DNS integration or projection cleanup could not be confirmed. This is not reported as a complete DNS cleanup."
+msgstr "The Hosts file has no CFI mappings, but DNS integration or projection cleanup could not be confirmed. This is not reported as a complete DNS cleanup."
+
+msgid "The Hosts file has no CFI mappings, but a CFI DNS drop-in or runtime projection remains. DNS cleanup is not confirmed; inspect the dnsmasq integration before assuming removal completed."
+msgstr "The Hosts file has no CFI mappings, but a CFI DNS drop-in or runtime projection remains. DNS cleanup is not confirmed; inspect the dnsmasq integration before assuming removal completed."
+
+msgid "The Hosts file was cleared, but CFI DNS drop-in/runtime state remains. Hosts file cleanup is visible; DNS cleanup is not complete. Review the status before retrying."
+msgstr "The Hosts file was cleared, but CFI DNS drop-in/runtime state remains. Hosts file cleanup is visible; DNS cleanup is not complete. Review the status before retrying."
+
+msgid "The checked network scope can attempt a direct measurement; the next candidate set is still confirmed before running"
+msgstr "The checked network scope can attempt a direct measurement; the next candidate set is still confirmed before running"
+
+msgid "The disable request finished, but UCI did not confirm that Hosts is disabled. Reload and check the actual setting before retrying."
+msgstr "The disable request finished, but UCI did not confirm that Hosts is disabled. Reload and check the actual setting before retrying."
+
+msgid "The enable request finished, but UCI still reports Hosts disabled or did not confirm the requested value. Check the status before retrying."
+msgstr "The enable request finished, but UCI still reports Hosts disabled or did not confirm the requested value. Check the status before retrying."
+
+msgid "The next run may probe a different candidate set. Recheck after Apply and before relying on whole-run readiness; this record does not prove every future candidate."
+msgstr "The next run may probe a different candidate set. Recheck after Apply and before relying on whole-run readiness; this record does not prove every future candidate."
+
+msgid "The saved Hosts enabled setting could not be read from UCI. Reload the page before changing domain bindings."
+msgstr "The saved Hosts enabled setting could not be read from UCI. Reload the page before changing domain bindings."
+
+msgid "UCI applied basis: bypass_proxy=%s, ip_type=%s. The status check is evidence for this basis only."
+msgstr "UCI applied basis: bypass_proxy=%s, ip_type=%s. The status check is evidence for this basis only."
+
+msgid "Unsaved or unapplied changes are present; the path facts below are not for those drafts"
+msgstr "Unsaved or unapplied changes are present; the path facts below are not for those drafts"
+
+msgid "confirmed or not applicable"
+msgstr "confirmed or not applicable"
+
+msgid "residual state remains"
+msgstr "residual state remains"
+
+msgid "Settings changed while checking. Review pending changes and check again after Apply."
+msgstr "Settings changed while checking. Review pending changes and check again after Apply."
+
+msgid "A packet-mark exemption was found, but the optional CFI Mark measurement executables are not installed. CFI does not claim a direct path."
+msgstr "A packet-mark exemption was found, but the optional CFI Mark measurement executables are not installed. CFI does not claim a direct path."
+
+msgid "A packet-mark exemption was found, but the pinned CFST/HTTPS executables could not both apply and verify that mark. CFI does not claim a direct path."
+msgstr "A packet-mark exemption was found, but the pinned CFST/HTTPS executables could not both apply and verify that mark. CFI does not claim a direct path."
+
+msgid "CFST and HTTPS probes use the verified packet-mark exemption."
+msgstr "CFST and HTTPS probes use the verified packet-mark exemption."
+
+msgid "Socket mark"
+msgstr "Socket mark"
+
+msgid "The pinned CFST and HTTPS measurement executables apply the verified socket mark and match the output exemption."
+msgstr "The pinned CFST and HTTPS measurement executables apply the verified socket mark and match the output exemption."

@@ -395,6 +395,13 @@ remember_history(){
 apply_startup_delay(){ local d="$CFIP_STARTUP_DELAY"; [[ "${CFIP_SKIP_STARTUP_DELAY:-false}" == true ]] && return 0; [[ -z "$d" || "$d" == 0 ]] && return 0; [[ "$d" == random ]] && d=300; [[ "$d" =~ ^[0-9]+$ ]] || return 1; ((d>0)) && sleep $((RANDOM%(d+1))); }
 
 ensure_cfst(){
+    if [[ "${CFIP_DP_MODE:-}" == mark ]]; then
+        local mark_cfst="${CFIP_MARK_CFST_BIN:-$CFIP_LIB_DIR/cfst-mark}" mark_version=""
+        [[ -x "$mark_cfst" ]] || return 1
+        mark_version="$(cfip_cfst_version "$mark_cfst" 2>/dev/null || true)"
+        [[ "$mark_version" == v2.3.5-cfi-mark ]] || return 1
+        return 0
+    fi
     [[ -x "$CFIP_WORK_DIR/cfst/cfst" ]] && return 0
     [[ -x "$CFIP_LEGACY_BIN" ]] || return 1
     local timeout="${CFIP_CFST_INSTALL_TIMEOUT:-120}"
@@ -405,6 +412,9 @@ ensure_cfst(){
 run_cfst() {
     local cfst="$CFIP_WORK_DIR/cfst/cfst" out="$CFIP_RUNTIME_DIR/cfst-$CFIP_RUN_ID.csv" remaining rc=0
     local -a args
+    if [[ "${CFIP_DP_MODE:-}" == mark ]]; then
+        cfst="${CFIP_MARK_CFST_BIN:-$CFIP_LIB_DIR/cfst-mark}"
+    fi
     [[ -x "$cfst" && -s "$CFIP_CANDIDATE_INPUT_FILE" ]] || return 1
     cfip_cfst_invocation_record
     args=(-f "$CFIP_CANDIDATE_INPUT_FILE" -n "$CFIP_SPEEDTEST_THREADS" -t "$CFIP_SPEEDTEST_PING_COUNT" -dn "$CFIP_SPEEDTEST_DN" -dt "$CFIP_SPEEDTEST_DT" -tll "$CFIP_SPEEDTEST_TLL")
@@ -634,11 +644,23 @@ prepare_adaptive_final_selection() {
     cfip_adaptive_patch_final_selection "$CFIP_ADAPTIVE_AUDIT_FILE" "$CFIP_SELECTED_FILE" "$CFIP_DECISION_FILE" false || cfip_log "adaptive final selection patch unavailable"
 }
 
+cfip_write_learning_censor() {
+    local output="$1" reason="$2"
+    jq -cn --arg reason "$reason" '{performed:false,feedbackEligible:false,observationUnavailable:true,censored:true,reason:$reason,candidateOutcome:"unknown",hostOutcome:"unknown",comparison:"unavailable",holdoutFailure:false}' | cfip_atomic_write "$output"
+}
+
 finalize_adaptive_audit() {
-    local applied="${1:-false}" censor="${2:-}" hosts_state="${3:-}" recovery_state="${4:-}"
+    local applied="${1:-false}" censor="${2:-}" hosts_state="${3:-}" recovery_state="${4:-}" audit_applied="${1:-false}"
     [[ "${CFIP_ADAPTIVE_AUDIT_DUE:-false}" == true && -s "${CFIP_ADAPTIVE_AUDIT_FILE:-}" ]] || return 0
+    if [[ -n "$censor" && ( "$censor" == measurement_path_* || "$censor" == probe_evidence_invalid ) ]]; then audit_applied=false; fi
     if [[ -n "$censor" ]]; then
-        jq -c --arg reason "$censor" '. + {auditComplete:false,auditCensored:true,censorReason:$reason,transactionApplied:false,appliedCandidates:[]}' "$CFIP_ADAPTIVE_AUDIT_FILE" >"$CFIP_ADAPTIVE_AUDIT_FILE.censor" && mv "$CFIP_ADAPTIVE_AUDIT_FILE.censor" "$CFIP_ADAPTIVE_AUDIT_FILE" || cfip_log "adaptive audit censor update unavailable"
+        if [[ "$censor" == measurement_path_* || "$censor" == probe_evidence_invalid ]]; then
+            # Path-mutated audits must not retain a complete winner/ranking or
+            # probe metrics that could be mistaken for comparable evidence.
+            jq -c --arg reason "$censor" '{schemaVersion:1,fullAudit:false,auditRun:true,auditComplete:false,auditCensored:true,censorReason:$reason,runId:(.runId//null),at:(.at//null),contextFingerprint:(.contextFingerprint//null),schedulerVersion:(.schedulerVersion//null),featureContractVersion:(.featureContractVersion//null),transactionApplied:false,appliedCandidates:[]}' "$CFIP_ADAPTIVE_AUDIT_FILE" >"$CFIP_ADAPTIVE_AUDIT_FILE.censor" && mv "$CFIP_ADAPTIVE_AUDIT_FILE.censor" "$CFIP_ADAPTIVE_AUDIT_FILE" || cfip_log "adaptive audit censor update unavailable"
+        else
+            jq -c --arg reason "$censor" '. + {auditComplete:false,auditCensored:true,censorReason:$reason,transactionApplied:false,appliedCandidates:[]}' "$CFIP_ADAPTIVE_AUDIT_FILE" >"$CFIP_ADAPTIVE_AUDIT_FILE.censor" && mv "$CFIP_ADAPTIVE_AUDIT_FILE.censor" "$CFIP_ADAPTIVE_AUDIT_FILE" || cfip_log "adaptive audit censor update unavailable"
+        fi
     fi
     if [[ -n "$hosts_state" ]]; then
         jq -c --arg hostsState "$hosts_state" --arg recovery "$recovery_state" \
@@ -647,7 +669,11 @@ finalize_adaptive_audit() {
             && mv "$CFIP_ADAPTIVE_AUDIT_FILE.hosts" "$CFIP_ADAPTIVE_AUDIT_FILE" \
             || cfip_log "adaptive Hosts state annotation unavailable"
     fi
-    cfip_adaptive_patch_final_selection "$CFIP_ADAPTIVE_AUDIT_FILE" "$CFIP_SELECTED_FILE" "$CFIP_DECISION_FILE" "$applied" || { cfip_log "adaptive final selection patch unavailable"; return 0; }
+    if jq -e '.auditCensored==true and (.censorReason|type)=="string" and (.censorReason|startswith("measurement_path_"))' "$CFIP_ADAPTIVE_AUDIT_FILE" >/dev/null 2>&1; then
+        cfip_adaptive_record_audit "$CFIP_ADAPTIVE_AUDIT_FILE" || cfip_log "censored adaptive audit retained for diagnosis; qualification update skipped"
+        return 0
+    fi
+    cfip_adaptive_patch_final_selection "$CFIP_ADAPTIVE_AUDIT_FILE" "$CFIP_SELECTED_FILE" "$CFIP_DECISION_FILE" "$audit_applied" || { cfip_log "adaptive final selection patch unavailable"; return 0; }
     cfip_adaptive_record_audit "$CFIP_ADAPTIVE_AUDIT_FILE" || cfip_log "adaptive audit qualification update deferred"
 }
 
@@ -664,7 +690,10 @@ acknowledge_run_start() {
 
 cfip_check_probe_guard() {
     local mode="${1:-}" rc=0
-    if [[ -n "$mode" ]]; then
+    if [[ -n "$mode" && -z "${CFIP_MEASUREMENT_PATH_FINGERPRINT:-}" ]]; then
+        # Backward-compatible startup callers may compare the mode returned by
+        # their own guard. Once a capture/fingerprint exists, even an explicit
+        # legacy mode argument must not bypass the live re-check.
         [[ "$mode" != blocked && "$mode" == "$CFIP_PROBE_GUARD" ]] || rc=1
     else
         cfip_dp_check || rc=$?
@@ -717,14 +746,14 @@ run_v2() {
     [[ -n "${CFIP_PROBE_GUARD:-}" ]] || CFIP_PROBE_GUARD=blocked
     cfip_check_probe_guard "$CFIP_PROBE_GUARD" || return 1
     cfip_log "measurement direct path: ${CFIP_DP_MODE}${CFIP_DP_REASON:+ (${CFIP_DP_REASON})}"
-    # Delayed network feedback is itself a measurement. With bypass on, do not
-    # consume it until a direct path is proven; otherwise a proxied request
-    # could be recorded as a normal sample.
-    if [[ "${CFIP_BYPASS_PROXY:-1}" != 0 && "${CFIP_DP_PROVEN:-false}" != true ]]; then
-        cfip_log "pending Rill feedback processing deferred: measurement path not proven yet"
+    # Each due pending item resolves and re-checks its own target scope before
+    # any refresh request. Startup proof alone cannot authorize other IPs.
+    if [[ "${CFIP_BYPASS_PROXY:-1}" != 0 ]]; then
+        export CFIP_RILL_REQUIRE_DP=true
     else
-        cfip_rill_process_pending_feedback || cfip_log "pending Rill feedback processing deferred"
+        export CFIP_RILL_REQUIRE_DP=false
     fi
+    cfip_rill_process_pending_feedback || cfip_log "pending Rill feedback processing deferred"
     CFIP_PHASE=preflight; CFIP_LAST_RESULT=running
     if [[ "$reuse_allowed" == true ]] && cfip_reuse_try_current; then
         cfip_check_probe_guard || return 1
@@ -964,7 +993,9 @@ run_v2() {
     holdout_json="$CFIP_RUNTIME_DIR/run-$CFIP_RUN_ID/holdout.json"
     if [[ "$(jq -r '.effectiveMode // empty' "$CFIP_DECISION_FILE" 2>/dev/null)" == assisted ]]; then
         if ! cfip_rill_holdout "$CFIP_DECISION_FILE" "$CFIP_NATIVE_FILE" "$CFIP_OUTCOME_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" "$holdout_json"; then
-            jq -cn '{performed:false,reason:"not_due_or_unavailable",feedbackEligible:false}' | cfip_atomic_write "$holdout_json"
+            if [[ ! -s "$holdout_json" ]]; then
+                jq -cn '{performed:false,reason:"not_due_or_unavailable",feedbackEligible:false}' | cfip_atomic_write "$holdout_json"
+            fi
         fi
     else
         jq -cn '{performed:false,reason:"effective_mode_not_assisted",feedbackEligible:false}' | cfip_atomic_write "$holdout_json"
@@ -986,7 +1017,12 @@ run_v2() {
     fi
     if [[ "$CFIP_RILL_ENABLED" == true ]]; then
         cfip_rill_record_evidence "$CFIP_DECISION_FILE" "$feedback_file" "$(cat "$holdout_json" 2>/dev/null || printf '{}')" || cfip_log "Rill evidence store update deferred"
-        cfip_rill_queue_feedback "$CFIP_DECISION_FILE" "$feedback_file" "$CFIP_TARGET_DOMAINS" || cfip_log "Rill delayed feedback queue unavailable"
+        if ! jq -e '.censored==true or .feedbackEligible==false' "$feedback_file" >/dev/null 2>&1; then
+            cfip_rill_queue_feedback "$CFIP_DECISION_FILE" "$feedback_file" "$CFIP_TARGET_DOMAINS" || cfip_log "Rill delayed feedback queue unavailable"
+        fi
+        if jq -e '.censored==true and (.reason|startswith("measurement_path_"))' "$holdout_json" >/dev/null 2>&1; then
+            finalize_adaptive_audit false "$(jq -r '.reason' "$holdout_json")" "$hosts_apply_state" "$recovery_state"
+        fi
     fi
     # Candidate observations are valid independently of Hosts file application.
     # Adaptive's transactionApplied/appliedCandidates record acceptance of the

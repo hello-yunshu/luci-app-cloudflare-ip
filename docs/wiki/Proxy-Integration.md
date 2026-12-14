@@ -343,7 +343,7 @@ CFI 3.1.0 把原来主要面向 OpenClash 的“绕过代理”升级为通用�
 | --- | --- | --- |
 | Native | 本机 OUTPUT 规则不拦截候选地址的测量流量，使用普通套接字 | 已实现 |
 | Identity | 规则要求某个 UID/GID 豁免，测量子进程切换到该身份后执行 | 已实现，身份来自实际规则并二次校验 |
-| Mark | 规则只按 socket mark / packet mark 放行 | 只检测并报告，不宣称已建立直连 |
+| Mark | 规则只按 socket mark / packet mark 放行 | 可选 `cloudflare-ip-mark-exec` 执行器；仅在规则值、完整防火墙路径、候选路由和两个客户端预检均通过时启用，否则 unsupported |
 | Combined | 需要同时满足多个豁免条件 | 仅保留状态，不自动组合 |
 | Unsupported | 无法建立可信直连路径 | 停止发布新结果并说明原因 |
 | Disabled | 用户关闭“绕过代理” | 使用普通套接字，仍验证 HTTPS 目标 |
@@ -387,7 +387,7 @@ CFI 3.1.0 把原来主要面向 OpenClash 的“绕过代理”升级为通用�
 - `curl remote_ip` 与候选一致、`ip route get` 正常，都只是证据之一，不能单独证明端到端直连。
 - TUN、VPN、多 WAN、复杂策略路由可能无法可靠确认；此时应报告 `Unsupported`，而不是把网络异常当成 Cloudflare IP 质量下降。
 - CFI 不停止代理、不移除或改写第三方防火墙规则、不添加需要持久化的临时规则，也不改变其他设备的流量路径。
-- 只检测到 packet mark 时不会写成“已绕过代理”：CFST 等静态程序无法由父进程代为设置套接字标记，伪造证据没有意义。
+- 只检测到 packet mark 时不会写成“已绕过代理”。标准 CFST/curl 不能由父进程代设套接字标记；只有安装固定源码构建的可选 CFI Mark 执行包，并通过实际 `SO_MARK` 预检、完整规则复核和同 Mark 候选路由检查后才进入 `mode=mark`。缺少执行包、权限不足、掩码/策略无法解释或 BusyBox 无法给出可靠的 fwmark 路由证据时，均停止发布。该包不修改第三方规则，也不代表所有代理品牌、PPPoE、多 WAN 或 conntrack-mark 场景已兼容。
 
 ### 10.5 已验证与未验证范围
 
@@ -430,4 +430,4 @@ CFI 3.1.0 把原来主要面向 OpenClash 的“绕过代理”升级为通用�
 - 某个候选被豁免不代表整个候选池安全。只有覆盖本次候选范围的豁免才被接受；否则停止发布，保留上一份可信结果。
 - 绕过代理开启时，权威阶段必须得到 `proven=true` 才会进入 CFST、排名、学习或 Hosts 发布。防火墙不可读、规则无法判断或候选范围未定都会停止这次运行。
 - 普通 PPPoE WAN（`pppoe-wan` / `pppN`）按正常出口处理；只有 TUN、WireGuard、Tailscale 等明确隧道设备才被视为不可用出口。
-- **Mark-only 未交付**：仅有 `meta mark` 豁免时，CFI 仍报告 `socket_mark_not_enforceable` 并停止，不会把“检测到豁免”当成兼容完成。SO_MARK 需要能设置套接字标记的辅助进程，而 CFST 是静态 Go 二进制、curl 没有该选项；通过 nft cgroup/Mark 注入又会改动用户防火墙，本阶段未取得可复核的隔离环境证据。需要该能力的用户应优先使用带 UID/GID 豁免的代理模式。
+- **Mark-only 执行已增加可选实现**：CFST v2.3.5 的最小 `SO_MARK` 补丁与受限 HTTPS 适配器已在隔离 Linux netns 和 OpenWrt 24.10.8/musl 完成 TCP/HTTP/IPv4/IPv6、nft 计数器、错误 Mark 和权限不足验证。产品仅在安装 `cloudflare-ip-mark-exec` 且完整路径可证明时使用；未安装或无法可靠查询 fwmark 策略路由时仍报告 `socket_mark_not_enforceable` / `mark_execution_not_proven` / `route_evidence_uncertain`。真实 OpenClash、PassWall、PassWall2、HomeProxy 的具体模式、下载测速、复杂 WAN 与包生命周期以第三阶段验证报告为准，不能由原型结果推定。

@@ -12,7 +12,8 @@ ensure_cfst(){ :; }; cfip_prepare_candidate_pool(){ printf '%s\n' '[{"ip":"1.1.1
 cfip_hosts_publish_final(){ touch "$TMP/committed"; }
 cfip_rill_qualified(){ return 0; }; cfip_rill_assisted_ready(){ return 0; }; cfip_rill_rank_shadow(){ printf '%s\n' '{"success":true,"selectedActionId":"2.2.2.2","decisionId":"test","generation":1,"candidates":[{"ip":"2.2.2.2","family":"ipv4","rillRank":1},{"ip":"1.1.1.1","family":"ipv4","rillRank":2}]}' >"$2"; }; select_assisted_candidates(){ printf '%s\n' '[{"ip":"2.2.2.2","family":"ipv4"}]' >"$CFIP_SELECTED_FILE"; }; run_cfst(){ printf '%s\n' '[{"ip":"1.1.1.1","family":"ipv4"},{"ip":"2.2.2.2","family":"ipv4"}]' >"$CFIP_CANDIDATES_FILE"; }; cfip_post_apply_probe(){ jq -cn '{validated:true,candidateOutcome:"success",hostOutcome:"success",censored:false,observedIp:"2.2.2.2",decisionActionId:"2.2.2.2",reward:0.8,probes:[{success:true,totalMs:40,ttfbMs:20}]}' >"$4"; }
 cfip_rill_holdout(){ test -e "$TMP/committed"; touch "$TMP/holdout-called"; jq -cn '{performed:false,reason:"test-noop",feedbackEligible:false}' >"$6"; }
-cfip_dp_capture() { CFIP_MEASUREMENT_PATH_MODE=native; CFIP_PROBE_GUARD=standard; CFIP_DP_MODE=native; CFIP_DP_REASON=direct_egress; CFIP_DP_PROVEN=true; CFIP_DP_FINGERPRINT=fixture; return 0; }
+cfip_dp_capture() { CFIP_MEASUREMENT_PATH_MODE=native; CFIP_PROBE_GUARD=standard; CFIP_DP_MODE=native; CFIP_DP_REASON=direct_egress; CFIP_DP_PROVEN=true; CFIP_DP_FINGERPRINT=fixture; CFIP_MEASUREMENT_PATH_FINGERPRINT=fixture; return 0; }
+cfip_dp_check() { cfip_dp_capture; }
 CFIP_SKIP_STARTUP_DELAY=true; run_v2 >/dev/null
 test -e "$TMP/committed"; test -e "$TMP/holdout-called"; test -s "$CFIP_RUNTIME_DIR"/run-*/holdout.json
 echo 'Production Holdout invocation occurs after the validated result is published and cannot roll back published state'

@@ -1,0 +1,6 @@
+table inet fw4 {
+	chain output {
+		type route hook output priority mangle; policy accept;
+		meta cgroup 0x00010000 meta mark set 0x10
+	}
+}

@@ -116,10 +116,17 @@ cfip_probe_one() {
     # with the address pinned by --resolve. An environment proxy would silently
     # turn that into "reachable through something else", so the common HTTP(S)
     # proxy variables are dropped for this command only.
-    local helper="${CFIP_PROBE_EXEC:-$(dirname "${BASH_SOURCE[0]}")/probe-exec}"
-    raw="$("$helper" curl -q -sS "$proto" --noproxy '*' --connect-timeout "$timeout_s" --max-time "$timeout_s" \
-        --resolve "${domain}:443:${resolve_ip}" "https://${domain}/" -o /dev/null \
-        -w '%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip}' 2>/dev/null)" || rc=$?
+    local helper="${CFIP_PROBE_EXEC:-$(dirname "${BASH_SOURCE[0]}")/probe-exec}" curl_bin=curl
+    if [[ "${CFIP_DP_MODE:-}" == mark ]]; then
+        curl_bin="${CFIP_MARK_CURL_BIN:-$(dirname "${BASH_SOURCE[0]}")/cfip-mark-curl}"
+    fi
+    if [[ ! -x "$curl_bin" ]]; then
+        rc=125
+    else
+        raw="$("$helper" "$curl_bin" -q -sS "$proto" --noproxy '*' --connect-timeout "$timeout_s" --max-time "$timeout_s" \
+            --resolve "${domain}:443:${resolve_ip}" "https://${domain}/" -o /dev/null \
+            -w '%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip}' 2>/dev/null)" || rc=$?
+    fi
     local code=0 connect=0 tls=0 ttfb=0 total=0 remote_ip='' success=false err=none
     local path_evidence=unavailable path_blocked=false expected_ip="$ip" normalized_remote normalized_expected
     if [[ -n "$raw" ]]; then IFS=',' read -r code connect tls ttfb total remote_ip <<<"$raw"; fi

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+# The fake Runtime contains no secrets, but the product correctly rejects
+# group/other-writable executable overrides under a permissive caller umask.
+umask 077
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"
 trap 'rc=$?; if ((rc != 0)); then cat "$TMP/log" 2>/dev/null || true; fi; rm -rf "$TMP"; exit "$rc"' EXIT
@@ -30,7 +33,8 @@ cfip_rill_probe_priority() { cp "$1" "$2"; }; cfip_probe_candidates_batched() { 
 cfip_rill_update_history() { :; }; cfip_reuse_try_current() { return 1; }; cfip_reuse_write_event() { :; }; cfip_publish_result() { :; }; write_status() { :; }; remember_history() { :; }
 cfip_txn_prepare() { CFIP_TXN_DIR="$TMP/txn"; mkdir -p "$CFIP_TXN_DIR"; CFIP_TXN_MODE="$1"; CFIP_TXN_COMMITTED=false; }; cfip_txn_apply() { :; }; cfip_txn_commit() { CFIP_TXN_COMMITTED=true; CFIP_TXN_STATE=COMMITTED; CFIP_TXN_DIR=""; }; cfip_txn_rollback() { :; }
 cfip_post_apply_probe() { local selected="$1" ip; ip="$(jq -r '.[0].ip' "$selected")"; jq -cn --arg ip "$ip" '{schemaVersion:2,validated:true,candidateOutcome:"success",hostOutcome:"success",censored:false,observedIp:$ip,decisionActionId:$ip,reward:0.8,probes:[{ip:$ip,success:true,totalMs:40,ttfbMs:20}]}' >"$4"; }
-cfip_dp_capture() { CFIP_MEASUREMENT_PATH_MODE=native; CFIP_PROBE_GUARD=standard; CFIP_DP_MODE=native; CFIP_DP_REASON=direct_egress; CFIP_DP_PROVEN=true; CFIP_DP_FINGERPRINT=fixture; return 0; }
+cfip_dp_capture() { CFIP_MEASUREMENT_PATH_MODE=native; CFIP_PROBE_GUARD=standard; CFIP_DP_MODE=native; CFIP_DP_REASON=direct_egress; CFIP_DP_PROVEN=true; CFIP_DP_FINGERPRINT=fixture; CFIP_MEASUREMENT_PATH_FINGERPRINT=fixture; return 0; }
+cfip_dp_check() { CFIP_DP_PROVEN=true; CFIP_DP_MODE=native; CFIP_PROBE_GUARD=standard; CFIP_MEASUREMENT_PATH_FINGERPRINT=fixture; return 0; }
 run_one() { run_v2 >/dev/null; ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1; }; due_all_pending() { [[ -s "$CFIP_RILL_PENDING_FILE" ]] || return 0; jq 'map(.dueAt=0)' "$CFIP_RILL_PENDING_FILE" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"; }
 
 first_run="$(run_one)"; decision="$first_run/decision.json"

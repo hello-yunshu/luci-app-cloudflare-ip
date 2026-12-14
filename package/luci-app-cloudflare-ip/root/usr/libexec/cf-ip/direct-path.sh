@@ -12,18 +12,24 @@
 #   native       no local OUTPUT rule can intercept the measurement traffic
 #   identity     an existing socket-group/socket-user exemption is reachable by
 #                changing only the probe child's ids
+#   mark         an existing packet-mark exemption is reachable by the optional
+#                CFI measurement executables with the verified SO_MARK value
 #   unsupported  no trustworthy direct path (reported, never faked)
 #   disabled     the operator turned proxy bypass off
 #
-# Mark/combined mechanisms are detected and reported, but never claimed as
-# usable: a shell wrapper cannot set SO_MARK on another program's sockets and
-# CFST is a static Go binary. See docs/wiki/Proxy-Integration.md.
+# Mark detection alone is not execution proof. The resolver enumerates only
+# literal equality/mask values it can evaluate, walks the complete firewall
+# path for that mark, queries routes with the same mark, and preflights the
+# actual executor. Missing or unprivileged executables stay unsupported.
+# See docs/wiki/Proxy-Integration.md.
 
 CFIP_DP_MODE=""
 CFIP_DP_REASON=""
 CFIP_DP_PROVEN=false
 CFIP_DP_UID=""
 CFIP_DP_GID=""
+CFIP_DP_MARK=""
+CFIP_DP_MASK=""
 CFIP_DP_FAMILIES_JSON="{}"
 CFIP_DP_MARK_DETECTED=false
 CFIP_DP_FINGERPRINT=""
@@ -77,17 +83,33 @@ def isnum: type=="number";
 # Every numeric check below is expressed with explode/all instead.
 def digits: (explode) as $c | ($c|length)>0 and all($c[]; .>=48 and .<=57);
 def metal: (.meta? | type)=="object";
+# true/false are definite answers; null means the right-hand expression is not
+# completely modelled. In particular, never turn a mixed/unknown set into an
+# empty set and conclude that a port condition cannot match.
 def port_has_443:
-    if isnum then .==443
-    elif type=="string" then (.=="443" or .=="https")
-    elif (type=="object") and ((.set?|type)=="array") then any(.set[]; port_has_443)
-    elif (type=="object") and ((.range?|type)=="array") then (.range[0]<=443 and 443<=.range[1])
-    else true end;
+    if isnum then (.==443)
+    elif type=="string" then
+        if (.=="443" or .=="https") then true
+        elif (.=="80" or .=="http") then false
+        elif digits then (tonumber==443)
+        else null end
+    elif (type=="object") and ((.set?|type)=="array") then
+        reduce .set[] as $p ({known:true, hit:false};
+            ($p|port_has_443) as $v
+            | if $v==null then .known=false elif $v then .hit=true else . end)
+        | if .known then .hit else null end
+    elif (type=="object") and ((.range?|type)=="array") and (.range|length)==2
+          and (.range[0]|isnum) and (.range[1]|isnum) then
+        (.range[0]<=443 and 443<=.range[1])
+    else null end;
 def numset:
     if isnum then [.]
     elif type=="string" then (if digits then [tonumber] else [] end)
-    elif (type=="object") and ((.set?|type)=="array") then [.set[]|select(isnum)]
+    elif (type=="object") and ((.set?|type)=="array") and (.set|length)>0
+         and all(.set[]; isnum or (type=="string" and digits)) then
+        [.set[] | if isnum then . else tonumber end]
     else [] end;
+def equality_op: (.=="==" or .=="!=");
 def v4num:
     (split(".")) as $p
     | if ($p|length)==4 and all($p[]; digits)
@@ -133,40 +155,66 @@ def cand_in_group($c; $g):
 
 def rule_scan($cands; $known):
     reduce (.expr // [])[] as $e (
-        {fam:"", appl:"yes", conds:[], unknown:false, verdict:"none", daddr_groups:[]};
+        {fam:"", appl:"yes", conds:[], marks:[], unknown:false, verdict:"none", daddr_groups:[]};
         if ($e|has("match")) then
             ($e.match) as $m | ($m.left // {}) as $l | ($m.right) as $rt
             | if ($l|metal) then
                   ($l.meta.key) as $k
-                  | if ($k=="skgid" or $k=="skuid") then
-                        .conds += [{k:(if $k=="skgid" then "g" else "u" end), op:$m.op, v:$rt}]
-                    elif ($k=="mark") then
-                        .conds += [{k:"m", op:$m.op, v:$rt, mask:null}]
+                  | if (($k=="skgid" or $k=="skuid" or $k=="mark") and ($m.op|equality_op)) then
+                        .conds += [{k:(if $k=="skgid" then "g" elif $k=="skuid" then "u" else "m" end), op:$m.op, v:$rt, mask:null}]
+                        | if $k=="mark" and $m.op=="==" and ($rt|isnum) then .marks += [{value:$rt,mask:4294967295}] else . end
+                    elif ($k=="skgid" or $k=="skuid" or $k=="mark") then .unknown=true
                     elif ($k=="l4proto") then
-                        (if ($rt=="tcp" and $m.op=="==") or ($rt!="tcp" and $m.op=="!=") then . else .appl="no" end)
+                        if (($m.op|equality_op)|not) or (($rt|type)!="string") then .unknown=true
+                        elif ($rt=="tcp" and $m.op=="==") or ($rt!="tcp" and $m.op=="!=") then .
+                        elif ($rt=="tcp" and $m.op=="!=") or ($rt!="tcp" and $m.op=="==") then .appl="no"
+                        else .unknown=true end
                     elif ($k=="nfproto") then
-                        if (($rt|tostring)=="ipv4" or ($rt|tostring)=="2") then
-                            (if $m.op=="==" then .fam="4" elif $m.op=="!=" then .fam="6" else . end)
+                        if (($m.op|equality_op)|not) then .unknown=true
+                        elif (($rt|tostring)=="ipv4" or ($rt|tostring)=="2") then
+                            (if $m.op=="==" then .fam="4" else .fam="6" end)
                         elif (($rt|tostring)=="ipv6" or ($rt|tostring)=="10") then
-                            (if $m.op=="==" then .fam="6" elif $m.op=="!=" then .fam="4" else . end)
+                            (if $m.op=="==" then .fam="6" else .fam="4" end)
                         else .unknown=true end
                     else .unknown=true end
+              elif (($l.ct?|type)=="object" and $l.ct.key?=="state") then
+                    # fw4's "Prevent NAT leakage" rule drops only INVALID
+                    # packets. CFI opens fresh measurement connections, so an
+                    # exact invalid-only match cannot select them. Negation,
+                    # sets and mixed states stay unknown.
+                    if (($m.op=="==" or $m.op=="in") and $rt=="invalid") then .appl="no"
+                    else .unknown=true end
               elif ((($l["&"]?|type)=="array") and ($l["&"][0].meta.key?=="mark") and (($l["&"][1]|isnum))) then
-                  .conds += [{k:"m", op:$m.op, v:$rt, mask:$l["&"][1]}]
+                  if ($m.op|equality_op) then
+                      .conds += [{k:"m", op:$m.op, v:$rt, mask:$l["&"][1]}]
+                      | if $m.op=="==" and ($rt|isnum) then .marks += [{value:$rt,mask:$l["&"][1]}] else . end
+                  else .unknown=true end
               elif (($l.payload?|type)=="object") then
                   ($l.payload) as $p
-                  | if ($p.protocol=="udp" or $p.protocol=="sctp" or $p.protocol=="dccp") then .appl="no"
+                  | if (($m.op|equality_op)|not) then .unknown=true
+                    elif ($p.protocol=="udp" or $p.protocol=="sctp" or $p.protocol=="dccp") then
+                        # `!= udp` may still select TCP. Only equality to a
+                        # non-measured protocol definitely excludes this run.
+                        if $m.op=="==" then .appl="no" else .unknown=true end
                     elif ($p.protocol=="ip" and $p.field=="daddr") then
                         .fam="4"
                         | (($rt|specs)) as $s
                         | if ($s|length)>0 then
                             .daddr_groups += [{specs:$s, neg:($m.op=="!=")}]
                          else .unknown=true end
-                    elif ($p.protocol=="ip6") then .fam="6" | .unknown=true
-                    elif ($p.field=="dport" and $p.protocol=="tcp") then
-                        (if ($rt|port_has_443) then . else .appl="no" end)
-                    elif ($p.field=="dport") then (if ($rt|port_has_443) then . else .appl="no" end)
-                    elif ($p.field=="sport") then .
+                    elif ($p.protocol=="ip6" and $p.field=="daddr") then .fam="6" | .unknown=true
+                    elif ($p.field=="sport") then
+                        # The probe's ephemeral source port is not pinned or
+                        # evidenced, so neither equality nor inequality can
+                        # safely exclude a source-port condition.
+                        .unknown=true
+                    elif ($p.field=="dport") then
+                        (($rt|port_has_443)) as $hit
+                        | if $hit==null then .unknown=true
+                          elif $m.op=="==" and $hit then .
+                          elif $m.op=="==" then .appl="no"
+                          elif $hit then .appl="no"
+                          else . end
                     else .unknown=true end
               else .unknown=true end
         elif ($e|has("return")) then (if .verdict=="none" then .verdict="ret" else . end)
@@ -189,8 +237,17 @@ def rule_scan($cands; $known):
               elif all($vm[]; has("accept")) then .
               else .verdict="bad" end
         elif ($e|has("meta")) then
-            (if (($e.meta.key?=="mark") and (($e.meta.value?|isnum))) then .verdict=("mark:"+(($e.meta.value)|tostring)) else . end)
-        else . end)
+            if (($e.meta.key?=="mark") and (($e.meta.value?|isnum))) then .verdict=("mark:"+(($e.meta.value)|tostring))
+            elif ($e.meta.key?=="mark") then .verdict="bad"
+            else .unknown=true end
+        elif ($e|has("mangle")) then
+            # Any mangle we cannot prove irrelevant may change socket/packet
+            # mark, conntrack state, routing or NAT. Never ignore it.
+            if (($e.mangle.key?.meta.key?=="mark") and (($e.mangle.value?|isnum))) then
+                .verdict=("mark:"+(($e.mangle.value)|tostring))
+            else .verdict="bad" end
+        elif (($e|has("counter")) or ($e|has("log"))) then .
+        else .verdict="bad" end)
     | (.daddr_groups) as $grps
     | (if (.appl=="yes") and (($grps|length)>0) then
           (if ($known|not) then "deferred"
@@ -207,7 +264,8 @@ def rule_scan($cands; $known):
        else .appl end) as $appl
     | ( (.conds | map(cond_token(.))) + (if .unknown then ["?"] else [] end) ) as $tokens
     | ($tokens|map(select(.!=""))|join(",")) as $j
-    | [.fam, $appl, (if $j=="" then "-" else $j end), .verdict];
+    | ([.marks[] | (.mask|tostring) + "/" + (.value|tostring)] | unique | join(",")) as $marks
+    | [.fam, $appl, (if $j=="" then "-" else $j end), .verdict, $marks];
 
     [ .nftables[]? | objects ] as $all
     | [ $all[] | select(has("chain")) | .chain ] as $chains
@@ -218,7 +276,7 @@ def rule_scan($cands; $known):
             | (.family//"") as $f
             | (rule_scan($cands; $known)) as $s
             | ["R", (if $f=="ip" then "4" elif $f=="ip6" then "6" else $s[0] end),
-                    $f, (.table//""), (.chain//""), $s[1], $s[2], $s[3]] ] )
+                    $f, (.table//""), (.chain//""), $s[1], $s[2], $s[3], $s[4]] ] )
     | .[] | @tsv
 JQ
 }
@@ -241,26 +299,31 @@ function band(a, b,   r,p) {
     }
     return r
 }
-function eval_cond(tok,   a,n,k,i,xi,xs,vals,found,mask,want,got) {
+function eval_cond(tok,   a,n,k,op,val,i,xs,vals,found,mask,want,got) {
     n=split(tok,a,":")
     if (n<3) return -1
     k=a[1]
+    # Current tokens are k:op:value with op "=" or "!=". Accept the
+    # historical k::value spelling for hand-written fixtures too.
+    op=(a[2]=="!=" ? "!=" : "=")
+    val=a[n]
     if (k=="g" || k=="u") {
-        split(a[3],xs,"|"); found=0
+        split(val,xs,"|"); found=0
         for (i=1;i<=length(xs);i++) if (xs[i] ~ /^[0-9]+$/) {
             if (k=="g") { if (xs[i]+0==SGID) found=1 } else { if (xs[i]+0==SUID) found=1 }
         }
-        return (a[2]=="=" ? found : (found?0:1))
+        return (op=="=" ? found : (found?0:1))
     }
     if (k=="m") {
-        split(a[3],xs,"|"); found=0
+        split(val,xs,"|"); found=0
         for (i=1;i<=length(xs);i++) if (xs[i] ~ /^[0-9]+$/ && xs[i]+0==M) found=1
-        return (a[2]=="=" ? found : (found?0:1))
+        return (op=="=" ? found : (found?0:1))
     }
     if (k=="mm") {
-        split(a[3],vals,"/")
+        split(val,vals,"/")
+        if (length(vals)<2) return -1
         mask=vals[1]+0; want=vals[2]+0; got=band(M,mask)
-        return (a[2]=="=" ? (got==want) : (got!=want))
+        return (op=="=" ? (got==want) : (got!=want))
     }
     return -1
 }
@@ -330,7 +393,9 @@ function walk(key, depth,   i,rid,ap,v,tgt,res,tkey,parts) {
         if (v=="drop") return "blocked"
         if (v=="int") return "intercept"
         if (v=="bad") return "uncertain"
-        if (v ~ /^mark:/) { M=substr(v,6)+0; continue }
+        # Mark writes are deliberately not modelled as a numeric state change:
+        # their effect depends on later matches, conntrack and policy routing.
+        if (v ~ /^mark:/) return "uncertain"
         if (v ~ /^(jump|goto):/) {
             tgt=v; sub(/^[^:]*:/,"",tgt)
             split(key,parts,SUBSEP)
@@ -376,13 +441,14 @@ AWK
 
 # $1 compiled ruleset, $2 uid, $3 gid, $4 family (4|6)
 cfip_dp_walk() {
-    local compiled="$1" uid="$2" gid="$3" family="$4"
-    printf '%s\n' "$compiled" | awk -v SUID="$uid" -v SGID="$gid" -v FAM="$family" -v M=0 \
+    local compiled="$1" uid="$2" gid="$3" family="$4" mark="${5:-0}"
+    printf '%s\n' "$compiled" | awk -v SUID="$uid" -v SGID="$gid" -v FAM="$family" -v M="$mark" \
         "$(cfip_dp_walk_program)"
 }
 
 # True when an exemption that decides this family depends on a packet/socket
-# mark: the mechanism CFI cannot set on a third-party client.
+# mark. This is detection only; cfip_dp_mark_candidates plus a full re-walk and
+# executor preflight are required before Mark mode can be claimed.
 cfip_dp_mark_bypass_detected() {
     local compiled="$1" family="$2"
     printf '%s\n' "$compiled" | awk -F'\t' -v FAM="$family" '
@@ -399,16 +465,18 @@ cfip_dp_mark_bypass_detected() {
         END { exit(found ? 0 : 1) }'
 }
 
+# Normalise only output formatting and kernel-supplied identity/cache noise.
+# dev/via/table/src/mark remain part of the route evidence.
+cfip_dp_route_normalize() {
+    sed -E 's/[[:space:]]+/ /g; s/ uid [0-9]+//g; s/ cache.*$//; s/^ //; s/ $//'
+}
+
 # 0 = plain route, 1 = tunnel-like egress, 2 = no usable route.
-#
-# A PPPoE WAN link is a normal egress: OpenWrt names it `pppoe-wan` (or
-# `ppp<id>` on older setups), so a bare name must not make it look like a VPN.
-# Actual VPN/tunnel devices keep their distinctive names (tun/wg/tailscale/...).
+# This fixed-address query is used only for the preliminary, unscoped startup
+# pass. Once candidates are known, cfip_dp_route_family checks every address.
 cfip_dp_route_state() {
-    local family="$1" address="$2" route dev src sources
+    local family="$1" address="$2" route dev sources
     route="$(ip "-$family" route get "$address" 2>/dev/null)" || {
-        # netifd installs source-specific IPv6 defaults; a lookup without a
-        # source can fail although a local socket would pick a WAN address.
         [[ "$family" == 6 ]] || return 2
         sources="$(ip -6 -o addr show scope global 2>/dev/null |
             awk '$4 ~ /^[23]/ && !/ tentative | deprecated / {split($4,a,"/"); print a[1]}')" || return 2
@@ -425,37 +493,181 @@ cfip_dp_route_state() {
     [[ -n "$dev" ]] || return 2
     case "$dev" in
         pppoe-*|ppp[0-9]*) return 0 ;;
-        tun*|utun*|tap*|wg*|tailscale*|zt*|mihomo*|Meta*|singtun*|clash*|vpn*|nordlynx*|proton*)
+        tun*|utun*|tap*|wg*|tailscale*|zt*|mihomo*|Meta*|singtun*|clash*|vpn*|nordlynx*|proton*|ppp*)
             return 1 ;;
     esac
     return 0
 }
 
-# Legacy xtables inventory: releases before fw4 can still hand the packet to a
-# REDIRECT/TPROXY rule that nftables does not show.
-cfip_dp_legacy_state() {
-    local inventory="$1" rc=0
-    if [[ -z "$inventory" ]]; then
-        command -v iptables-save >/dev/null 2>&1 || return 1
-        inventory="$(iptables-save -t nat 2>/dev/null)" || return 2
-        [[ -n "$inventory" ]] || return 1
-    fi
-    if declare -F cfip_measurement_parse_iptables_nat >/dev/null 2>&1; then
-        printf '%s\n' "$inventory" | cfip_measurement_parse_iptables_nat || rc=$?
-        case "$rc" in
-            0) return 0 ;;
-            1) return 1 ;;
-            *) return 2 ;;
+cfip_dp_route_finish() {
+    local rc="$1" kind="$2" rules="$3" evidence="$4"
+    CFIP_DP_ROUTE_RC="$rc"
+    CFIP_DP_ROUTE_KIND="$kind"
+    CFIP_DP_ROUTE_EVIDENCE="$evidence"
+    CFIP_DP_ROUTE_FP="$(printf '%s\n%s' "$rules" "$evidence" | sha256sum | awk '{print $1}')"
+    return "$rc"
+}
+
+# $1 family, $2 final uid, $3 candidate JSON array. CFIP_DP_ROUTE_MARK carries
+# the exact SO_MARK for Mark mode; an unsupported or ambiguous query is never
+# retried as unmarked when policy rules could depend on it.
+cfip_dp_route_family() {
+    local family="$1" uid="$2" scope="$3" rules="" ips="" ip route norm
+    local dev via table sig first_sig="" kind=direct evidence="" sources src
+    local -a query
+    CFIP_DP_ROUTE_RC=2; CFIP_DP_ROUTE_KIND=none; CFIP_DP_ROUTE_FP=""
+    CFIP_DP_ROUTE_EVIDENCE=""
+    command -v ip >/dev/null 2>&1 || return 2
+    rules="$(ip "-$family" rule show 2>/dev/null | cfip_dp_route_normalize)" ||
+        { cfip_dp_route_finish 2 none "" ""; return 2; }
+    ips="$(jq -r --arg f "$family" '.[] | select((contains(":") and $f=="6") or ((contains(":")|not) and $f=="4"))' <<<"$scope" 2>/dev/null)" ||
+        { cfip_dp_route_finish 2 none "$rules" ""; return 2; }
+    [[ -n "$ips" ]] || { cfip_dp_route_finish 2 none "$rules" "no-candidates-for-family"; return 2; }
+    while IFS= read -r ip; do
+        [[ -n "$ip" ]] || continue
+        query=(ip "-$family" route get "$ip")
+        # uid 0 is the default and omitting it keeps busybox-compatible queries.
+        [[ -n "$uid" && "$uid" != 0 ]] && query+=(uid "$uid")
+        if [[ -n "${CFIP_DP_ROUTE_MARK:-}" ]]; then
+            # With no fwmark policy rule, main/local routing cannot depend on
+            # the mark. BusyBox still misparses `mark`, so omit it only in that
+            # case and retain the mark in the fingerprint/context.
+            if grep -Eq '(^|[[:space:]])fwmark[[:space:]]' <<<"$rules"; then
+                query+=(mark "$CFIP_DP_ROUTE_MARK")
+            fi
+        fi
+        route="$("${query[@]}" 2>/dev/null)" || {
+            if [[ "$family" != 6 || -n "${CFIP_DP_ROUTE_MARK:-}" || -n "$uid" && "$uid" != 0 ]]; then
+                cfip_dp_route_finish 2 none "$rules" "$evidence query-failed $ip"; return 2
+            fi
+            # A source-dependent IPv6 default needs an explicit source. With
+            # multiple global sources the final selection is not proven by
+            # trying only the first one, so stay uncertain.
+            sources="$(ip -6 -o addr show scope global 2>/dev/null |
+                awk '$4 ~ /^[23]/ && !/ tentative | deprecated / {split($4,a,"/"); print a[1]}')" || sources=""
+            [[ "$(wc -l <<<"$sources" | tr -d ' ')" == 1 ]] ||
+                { cfip_dp_route_finish 2 none "$rules" "$evidence source-unknown $ip"; return 2; }
+            src="$(head -n1 <<<"$sources")"
+            CFIP_DP_ROUTE_SOURCE6="$src"
+            route="$(ip -6 route get "$ip" from "$src" 2>/dev/null)" ||
+                { cfip_dp_route_finish 2 none "$rules" "$evidence source-failed $ip"; return 2; }
+        }
+        norm="$(printf '%s\n' "$route" | cfip_dp_route_normalize)"
+        # BusyBox ip route get accepts extra positional text as another
+        # destination and can answer "42.0.0.0" for "get 1.1.1.1 mark 42".
+        # Accept only a reply for the exact queried address; never parse that
+        # unrelated route as candidate evidence.
+        reply_target="$(awk '{print $1}' <<<"$norm")"
+        if [[ -z "$reply_target" || "$reply_target" != "$ip" ]]; then
+            cfip_dp_route_finish 2 none "$rules" "$evidence query-target-mismatch $ip $norm"; return 2
+        fi
+        dev="$(awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1);exit}}' <<<"$norm")"
+        via="$(awk '{for(i=1;i<NF;i++) if($i=="via"){print $(i+1);exit}}' <<<"$norm")"
+        table="$(awk '{for(i=1;i<NF;i++) if($i=="table"){print $(i+1);exit}}' <<<"$norm")"
+        src="$(awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1);exit}}' <<<"$norm")"
+        if [[ -z "$src" && "$family" == 6 && -n "${CFIP_DP_ROUTE_SOURCE6:-}" ]]; then src="$CFIP_DP_ROUTE_SOURCE6"; fi
+        [[ -n "$dev" && -n "$src" ]] ||
+            { cfip_dp_route_finish 2 none "$rules" "$evidence incomplete-route $ip $norm"; return 2; }
+        case "$dev" in
+            pppoe-*|ppp[0-9]*) ;;
+            tun*|utun*|tap*|wg*|tailscale*|zt*|mihomo*|Meta*|singtun*|clash*|vpn*|nordlynx*|proton*|ppp*)
+                kind=tunnel
+                cfip_dp_route_finish 1 tunnel "$rules" "$evidence $ip $norm"; return 1 ;;
         esac
+        sig="$dev|${via:-direct}|${table:-main}|$src"
+        if [[ -z "$first_sig" ]]; then first_sig="$sig"; elif [[ "$sig" != "$first_sig" ]]; then
+            cfip_dp_route_finish 2 mixed "$rules" "$evidence mixed-route $ip $norm"; return 2
+        fi
+        evidence+="$ip $norm;"$'\n'
+    done <<<"$ips"
+    [[ -n "$evidence" ]] || { cfip_dp_route_finish 2 none "$rules" ""; return 2; }
+    cfip_dp_route_finish 0 "$kind" "$rules" "$evidence"
+}
+
+# Legacy xtables inventory. 0=interception/unsafe action, 1=no relevant sign
+# or no save command, 2=unreadable/unparseable. Empty successful output means
+# an empty table, not a read failure.
+cfip_dp_legacy_state() {
+    local fixture="${1:-}" structured_ok="${2:-false}" family table cmd output version
+    local rc=0 combined="" found=0 is_function=false legacy_cmd_rc=0
+    CFIP_DP_LEGACY_FP=""
+    if [[ -n "$fixture" ]]; then
+        combined="$fixture"
+        if declare -F cfip_measurement_parse_iptables_nat >/dev/null 2>&1; then
+            printf '%s\n' "$combined" | cfip_measurement_parse_iptables_nat || rc=$?
+            ((rc<=1)) || return 2
+            ((rc==0)) && return 0
+        elif grep -Eq '^-A OUTPUT .*(-j|--jump) (REDIRECT|DNAT|TPROXY)( |$)' <<<"$combined"; then
+            return 0
+        fi
+        if grep -Eq '^-A OUTPUT .*(-j|--jump) (MARK|CONNMARK|TPROXY|DNAT|REDIRECT)( |$)' <<<"$combined"; then
+            return 2
+        fi
+        CFIP_DP_LEGACY_FP="$(printf '%s' "$combined" | sha256sum | awk '{print $1}')"
+        return 1
     fi
-    grep -Eq '^-A [^ ]+ .*(-j|--jump) (REDIRECT|DNAT|TPROXY)( |$)' <<<"$inventory" && return 0
+    for family in 4 6; do
+        for table in nat mangle; do
+            cmd="iptables-save"; [[ "$family" == 6 ]] && cmd="ip6tables-save"
+            if [[ "${CFIP_DP_DISABLE_LEGACY_BACKEND_PROBE:-0}" != 1 ]]; then
+                if [[ "$family" == 4 ]]; then
+                    command -v iptables-legacy-save >/dev/null 2>&1 && cmd="iptables-legacy-save"
+                else
+                    command -v ip6tables-legacy-save >/dev/null 2>&1 && cmd="ip6tables-legacy-save"
+                fi
+            fi
+            is_function=false
+            if declare -F "$cmd" >/dev/null 2>&1; then is_function=true
+            else command -v "$cmd" >/dev/null 2>&1 || continue; fi
+            if [[ "$structured_ok" == true && "$cmd" != *-legacy-save && "$is_function" != true ]]; then
+                version="$("$cmd" --version 2>/dev/null || true)"
+                [[ "$version" == *nf_tables* ]] && continue
+            fi
+            legacy_cmd_rc=0
+            output="$("$cmd" -t "$table" 2>/dev/null)" || legacy_cmd_rc=$?
+            if ((legacy_cmd_rc==127)); then continue; elif ((legacy_cmd_rc!=0)); then return 2; fi
+            CFIP_DP_LEGACY_FP+="$(printf '%s' "$output" | sha256sum | awk '{print $1}')"
+            [[ -n "$output" ]] || continue
+            if [[ "$table" == nat ]]; then
+                if declare -F cfip_measurement_parse_iptables_nat >/dev/null 2>&1; then
+                    printf '%s\n' "$output" | cfip_measurement_parse_iptables_nat || rc=$?
+                    ((rc<=1)) || return 2
+                    ((rc==0)) && found=1
+                elif grep -Eq '^-A OUTPUT .*(-j|--jump) (REDIRECT|DNAT|TPROXY)( |$)' <<<"$output"; then
+                    found=1
+                fi
+            else
+                # Do not pretend to interpret legacy mangle conditions. A
+                # direct path-changing target or an unresolved custom jump
+                # from OUTPUT is enough to withhold trust.
+                if grep -Eq '^-A OUTPUT .*(-j|--jump) (MARK|CONNMARK|TPROXY|DNAT|REDIRECT)( |$)' <<<"$output"; then
+                    return 2
+                fi
+                if grep -Eq '^-A OUTPUT .*(-j|--jump) [A-Za-z0-9_.-]+( |$)' <<<"$output" &&
+                   grep -Eq '^-A [^ ]+ .*(-j|--jump) (MARK|CONNMARK|TPROXY)( |$)' <<<"$output"; then
+                    return 2
+                fi
+            fi
+        done
+    done
+    ((found==1)) && return 0
     return 1
 }
 
-# Destination scope for destination-scoped rules: the IPv4 candidates this run
-# will actually measure. Returns 1 when the scope is not known yet.
+cfip_dp_valid_ip() {
+    if declare -F cfip_is_ipv4 >/dev/null 2>&1; then
+        cfip_is_ipv4 "$1" || cfip_is_ipv6 "$1"
+        return $?
+    fi
+    # Standalone resolver tests may not source common.sh. Production always
+    # has the strict validators; this fallback only rejects obvious junk.
+    [[ "$1" =~ ^[0-9.]+$ || "$1" == *:* ]]
+}
+
+# Exact destinations for this run. Unknown/missing records and malformed
+# addresses invalidate the whole scope instead of being silently dropped.
 cfip_dp_scope_json() {
-    local raw="" file
+    local raw="" file ips="" ip
     if [[ -n "${CFIP_MEASUREMENT_CANDIDATE_IPS:-}" ]]; then
         raw="${CFIP_MEASUREMENT_CANDIDATE_IPS}"
     elif [[ -n "${CFIP_MEASUREMENT_CANDIDATES:-}" ]]; then
@@ -463,19 +675,26 @@ cfip_dp_scope_json() {
     elif [[ -n "${CFIP_MEASUREMENT_CANDIDATES_FILE:-}" ]]; then
         file="${CFIP_MEASUREMENT_CANDIDATES_FILE}"
         [[ -r "$file" ]] || { printf '[]'; return 1; }
-        raw="$(jq -r 'if type=="array" then .[] else .candidates[] end | .ip // empty' "$file" 2>/dev/null)" || {
-            printf '[]'; return 1
-        }
+        raw="$(jq -r 'if type=="array" then . elif (.candidates|type)=="array" then .candidates else error("bad candidates") end | .[] | .ip // error("missing ip")' "$file" 2>/dev/null)" ||
+            { printf '[]'; return 1; }
     fi
     [[ -n "$raw" ]] || { printf '[]'; return 1; }
     if [[ "$raw" == \[* ]]; then
-        printf '%s' "$raw" | jq -c '[if type=="array" then .[] else .candidates[] end | .ip // empty]' 2>/dev/null &&
-            return 0
-        printf '[]'; return 1
+        ips="$(printf '%s' "$raw" | jq -er 'if type=="array" then . elif (.candidates|type)=="array" then .candidates else error("bad candidates") end | map(if type=="string" then . elif (.ip|type)=="string" then .ip else error("missing ip") end) | if length>0 then . else error("empty") end | .[]' 2>/dev/null)" ||
+            { printf '[]'; return 1; }
+    elif [[ "$raw" == *$'\n'* ]]; then
+        ips="$raw"
+    else
+        ips="$(printf '%s\n' "${raw//,/ }" | tr ' ' '\n')"
     fi
-    printf '%s\n' "${raw//,/ }" | tr ' ' '\n' |
-        awk '/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {print}' | jq -Rsc 'split("\n")|map(select(length>0))'
-    return 0
+    while IFS= read -r ip; do
+        ip="${ip%$'\r'}"; ip="${ip//[[:space:]]/}"
+        [[ -n "$ip" ]] || continue
+        cfip_dp_valid_ip "$ip" || { printf '[]'; return 1; }
+    done <<<"$ips"
+    # OpenWrt jq is built without Oniguruma: remove ASCII whitespace with
+    # explode/select rather than gsub("[[:space:]]").
+    jq -Rsc 'split("\n") | map(explode | map(select(.!=32 and .!=9 and .!=10 and .!=13)) | implode) | map(select(length>0)) | unique' <<<"$ips"
 }
 
 # Socket identities that may be borrowed. Only dedicated high ids are trusted:
@@ -496,6 +715,36 @@ cfip_dp_identity_candidates() {
                     if (v[j] ~ /^[0-9]+$/ && v[j]+0>=60000 && v[j]+0<=65535) print a[1], v[j]+0
             }
         }' | sort -u
+}
+
+# Enumerate literal Mark equality/mask values from potentially exempt rules.
+# This deliberately does not model mark writes or conntrack restoration. Each
+# candidate is independently re-walked with M set; a guessed value is never used.
+cfip_dp_mark_candidates() {
+    local compiled="$1" family="$2"
+    printf '%s\n' "$compiled" | awk -F'\t' -v FAM="$family" '
+        $1=="R" && ($2=="" || $2==FAM) && $6=="yes" && ($8=="ret" || $8=="acc") && NF>=9 && $9!="" {
+            n=split($9, values, ",")
+            for (i=1;i<=n;i++) if (values[i] ~ /^[0-9]+\/[0-9]+$/) print values[i]
+        }' | sort -u
+}
+
+# Verify the actual measurement executor can set this Mark. The helper accepts
+# only the two pinned clients and performs its own socket preflight. A test may
+# provide a small equivalent executable; it cannot turn a missing production
+# executor into proof on a real router.
+cfip_dp_mark_enforcement_ready() {
+    local value="$1" mask="$2" curl_bin cfst_bin
+    [[ -n "${CFIP_PROBE_EXEC:-}" && -x "${CFIP_PROBE_EXEC}" ]] || return 1
+    curl_bin="${CFIP_MARK_CURL_BIN:-${CFIP_LIB_DIR:+$CFIP_LIB_DIR/cfip-mark-curl}}"
+    cfst_bin="${CFIP_MARK_CFST_BIN:-${CFIP_LIB_DIR:+$CFIP_LIB_DIR/cfst-mark}}"
+    [[ -n "$curl_bin" && -x "$curl_bin" && -n "$cfst_bin" && -x "$cfst_bin" ]] || return 1
+    [[ "$mask" =~ ^[0-9]+$ ]] || return 1
+    CFIP_DP_MODE=mark CFIP_DP_MARK="$value" CFIP_DP_MASK="$mask" \
+        "$CFIP_PROBE_EXEC" "$curl_bin" --cfip-preflight >/dev/null 2>&1 || return 1
+    CFIP_DP_MODE=mark CFIP_DP_MARK="$value" CFIP_DP_MASK="$mask" \
+        "$CFIP_PROBE_EXEC" "$cfst_bin" --cfip-preflight >/dev/null 2>&1 || return 1
+    return 0
 }
 
 # Verify that probe-exec really reaches the requested identity before claiming
@@ -529,11 +778,13 @@ cfip_dp_fingerprint_text() {
 cfip_dp_json_from_globals() {
     jq -cn --arg mode "$CFIP_DP_MODE" --arg reason "$CFIP_DP_REASON" --argjson proven "$CFIP_DP_PROVEN" \
         --argjson families "${CFIP_DP_FAMILIES_JSON:-{\}}" --arg uid "${CFIP_DP_UID:-}" --arg gid "${CFIP_DP_GID:-}" \
+        --arg markValue "${CFIP_DP_MARK:-}" --arg maskValue "${CFIP_DP_MASK:-}" \
         --argjson mark "$CFIP_DP_MARK_DETECTED" --arg fingerprint "$CFIP_DP_FINGERPRINT" \
         --argjson now "$(date +%s)" --arg ipType "$(cfip_dp_ip_type)" --arg bypass "${CFIP_BYPASS_PROXY:-1}" '
         {schemaVersion:1,mode:$mode,reason:(if $reason=="" then null else $reason end),
          proven:$proven,detectedMechanism:(if $mark then "mark" elif $mode=="identity" then "identity" else null end),
          identity:(if $gid=="" then null else {uid:($uid|tonumber),gid:($gid|tonumber)} end),
+         socketMark:(if $markValue=="" then null else {value:($markValue|tonumber),mask:(if $maskValue=="" then null else ($maskValue|tonumber) end)} end),
          families:$families,fingerprint:(if $fingerprint=="" then null else $fingerprint end),
          ipType:$ipType,bypassEnabled:($bypass!="0"),checkedAt:$now}'
 }
@@ -557,12 +808,16 @@ cfip_dp_resolve() {
     local json compiled scope_json scope_known=false legacy_rc=1 inventory_unknown=false
     local -a fams
     local fam state route_rc f_intercept=0 f_deferred=0 f_blocked=0 f_direct=0 f_uncertain=0
-    local f6_blocked=false json_families="" mode="" reason="" proven=false
+    local json_families="" mode="" reason="" proven=false route4="none" route6="none"
+    local route_fp4="" route_fp6="" candidate_route_rc=0 route_bad=0
     local uid="" gid="" env_hint="" mark_bypass=false solved=false
-    local key val chosen_uid chosen_gid all_direct fam_state fam_json
+    local mark_value="" mark_mask="" chosen_mark="" chosen_mask="" mark_ready=false mark_seen=false
+    local key val chosen_uid chosen_gid all_direct fam_state fam_json final_uid
 
     CFIP_DP_MODE=""; CFIP_DP_REASON=""; CFIP_DP_PROVEN=false; CFIP_DP_UID=""; CFIP_DP_GID=""
+    CFIP_DP_MARK=""; CFIP_DP_MASK=""
     CFIP_DP_FAMILIES_JSON="{}"; CFIP_DP_MARK_DETECTED=false; CFIP_DP_FINGERPRINT=""
+    unset CFIP_DP_ROUTE_MARK
 
     if [[ "${CFIP_BYPASS_PROXY:-1}" == 0 ]]; then
         CFIP_DP_MODE=disabled; CFIP_DP_REASON=bypass_disabled
@@ -575,24 +830,26 @@ cfip_dp_resolve() {
     # Without it, destination-scoped rules are "pending", not "blocking": the
     # startup pass must not reject a rule that excludes every real candidate.
     scope_json="$(cfip_dp_scope_json)" && scope_known=true || scope_known=false
-
-    # Legacy xtables evidence is independent of how the nft inventory is read:
-    # a REDIRECT that matches this candidate scope still takes the packet. Only
-    # evaluate it once the scope is known, for the same reason.
-    if [[ "$scope_known" == true ]]; then
-        cfip_dp_legacy_state "${CFIP_MEASUREMENT_RULE_FIXTURE:-}"; legacy_rc=$?
-        if ((legacy_rc==0)); then
-            CFIP_DP_MODE=unsupported; CFIP_DP_REASON=legacy_iptables_interception
-            cfip_dp_publish; return 0
-        elif ((legacy_rc==2)); then
-            inventory_unknown=true
-        fi
-    fi
+    CFIP_DP_SCOPE_JSON="$scope_json"; CFIP_DP_SCOPE_KNOWN="$scope_known"
 
     if ! cfip_dp_snapshot; then
+        if [[ "$scope_known" == true ]]; then
+            cfip_dp_legacy_state "${CFIP_MEASUREMENT_RULE_FIXTURE:-}" false; legacy_rc=$?
+            if ((legacy_rc==0)); then
+                CFIP_DP_MODE=unsupported; CFIP_DP_REASON=legacy_iptables_interception
+                cfip_dp_publish; return 0
+            elif ((legacy_rc==2)); then inventory_unknown=true; fi
+        fi
         cfip_dp_resolve_text "$inventory_unknown"; return 0
     fi
     json="$CFIP_DP_SNAPSHOT_JSON"
+    if [[ "$scope_known" == true ]]; then
+        cfip_dp_legacy_state "${CFIP_MEASUREMENT_RULE_FIXTURE:-}" true; legacy_rc=$?
+        if ((legacy_rc==0)); then
+            CFIP_DP_MODE=unsupported; CFIP_DP_REASON=legacy_iptables_interception
+            cfip_dp_publish; return 0
+        elif ((legacy_rc==2)); then inventory_unknown=true; fi
+    fi
     compiled="$(cfip_dp_compile "$json" "$scope_json" "$scope_known")"
     if [[ -z "$compiled" ]]; then
         cfip_dp_resolve_unknown "$inventory_unknown" "$json"
@@ -602,28 +859,32 @@ cfip_dp_resolve() {
     for fam in "${fams[@]}"; do
         state="$(cfip_dp_walk "$compiled" 0 0 "$fam")"
         route_rc=0
-        if [[ "$fam" == 4 ]]; then
-            cfip_dp_route_state 4 1.1.1.1 || route_rc=$?
-        else
-            cfip_dp_route_state 6 '2606:4700:4700::1111' || route_rc=$?
-        fi
-        if ((route_rc==1)); then
-            state=blocked
-        elif ((route_rc==2)); then
-            state=blocked
+        if [[ "$scope_known" != true ]]; then
+            # Preliminary only. Exact candidate routing is checked after the
+            # final uid/gid has been selected.
+            if [[ "$fam" == 4 ]]; then
+                cfip_dp_route_state 4 1.1.1.1 || route_rc=$?
+            else
+                cfip_dp_route_state 6 '2606:4700:4700::1111' || route_rc=$?
+            fi
+            ((route_rc==0)) || state=blocked
         fi
         case "$state" in
             direct) f_direct=$((f_direct+1)) ;;
             deferred) f_deferred=$((f_deferred+1)) ;;
-            blocked) f_blocked=$((f_blocked+1)); [[ "$fam" == 6 ]] && f6_blocked=true ;;
+            blocked) f_blocked=$((f_blocked+1)) ;;
             uncertain) f_uncertain=$((f_uncertain+1)); f_intercept=$((f_intercept+1)) ;;
             *) f_intercept=$((f_intercept+1)) ;;
         esac
-        case "$route_rc" in
-            0) fam_json='"direct"' ;;
-            1) fam_json='"tunnel"' ;;
-            *) fam_json='"none"' ;;
-        esac
+        if [[ "$scope_known" == true ]]; then
+            fam_json='"pending"'; [[ "$fam" == 4 ]] && route4=pending || route6=pending
+        else
+            case "$route_rc" in
+                0) fam_json='"direct"'; [[ "$fam" == 4 ]] && route4=direct || route6=direct ;;
+                1) fam_json='"tunnel"'; [[ "$fam" == 4 ]] && route4=tunnel || route6=tunnel ;;
+                *) fam_json='"none"'; [[ "$fam" == 4 ]] && route4=none || route6=none ;;
+            esac
+        fi
         json_families+="\"ip$fam\":{\"state\":\"$state\",\"route\":$fam_json},"
     done
     json_families="{${json_families%,}}"
@@ -631,7 +892,7 @@ cfip_dp_resolve() {
     # A proxy package name is a display hint only; the decision is rule-based.
     grep -Eqi 'openclash' <<<"$compiled" && env_hint=openclash
 
-    if ((f_blocked>0)) && [[ "$(cfip_dp_ip_type)" != both ]]; then
+    if ((f_blocked>0)) && [[ "$(cfip_dp_ip_type)" != both ]] && ((f_intercept==0)); then
         mode=unsupported; reason=family_unusable
     elif ((f_intercept>0)); then
         while read -r key val; do
@@ -640,7 +901,8 @@ cfip_dp_resolve() {
             cfip_dp_enforcement_ready "$chosen_uid" "$chosen_gid" || continue
             all_direct=true
             for fam in "${fams[@]}"; do
-                [[ "$fam" == 6 && "$f6_blocked" == true ]] && continue
+                # Every enabled family must be solvable. In particular, an
+                # IPv6 block must never be skipped for a dual-stack identity.
                 fam_state="$(cfip_dp_walk "$compiled" "$chosen_uid" "$chosen_gid" "$fam")"
                 case "$fam_state" in direct|deferred) ;; *) all_direct=false ;; esac
             done
@@ -654,9 +916,39 @@ cfip_dp_resolve() {
         else
             for fam in "${fams[@]}"; do
                 cfip_dp_mark_bypass_detected "$compiled" "$fam" && mark_bypass=true
+                while IFS=/ read -r mark_mask mark_value; do
+                    [[ -n "$mark_value" ]] || continue
+                    mark_seen=true
+                    [[ "$mark_value" =~ ^[0-9]+$ && "$mark_mask" =~ ^[0-9]+$ ]] || continue
+                    # Linux ip rule/fwmark uses the low 31 bits accepted by the
+                    # measurement helper. Larger or non-contiguous masks remain
+                    # unproven rather than being truncated or guessed.
+                    ((mark_value > 0 && mark_value <= 2147483647 && mark_mask != 0)) || continue
+                    cfip_dp_mark_enforcement_ready "$mark_value" "$mark_mask" || continue
+                    all_direct=true
+                    for check_fam in "${fams[@]}"; do
+                        fam_state="$(cfip_dp_walk "$compiled" 0 0 "$check_fam" "$mark_value")"
+                        case "$fam_state" in direct|deferred) ;; *) all_direct=false ;; esac
+                    done
+                    if [[ "$all_direct" == true ]]; then
+                        chosen_mark="$mark_value"; chosen_mask="$mark_mask"; mark_ready=true; break 2
+                    fi
+                done < <(cfip_dp_mark_candidates "$compiled" "$fam")
             done
-            if [[ "$mark_bypass" == true ]]; then
-                mode=unsupported; reason=socket_mark_not_enforceable
+            if [[ "$mark_ready" == true ]]; then
+                mode=mark; proven=true; reason=socket_mark_exempt
+                mark_bypass=true
+                CFIP_DP_MARK="$chosen_mark"; CFIP_DP_MASK="$chosen_mask"
+                # Kernel rule matching applies the mask to this flow mark;
+                # `ip route get mark` takes the unmasked numeric value.
+                export CFIP_DP_ROUTE_MARK="$chosen_mark"
+            elif [[ "$mark_bypass" == true ]]; then
+                mode=unsupported
+                if [[ "$mark_seen" == true && -n "${CFIP_MARK_CURL_BIN:-}" && -x "$CFIP_MARK_CURL_BIN" ]]; then
+                    reason=mark_execution_not_proven
+                else
+                    reason=socket_mark_not_enforceable
+                fi
             elif ((f_uncertain>0)); then
                 mode=unsupported; reason=rule_semantics_uncertain
             else
@@ -671,18 +963,63 @@ cfip_dp_resolve() {
         mode=native; proven=true; reason=direct_egress
     fi
 
-    if [[ "$mode" == identity ]]; then
-        for fam in "${fams[@]}"; do
-            [[ "$fam" == 6 && "$f6_blocked" == true ]] && continue
-            [[ "$(cfip_dp_walk "$compiled" "$uid" "$gid" "$fam")" == deferred ]] && proven=false
-        done
+    # Recompute firewall state and route evidence with the final identity.
+    json_families=""
+    for fam in "${fams[@]}"; do
+        if [[ "$mode" == identity ]]; then
+            fam_state="$(cfip_dp_walk "$compiled" "$uid" "$gid" "$fam")"
+        elif [[ "$mode" == mark ]]; then
+            fam_state="$(cfip_dp_walk "$compiled" 0 0 "$fam" "$CFIP_DP_MARK")"
+        else
+            fam_state="$(cfip_dp_walk "$compiled" 0 0 "$fam")"
+        fi
+        if [[ "$scope_known" == true && "$mode" != unsupported ]]; then
+            final_uid=0; [[ "$mode" == identity ]] && final_uid="$uid"
+            if cfip_dp_route_family "$fam" "$final_uid" "$scope_json"; then
+                route_rc=0
+            else
+                route_rc=$?
+                candidate_route_rc=$route_rc
+                route_bad=1
+                fam_state=blocked
+                proven=false
+            fi
+            if [[ "$fam" == 4 ]]; then
+                route_fp4="$CFIP_DP_ROUTE_FP"; route4="$CFIP_DP_ROUTE_KIND"
+            else
+                route_fp6="$CFIP_DP_ROUTE_FP"; route6="$CFIP_DP_ROUTE_KIND"
+            fi
+        else
+            if [[ "$fam" == 4 ]]; then route_fp4="${CFIP_DP_ROUTE_FP:-}"; else route_fp6="${CFIP_DP_ROUTE_FP:-}"; fi
+            if [[ "$scope_known" != true ]]; then
+                if [[ "$mode" != identity ]]; then fam_state="$(cfip_dp_walk "$compiled" 0 0 "$fam")"; fi
+            fi
+        fi
+        if [[ ( "$mode" == identity || "$mode" == mark ) && "$fam_state" != direct ]]; then proven=false; fi
+        if [[ "$(cfip_dp_ip_type)" == both && "$fam_state" != direct && "$scope_known" == true ]]; then proven=false; fi
+        fam_route="$route4"; [[ "$fam" == 6 ]] && fam_route="$route6"
+        json_families+="\"ip$fam\":{\"state\":\"$fam_state\",\"route\":\"$fam_route\"},"
+    done
+    json_families="{${json_families%,}}"
+    if ((route_bad==1)) && [[ "$mode" != unsupported ]]; then
+        mode=unsupported; proven=false
+        if ((candidate_route_rc==1)); then reason=family_unusable; else reason=route_evidence_uncertain; fi
+    fi
+    if [[ "$scope_known" != true && "$mode" != unsupported ]]; then
+        # No exact destination set: retain mechanism selection for startup,
+        # but do not claim all actual candidates were route-proven.
+        if [[ "$proven" == true ]]; then proven=false; reason=candidate_scope_pending; fi
+    fi
+    if [[ "$inventory_unknown" == true ]]; then
+        mode=unsupported; proven=false; reason=legacy_inventory_unreadable
     fi
 
     CFIP_DP_MODE="$mode"; CFIP_DP_REASON="$reason"; CFIP_DP_PROVEN="$proven"
     CFIP_DP_UID="$uid"; CFIP_DP_GID="$gid"; CFIP_DP_MARK_DETECTED="$mark_bypass"
+    if [[ "$mode" != mark ]]; then CFIP_DP_MARK=""; CFIP_DP_MASK=""; unset CFIP_DP_ROUTE_MARK; fi
     CFIP_DP_FAMILIES_JSON="$json_families"
     CFIP_DP_FINGERPRINT="$(cfip_dp_fingerprint_for "$json" \
-        "$mode|$uid|$gid|$proven|$(cfip_dp_ip_type)|$scope_known")"
+        "v3|mode=$mode|uid=$uid|gid=$gid|mark=${CFIP_DP_MARK:-}|mask=${CFIP_DP_MASK:-}|proven=$proven|ipType=$(cfip_dp_ip_type)|scopeKnown=$scope_known|scope=$scope_json|protocol=${CFIP_MEASUREMENT_PROTOCOL:-tcp443}|ports=${CFIP_MEASUREMENT_PORTS:-443}|route4=$route_fp4|route6=$route_fp6")"
     cfip_dp_publish
     return 0
 }
@@ -691,22 +1028,29 @@ cfip_dp_resolve() {
 # An unreadable inventory is "unknown", never "direct": proven stays false and
 # the probe-level evidence checks remain authoritative.
 cfip_dp_route_families_json() {
-    local fam route_rc js="" rc=0
+    local fam route_rc js="" rc=0 scope_json scope_known final_uid
+    scope_json="$(cfip_dp_scope_json)" && scope_known=true || scope_known=false
+    CFIP_DP_SCOPE_JSON="$scope_json"; CFIP_DP_SCOPE_KNOWN="$scope_known"
     for fam in $(cfip_dp_families); do
-        route_rc=0
-        if [[ "$fam" == 4 ]]; then
+        route_rc=0; CFIP_DP_ROUTE_FP=""
+        if [[ "$scope_known" == true ]]; then
+            final_uid=0; [[ "${CFIP_DP_MODE:-}" == identity ]] && final_uid="${CFIP_DP_UID:-0}"
+            cfip_dp_route_family "$fam" "$final_uid" "$scope_json" || route_rc=$?
+        elif [[ "$fam" == 4 ]]; then
             cfip_dp_route_state 4 1.1.1.1 || route_rc=$?
         else
             cfip_dp_route_state 6 '2606:4700:4700::1111' || route_rc=$?
         fi
         ((route_rc==0)) || rc=1
         case "$route_rc" in
-            0) js+="\"ip$fam\":{\"state\":\"unverified\",\"route\":\"direct\"}," ;;
+            0) js+="\"ip$fam\":{\"state\":\"unverified\",\"route\":\"${CFIP_DP_ROUTE_KIND:-direct}\"}," ;;
             1) js+="\"ip$fam\":{\"state\":\"blocked\",\"route\":\"tunnel\"}," ;;
-            *) js+="\"ip$fam\":{\"state\":\"blocked\",\"route\":\"none\"}," ;;
+            *) js+="\"ip$fam\":{\"state\":\"blocked\",\"route\":\"${CFIP_DP_ROUTE_KIND:-none}\"}," ;;
         esac
+        if [[ "$fam" == 4 ]]; then CFIP_DP_ROUTE_FP4="$CFIP_DP_ROUTE_FP"; else CFIP_DP_ROUTE_FP6="$CFIP_DP_ROUTE_FP"; fi
     done
     CFIP_DP_FAMILIES_JSON="{${js%,}}"
+    CFIP_DP_ROUTE_SCOPE_KNOWN="$scope_known"
     return "$rc"
 }
 
@@ -721,7 +1065,7 @@ cfip_dp_resolve_unknown() {
         CFIP_DP_REASON=rule_inventory_unreadable
     fi
     CFIP_DP_FINGERPRINT="$(cfip_dp_fingerprint_text "$source_text" \
-        "unknown|$CFIP_DP_MODE|$CFIP_DP_REASON|$(cfip_dp_ip_type)")"
+        "unknown|$CFIP_DP_MODE|$CFIP_DP_REASON|$(cfip_dp_ip_type)|${CFIP_DP_SCOPE_JSON:-[]}|${CFIP_DP_ROUTE_FP4:-}|${CFIP_DP_ROUTE_FP6:-}")"
     cfip_dp_publish
 }
 
@@ -763,8 +1107,14 @@ cfip_dp_resolve_text() {
         fi
     fi
     [[ "$CFIP_DP_MODE" == unsupported ]] && CFIP_DP_PROVEN=false
+    if [[ "${CFIP_DP_ROUTE_SCOPE_KNOWN:-false}" == false && "$CFIP_DP_PROVEN" == true ]]; then
+        CFIP_DP_PROVEN=false; CFIP_DP_REASON=candidate_scope_pending
+    fi
+    if [[ "$inventory_unknown" == true ]]; then
+        CFIP_DP_MODE=unsupported; CFIP_DP_PROVEN=false; CFIP_DP_REASON=legacy_inventory_unreadable
+    fi
     CFIP_DP_FINGERPRINT="$(cfip_dp_fingerprint_text "$smoke" \
-        "text|$CFIP_DP_MODE|${CFIP_DP_UID}|${CFIP_DP_GID}|$(cfip_dp_ip_type)")"
+        "text|$CFIP_DP_MODE|${CFIP_DP_UID}|${CFIP_DP_GID}|$(cfip_dp_ip_type)|${CFIP_DP_SCOPE_JSON:-[]}|${CFIP_DP_ROUTE_FP4:-}|${CFIP_DP_ROUTE_FP6:-}")"
     cfip_dp_publish
 }
 
@@ -776,6 +1126,7 @@ cfip_dp_legacy_mode() {
         disabled) printf off ;;
         unsupported) printf blocked ;;
         identity) if [[ "$reason" == openclash_* ]]; then printf openclash; else printf exempt; fi ;;
+        mark) printf mark ;;
         *) printf standard ;;
     esac
 }
@@ -790,17 +1141,26 @@ cfip_dp_export_env() {
     else
         export CFIP_DP_UID="" CFIP_DP_GID=""
     fi
+    if [[ "$CFIP_DP_MODE" == mark ]]; then
+        export CFIP_DP_MARK="${CFIP_DP_MARK:-}" CFIP_DP_MASK="${CFIP_DP_MASK:-}"
+        export CFIP_DP_ROUTE_MARK="${CFIP_DP_MARK:-}"
+    else
+        export CFIP_DP_MARK="" CFIP_DP_MASK=""
+        unset CFIP_DP_ROUTE_MARK
+    fi
 }
 
-# Resolve and export the executor contract. `authoritative` records the
-# fingerprint that later checks must still match; the startup pass does not,
-# because the candidate scope is not known yet and refining it is expected.
+# Resolve and export the executor contract. Every capture supplies a non-empty
+# preliminary/current fingerprint; the authoritative pass refines it with the
+# exact candidate scope and later checks compare against that refined value.
 cfip_dp_capture() {
     cfip_dp_resolve >/dev/null || return 1
     CFIP_MEASUREMENT_PATH_MODE="$CFIP_DP_MODE"
-    if [[ "${1:-}" == authoritative ]]; then
-        CFIP_MEASUREMENT_PATH_FINGERPRINT="${CFIP_DP_FINGERPRINT:-}"
-    fi
+    CFIP_MEASUREMENT_PATH_SCOPE_JSON="${CFIP_DP_SCOPE_JSON:-[]}"
+    CFIP_MEASUREMENT_PATH_SCOPE_KNOWN="${CFIP_DP_SCOPE_KNOWN:-false}"
+    # The startup pass gets a preliminary fingerprint for its early guard;
+    # the authoritative pass replaces it with the exact candidate scope.
+    CFIP_MEASUREMENT_PATH_FINGERPRINT="${CFIP_DP_FINGERPRINT:-}"
     cfip_dp_export_env
     return 0
 }
@@ -808,13 +1168,34 @@ cfip_dp_capture() {
 # Re-verify the path before/after measuring. 0 = unchanged, 1 = unusable or a
 # different mechanism, 2 = the same mechanism on a different ruleset.
 cfip_dp_check() {
-    local mode
-    cfip_dp_resolve >/dev/null || return 1
+    local mode saved_ips="${CFIP_MEASUREMENT_CANDIDATE_IPS-}" saved_candidates="${CFIP_MEASUREMENT_CANDIDATES-}" saved_file="${CFIP_MEASUREMENT_CANDIDATES_FILE-}"
+    if [[ -z "${CFIP_MEASUREMENT_CANDIDATE_IPS:-}" && -z "${CFIP_MEASUREMENT_CANDIDATES:-}" &&
+          -z "${CFIP_MEASUREMENT_CANDIDATES_FILE:-}" && -n "${CFIP_MEASUREMENT_PATH_SCOPE_JSON:-}" ]]; then
+        CFIP_MEASUREMENT_CANDIDATES=""
+        CFIP_MEASUREMENT_CANDIDATES_FILE=""
+        CFIP_MEASUREMENT_CANDIDATE_IPS="$CFIP_MEASUREMENT_PATH_SCOPE_JSON"
+    fi
+    cfip_dp_resolve >/dev/null || {
+        CFIP_MEASUREMENT_CANDIDATE_IPS="$saved_ips"; CFIP_MEASUREMENT_CANDIDATES="$saved_candidates";
+        CFIP_MEASUREMENT_CANDIDATES_FILE="$saved_file"; return 1;
+    }
+    CFIP_MEASUREMENT_CANDIDATE_IPS="$saved_ips"
+    CFIP_MEASUREMENT_CANDIDATES="$saved_candidates"
+    CFIP_MEASUREMENT_CANDIDATES_FILE="$saved_file"
     mode="$(cfip_dp_legacy_mode)"
     [[ "$mode" != blocked && "$mode" == "${CFIP_PROBE_GUARD:-}" ]] || return 1
-    if [[ -n "${CFIP_MEASUREMENT_PATH_FINGERPRINT:-}" && -n "${CFIP_DP_FINGERPRINT:-}" &&
-          "$CFIP_DP_FINGERPRINT" != "$CFIP_MEASUREMENT_PATH_FINGERPRINT" ]]; then
+    # A missing/empty baseline or current fingerprint is unknown, never a
+    # match. Callers must capture an authoritative scope before this check.
+    [[ -n "${CFIP_MEASUREMENT_PATH_FINGERPRINT:-}" && -n "${CFIP_DP_FINGERPRINT:-}" ]] || return 1
+    if [[ "$CFIP_DP_FINGERPRINT" != "$CFIP_MEASUREMENT_PATH_FINGERPRINT" ]]; then
         return 2
+    fi
+    # The unscoped startup pass may legitimately be native/pending. Once the
+    # authoritative candidate scope exists, every later check must be proven
+    # and may not silently fall back to a preliminary unknown scope.
+    if [[ "${CFIP_MEASUREMENT_PATH_SCOPE_KNOWN:-false}" == true || "${CFIP_DP_SCOPE_KNOWN:-false}" == true ]]; then
+        [[ "${CFIP_MEASUREMENT_PATH_SCOPE_KNOWN:-false}" == true && "${CFIP_DP_SCOPE_KNOWN:-false}" == true ]] || return 1
+        [[ "${CFIP_DP_PROVEN:-false}" == true ]] || return 1
     fi
     cfip_dp_export_env
     return 0

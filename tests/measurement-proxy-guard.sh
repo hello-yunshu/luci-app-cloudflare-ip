@@ -71,6 +71,33 @@ rc=$?
 set -e
 [[ "$rc" == 125 ]] || fail "failed identity drop returned $rc, expected 125"
 
+# Mark mode is restricted to the two measurement clients and never execs a
+# shell, even though the wrapper itself runs as root.
+cat >"$tmp/cfst-mark" <<'SH'
+#!/bin/sh
+printf '%s\n' "$@" >"${CFIP_TEST_ARGV:?}"
+exit 0
+SH
+cp "$tmp/cfst-mark" "$tmp/cfip-mark-curl"
+chmod +x "$tmp/cfst-mark" "$tmp/cfip-mark-curl"
+set +e
+CFIP_DP_MODE=mark CFIP_DP_MARK=42 "$libdir/probe-exec" sh -c 'exit 0' >/dev/null 2>&1
+rc=$?
+set -e
+[[ "$rc" == 125 ]] || fail "mark mode allowed an arbitrary shell (rc=$rc)"
+set +e
+CFIP_DP_MODE=mark CFIP_DP_MARK=0 "$libdir/probe-exec" "$tmp/cfst-mark" >/dev/null 2>&1
+rc=$?
+set -e
+[[ "$rc" == 125 ]] || fail "mark mode accepted zero mark"
+CFIP_TEST_ARGV="$tmp/cfst.argv" CFIP_DP_MODE=mark CFIP_DP_MARK=42 \
+    "$libdir/probe-exec" "$tmp/cfst-mark" -f input -o out
+grep -Fx -- '-so-mark' "$tmp/cfst.argv" >/dev/null && grep -Fx '42' "$tmp/cfst.argv" >/dev/null ||
+    fail "CFST did not receive the numeric SO_MARK flag"
+CFIP_TEST_ARGV="$tmp/curl.argv" CFIP_DP_MODE=mark CFIP_DP_MARK=42 \
+    "$libdir/probe-exec" "$tmp/cfip-mark-curl" --cfip-preflight
+[[ "$(cat "$tmp/curl.argv")" == --cfip-preflight ]] || fail "curl adapter arguments changed"
+
 # The enforcement probe the resolver uses rejects a dropper that lies.
 if CFIP_DP_DROPPER="$tmp/dropper-fail" CFIP_PROBE_EXEC="$libdir/probe-exec" cfip_dp_enforcement_ready 0 65534; then
     fail "enforcement check accepted a failed drop"

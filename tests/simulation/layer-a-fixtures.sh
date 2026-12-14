@@ -25,11 +25,15 @@ source "$root/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2"
 # The fixtures are the only firewall source in this layer.
 nft() { return 1; }
 iptables-save() { return 1; }
+ip6tables-save() { return 1; }
+iptables-legacy-save() { return 127; }
+ip6tables-legacy-save() { return 127; }
 uci() { return 0; }
 ip() {
+    local target="${4:-}"
     case "$1 $2" in
-        "-4 route") echo "1.1.1.1 via 192.168.1.1 dev eth0 src 192.168.1.2" ;;
-        "-6 route") echo "2606:4700::1111 via fe80::1 dev eth0 src 240e::2" ;;
+        "-4 route") echo "$target via 192.168.1.1 dev eth0 src 192.168.1.2" ;;
+        "-6 route") echo "$target via fe80::1 dev eth0 src 240e::2" ;;
         *) : ;;
     esac
 }
@@ -55,6 +59,16 @@ check_case() {
     local ipType candidates bypass mode legacy proven reason uid gid markDetected
     ipType="$(jq -r '.ipType' <<<"$entry")"
     candidates="$(jq -r '.candidates // ""' <<<"$entry")"
+    # Existing mechanism cases used an empty scope as "no destination-scoped
+    # rule". Supply one family-valid address when the expected result is
+    # proven; explicit pending/blocked empty-scope cases stay untouched.
+    if [[ -z "$candidates" && "$(jq -r '.expect.proven' <<<"$entry")" == true ]]; then
+        case "$ipType" in
+            ipv6) candidates="2606:4700::1111" ;;
+            both) candidates="1.1.1.1 2606:4700::1111" ;;
+            *) candidates="1.1.1.1" ;;
+        esac
+    fi
     bypass="$(jq -r '.bypass // "1"' <<<"$entry")"
     CFIP_PROBE_EXEC="$tmp/probe-exec"
     CFIP_DP_NFT_JSON_FIXTURE="$file" CFIP_IP_TYPE="$ipType" \
