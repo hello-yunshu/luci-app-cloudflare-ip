@@ -119,20 +119,22 @@ function familyText(path, family) {
 
 function proxyEnvironment(path) {
 	if (!path || !path.reason)
-		return null;
+		return _('Not identified');
+	/* A ruleset can name the proxy package it belongs to (OpenClash uses its
+	 * own table names). Anything else stays unconfirmed; never guess a brand
+	 * from the mechanism. */
 	if (String(path.reason).indexOf('openclash') === 0)
 		return 'OpenClash';
-	if (path.reason === 'direct_egress' && path.proven === true)
-		return _('No local output interception detected');
-	return null;
+	return _('Not identified');
 }
 
 /* Lightweight measurement path widget. Rechecking calls the same read-only
  * status RPC: it never starts CFST, rewrites firewall state or touches the
  * saved optimization result. */
-function buildDirectPathStatus(initialPath, initialError, stagedPending, applied) {
+function buildDirectPathStatus(initialPath, initialError, stagedPending, applied, initialLastRun) {
 	var path = initialPath || null;
 	var error = initialError || null;
+	var lastRun = initialLastRun || null;
 	var checking = false;
 	var node = E('div', { 'class': 'cfi-direct-path-status', 'role': 'status' });
 
@@ -179,14 +181,21 @@ function buildDirectPathStatus(initialPath, initialError, stagedPending, applied
 	}
 
 	function factRows() {
+		/* Exactly four core facts, in the order the operator scans them. */
+		return [
+			[ _('Proxy environment'), proxyEnvironment(path) ],
+			[ _('Direct path mechanism'), mechanismText(path.mode) ],
+			[ 'IPv4', familyText(path, 'ipv4') ],
+			[ 'IPv6', familyText(path, 'ipv6') ]
+		];
+	}
+
+	function detailRows() {
 		var rows = [];
-		rows.push([ _('Direct path mechanism'), mechanismText(path.mode) ]);
-		var environment = proxyEnvironment(path);
-		if (environment)
-			rows.push([ _('Proxy environment'), environment ]);
-		rows.push([ 'IPv4', familyText(path, 'ipv4') ]);
-		rows.push([ 'IPv6', familyText(path, 'ipv6') ]);
-		if (path.identity && typeof path.identity === 'object') {
+		if (path && path.mode)
+			rows.push([ _('Direct path mechanism'), String(path.mode) + (path.reason ? ' \u00b7 ' + path.reason : '') ]);
+		rows.push([ _('Reason'), reasonText(path && path.reason) ]);
+		if (path && path.identity && typeof path.identity === 'object') {
 			var identity = [];
 			if (path.identity.uid !== undefined && path.identity.uid !== null)
 				identity.push(String(path.identity.uid));
@@ -195,25 +204,18 @@ function buildDirectPathStatus(initialPath, initialError, stagedPending, applied
 			if (identity.length)
 				rows.push([ _('Socket group exemption'), identity.join(':') ]);
 		}
-		if (path.checkedAt)
-			rows.push([ _('Last checked'), formatTime(path.checkedAt) ]);
-		return rows;
-	}
-
-	function detailRows() {
-		var rows = [];
-		if (path.mode)
-			rows.push([ _('Direct path mechanism'), String(path.mode) + (path.reason ? ' \u00b7 ' + path.reason : '') ]);
-		rows.push([ _('Reason'), reasonText(path.reason) ]);
-		if (path.fingerprint)
+		if (path && path.fingerprint)
 			rows.push([ _('Path fingerprint'), String(path.fingerprint).slice(0, 16) ]);
 		rows.push([ _('Saved configuration'), BYPASS_OPTION + '=' + applied.bypass + ', ' + IPTYPE_OPTION + '=' + applied.ipType ]);
 		rows.push([ _('Configuration state'), pending() ? _('Unsaved or unapplied changes are present') : _('The saved configuration has been applied') ]);
 		rows.push([ _('Measurement executor'), _('CFST, HTTPS verification, Reuse, Adaptive and Rill sampling share one measurement execution context.') ]);
-		rows.push([ _('Measurement evidence'), path.state === 'suspected'
-			? _('A previous run detected a measurement path change, so its results were not published.')
-			: _('No measurement evidence in this run.') ]);
-		if (path.checkedAt)
+		if (lastRun && lastRun.mode) {
+			rows.push([ _('Last measurement run'), mechanismText(lastRun.mode) +
+				(lastRun.proven === true ? ' \u00b7 ' + _('proven then') : ' \u00b7 ' + _('not proven')) +
+				(lastRun.checkedAt ? ' \u00b7 ' + formatTime(lastRun.checkedAt) : '') ]);
+			rows.push([ _('Last-run meaning'), _('Describes the most recent measurement run only; it is not evidence for the current conditions.') ]);
+		}
+		if (path && path.checkedAt)
 			rows.push([ _('Last checked'), formatTime(path.checkedAt) ]);
 		return rows;
 	}
@@ -246,7 +248,8 @@ function buildDirectPathStatus(initialPath, initialError, stagedPending, applied
 			children.push(keyValue(facts, 'cfi-direct-path-fact'));
 		}
 
-		var details = (!checking && bypassOn() && path && (path.mode || path.state === 'suspected')) ? detailRows() : [];
+		var details = (!checking && bypassOn() &&
+			((path && (path.mode || path.state === 'suspected')) || (lastRun && lastRun.mode))) ? detailRows() : [];
 		if (details.length) {
 			children.push(E('details', { 'class': 'cfi-direct-path-details' }, [
 				E('summary', {}, _('Measurement diagnostics')),
@@ -286,6 +289,8 @@ function buildDirectPathStatus(initialPath, initialError, stagedPending, applied
 			if (!result || typeof result !== 'object' || result.success === false)
 				throw new Error(result && result.error ? result.error : 'status_unavailable');
 			path = result.measurementPath && typeof result.measurementPath === 'object' ? result.measurementPath : null;
+			if (result.measurementPathLastRun && typeof result.measurementPathLastRun === 'object')
+				lastRun = result.measurementPathLastRun;
 		}).catch(function(failure) {
 			error = failure;
 		}).finally(function() {
@@ -326,6 +331,8 @@ return view.extend({
 		var status = statusResult.status && typeof statusResult.status === 'object' ? statusResult.status : null;
 		var path = status && status.measurementPath && typeof status.measurementPath === 'object'
 			? status.measurementPath : null;
+		var lastRun = status && status.measurementPathLastRun && typeof status.measurementPathLastRun === 'object'
+			? status.measurementPathLastRun : null;
 		var applied = {
 			bypass: path && typeof path.bypassEnabled === 'boolean'
 				? (path.bypassEnabled ? '1' : '0')
@@ -335,7 +342,7 @@ return view.extend({
 				: (uci.get('cf_ip', 'main', 'ip_type') || 'ipv4')
 		};
 		var stagedPending = hasStagedPathChange(data[2]);
-		var pathStatus = buildDirectPathStatus(path, statusResult.error || null, stagedPending, applied);
+		var pathStatus = buildDirectPathStatus(path, statusResult.error || null, stagedPending, applied, lastRun);
 		var m, s, o;
 
 		m = new form.Map('cf_ip', _('Settings'));

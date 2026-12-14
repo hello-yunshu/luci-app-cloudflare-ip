@@ -3853,3 +3853,24 @@ msgstr "诊断详情"
 
 msgid "Disable Hosts"
 msgstr "确认停用"
+
+msgid "Describes the most recent measurement run only; it is not evidence for the current conditions."
+msgstr "仅描述最近一次实际测量，不能作为当前条件的证据。"
+
+msgid "Last measurement run"
+msgstr "最近一次测量"
+
+msgid "Last-run meaning"
+msgstr "历史测量含义"
+
+msgid "Not identified"
+msgstr "未识别"
+
+msgid "Wait for the Hosts switch to finish before saving domain changes."
+msgstr "请等待 Hosts 开关操作完成后再保存域名修改。"
+
+msgid "not proven"
+msgstr "未证明"
+
+msgid "proven then"
+msgstr "当时已证明"

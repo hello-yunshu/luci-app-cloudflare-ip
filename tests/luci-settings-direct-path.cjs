@@ -54,9 +54,21 @@ assert.doesNotMatch(settings, /callRun\s*\(|--run\b|speedtest-status/,
   'rechecking must not start a full speed test');
 assert.match(settings, /cbi-value-field/);
 
+// The status summary keeps exactly the four core facts and separates the
+// current condition from last-run evidence.
+assert.ok(hasKey(settings, 'Proxy environment'));
+assert.ok(hasKey(settings, 'Direct path mechanism'));
+assert.ok(hasKey(settings, 'Not identified'));
+assert.match(settings, /measurementPathLastRun/);
+assert.ok(hasKey(settings, 'Last measurement run'));
+assert.ok(hasKey(settings, 'Last-run meaning'));
+assert.doesNotMatch(settings, /function factRows\(\) \{[^}]*identity/, 'socket identity belongs in diagnostics, not the core summary');
+
 // Hosts page: one integrated control card with switch, stats and confirmation.
 assert.match(hosts, /cfi-hosts-control-card/);
 assert.match(hosts, /'role':\s*'switch'/);
+assert.match(hosts, /cfi-hosts-toggle-track/);
+assert.match(hosts, /cfi-hosts-toggle-thumb/);
 assert.match(hosts, /utils\.callHostsEnable/);
 assert.match(hosts, /utils\.confirmAction/);
 assert.match(hosts, /cfi-hosts-summary-grid/);
@@ -66,8 +78,10 @@ assert.ok(hasKey(hosts, 'Current mapping records'));
 assert.ok(hasKey(hosts, 'Mapping state'));
 assert.ok(hasKey(hosts, 'Last update: %s'));
 assert.ok(hasKey(hosts, 'Disable Hosts mappings?'));
+assert.ok(hasKey(hosts, 'Check details'));
 assert.doesNotMatch(hosts, /Enable Hosts in Basic Settings|Open Basic Settings/);
 assert.doesNotMatch(hosts, /renderStatus\s*\(/, 'the legacy status section must be replaced by the control card');
+assert.match(hosts, /function writeLocked\(\)/, 'toggle, save, reset and sync must share one write lock');
 
 // A toggle or status refresh must never rebuild the editor rows.
 const applyStatus = bodyOf(hosts, 'function applyStatus(next)', 'function refreshMappingCells()');
@@ -83,6 +97,8 @@ assert.match(hosts, /mappedKnown === true \? String\(mappings\.length\) : '\\u20
 assert.match(css, /#view \.cbi-hosts-page \.cfi-hosts-control-card/);
 assert.match(css, /#view \.cfi-direct-path-status/);
 assert.match(css, /cfi-hosts-summary-grid/);
+assert.match(css, /cfi-hosts-toggle-track/);
+assert.match(css, /cfi-hosts-toggle-thumb/);
 assert.match(css, /prefers-reduced-motion/);
 assert.doesNotMatch(css, /^\s*\.cfi-hosts-control-card/m, 'unscoped card styles would leak into other LuCI pages');
 assert.doesNotMatch(css, /^\s*\.cfi-direct-path-status/m, 'unscoped path styles would leak into other LuCI pages');

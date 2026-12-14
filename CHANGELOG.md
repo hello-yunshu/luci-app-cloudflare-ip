@@ -12,6 +12,19 @@
 - 新增规则夹具与测试：`tests/measurement-direct-path.sh`、`tests/measurement-direct-path-nft.sh`，重写 `tests/measurement-proxy-guard.sh`。规则 JSON 由真实 nft 在隔离网络命名空间生成；真实代理软件的实机集成验证不在本阶段范围内。
 - 本条目为开发线记录，不创建正式 Release/Tag，也不代表已经通过各代理软件的实机验证。
 
+### 第二阶段补强（开发中，未发布）
+
+- 规则判定修复：未知条件不再被当作“不匹配”跳过。未知条件上的 `jump`/`goto`、Mark 写入、无法建模的动作现在保守返回 `uncertain`，由 `rule_semantics_uncertain` 拒绝发布；`ip daddr !=` 取反、多个目的地址条件的交集、CIDR/前缀以及“仅部分候选命中”均按真实语义处理。
+- 多候选与部分豁免：某个候选被 socket 豁免不再代表整个候选池安全。只有完整覆盖本次候选范围的豁免才能用于 `identity`，否则停止发布，避免误放行。
+- 提交契约：绕过代理开启时，权威阶段必须得到 `proven=true` 才允许继续；防火墙不可读、规则无法判断或候选范围待定都不再进入 CFST、排名、学习或 Hosts 发布。关闭绕过代理时保留普通测量语义。
+- Reuse 先建立候选范围再重新做权威判定，不再信任启动初查的 `proven`。
+- 状态分离：`--status` 新增 `measurementPathCurrent` 与 `measurementPathLastRun`；当前条件失败不再被历史 `proven=true` 覆盖，设置页主状态只读当前条件，历史测量证据单独标注。
+- IPv6 与 PPPoE：身份豁免候选按实际地址族提取（不再固定 IPv4）；`pppoe-wan`/`pppN` 视为普通 WAN 出口，只有 TUN/WireGuard 等明确隧道设备才拒绝。
+- Hosts 页面：恢复轨道+滑块的滑动开关，移除冗余启用文字；启用/停用、域名保存、手动同步共用同一写操作互斥；保留未保存草稿；诊断折叠改名为“检查详情”。
+- 设置页：绕过代理保留原生 `form.Flag`，状态区固定为代理环境、直连机制、IPv4、IPv6 四项，其余放入折叠诊断；未识别代理品牌显示“未识别”，不按机制猜测。
+- **未完成**：Mark-only（仅有 `meta mark` 豁免）的测量执行能力仍未交付。SO_MARK 需要能设置套接字标记的辅助进程，CFST 为静态 Go 二进制、curl 无该选项；nft cgroup/Mark 注入会改动用户防火墙，未在隔离环境取得可复核证据。当前仅在报告中如实标注 `socket_mark_not_enforceable`，不冒充兼容完成。
+
+
 ## 3.0.0-r2 — 候选修复，尚未发布
 
 - 修复自定义 `cron_interval` 因配置读取语句缺少分隔符而始终回退为 `6h` 的问题；预设与自定义表达式共用同一解析器，CLI、RPC、迁移和实际 cron 校验结果一致，非法配置不再被静默接受。

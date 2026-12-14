@@ -3824,3 +3824,24 @@ msgstr "Measurement diagnostics"
 
 msgid "Disable Hosts"
 msgstr "Disable Hosts"
+
+msgid "Describes the most recent measurement run only; it is not evidence for the current conditions."
+msgstr "Describes the most recent measurement run only; it is not evidence for the current conditions."
+
+msgid "Last measurement run"
+msgstr "Last measurement run"
+
+msgid "Last-run meaning"
+msgstr "Last-run meaning"
+
+msgid "Not identified"
+msgstr "Not identified"
+
+msgid "Wait for the Hosts switch to finish before saving domain changes."
+msgstr "Wait for the Hosts switch to finish before saving domain changes."
+
+msgid "not proven"
+msgstr "not proven"
+
+msgid "proven then"
+msgstr "proven then"

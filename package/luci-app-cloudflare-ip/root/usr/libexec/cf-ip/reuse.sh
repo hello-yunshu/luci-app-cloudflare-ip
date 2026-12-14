@@ -91,6 +91,23 @@ cfip_reuse_try_current() {
     start="$(date +%s)"; CFIP_PHASE=reuse_validation; CFIP_MEASUREMENT_STARTED_AT="$(cfip_monotonic_seconds)"; CFIP_MEASUREMENT_DEADLINE=$((CFIP_MEASUREMENT_STARTED_AT+CFIP_REUSE_VALIDATION_TIMEOUT))
     CFIP_REUSE_ATTEMPTED=true
     cp "$current" "$CFIP_SELECTED_FILE"
+    # Reuse validation measures exactly these addresses, so the direct-path
+    # decision must be re-resolved with that scope before anything trusts it.
+    # The startup pass ran without a candidate scope and cannot prove a
+    # destination-scoped exemption. Tests may source this file alone, so the
+    # capture is skipped only when the resolver is not loaded.
+    if [[ "${CFIP_BYPASS_PROXY:-1}" != 0 ]] && declare -F cfip_dp_capture >/dev/null 2>&1; then
+        CFIP_MEASUREMENT_CANDIDATES_FILE="$CFIP_SELECTED_FILE"
+        cfip_dp_capture authoritative || CFIP_MEASUREMENT_PATH_MODE=unsupported
+        if [[ "$CFIP_MEASUREMENT_PATH_MODE" == unsupported ]] || [[ "${CFIP_DP_PROVEN:-false}" != true ]]; then
+            CFIP_MEASUREMENT_PATH_BLOCKED=true
+            CFIP_MEASUREMENT_PATH_REASON=measurement_path_rule_intervention
+            CFIP_REUSE_FALLBACK_REASON=measurement_path_intervention
+            cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
+            cfip_log "reuse validation suppressed: measurement path unproven (${CFIP_DP_REASON:-unknown}); no reuse success, result or feedback was recorded"
+            rm -f "$current"; return 1
+        fi
+    fi
     # The current IP set is now known. Only definite exclusions may clear an
     # otherwise relevant rule; unknown context stays possible intervention.
     # The Direct Path resolver already proved this run's candidate-scoped path.
@@ -100,7 +117,7 @@ cfip_reuse_try_current() {
     # A proven native/identity decision therefore supersedes it.
     if [[ "${CFIP_DP_PROVEN:-false}" == true && ( "${CFIP_DP_MODE:-}" == native || "${CFIP_DP_MODE:-}" == identity ) ]]; then
         :
-    elif declare -F cfip_measurement_path_rule_suspected >/dev/null 2>&1; then
+    elif [[ "${CFIP_BYPASS_PROXY:-1}" != 0 ]] && declare -F cfip_measurement_path_rule_suspected >/dev/null 2>&1; then
         CFIP_MEASUREMENT_CANDIDATES_FILE="$CFIP_SELECTED_FILE"
         if cfip_measurement_path_rule_suspected; then
             CFIP_MEASUREMENT_PATH_BLOCKED=true

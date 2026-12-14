@@ -248,6 +248,7 @@ async function setup(options = {}) {
     setStatusError: error => { statusError = error; },
     toggleInput: () => rootNode.findAll(n => n.tag === 'input' && n.attrs.role === 'switch')[0],
     setEnableReply: reply => { enableReply = reply; },
+    setEnableImpl: fn => { enableImpl = fn; },
     setConfirm: value => { confirmAccept = value; },
     enableCalls: () => enableCalls.slice(),
     confirmCalls: () => confirmCalls.slice(),
@@ -808,6 +809,30 @@ async function setup(options = {}) {
     assert.deepEqual(failure.enableCalls(), ['1']);
     assert.equal(failure.toggleInput().checked, false, 'failed enable keeps the saved configuration visible');
     assert.match(text(failure.root), /Unable to change the Hosts setting/);
+  }
+
+  // The switch is a track/thumb control, and an in-flight toggle owns the write
+  // contract: domain save/reset must not race it.
+  {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+    const h = await setup();
+    const track = h.root.findAll(n => n.tag === 'span' && String(n.attrs.class || '') === 'cfi-hosts-toggle-track')[0];
+    const thumb = h.root.findAll(n => n.tag === 'span' && String(n.attrs.class || '') === 'cfi-hosts-toggle-thumb')[0];
+    assert.ok(track && thumb, 'the Hosts switch must render a track and a thumb');
+    assert.ok(track.children.indexOf(thumb) >= 0, 'the thumb lives inside the track');
+
+    let release = null;
+    h.setEnableImpl(() => new Promise(resolve => { release = resolve; }));
+    const toggle = h.toggleInput();
+    toggle.checked = false;
+    toggle.listeners.change();
+    assert.equal(toggle.disabled, true, 'the switch is locked while its request is in flight');
+    const before = h.calls.filter(call => call.method === 'configure').length;
+    await h.save();
+    assert.equal(h.calls.filter(call => call.method === 'configure').length, before,
+      'a domain save must not start while the Hosts switch is in flight');
+    release({ success: true, state: 'disabled' });
+    await flush(); await flush();
   }
 
   console.log('PASS real hosts.js R4 errors, R7 identity, R8 readback, R9 counts/priority/DNS freshness, long-domain/IPv6 evidence and unknown state');

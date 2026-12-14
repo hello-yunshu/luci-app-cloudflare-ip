@@ -17,7 +17,7 @@ CFI is **not a proxy, DNS server, or guarantee of faster networking**. The curre
 - A CFI-owned Hosts block, external-conflict protection, ownership/rollback evidence and sampled DNS status.
 - Manual or scheduled runs, trusted-IP Reuse, logs, history and durable result snapshots.
 - Optional Rill-assisted ranking, Adaptive Measurement scheduling and LAN publishing. Native optimization works without installing a Rill Runtime.
-- A shared measurement direct-path layer reuses process-identity exemptions already present in the router firewall, so CFI does not need to stop or rewrite OpenClash, PassWall, HomeProxy or other proxies. When no trustworthy direct path can be proven, the run stops and keeps the previous results. Native and identity exemptions are verified today; see [Proxy Integration](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Proxy-Integration) for the current compatibility scope.
+- A shared measurement direct-path layer reuses process-identity exemptions already present in the router firewall, so CFI does not need to stop or rewrite OpenClash, PassWall, HomeProxy or other proxies. Unknown rules, negated destinations and partial candidate exemptions are treated conservatively; when no trustworthy direct path can be proven, the run stops and keeps the previous results. Native and identity exemptions are verified today; Mark-only exemptions are detected but not enforceable yet (see [Proxy Integration](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Proxy-Integration)). The Settings page shows the current condition, while the last measurement run is kept as separately labelled evidence.
 
 ## Installation
 

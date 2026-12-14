@@ -32,6 +32,7 @@ write_status() { :; }
 remember_history() { :; }
 cfip_post_apply_probe() { local selected="$1"; jq -cn --arg ip "$(jq -r '.[0].ip' "$selected")" '{schemaVersion:2,validated:true,candidateOutcome:"success",hostOutcome:"success",censored:false,observedIp:$ip,decisionActionId:$ip,probes:[{ip:$ip,success:true,totalMs:40,ttfbMs:20}]}' >"$4"; }
 
+cfip_dp_capture() { CFIP_MEASUREMENT_PATH_MODE=native; CFIP_PROBE_GUARD=standard; CFIP_DP_MODE=native; CFIP_DP_REASON=direct_egress; CFIP_DP_PROVEN=true; CFIP_DP_FINGERPRINT=fixture; return 0; }
 run_one() { run_v2 >/dev/null; ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1; }
 
 first="$(run_one)"
@@ -360,14 +361,23 @@ echo 'PASS S2 Full relevant rule blocks before CFST/history/Hosts publication'
 unset CFIP_MEASUREMENT_RULE_FIXTURE
 nft() { return 1; }
 iptables-save() { return 1; }
-if ! run_v2 >"$TMP/s2-unknown.out" 2>&1; then
-    cat "$TMP/s2-unknown.out" >&2
-    tail -n 30 "$CFIP_LOG_FILE" >&2 || true
-    echo 'FAIL S2 unknown-inventory run did not continue' >&2
-    exit 1
-fi
-grep -q 'rule inventory unavailable' "$CFIP_LOG_FILE"
-test "$s2_cfst_calls" -eq 2
-echo 'PASS S2 unavailable rule inventory is unknown, not a direct-path proof'
+# Drop the earlier capture wrapper and reload the real resolver so this case
+# actually exercises an unreadable firewall inventory.
+unset -f cfip_dp_capture cfip_dp_capture_real
+source "$CFIP_LIB_DIR/direct-path.sh"
+set +e
+run_v2 >"$TMP/s2-unknown.out" 2>&1
+s2_unknown_rc=$?
+set -e
+# An unreadable inventory is unknown, not a direct-path proof. With bypass on,
+# the authoritative stage must stop before CFST, history or Hosts publication.
+test "$s2_unknown_rc" -ne 0
+test "$s2_cfst_calls" -eq 1
+test ! -e "$TMP/s2-hosts-published"
+test ! -e "$TMP/s2-history"
+unknown_run="$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)"
+jq -e '.reason=="measurement_path_rule_intervention" and .snapshotSaved==false' "$unknown_run/transaction.json" >/dev/null
+grep -q 'no trustworthy direct measurement path' "$CFIP_LOG_FILE"
+echo 'PASS S2 unreadable rule inventory blocks publication instead of proving a direct path'
 
 echo 'run_v2 Adaptive lifecycle covered Shadow, audit, Guarded subset, fallback downgrade, applied/unapplied evidence, partial Hosts success, independent LAN failure, hard snapshot failure, final-recheck, Reuse path quarantine and S2 rule timing'

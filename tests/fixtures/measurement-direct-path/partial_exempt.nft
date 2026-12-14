@@ -1,0 +1,6 @@
+table inet fw4
+chain output {
+	type nat hook output priority -100; policy accept;
+	ip daddr 1.1.1.1 meta skgid 65534 return
+	tcp dport 443 redirect to :7892
+}

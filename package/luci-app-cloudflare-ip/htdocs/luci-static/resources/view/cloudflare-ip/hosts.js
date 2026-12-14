@@ -233,6 +233,8 @@ function renderControlCard(status, ctx) {
 	toggleInput.disabled = ctx.locked();
 	if (ctx.busy())
 		toggleInput.setAttribute('aria-busy', 'true');
+	/* The visible state is the track/thumb shape; the text is for assistive
+	 * technology and for busy feedback only, never a redundant label. */
 	toggleText.textContent = ctx.busy()
 		? (ctx.target() ? _('Enabling...') : _('Disabling...'))
 		: (enabled ? _('Enabled') : _('Disabled'));
@@ -244,7 +246,13 @@ function renderControlCard(status, ctx) {
 			E('h3', {}, _('Hosts mappings')),
 			E('p', { 'class': 'cbi-section-descr' }, _('Apply optimized IPs to the configured domains automatically.'))
 		]),
-		E('label', { 'class': 'cfi-hosts-toggle' }, [ toggleInput, toggleText ])
+		E('label', { 'class': 'cfi-hosts-toggle' }, [
+			toggleInput,
+			E('span', { 'class': 'cfi-hosts-toggle-track', 'aria-hidden': 'true' }, [
+				E('span', { 'class': 'cfi-hosts-toggle-thumb' })
+			]),
+			toggleText
+		])
 	]));
 
 	if (state._rpcError) {
@@ -365,7 +373,7 @@ function renderControlCard(status, ctx) {
 	}
 	details.push(E('p', {}, _('Only the sampled domains and the selected address families were checked. This does not guarantee that every client or application uses these mappings.')));
 	if (details.length)
-		section.appendChild(disclosure(_('Measurement diagnostics'), details));
+		section.appendChild(disclosure(_('Check details'), details));
 	return section;
 }
 return view.extend({
@@ -469,8 +477,11 @@ return view.extend({
 			if (detail)
 				notice.appendChild(utils.technicalDetails(detail));
 		}
+		function writeLocked() {
+			return busy || configUnconfirmed || toggleBusy || toggleUncertain;
+		}
 		function refreshControls() {
-			var locked = busy || configUnconfirmed;
+			var locked = writeLocked();
 			Array.prototype.forEach.call(tbody.querySelectorAll('input, select, button'), function(node) { node.disabled = locked; });
 			addButton.disabled = locked;
 			nativeActionButtons().forEach(function(button) {
@@ -505,7 +516,7 @@ return view.extend({
 		function refreshSync() {
 			var dirty = isDirty();
 			var hint;
-			syncButton.disabled = busy || configUnconfirmed || toggleBusy || dirty || !enabled || status.canSync !== true;
+			syncButton.disabled = writeLocked() || dirty || !enabled || status.canSync !== true;
 			if (configUnconfirmed)
 				hint = _('Reload the page and confirm the saved Hosts configuration before synchronizing.');
 			else if (dirty)
@@ -657,7 +668,7 @@ return view.extend({
 				var remove = E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-remove' }, _('Delete'));
 				remove.setAttribute('aria-label', _('Delete domain %s').format(row.domain || (index + 1)));
 				nameInput.addEventListener('input', function() {
-					if (busy || configUnconfirmed)
+					if (writeLocked())
 						return;
 					row.domain = nameInput.value;
 					remove.setAttribute('aria-label', _('Delete domain %s').format(row.domain || (index + 1)));
@@ -665,14 +676,14 @@ return view.extend({
 					refreshSync();
 				});
 				countInput.addEventListener('change', function() {
-					if (busy || configUnconfirmed)
+					if (writeLocked())
 						return;
 					row.count = countInput.value;
 					renderMapping(row, index, mapped);
 					refreshSync();
 				});
 				remove.addEventListener('click', function() {
-					if (busy || configUnconfirmed)
+					if (writeLocked())
 						return;
 					draft.splice(index, 1);
 					renderRows();
@@ -690,7 +701,7 @@ return view.extend({
 			});
 		}
 		function addRow() {
-			if (busy || configUnconfirmed)
+			if (writeLocked())
 				return;
 			draft.push({ domain: '', count: '1' });
 			renderRows();
@@ -754,8 +765,7 @@ return view.extend({
 		function performToggle(next) {
 			toggleBusy = true;
 			toggleTarget = next;
-			refreshToggle();
-			refreshSync();
+			refreshControls();
 			return utils.callHostsEnable(next ? '1' : '0').then(function(result) {
 				if (!result || result.success !== true)
 					throw Object.assign(new Error(errorLabel((result && result.error) || 'hosts_enable_failed')), { code: result && result.error });
@@ -828,6 +838,10 @@ return view.extend({
 			});
 		}
 		function save() {
+			if (toggleBusy || toggleUncertain) {
+				notify(_('Wait for the Hosts switch to finish before saving domain changes.'), true);
+				return Promise.resolve();
+			}
 			if (busy)
 				return Promise.resolve();
 			if (configUnconfirmed) {
@@ -897,7 +911,7 @@ return view.extend({
 			}).finally(function() { setBusy(false); });
 		}
 		function reset() {
-			if (busy)
+			if (writeLocked())
 				return Promise.resolve();
 			if (configUnconfirmed) {
 				notify(_('The saved Hosts configuration is unconfirmed. Reload the page before resetting the submitted rows.'), true);
@@ -914,7 +928,7 @@ return view.extend({
 			return Promise.resolve();
 		}
 		function sync() {
-			if (busy)
+			if (writeLocked())
 				return Promise.resolve();
 			if (configUnconfirmed) {
 				notify(_('Reload the page and confirm the saved Hosts configuration before synchronizing.'), true);

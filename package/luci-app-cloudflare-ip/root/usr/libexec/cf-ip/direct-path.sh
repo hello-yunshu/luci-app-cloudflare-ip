@@ -124,9 +124,16 @@ def cond_token($c):
         end
     else "?" end;
 
+def cand_in_group($c; $g):
+    ($c|v4num) as $ip
+    | if $ip==null then false
+      else ( [ $g.specs[] | . as $cidr | v4_in($ip; $cidr) ] | any ) as $hit
+        | if $g.neg then ($hit|not) else $hit end
+      end;
+
 def rule_scan($cands; $known):
     reduce (.expr // [])[] as $e (
-        {fam:"", appl:"yes", conds:[], unknown:false, verdict:"none", daddr:[], daddr_neg:false};
+        {fam:"", appl:"yes", conds:[], unknown:false, verdict:"none", daddr_groups:[]};
         if ($e|has("match")) then
             ($e.match) as $m | ($m.left // {}) as $l | ($m.right) as $rt
             | if ($l|metal) then
@@ -150,10 +157,10 @@ def rule_scan($cands; $known):
                   ($l.payload) as $p
                   | if ($p.protocol=="udp" or $p.protocol=="sctp" or $p.protocol=="dccp") then .appl="no"
                     elif ($p.protocol=="ip" and $p.field=="daddr") then
-                        (($rt|specs)) as $s
+                        .fam="4"
+                        | (($rt|specs)) as $s
                         | if ($s|length)>0 then
-                            .daddr += $s
-                            | (if $m.op=="!=" then .daddr_neg=true else . end)
+                            .daddr_groups += [{specs:$s, neg:($m.op=="!=")}]
                          else .unknown=true end
                     elif ($p.protocol=="ip6") then .fam="6" | .unknown=true
                     elif ($p.field=="dport" and $p.protocol=="tcp") then
@@ -184,12 +191,18 @@ def rule_scan($cands; $known):
         elif ($e|has("meta")) then
             (if (($e.meta.key?=="mark") and (($e.meta.value?|isnum))) then .verdict=("mark:"+(($e.meta.value)|tostring)) else . end)
         else . end)
-    | .daddr as $ds
-    | .daddr_neg as $neg
-    | (if (.appl=="yes") and (($ds|length)>0) then
+    | (.daddr_groups) as $grps
+    | (if (.appl=="yes") and (($grps|length)>0) then
           (if ($known|not) then "deferred"
            else
-             (if any($cands[]; . as $c | any($ds[]; . as $cidr | v4_in(($c|v4num); $cidr))) then "yes" else "no" end)
+             [ $cands[] | . as $c
+               | (reduce $grps[] as $g (true; . and cand_in_group($c; $g))) ]
+             | if length==0 then "yes"
+               else (map(select(.))|length) as $hits
+                 | if $hits==0 then "no"
+                   elif $hits==length then "yes"
+                   else "partial" end
+               end
            end)
        else .appl end) as $appl
     | ( (.conds | map(cond_token(.))) + (if .unknown then ["?"] else [] end) ) as $tokens
@@ -273,8 +286,45 @@ function walk(key, depth,   i,rid,ap,v,tgt,res,tkey,parts) {
         res=applies(rconds[rid])
         if (res==0) continue
         if (res==2) {
-            # An exemption that cannot be proven to match must not be trusted.
-            if (v=="ret" || v=="acc" || v=="none" || (v ~ /^mark:/) || (v ~ /^(jump|goto):/)) continue
+            # Unknown conditions: only a branch proven direct may pass. A
+            # possible redirect, drop or mark rewrite, and a jump/goto into a
+            # chain this walker cannot read, must never be skipped as if the
+            # rule could not match.
+            if (v=="drop") return "blocked"
+            if (v=="int") return "intercept"
+            if (v=="bad") return "uncertain"
+            if (v ~ /^mark:/) return "uncertain"
+            if (v ~ /^(jump|goto):/) {
+                tgt=v; sub(/^[^:]*:/,"",tgt)
+                split(key,parts,SUBSEP)
+                tkey=parts[1] SUBSEP parts[2] SUBSEP tgt
+                if (!(tkey in cnt)) return "uncertain"
+                res=walk(tkey, depth+1)
+                if (res=="intercept" || res=="blocked" || res=="uncertain") return res
+                if (v ~ /^goto:/) return "uncertain"
+                continue
+            }
+            # ret/accept/none: not granting an unproven exemption is safe.
+            continue
+        }
+        if (ap=="partial") {
+            # Only part of the candidate scope reaches this rule. Any possible
+            # interception still invalidates the whole-family proof, while a
+            # possible exemption cannot justify one.
+            if (v=="drop") return "blocked"
+            if (v=="int") return "intercept"
+            if (v=="bad") return "uncertain"
+            if (v ~ /^mark:/) return "uncertain"
+            if (v ~ /^(jump|goto):/) {
+                tgt=v; sub(/^[^:]*:/,"",tgt)
+                split(key,parts,SUBSEP)
+                tkey=parts[1] SUBSEP parts[2] SUBSEP tgt
+                if (!(tkey in cnt)) return "uncertain"
+                res=walk(tkey, depth+1)
+                if (res=="intercept" || res=="blocked" || res=="uncertain") return res
+                continue
+            }
+            continue
         }
         if (v=="ret" || v=="acc") return "continue"
         if (v=="drop") return "blocked"
@@ -282,7 +332,7 @@ function walk(key, depth,   i,rid,ap,v,tgt,res,tkey,parts) {
         if (v=="bad") return "uncertain"
         if (v ~ /^mark:/) { M=substr(v,6)+0; continue }
         if (v ~ /^(jump|goto):/) {
-            tgt=substr(v,index(v,":")+1)
+            tgt=v; sub(/^[^:]*:/,"",tgt)
             split(key,parts,SUBSEP)
             tkey=parts[1] SUBSEP parts[2] SUBSEP tgt
             if (!(tkey in cnt)) return "uncertain"
@@ -349,7 +399,11 @@ cfip_dp_mark_bypass_detected() {
         END { exit(found ? 0 : 1) }'
 }
 
-# 0 = plain route, 1 = tunnel-like egress, 2 = no usable route
+# 0 = plain route, 1 = tunnel-like egress, 2 = no usable route.
+#
+# A PPPoE WAN link is a normal egress: OpenWrt names it `pppoe-wan` (or
+# `ppp<id>` on older setups), so a bare name must not make it look like a VPN.
+# Actual VPN/tunnel devices keep their distinctive names (tun/wg/tailscale/...).
 cfip_dp_route_state() {
     local family="$1" address="$2" route dev src sources
     route="$(ip "-$family" route get "$address" 2>/dev/null)" || {
@@ -370,7 +424,8 @@ cfip_dp_route_state() {
     dev="$(awk '{for (i=1;i<NF;i++) if ($i=="dev") {print $(i+1); exit}}' <<<"$route")"
     [[ -n "$dev" ]] || return 2
     case "$dev" in
-        tun*|utun*|tap*|wg*|tailscale*|zt*|mihomo*|Meta*|singtun*|clash*|vpn*|ppp*|nordlynx*|proton*)
+        pppoe-*|ppp[0-9]*) return 0 ;;
+        tun*|utun*|tap*|wg*|tailscale*|zt*|mihomo*|Meta*|singtun*|clash*|vpn*|nordlynx*|proton*)
             return 1 ;;
     esac
     return 0
@@ -379,7 +434,6 @@ cfip_dp_route_state() {
 # Legacy xtables inventory: releases before fw4 can still hand the packet to a
 # REDIRECT/TPROXY rule that nftables does not show.
 cfip_dp_legacy_state() {
-    local inventory rc=0
     local inventory="$1" rc=0
     if [[ -z "$inventory" ]]; then
         command -v iptables-save >/dev/null 2>&1 || return 1
@@ -426,11 +480,12 @@ cfip_dp_scope_json() {
 
 # Socket identities that may be borrowed. Only dedicated high ids are trusted:
 # borrowing a real service account would make CFI traffic impersonate that
-# service, and uid/gid 0 would not isolate the probe at all.
+# service, and uid/gid 0 would not isolate the probe at all. A rule that only
+# exempts part of the candidate scope cannot justify a whole-run identity.
 cfip_dp_identity_candidates() {
     local compiled="$1" family="$2"
     printf '%s\n' "$compiled" | awk -F'\t' -v FAM="$family" '
-        $1=="R" && ($2=="" || $2==FAM) && ($8=="ret" || $8=="acc") {
+        $1=="R" && ($2=="" || $2==FAM) && $6=="yes" && ($8=="ret" || $8=="acc") {
             n=split($7,c,","); 
             for (i=1;i<=n;i++) {
                 split(c[i],a,":")
@@ -501,7 +556,7 @@ cfip_dp_publish() {
 cfip_dp_resolve() {
     local json compiled scope_json scope_known=false legacy_rc=1 inventory_unknown=false
     local -a fams
-    local fam state route_rc f_intercept=0 f_deferred=0 f_blocked=0 f_direct=0
+    local fam state route_rc f_intercept=0 f_deferred=0 f_blocked=0 f_direct=0 f_uncertain=0
     local f6_blocked=false json_families="" mode="" reason="" proven=false
     local uid="" gid="" env_hint="" mark_bypass=false solved=false
     local key val chosen_uid chosen_gid all_direct fam_state fam_json
@@ -561,6 +616,7 @@ cfip_dp_resolve() {
             direct) f_direct=$((f_direct+1)) ;;
             deferred) f_deferred=$((f_deferred+1)) ;;
             blocked) f_blocked=$((f_blocked+1)); [[ "$fam" == 6 ]] && f6_blocked=true ;;
+            uncertain) f_uncertain=$((f_uncertain+1)); f_intercept=$((f_intercept+1)) ;;
             *) f_intercept=$((f_intercept+1)) ;;
         esac
         case "$route_rc" in
@@ -591,7 +647,7 @@ cfip_dp_resolve() {
             if [[ "$all_direct" == true ]]; then
                 solved=true; uid="$chosen_uid"; gid="$chosen_gid"; break
             fi
-        done < <(cfip_dp_identity_candidates "$compiled" "4")
+        done < <(for fam in "${fams[@]}"; do cfip_dp_identity_candidates "$compiled" "$fam"; done | sort -u)
         if [[ "$solved" == true ]]; then
             mode=identity; proven=true
             if [[ "$env_hint" == openclash ]]; then reason=openclash_exempt_identity; else reason=identity_exempt; fi
@@ -601,6 +657,8 @@ cfip_dp_resolve() {
             done
             if [[ "$mark_bypass" == true ]]; then
                 mode=unsupported; reason=socket_mark_not_enforceable
+            elif ((f_uncertain>0)); then
+                mode=unsupported; reason=rule_semantics_uncertain
             else
                 mode=unsupported; reason=local_output_interception_unresolved
             fi
@@ -773,6 +831,18 @@ cfip_dp_status_json() {
     file="$(cfip_dp_state_file)"
     if [[ -s "$file" ]] && jq -e 'type=="object" and .schemaVersion==1' "$file" >/dev/null 2>&1; then
         jq -c '{mode,reason,proven,detectedMechanism,identity,families,checkedAt,fingerprint,ipType,bypassEnabled}' "$file"
+        return 0
+    fi
+    printf 'null'
+}
+
+# The last path this router actually persisted for a run. This is historical
+# evidence only: callers must never let it satisfy a current-condition check.
+cfip_dp_last_run_json() {
+    local file
+    file="$(cfip_dp_state_file)"
+    if [[ -s "$file" ]] && jq -e 'type=="object" and .schemaVersion==1' "$file" >/dev/null 2>&1; then
+        jq -c '. + {source:"last_run"}' "$file"
         return 0
     fi
     printf 'null'

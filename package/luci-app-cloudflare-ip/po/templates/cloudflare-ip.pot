@@ -3852,3 +3852,24 @@ msgstr ""
 
 msgid "Disable Hosts"
 msgstr ""
+
+msgid "Describes the most recent measurement run only; it is not evidence for the current conditions."
+msgstr ""
+
+msgid "Last measurement run"
+msgstr ""
+
+msgid "Last-run meaning"
+msgstr ""
+
+msgid "Not identified"
+msgstr ""
+
+msgid "Wait for the Hosts switch to finish before saving domain changes."
+msgstr ""
+
+msgid "not proven"
+msgstr ""
+
+msgid "proven then"
+msgstr ""

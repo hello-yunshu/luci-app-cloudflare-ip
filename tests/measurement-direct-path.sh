@@ -104,9 +104,30 @@ expect root_exempt ipv4 "" unsupported blocked false local_output_interception_u
 expect ipv6_only ipv4 "" native standard true direct_egress
 expect ipv6_only both "" unsupported blocked false local_output_interception_unresolved
 
-# Tunnel egress and the operator switch.
+# An unknown condition that jumps into a proxy chain must never be skipped as
+# if it could not match.
+expect unknown_jump ipv4 "1.1.1.1" unsupported blocked false
+# An unknown goto may skip any later interception, so it cannot prove direct.
+expect unknown_goto ipv4 "1.1.1.1" unsupported blocked false rule_semantics_uncertain
+
+# Negated destination matches must be applied, not recorded and ignored.
+expect neg_daddr ipv4 "1.1.1.1" unsupported blocked false
+expect neg_daddr ipv4 "104.16.5.5" native standard true direct_egress
+
+# One candidate matching a socket exemption does not exempt the whole pool.
+expect partial_exempt ipv4 "1.1.1.1 9.9.9.9" unsupported blocked false
+expect partial_exempt ipv4 "1.1.1.1" identity exempt true identity_exempt
+
+# Tunnel egress and the operator switch. A PPPoE WAN is a normal egress.
 fixture_device=tun0 expect native ipv4 "" unsupported blocked false family_unusable
+fixture_device=pppoe-wan expect native ipv4 "" native standard true direct_egress
+fixture_device=ppp0 expect native ipv4 "" native standard true direct_egress
 fixture_bypass=0 expect native ipv4 "" disabled off false bypass_disabled
+
+# An IPv6-only socket exemption is found even though candidate scope parsing is
+# IPv4-oriented; the identity rule lives in the ip6 family.
+expect ipv6_identity ipv6 "" identity exempt true identity_exempt
+[[ "$CFIP_DP_GID" == 65534 ]] || fail "IPv6 identity gid ${CFIP_DP_GID} != 65534"
 
 # Enforcement must fail closed: no drop capability means no identity claim.
 CFIP_DP_NFT_JSON_FIXTURE="$fixtures/openclash.json" CFIP_PROBE_EXEC=/bin/false \

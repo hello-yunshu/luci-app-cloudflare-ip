@@ -195,3 +195,42 @@ CFI 的 identity 模式只改变子进程身份，不写规则；SIGKILL 后规�
 - `package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/reuse.sh`：已证明路径优先于旧文本护栏。
 - `tests/measurement-direct-path.sh`、`tests/measurement-direct-path-nft.sh`：回归用例。
 - `validation/`：本报告、原始输出、截图与复现脚本（不参与打包）。
+
+---
+
+# 第二阶段（3.1.0 补强）验证记录
+
+日期：2026-12-14　分支：`trae/agent-38a61e7f7a8e6e03`
+
+## 分级结论
+
+| 项目 | 状态 | 证据/说明 |
+| --- | --- | --- |
+| 源码已实现 | 是 | 规则保守判定、取反、部分候选、权威提交契约、Reuse 权威范围、当前/历史状态分离、IPv6 身份、PPPoE、Hosts 滑动开关与写互斥、设置页四项摘要 |
+| 自动化通过 | 是 | `tests/measurement-direct-path.sh`（含新反例夹具）、`tests/measurement-path-status.py`、`tests/luci-hosts-bindings.cjs`、`tests/luci-settings-direct-path.cjs`、`tests/measurement-path-evidence.sh`、`tests/measurement-proxy-guard.sh`、`tests/adaptive-measurement.sh`、`tests/adaptive-run-v2-lifecycle.sh`、`tests/rill-observation-path-censor.sh`、`tests/rill-holdout-post-commit.sh`、`tests/rill-context-requalification-lifecycle.sh`、`tests/v2-measurement-deadline.sh`、`tests/reuse-*.sh`；`tests/i18n-contract.py` 与 `tests/i18n-dynamic-contract.py`、`tests/ci-test-inventory.py` 均通过 |
+| 真实内核验证 | 本轮未执行 | 当前沙箱没有 `qemu-system-x86_64`、`docker`、`nft`、`iptables`、`gcc`，无法复现上一阶段的 netns/QEMU 网络证据 |
+| 完整代理插件验证 | 本轮未执行 | 无 OpenClash/PassWall/PassWall2/HomeProxy 运行环境；不宣称插件兼容 |
+| 实际 LuCI 主题验证 | 本轮未执行 | 无可用 OpenWrt/LuCI 实例与 Aurora/Vantage 主题；不以文本快照冒充截图 |
+| Mark 执行能力 | 未交付 | 见下节“未验证与缺口” |
+
+## 关键行为回归
+
+- `tests/measurement-direct-path.sh` 新增并通过：
+  - `unknown_jump`：未知条件跳入代理子链不再被跳过；
+  - `unknown_goto`：未知条件 `goto` 返回 `rule_semantics_uncertain`，拒绝发布；
+  - `neg_daddr`：`ip daddr !=` 取反按真实语义匹配；
+  - `partial_exempt`：仅部分候选命中 socket 豁免时不再放行整个候选池；
+  - `pppoe-wan`/`ppp0`：普通 PPPoE 出口不再被当作隧道；
+  - `ipv6_identity`：IPv6-only 身份豁免可被发现。
+- `tests/measurement-path-status.py` 通过：
+  - 历史 `measurement-path.json` 与状态缓存都声称 `proven=true`，但当前防火墙不可读时，`measurementPath` / `measurementPathCurrent` 均为未证明；
+  - `measurementPathLastRun` 单独保留历史证据。
+- `tests/luci-hosts-bindings.cjs` 通过：开关渲染轨道/滑块，开关请求进行中域名保存不会开始。
+- `tests/luci-settings-direct-path.cjs` 通过：设置页固定四项摘要、历史测量单独标注、Hosts“检查详情”。
+
+## 未验证与缺口
+
+1. **Mark-only 执行能力未实现。** 评估过 SO_MARK 辅助进程（CFST 静态 Go、curl 无该选项）、nft cgroup/Mark 注入（会改动用户防火墙）。均未在隔离环境取得可复核证据，因此不合并、不冒充兼容；运行时仍报告 `socket_mark_not_enforceable`。
+2. **真实代理插件矩阵未执行。** 本沙箱无法安装/运行四种代理插件，也未连接 `192.168.2.1` 生产路由器。
+3. **真实 LuCI 主题与视口截图未产出。** 无 OpenWrt 实例；未用模拟 DOM/文本快照代替视觉验收。
+4. 上一阶段的 QEMU/netns/受控 TLS 证据仍只适用于当时的提交，不能外推到本轮新增的规则语义与状态字段。

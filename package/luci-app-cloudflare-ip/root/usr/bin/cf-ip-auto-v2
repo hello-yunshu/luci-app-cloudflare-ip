@@ -311,12 +311,15 @@ cleanup_run_files(){
 }
 
 write_status() {
-    local active_run="$1" phase="$2" result="$3" error="${4:-}" candidates=0 input_count=0 eligible=0 selected=0 best='[]' rill='{}' adaptive='{}' transaction='{}' sources='[]' publisher='{}' decision='{}' probe_metrics='{}' source_policy='{}' reuse='{}' context='{}' evidence_aggregate='{}' operational='{}' why='' previous='{}' last_completed='' status_now completed_at=''
+    local active_run="$1" phase="$2" result="$3" error="${4:-}" candidates=0 input_count=0 eligible=0 selected=0 best='[]' rill='{}' adaptive='{}' transaction='{}' sources='[]' publisher='{}' decision='{}' probe_metrics='{}' source_policy='{}' reuse='{}' context='{}' evidence_aggregate='{}' operational='{}' why='' previous='{}' last_completed='' status_now completed_at='' scope_json='[]'
     [[ -f "$CFIP_CANDIDATES_FILE" ]] && candidates="$(jq 'length' "$CFIP_CANDIDATES_FILE" 2>/dev/null || printf 0)"
     [[ -f "$CFIP_INPUT_POOL_FILE" ]] && input_count="$(jq 'length' "$CFIP_INPUT_POOL_FILE" 2>/dev/null || printf 0)"
     [[ -f "$CFIP_NATIVE_FILE" ]] && eligible="$(jq 'length' "$CFIP_NATIVE_FILE" 2>/dev/null || printf 0)"
     [[ -f "$CFIP_SELECTED_FILE" ]] && selected="$(jq 'length' "$CFIP_SELECTED_FILE" 2>/dev/null || printf 0)"
     [[ -f "$CFIP_SELECTED_FILE" ]] && best="$(jq '[.[].ip]' "$CFIP_SELECTED_FILE" 2>/dev/null || printf '[]')"
+    # The authoritative candidate scope is what later status checks must
+    # evaluate against. Persist a bounded copy; the pool is already budgeted.
+    [[ -f "$CFIP_INPUT_POOL_FILE" ]] && scope_json="$(jq -c '[.[].ip][0:256]' "$CFIP_INPUT_POOL_FILE" 2>/dev/null || printf '[]')"
     [[ -f "$CFIP_SOURCE_STATUS_FILE" ]] && sources="$(cat "$CFIP_SOURCE_STATUS_FILE" 2>/dev/null || printf '[]')"
     rill="$(cfip_rill_status_json 2>/dev/null || printf '{"available":false,"state":"error"}')"
     adaptive="$(cfip_adaptive_status_json 2>/dev/null || printf '{"available":false,"effectiveMode":"shadow","qualificationState":"insufficient"}')"
@@ -350,9 +353,9 @@ write_status() {
     # decision; without this record the UI would fall back to "checking" after a
     # successful run.
     [[ -n "${CFIP_DP_MODE:-}" ]] && direct_path="$(cfip_dp_json_from_globals 2>/dev/null || printf null)"
-    status_json="$(jq -en --argjson schemaVersion "$ENGINE_SCHEMA_VERSION" --argjson activeRun "$active_run" --argjson enabled "$CFIP_ENABLED" --argjson speedtestCompleted "${CFIP_SPEEDTEST_COMPLETED:-false}" --arg runId "$CFIP_RUN_ID" --arg requestId "${CFIP_RUN_REQUEST_ID:-}" --arg phase "$phase" --arg lastResult "$result" --arg error "$error" --arg ipType "$CFIP_IP_TYPE" --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" --arg version "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" --arg cfstVersion "$cfst_version" --argjson requested "$CFIP_IP_COUNT" --argjson candidates "$candidates" --argjson inputCount "$input_count" --argjson budget "$CFIP_CANDIDATE_BUDGET" --argjson eligible "$eligible" --argjson selected "$selected" --slurpfile best_input <(printf '%s\n' "$best") --slurpfile intelligence_input <(printf '%s\n' "$rill") --slurpfile adaptive_input <(printf '%s\n' "$adaptive") --slurpfile transaction_input <(printf '%s\n' "$transaction") --slurpfile sources_input <(printf '%s\n' "$sources") --slurpfile publisher_input <(printf '%s\n' "$publisher") --slurpfile decision_input <(printf '%s\n' "$decision") --slurpfile probeMetrics_input <(printf '%s\n' "$probe_metrics") --slurpfile sourcePolicy_input <(printf '%s\n' "$source_policy") --slurpfile context_input <(printf '%s\n' "$context") --slurpfile evidenceAggregate_input <(printf '%s\n' "$evidence_aggregate") --slurpfile operational_input <(printf '%s\n' "$operational") --arg why "$why" --argjson tar "$tar_ok" --argjson jq "$jq_ok" --argjson cfst "$cfst_ok" --arg validationDomains "${CFIP_TARGET_DOMAINS:-}" --argjson recoveryRemaining "$recovery_remaining" --argjson recoveryActive "$recovery_active" --arg recoveryError "${CFIP_RECOVERY_ERROR:-}" --arg statusUpdatedAt "$(date -u -r "$status_now" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u '+%Y-%m-%dT%H:%M:%SZ')" --arg lastCompleted "$completed_at" --argjson directPath "$direct_path" '
+    status_json="$(jq -en --argjson schemaVersion "$ENGINE_SCHEMA_VERSION" --argjson activeRun "$active_run" --argjson enabled "$CFIP_ENABLED" --argjson speedtestCompleted "${CFIP_SPEEDTEST_COMPLETED:-false}" --arg runId "$CFIP_RUN_ID" --arg requestId "${CFIP_RUN_REQUEST_ID:-}" --arg phase "$phase" --arg lastResult "$result" --arg error "$error" --arg ipType "$CFIP_IP_TYPE" --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" --arg version "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" --arg cfstVersion "$cfst_version" --argjson requested "$CFIP_IP_COUNT" --argjson candidates "$candidates" --argjson inputCount "$input_count" --argjson budget "$CFIP_CANDIDATE_BUDGET" --argjson eligible "$eligible" --argjson selected "$selected" --slurpfile best_input <(printf '%s\n' "$best") --slurpfile intelligence_input <(printf '%s\n' "$rill") --slurpfile adaptive_input <(printf '%s\n' "$adaptive") --slurpfile transaction_input <(printf '%s\n' "$transaction") --slurpfile sources_input <(printf '%s\n' "$sources") --slurpfile publisher_input <(printf '%s\n' "$publisher") --slurpfile decision_input <(printf '%s\n' "$decision") --slurpfile probeMetrics_input <(printf '%s\n' "$probe_metrics") --slurpfile sourcePolicy_input <(printf '%s\n' "$source_policy") --slurpfile context_input <(printf '%s\n' "$context") --slurpfile evidenceAggregate_input <(printf '%s\n' "$evidence_aggregate") --slurpfile operational_input <(printf '%s\n' "$operational") --arg why "$why" --argjson tar "$tar_ok" --argjson jq "$jq_ok" --argjson cfst "$cfst_ok" --arg validationDomains "${CFIP_TARGET_DOMAINS:-}" --argjson recoveryRemaining "$recovery_remaining" --argjson recoveryActive "$recovery_active" --arg recoveryError "${CFIP_RECOVERY_ERROR:-}" --arg statusUpdatedAt "$(date -u -r "$status_now" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u '+%Y-%m-%dT%H:%M:%SZ')" --arg lastCompleted "$completed_at" --argjson directPath "$direct_path" --argjson measurementScope "$scope_json" '
       $intelligence_input[0] as $intelligence | $adaptive_input[0] as $adaptive | $sources_input[0] as $sources | $operational_input[0] as $operational | $evidenceAggregate_input[0] as $evidenceAggregate | $context_input[0] as $context | $transaction_input[0] as $transaction | $probeMetrics_input[0] as $probeMetrics | $decision_input[0] as $decision | $publisher_input[0] as $publisher | $sourcePolicy_input[0] as $sourcePolicy | $best_input[0] as $best |
-      {schemaVersion:$schemaVersion,running:$enabled,enabled:$enabled,scheduled:$enabled,disabled:($enabled|not),active_run:$activeRun,jobRunning:$activeRun,speedtestCompleted:$speedtestCompleted,runId:$runId,requestId:(if $requestId=="" then null else $requestId end),phase:$phase,last_result:$lastResult,error:$error,ip_type:$ipType,ip_count:$selected,requested_ip_count:$requested,speedtest_protocol:$protocol,best_ips:$best,script_version:$version,package_version:$packageVersion,cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),candidate_budget:$budget,measurement_input_count:$inputCount,candidate_count:$candidates,eligible_count:$eligible,degraded_candidate_count:($selected<$requested),probeMetrics:$probeMetrics,efficiency:$probeMetrics,sourcePolicy:$sourcePolicy,learningContext:$context,evidenceAggregate:$evidenceAggregate,adaptiveMeasurement:$adaptive,operationalHealth:$operational,whyThisRun:(if $why=="" then null else $why end),tar:$tar,jq:$jq,cfst_installed:$cfst,env:{tar:$tar,jq:$jq,cfst_installed:$cfst},validationDomains:($validationDomains|split(",")|map(select(length>0))),sources:$sources,publisher:$publisher,intelligence:$intelligence,decision:$decision,confidenceLevel:($decision.confidenceLevel // null),confidenceReasons:($decision.confidenceReasons // []),requestedMode:($decision.requestedMode // null),effectiveMode:($decision.effectiveMode // null),fallbackReason:($decision.fallbackReason // null),authorityActionId:($decision.authorityActionId // null),nativeRillTop1Agreement:($decision.nativeRillTop1Agreement // null),rillTop3Overlap:($decision.rillTop3Overlap // null),transaction:$transaction,directPath:$directPath,recovery:{active:$recoveryActive,remaining:$recoveryRemaining,error:(if $recoveryError=="" then null else $recoveryError end)},status_updated_at:$statusUpdatedAt,last_completed_run_at:(if $lastCompleted=="" then null else $lastCompleted end),last_run:(if $lastCompleted=="" then null else $lastCompleted end)}')" || return $?
+      {schemaVersion:$schemaVersion,running:$enabled,enabled:$enabled,scheduled:$enabled,disabled:($enabled|not),active_run:$activeRun,jobRunning:$activeRun,speedtestCompleted:$speedtestCompleted,runId:$runId,requestId:(if $requestId=="" then null else $requestId end),phase:$phase,last_result:$lastResult,error:$error,ip_type:$ipType,ip_count:$selected,requested_ip_count:$requested,speedtest_protocol:$protocol,best_ips:$best,script_version:$version,package_version:$packageVersion,cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),candidate_budget:$budget,measurement_input_count:$inputCount,candidate_count:$candidates,eligible_count:$eligible,degraded_candidate_count:($selected<$requested),probeMetrics:$probeMetrics,efficiency:$probeMetrics,sourcePolicy:$sourcePolicy,learningContext:$context,evidenceAggregate:$evidenceAggregate,adaptiveMeasurement:$adaptive,operationalHealth:$operational,whyThisRun:(if $why=="" then null else $why end),tar:$tar,jq:$jq,cfst_installed:$cfst,env:{tar:$tar,jq:$jq,cfst_installed:$cfst},validationDomains:($validationDomains|split(",")|map(select(length>0))),sources:$sources,publisher:$publisher,intelligence:$intelligence,decision:$decision,confidenceLevel:($decision.confidenceLevel // null),confidenceReasons:($decision.confidenceReasons // []),requestedMode:($decision.requestedMode // null),effectiveMode:($decision.effectiveMode // null),fallbackReason:($decision.fallbackReason // null),authorityActionId:($decision.authorityActionId // null),nativeRillTop1Agreement:($decision.nativeRillTop1Agreement // null),rillTop3Overlap:($decision.rillTop3Overlap // null),transaction:$transaction,directPath:$directPath,measurementScope:$measurementScope,recovery:{active:$recoveryActive,remaining:$recoveryRemaining,error:(if $recoveryError=="" then null else $recoveryError end)},status_updated_at:$statusUpdatedAt,last_completed_run_at:(if $lastCompleted=="" then null else $lastCompleted end),last_run:(if $lastCompleted=="" then null else $lastCompleted end)}')" || return $?
     if [[ -s "${CFIP_REUSE_DECISION_FILE:-}" ]]; then
         status_json="$(jq -e --slurpfile reuse "$CFIP_REUSE_DECISION_FILE" '. + {reusePolicy: ($reuse[0] // {})}' <<<"$status_json")" || return $?
     fi
@@ -714,7 +717,14 @@ run_v2() {
     [[ -n "${CFIP_PROBE_GUARD:-}" ]] || CFIP_PROBE_GUARD=blocked
     cfip_check_probe_guard "$CFIP_PROBE_GUARD" || return 1
     cfip_log "measurement direct path: ${CFIP_DP_MODE}${CFIP_DP_REASON:+ (${CFIP_DP_REASON})}"
-    cfip_rill_process_pending_feedback || cfip_log "pending Rill feedback processing deferred"
+    # Delayed network feedback is itself a measurement. With bypass on, do not
+    # consume it until a direct path is proven; otherwise a proxied request
+    # could be recorded as a normal sample.
+    if [[ "${CFIP_BYPASS_PROXY:-1}" != 0 && "${CFIP_DP_PROVEN:-false}" != true ]]; then
+        cfip_log "pending Rill feedback processing deferred: measurement path not proven yet"
+    else
+        cfip_rill_process_pending_feedback || cfip_log "pending Rill feedback processing deferred"
+    fi
     CFIP_PHASE=preflight; CFIP_LAST_RESULT=running
     if [[ "$reuse_allowed" == true ]] && cfip_reuse_try_current; then
         cfip_check_probe_guard || return 1
@@ -772,7 +782,12 @@ run_v2() {
     # authoritative one, and every later check compares against its fingerprint.
     CFIP_MEASUREMENT_CANDIDATES_FILE="$CFIP_INPUT_POOL_FILE"
     cfip_dp_capture authoritative || CFIP_MEASUREMENT_PATH_MODE=unsupported
-    if [[ "$CFIP_MEASUREMENT_PATH_MODE" == unsupported ]]; then
+    # Bypass on means the run promises a direct measurement path. A refused,
+    # deferred or unreadable inventory is not proof of a direct path, so it must
+    # stop the run before any result, history, learning or Hosts mapping is
+    # committed. Bypass off keeps the ordinary measurement semantics.
+    if [[ "$CFIP_MEASUREMENT_PATH_MODE" == unsupported ]] ||
+       { [[ "${CFIP_BYPASS_PROXY:-1}" != 0 && "${CFIP_DP_PROVEN:-false}" != true ]]; }; then
         CFIP_MEASUREMENT_PATH_BLOCKED=true
         CFIP_MEASUREMENT_PATH_REASON=measurement_path_rule_intervention
         jq -cn --arg detail "${CFIP_DP_REASON:-unknown}" --argjson path "$(cfip_dp_status_json)" \
@@ -781,10 +796,6 @@ run_v2() {
         return 1
     fi
     cfip_log "measurement direct path confirmed for candidate scope: ${CFIP_DP_MODE}${CFIP_DP_REASON:+ (${CFIP_DP_REASON})}"
-    case "$CFIP_DP_REASON" in
-        firewall_inventory_unavailable|rule_inventory_unreadable)
-            cfip_log "measurement path rule inventory unavailable; continuing without a direct-path proof" ;;
-    esac
     write_status true "$CFIP_PHASE" "$CFIP_LAST_RESULT" ""
     # One inexpensive CFST-path diagnostic. A transport failure is not proof of
     # interception and is left to the normal candidate gates; an observed
@@ -1027,7 +1038,7 @@ cfip_current_hosts_health_json() {
 }
 
 cmd_status(){
-    local version="" metadata work_dir cfst_installed=false schedule="unknown" schedule_expr="" migration hosts_health enabled config_valid="" config_error="" validation_output
+    local version="" metadata work_dir cfst_installed=false schedule="unknown" schedule_expr="" migration hosts_health enabled config_valid="" config_error="" validation_output scope_ips="" last_run_direct="null"
     if ! command -v uci >/dev/null 2>&1 || ! uci -q show cf_ip.main >/dev/null 2>&1; then
         schedule="unknown"
         enabled=""
@@ -1063,9 +1074,25 @@ cmd_status(){
     local CFIP_BYPASS_PROXY CFIP_IP_TYPE
     CFIP_BYPASS_PROXY="$(uci_get cf_ip.main.bypass_proxy 1)"
     CFIP_IP_TYPE="$(uci_get cf_ip.main.ip_type ipv4)"
+    # Evaluate the current condition against the last authoritative candidate
+    # scope, not against the most recently selected addresses alone: a
+    # destination-scoped rule that excludes the selected IPs may still catch
+    # the rest of the pool CFST measures.
+    if [[ -s "$CFIP_STATUS_FILE" ]]; then
+        scope_ips="$(jq -r '(.measurementScope // []) | .[0:256] | map(tostring) | join(",")' "$CFIP_STATUS_FILE" 2>/dev/null || true)"
+        [[ -n "$scope_ips" ]] || scope_ips="$(jq -r '(.best_ips // []) | map(tostring) | join(",")' "$CFIP_STATUS_FILE" 2>/dev/null || true)"
+    fi
+    if [[ -n "$scope_ips" ]]; then
+        export CFIP_MEASUREMENT_CANDIDATE_IPS="$scope_ips"
+    else
+        unset CFIP_MEASUREMENT_CANDIDATE_IPS
+    fi
     # Read-only resolve: a status query must never create or rewrite runtime
     # files, and it reports the conditions as they are right now.
     CFIP_DP_NO_WRITE=1 cfip_dp_resolve >/dev/null || true
+    # The persisted record belongs to a previous run. Keep it as historical
+    # evidence only; it never satisfies the current-condition check.
+    last_run_direct="$(cfip_dp_last_run_json 2>/dev/null || printf null)"
     metadata="$(jq -cn --arg guard "$(cfip_dp_legacy_mode)" --arg script "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" \
       --argjson directPath "$(cfip_dp_json_from_globals)" \
       --argjson tar "$(command -v tar >/dev/null 2>&1 && printf true || printf false)" \
@@ -1078,7 +1105,7 @@ cmd_status(){
     fi
     if [[ -f "$CFIP_STATUS_FILE" ]]; then
         jq -es --argjson current "$metadata" --arg version "$version" --arg schedule "$schedule" \
-          --arg enabled "$enabled" --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" '
+          --arg enabled "$enabled" --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" '
           if length != 1 or (.[0]|type) != "object" then error("invalid status file") else .[0] end |
           . + ($current|del(.env,.directPath)) + {
             env:((if (.env|type)=="object" then .env else {} end)
@@ -1088,7 +1115,11 @@ cmd_status(){
             scheduleState:$schedule,
             enabled:(if $enabled=="true" then true elif $enabled=="false" then false else .enabled end),
             migration:$migration,hostsHealth:$hostsHealth,
-            measurementPath:(if (.transaction|type)=="object" and (.transaction.reason=="measurement_path_intervention" or .transaction.reason=="measurement_path_rule_intervention" or .transaction.reason=="measurement_path_changed") then {state:"suspected",reason:.transaction.reason,detail:(.transaction.detail//null),directPathProven:false} elif (($current.directPath.proven? // false)==true) then $current.directPath elif ((.directPath?|type)=="object" and ((.directPath.proven? // false)==true)) then .directPath else $current.directPath end),
+            measurementPath:(if (($current.directPath.proven? // false)==true) then $current.directPath
+                             elif (.transaction|type)=="object" and (.transaction.reason=="measurement_path_intervention" or .transaction.reason=="measurement_path_rule_intervention" or .transaction.reason=="measurement_path_changed") then {state:"suspected",reason:.transaction.reason,detail:(.transaction.detail//null),directPathProven:false}
+                             else $current.directPath end),
+            measurementPathCurrent:$current.directPath,
+            measurementPathLastRun:(if ($lastRun|type)=="object" then $lastRun else null end),
             configValid:(if $configValid=="true" then true elif $configValid=="false" then false else null end),
             configError:(if $configError=="" then null else $configError end),
             schedulingHealthy:(($schedule=="scheduled" or $schedule=="disabled" or $schedule=="unknown") and ($configValid!="false")),
@@ -1097,8 +1128,8 @@ cmd_status(){
         return
     fi
     jq -cn --argjson current "$metadata" --arg cfstVersion "$version" --arg schedule "$schedule" --arg enabled "$enabled" \
-      --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" \
-      '($current|del(.directPath)) + {schemaVersion:2,running:false,enabled:($enabled=="true"),active_run:false,phase:"idle",last_result:"unknown",best_ips:[],scheduleState:$schedule,configValid:(if $configValid=="true" then true elif $configValid=="false" then false else null end),configError:(if $configError=="" then null else $configError end),schedulingHealthy:(($schedule=="scheduled" or $schedule=="disabled" or $schedule=="unknown") and ($configValid!="false")),migration:$migration,hostsHealth:$hostsHealth,measurementPath:(if ($current.directPath|type)=="object" then $current.directPath else $measurementRisk end),cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),intelligence:{available:false}}'
+      --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" \
+      '($current|del(.directPath)) + {schemaVersion:2,running:false,enabled:($enabled=="true"),active_run:false,phase:"idle",last_result:"unknown",best_ips:[],scheduleState:$schedule,configValid:(if $configValid=="true" then true elif $configValid=="false" then false else null end),configError:(if $configError=="" then null else $configError end),schedulingHealthy:(($schedule=="scheduled" or $schedule=="disabled" or $schedule=="unknown") and ($configValid!="false")),migration:$migration,hostsHealth:$hostsHealth,measurementPath:(if ($current.directPath|type)=="object" then $current.directPath else $measurementRisk end),measurementPathCurrent:(if ($current.directPath|type)=="object" then $current.directPath else null end),measurementPathLastRun:(if ($lastRun|type)=="object" then $lastRun else null end),cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),intelligence:{available:false}}'
 }
 cmd_check_env(){
     local legacy='{}'

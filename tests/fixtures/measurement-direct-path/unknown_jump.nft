@@ -1,0 +1,8 @@
+table inet fw4
+chain output {
+	type nat hook output priority -100; policy accept;
+	tcp dport 443 ct state new jump early
+}
+chain early {
+	redirect to :7892
+}

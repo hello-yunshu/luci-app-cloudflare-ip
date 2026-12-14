@@ -132,18 +132,50 @@
 #view .cbi-hosts-page .cfi-hosts-control-heading { flex: 1 1 12rem; min-width: 0; }
 #view .cbi-hosts-page .cfi-hosts-control-heading h3 { margin: 0 0 .25rem; font-size: 1.0625rem; }
 #view .cbi-hosts-page .cfi-hosts-control-heading .cbi-section-descr { margin: 0; }
+/* Compact sliding switch: a real focusable checkbox drives the track/thumb.
+ * Colours are derived from the theme foreground so no light/dark palette is
+ * hard-coded, and the label keeps a ~44px touch target. */
 #view .cbi-hosts-page .cfi-hosts-toggle {
+	position: relative;
 	display: inline-flex; align-items: center; gap: .5rem; flex: 0 0 auto;
-	min-height: 2.25rem; padding: .25rem .6rem; border-radius: .375rem;
-	border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-	background: color-mix(in srgb, currentColor 3%, transparent);
-	cursor: pointer; user-select: none; transition: opacity 150ms ease;
+	min-height: 2.75rem; min-width: 2.75rem; padding: .25rem .5rem;
+	border-radius: .5rem; cursor: pointer; user-select: none;
+	transition: opacity 150ms ease;
 }
-#view .cbi-hosts-page .cfi-hosts-toggle:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
-#view .cbi-hosts-page .cfi-hosts-toggle input { width: 1.15rem; height: 1.15rem; margin: 0; flex: 0 0 auto; }
-#view .cbi-hosts-page .cfi-hosts-toggle input:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-#view .cbi-hosts-page .cfi-hosts-toggle input:disabled { cursor: not-allowed; }
-#view .cbi-hosts-page .cfi-hosts-toggle-text { min-width: 4.5em; font-size: .875rem; font-weight: 500; }
+#view .cbi-hosts-page .cfi-hosts-toggle:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
+#view .cbi-hosts-page .cfi-hosts-toggle-input {
+	position: absolute; width: 1px; height: 1px; margin: 0; padding: 0;
+	opacity: 0; pointer-events: none;
+}
+#view .cbi-hosts-page .cfi-hosts-toggle-track {
+	position: relative; flex: 0 0 auto;
+	width: 2.5rem; height: 1.375rem; border-radius: 999px;
+	background: color-mix(in srgb, currentColor 20%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent);
+	transition: background-color 150ms ease;
+}
+#view .cbi-hosts-page .cfi-hosts-toggle-thumb {
+	position: absolute; top: 50%; left: .1875rem;
+	width: 1rem; height: 1rem; border-radius: 50%;
+	background: currentColor;
+	transform: translateY(-50%);
+	transition: transform 150ms ease;
+}
+#view .cbi-hosts-page .cfi-hosts-toggle-input:checked + .cfi-hosts-toggle-track {
+	background: color-mix(in srgb, currentColor 42%, transparent);
+}
+#view .cbi-hosts-page .cfi-hosts-toggle-input:checked + .cfi-hosts-toggle-track .cfi-hosts-toggle-thumb {
+	transform: translate(.9375rem, -50%);
+}
+#view .cbi-hosts-page .cfi-hosts-toggle-input:focus-visible + .cfi-hosts-toggle-track {
+	outline: 2px solid currentColor; outline-offset: 2px;
+}
+#view .cbi-hosts-page .cfi-hosts-toggle-input:disabled + .cfi-hosts-toggle-track { opacity: .55; }
+#view .cbi-hosts-page .cfi-hosts-toggle-text {
+	position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+	overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
+	white-space: nowrap; border: 0;
+}
 #view .cbi-hosts-page .cfi-hosts-toggle:has(input:disabled) { opacity: .65; cursor: not-allowed; }
 #view .cbi-hosts-page .cfi-hosts-control-divider {
 	border-top: 1px solid color-mix(in srgb, currentColor 28%, transparent);
@@ -173,7 +205,9 @@
 	#view .cbi-hosts-page .cfi-hosts-summary-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
-	#view .cbi-hosts-page .cfi-hosts-toggle { transition: none; }
+	#view .cbi-hosts-page .cfi-hosts-toggle,
+	#view .cbi-hosts-page .cfi-hosts-toggle-track,
+	#view .cbi-hosts-page .cfi-hosts-toggle-thumb { transition: none; }
 }
 
 /* ===== Measurement path status (Settings) ===== */
