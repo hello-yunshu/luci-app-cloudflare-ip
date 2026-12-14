@@ -1,0 +1,157 @@
+diff -ruN a/main.go b/main.go
+--- a/main.go	2026-04-29 19:07:38.000000000 +0800
++++ b/main.go	2026-12-15 05:33:17.814484327 +0800
+@@ -83,6 +83,8 @@
+ 	flag.IntVar(&task.TestCount, "dn", 10, "下载测速数量")
+ 	flag.IntVar(&downloadTime, "dt", 10, "下载测速时间")
+ 	flag.IntVar(&task.TCPPort, "tp", 443, "指定测速端口")
++	flag.UintVar(&task.SocketMark, "so-mark", 0, "为测量 TCP 套接字设置 SO_MARK（Linux，0=关闭）")
++	preflightOnly := flag.Bool("cfip-preflight", false, "only preflight SO_MARK and exit")
+ 	flag.StringVar(&task.URL, "url", "https://cf.xiu2.xyz/url", "指定测速地址")
+ 
+ 	flag.BoolVar(&task.Httping, "httping", false, "切换测速模式")
+@@ -108,6 +110,14 @@
+ 	flag.Usage = func() { fmt.Print(help) }
+ 	flag.Parse()
+ 
++	if err := task.CheckSocketMark(); err != nil {
++		fmt.Fprintf(os.Stderr, "CFST SO_MARK preflight failed: %v\n", err)
++		os.Exit(125)
++	}
++	if *preflightOnly {
++		os.Exit(0)
++	}
++
+ 	if task.MinSpeed > 0 && time.Duration(maxDelay)*time.Millisecond == utils.InputMaxDelay {
+ 		utils.Yellow.Println("[提示] 在使用 [-sl] 参数时，建议搭配 [-tl] 参数，以避免因凑不够 [-dn] 数量而一直测速...")
+ 	}
+diff -ruN a/task/dial.go b/task/dial.go
+--- a/task/dial.go	1970-01-01 08:00:00.000000000 +0800
++++ b/task/dial.go	2026-12-15 05:24:31.114504963 +0800
+@@ -0,0 +1,13 @@
++package task
++
++import "net"
++
++// SocketMark is applied only to sockets opened by the measurement dialers.
++// Zero retains upstream behaviour and requires no additional privilege.
++var SocketMark uint
++
++func newDialer() *net.Dialer {
++	dialer := &net.Dialer{}
++	configureSocketMark(dialer)
++	return dialer
++}
+diff -ruN a/task/download.go b/task/download.go
+--- a/task/download.go	2026-04-29 19:07:38.000000000 +0800
++++ b/task/download.go	2026-12-15 05:24:31.107505050 +0800
+@@ -108,7 +108,7 @@
+ 		fakeSourceAddr = fmt.Sprintf("[%s]:%d", ip.String(), TCPPort)
+ 	}
+ 	return func(ctx context.Context, network, address string) (net.Conn, error) {
+-		return (&net.Dialer{}).DialContext(ctx, network, fakeSourceAddr)
++		return newDialer().DialContext(ctx, network, fakeSourceAddr)
+ 	}
+ }
+ 
+diff -ruN a/task/socket_mark_linux.go b/task/socket_mark_linux.go
+--- a/task/socket_mark_linux.go	1970-01-01 08:00:00.000000000 +0800
++++ b/task/socket_mark_linux.go	2026-12-15 05:24:31.117504925 +0800
+@@ -0,0 +1,50 @@
++//go:build linux
++
++package task
++
++import (
++	"fmt"
++	"net"
++	"syscall"
++)
++
++func setSocketMark(fd uintptr) error {
++	if SocketMark == 0 {
++		return nil
++	}
++	if err := syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET,
++		syscall.SO_MARK, int(SocketMark)); err != nil {
++		return fmt.Errorf("set SO_MARK 0x%x: %w", SocketMark, err)
++	}
++	return nil
++}
++
++func configureSocketMark(dialer *net.Dialer) {
++	if SocketMark == 0 {
++		return
++	}
++	dialer.Control = func(_, _ string, conn syscall.RawConn) error {
++		var setErr error
++		if err := conn.Control(func(fd uintptr) {
++			setErr = setSocketMark(fd)
++		}); err != nil {
++			return fmt.Errorf("SO_MARK control: %w", err)
++		}
++		return setErr
++	}
++}
++
++func CheckSocketMark() error {
++	if SocketMark > 0x7fffffff {
++		return fmt.Errorf("SO_MARK 0x%x exceeds signed int", SocketMark)
++	}
++	if SocketMark == 0 {
++		return nil
++	}
++	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
++	if err != nil {
++		return err
++	}
++	defer syscall.Close(fd)
++	return setSocketMark(uintptr(fd))
++}
+diff -ruN a/task/socket_mark_other.go b/task/socket_mark_other.go
+--- a/task/socket_mark_other.go	1970-01-01 08:00:00.000000000 +0800
++++ b/task/socket_mark_other.go	2026-12-15 05:24:31.120952882 +0800
+@@ -0,0 +1,29 @@
++//go:build !linux
++
++package task
++
++import (
++	"fmt"
++	"net"
++	"runtime"
++	"syscall"
++)
++
++func configureSocketMark(dialer *net.Dialer) {
++	if SocketMark == 0 {
++		return
++	}
++	dialer.Control = func(_, _ string, _ syscall.RawConn) error {
++		return fmt.Errorf("SO_MARK is unsupported on %s", runtime.GOOS)
++	}
++}
++
++func CheckSocketMark() error {
++	if SocketMark > 0x7fffffff {
++		return fmt.Errorf("SO_MARK 0x%x exceeds signed int", SocketMark)
++	}
++	if SocketMark == 0 {
++		return nil
++	}
++	return fmt.Errorf("SO_MARK is unsupported on %s", runtime.GOOS)
++}
+diff -ruN a/task/tcping.go b/task/tcping.go
+--- a/task/tcping.go	2026-04-29 19:07:38.000000000 +0800
++++ b/task/tcping.go	2026-12-15 05:24:31.104505087 +0800
+@@ -94,7 +94,9 @@
+ 	} else {
+ 		fullAddress = fmt.Sprintf("[%s]:%d", ip.String(), TCPPort)
+ 	}
+-	conn, err := net.DialTimeout("tcp", fullAddress, tcpConnectTimeout)
++	dialer := newDialer()
++	dialer.Timeout = tcpConnectTimeout
++	conn, err := dialer.Dial("tcp", fullAddress)
+ 	if err != nil {
+ 		return false, 0
+ 	}

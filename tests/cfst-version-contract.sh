@@ -47,5 +47,21 @@ assert url == 'https://github.com/XIU2/CloudflareSpeedTest/archive/refs/tags', u
 assert f'{url.rstrip("/")}/{url_file}' == \
     'https://github.com/XIU2/CloudflareSpeedTest/archive/refs/tags/v2.3.5.tar.gz'
 assert value('PKG_HASH') == '50cdb7fe8fba26b5e2564772605860a5b8843b797b7f8ab58626d5e1a493b00f'
+import hashlib, subprocess
+expected_patch_hash = '69371f2013be9bd567df7f66c3c53e4121d646dc40ab267c8a500f8b918fab87'
+for name in ('cfst-v2.3.5-so-mark.patch', 'cfip-mark-curl.c', 'cfst-mark_version.txt'):
+    path = mk.parent / 'src' / name
+    assert path.is_file(), f'missing Mark source {path}'
+    if name.endswith('.patch'):
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        assert actual == expected_patch_hash, actual
+    # A generic *.patch ignore once omitted the core SO_MARK implementation in
+    # clean CI while local cached builds passed. Fail before packaging if any
+    # shipped source is not present in the Git tree.
+    if (root / '.git').exists():
+        tracked = subprocess.run(
+            ['git', '-C', str(root), 'ls-files', '--error-unmatch', str(path.relative_to(root))],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+        assert tracked, f'Mark source is not tracked by Git: {path}'
 PY
 echo 'CFST version and pinned Mark source URL contract passed'

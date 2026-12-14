@@ -15,6 +15,10 @@ __pycache__/
 *.ipk
 *.bundle
 *.patch
+# Patches shipped as package source or retained as verification evidence are
+# not incidental local patch files.
+!package/cloudflare-ip-mark/src/*.patch
+!validation/phase3/mark-prototype/*.patch
 .env
 .env.*
 !.env.example
