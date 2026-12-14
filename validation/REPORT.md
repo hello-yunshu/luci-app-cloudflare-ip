@@ -10,7 +10,7 @@
 
 | 验证项 | 结果 | 主要证据 |
 |---|---|---|
-| OpenWrt 24.10 在沙箱内由 QEMU(TCG) 启动，安装开发包并运行 LuCI | 通过 | `raw/01-env.txt`、`screenshots/*.png` |
+| OpenWrt 24.10 在沙箱内由 QEMU(TCG) 启动，安装开发包并运行 LuCI | 通过 | `raw/01-env.txt`、`screenshots/*-overview-text.txt` |
 | 普通流量仍走透明代理 | 通过 | nft 计数器、mihomo 日志、tcpdump（`raw/08*`、`raw/10-tcpdump-proxied.txt`） |
 | CFI 测量流量走直连（GID 豁免） | 通过 | `skgid-65534` 计数器 +2、`redirect-7892` 不变、mihomo 0 条、tcpdump 直接出 `eth0`（`raw/08b-cfst.txt`、`raw/09-tcpdump-direct.txt`） |
 | 真实代理核心参与转发 | 通过（mihomo，不是 OpenClash 的 LuCI 层） | `raw/01-env.txt`、`raw/08-probe-direct-vs-proxied.txt` |
@@ -18,7 +18,7 @@
 | 异常退出不留残留状态 | 通过 | `raw/11-cleanup.txt` |
 | 测量期间防火墙变化被识别 | 通过 | `raw/04-resolve-identity.txt`（reload → 2，恢复 → 0） |
 | 端到端完整运行（CFST + HTTPS 验证 + Reuse + 发布状态） | 通过 | `raw/12-run.txt`、`raw/13-status.json` |
-| LuCI 展示测量路径（中/英，桌面/Pad/手机，浅色/深色） | 通过（仅 bootstrap 主题） | `screenshots/` |
+| LuCI 展示测量路径（中/英，桌面/Pad/手机，浅色/深色） | 通过（仅 bootstrap 主题） | `screenshots/*-overview-text.txt` |
 
 验证过程中发现并修复了 4 个只有真实环境才会暴露的问题（见第 5 节），它们此前在宿主机规则夹具上都是通过的。
 
@@ -165,12 +165,9 @@ CFI 的 identity 模式只改变子进程身份，不写规则；SIGKILL 后规�
 
 ### 4.6 LuCI 界面
 
-`screenshots/`：
+验证时用 headless Chrome 分别截取了 en/zh × 桌面(1440x900)/Pad(834x1112)/手机(390x844) × 浅色/深色的 PNG，并逐张检查了渲染结果。这些 PNG 是未跟踪的二进制产物，VM 沙箱重置时随 `/tmp` 一同丢失，未能入库；仓库内保留同一页面渲染后的完整文本快照（`en-overview-text.txt`、`zh-overview-text.txt`）。
 
-- `en-desktop-light.png`、`en-desktop-dark.png`、`en-tablet-light.png`、`en-mobile-light.png`
-- `zh-desktop-light.png`、`zh-desktop-dark.png`、`zh-tablet-light.png`、`zh-mobile-light.png`
-
-页面显示“Measurement path / PROCESS IDENTITY EXEMPTION MATCHED（已匹配进程身份豁免）· Socket group exemption 0:65534”，`Last Result` 为 success，`Best IPs` 为 `1.1.1.100`。
+文本快照显示“Measurement path / PROCESS IDENTITY EXEMPTION MATCHED（已匹配进程身份豁免）· Socket group exemption 0:65534”，`Last Result` 为 success，`Best IPs` 为 `1.1.1.100`；中文页面显示“测量路径 / 已匹配进程身份豁免”。
 
 ## 5. 真实环境暴露并已修复的问题
 
