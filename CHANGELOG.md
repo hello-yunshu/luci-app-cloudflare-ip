@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.1.0 — 通用测量直连能力（开发线，尚未发布）
+
+- 新增统一的 Measurement Direct Path 层（`usr/libexec/cf-ip/direct-path.sh`）：在测量前用 `nft -j list ruleset` 的结构化结果判断本机 OUTPUT 链是否会影响候选地址的 HTTPS/TCP 流量，优先复用防火墙中已经存在的进程身份豁免，而不是假设某个固定 GID 或链名。
+- 直连结果分为 `native` / `identity` / `mark` / `combined` / `unsupported` / `disabled`，并记录 `proven` 与具体原因（如 `socket_mark_not_enforceable`、`local_output_interception_unresolved`）。无法建立可信直连路径时停止发布新结果，保留上一份可信结果与 Hosts 映射。
+- `probe-exec` 重写为统一执行器：继续清除代理环境变量，`identity` 模式下通过 `start-stop-daemon` 切换测量子进程的 UID/GID，并校验最终身份；身份格式非法或降权失败时以 125 失败关闭，不再静默以普通路径测速。
+- CFST、HTTPS 候选验证、Reuse 复验、Adaptive Measurement、Rill 采样与 Holdout 验证统一经由同一执行器；候选来源下载、CFST/Rill Runtime 更新和 LAN 发布保持原有网络路径。
+- 运行生命周期增加指纹校验：候选池就绪后记录权威规则指纹，发布前若直连机制或规则集变化则拒绝发布，并复用现有 `measurement_path_intervention` / `measurement_path_changed` 状态契约。
+- LuCI 概览将“Measurement protection”行升级为“Measurement path”，显示当前机制、IPv4/IPv6 就绪状态与简明原因；保留“绕过代理”开关（默认开启），不增加代理类型选择器。更新中英文翻译。
+- 兼容旧 `probeGuard`（`standard`/`exempt`/`openclash`/`blocked`/`off`）的状态读取与 Reuse 策略；无防火墙清单时按“未知不等于直连”继续，而不以检测到任意规则为由拒绝测速。
+- 新增规则夹具与测试：`tests/measurement-direct-path.sh`、`tests/measurement-direct-path-nft.sh`，重写 `tests/measurement-proxy-guard.sh`。规则 JSON 由真实 nft 在隔离网络命名空间生成；真实代理软件的实机集成验证不在本阶段范围内。
+- 本条目为开发线记录，不创建正式 Release/Tag，也不代表已经通过各代理软件的实机验证。
+
 ## 3.0.0-r2 — 候选修复，尚未发布
 
 - 修复自定义 `cron_interval` 因配置读取语句缺少分隔符而始终回退为 `6h` 的问题；预设与自定义表达式共用同一解析器，CLI、RPC、迁移和实际 cron 校验结果一致，非法配置不再被静默接受。

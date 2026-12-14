@@ -554,14 +554,47 @@ return view.extend({
 			]));
 		}
 
-		if (['standard', 'openclash', 'exempt', 'off', 'blocked'].indexOf(data.probeGuard) >= 0) {
-			var blocked = data.probeGuard === 'blocked';
+		var pathInfo = (data.measurementPath && typeof data.measurementPath === 'object') ? data.measurementPath : null;
+		var pathSuspect = !!(pathInfo && pathInfo.state === 'suspected');
+		var pathMode = pathInfo && pathInfo.mode ? pathInfo.mode : null;
+		var pathProven = !!(pathInfo && pathInfo.proven === true);
+		var pathReason = pathInfo && pathInfo.reason ? String(pathInfo.reason) : '';
+		var pathLabel = null, pathCls = '';
+		if (pathSuspect) { pathLabel = _('Measurement path blocked'); pathCls = 'warning'; }
+		else if (pathMode === 'disabled' || data.probeGuard === 'off') { pathLabel = _('Proxy bypass is disabled'); pathCls = 'warning'; }
+		else if (pathMode === 'unsupported') { pathLabel = _('No trustworthy direct path yet'); pathCls = 'warning'; }
+		else if (pathMode && pathProven && pathMode === 'identity') { pathLabel = _('Process identity exemption matched'); pathCls = 'success'; }
+		else if (pathMode && pathProven && pathMode === 'mark') { pathLabel = _('Traffic mark exemption matched'); pathCls = 'success'; }
+		else if (pathMode && pathProven && pathMode === 'combined') { pathLabel = _('Combined direct mechanism matched'); pathCls = 'success'; }
+		else if (pathMode && pathProven) { pathLabel = _('Direct conditions passed'); pathCls = 'success'; }
+		else if (pathMode) { pathLabel = _('Checking measurement path'); }
+		else if (data.probeGuard === 'blocked') { pathLabel = _('Proxy bypass unavailable'); pathCls = 'warning'; }
+		else if (data.probeGuard === 'openclash') { pathLabel = _('OpenClash bypass ready'); pathCls = 'success'; }
+		else if (data.probeGuard === 'standard' || data.probeGuard === 'exempt') { pathLabel = _('Route checks passed'); pathCls = 'success'; }
+		if (pathLabel) {
 			infoTable.appendChild(E('tr', { 'class': 'tr' }, [
-				E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Measurement protection')),
-				E('td', { 'class': 'td' }, E('span', { 'class': blocked || data.probeGuard === 'off' ? 'label warning' : 'label success' },
-					blocked ? _('Proxy bypass unavailable') : data.probeGuard === 'off' ? _('Bypass disabled') :
-					data.probeGuard === 'openclash' ? _('OpenClash bypass ready') : _('Route checks passed')))
+				E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Measurement path')),
+				E('td', { 'class': 'td' }, E('span', { 'class': 'cfi-runtime-summary' }, [
+					E('span', { 'class': 'label ' + pathCls }, pathLabel),
+					pathInfo && pathProven && pathInfo.identity
+						? E('span', { 'class': 'cbi-value-description' }, ' ' + _('Socket group exemption') + ' ' + pathInfo.identity.uid + ':' + pathInfo.identity.gid)
+						: ''
+				]))
 			]));
+			if (pathInfo && pathInfo.families && typeof pathInfo.families === 'object') {
+				var famBits = [];
+				['ipv4', 'ipv6'].forEach(function (fam) {
+					var state = pathInfo.families[fam] && pathInfo.families[fam].state;
+					if (!state) return;
+					famBits.push((fam === 'ipv4' ? 'IPv4' : 'IPv6') + ': ' +
+						(state === 'direct' ? _('ready') : (state === 'blocked' ? _('unavailable') : _('unverified'))));
+				});
+				if (famBits.length)
+					infoTable.appendChild(E('tr', { 'class': 'tr' }, [
+						E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Address family readiness')),
+						E('td', { 'class': 'td' }, famBits.join(' · '))
+					]));
+			}
 		}
 
 		infoTable.appendChild(E('tr', { 'class': 'tr' }, [
@@ -592,14 +625,38 @@ return view.extend({
 
 		var envTable = buildEnvironmentTable(environment, data.cfst_version);
 
-		if (data.probeGuard === 'blocked') {
+		var pathHints = {
+			direct_egress: _('Local output rules do not intercept HTTPS measurement traffic.'),
+			identity_exempt: _('CFST and HTTPS probes use the socket-group exemption found in the firewall rules.'),
+			openclash_exempt_identity: _('CFST and HTTPS probes use the socket-group exemption found in the firewall rules.'),
+			candidate_scope_pending: _('The candidate scope is not known yet; the path is verified again before measuring.'),
+			local_output_interception_unresolved: _('Local output rules redirect HTTPS traffic and no existing exemption matches a measurement identity.'),
+			legacy_iptables_interception: _('Legacy iptables rules redirect local HTTPS traffic. CFI does not change them; remove the local output redirect or exempt the measurement group yourself.'),
+			socket_mark_not_enforceable: _('Only a packet-mark exemption was found. Measurement clients cannot set socket marks, so CFI does not claim a direct path.'),
+			identity_enforcement_failed: _('The measurement identity could not be applied, so no direct path is claimed.'),
+			family_unusable: _('A measured address family has no direct route.'),
+			firewall_inventory_unavailable: _('The firewall inventory is unavailable, so this run does not verify the direct path.'),
+			rule_inventory_unreadable: _('The firewall inventory could not be read, so this run does not verify the direct path.'),
+			measurement_path_rule_intervention: _('A previous run stopped because local rules could intercept the measurement traffic. Results and Hosts were left unchanged.'),
+			measurement_path_changed: _('Firewall or proxy rules changed during a previous run, so its results were not published.'),
+			bypass_disabled: _('Proxy bypass is off. Transparent proxies may affect results. HTTPS destination checks remain active.')
+		};
+
+		if (pathSuspect) {
+			envSection.appendChild(E('p', { 'class': 'alert-message warning' },
+				pathHints[pathReason] || _('A previous run stopped because local rules could intercept the measurement traffic. Results and Hosts were left unchanged.')));
+		} else if (pathMode === 'unsupported') {
+			envSection.appendChild(E('p', { 'class': 'alert-message warning' },
+				(pathHints[pathReason] || _('Local output rules may intercept HTTPS traffic, so no direct path could be proven.')) + ' ' +
+				_('CFI does not stop proxy clients or change firewall rules. Check the router proxy and routing rules, then run the test again.')));
+		} else if (pathMode === 'disabled' || data.probeGuard === 'off') {
+			envSection.appendChild(E('p', { 'class': 'cbi-value-description' }, pathHints.bypass_disabled));
+		} else if (pathInfo) {
+			envSection.appendChild(E('p', { 'class': 'cbi-value-description' },
+				pathHints[pathReason] || _('CFI checks local routing and proxy rules. Upstream proxies may still affect results.')));
+		} else if (data.probeGuard === 'blocked') {
 			envSection.appendChild(E('p', { 'class': 'alert-message warning' },
 				_('A proxy or tunnel may affect measurements. CFI will stop before publishing until the measurement path is available. Check router proxy and routing rules.')));
-		} else if (data.probeGuard === 'off') {
-			envSection.appendChild(E('p', { 'class': 'cbi-value-description' }, _('Proxy bypass is off. Transparent proxies may affect results. HTTPS destination checks remain active.')));
-		} else if (data.measurementPath && data.measurementPath.state === 'suspected') {
-			envSection.appendChild(E('p', { 'class': 'alert-message warning' },
-				_('Measurement path warning: a previous probe or read-only firewall inventory suggested transparent proxy/DNAT intervention. Direct-network quality is not proven. CFI does not stop proxy clients or change firewall rules; inspect your routing and proxy configuration manually before treating results as direct-ISP measurements.')));
 		} else if (data.probeGuard === 'standard' || data.probeGuard === 'exempt') {
 			envSection.appendChild(E('p', { 'class': 'cbi-value-description' }, _('CFI checks local routing and proxy rules. Upstream proxies may still affect results.')));
 		} else if (data.probeGuard === 'openclash') {

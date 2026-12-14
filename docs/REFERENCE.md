@@ -66,6 +66,8 @@ LAN Publisher 默认关闭，只允许绑定到 LAN 地址，拒绝 `0.0.0.0`。
 
 常用高级项包括启动延迟、GitHub 镜像、下载重试次数、详细日志、工作目录、测速和恢复 deadline、候选预算、主动探测批次、来源策略及 sysupgrade 时保留 CFST。
 
+`cf_ip.main.bypass_proxy`（界面“绕过代理”，默认 `1`）控制测量直连层：启用时 CFI 在候选池就绪后分析本机 OUTPUT 规则并选择 `native` / `identity` / `unsupported` 等机制，所有 CFST、HTTPS、Reuse、Adaptive 与 Rill 主动测量共用同一执行上下文；关闭时使用普通套接字，但仍清除代理环境变量并验证 HTTPS 目标。该开关不是代理类型选择器，不会写入代理节点、停止代理或修改第三方防火墙。诊断状态见概览“Measurement path”，原因码见 [Proxy Integration 第 10 节](wiki/Proxy-Integration#10-测量路径干预与代理使用的关系)。
+
 脚本自更新已弃用。`auto_update=0` 是默认值；2.x 是多文件软件包，请通过经过校验的 IPK/APK 升级。UCI 配置、CFST、来源缓存、托管关系和有限历史会保留，运行临时文件可重建。
 
 ## 数据与故障排查
@@ -84,7 +86,7 @@ LAN Publisher 默认关闭，只允许绑定到 LAN 地址，拒绝 `0.0.0.0`。
 - **看不到菜单**：刷新浏览器缓存，并执行 `/etc/init.d/rpcd reload`。
 - **候选全部失败**：检查 `main.validation_domains` 是否为真实可访问的 HTTPS 目标；该域名与 Hosts 别名互不替代。
 - **测速成功但 Hosts 应用失败**：查看 Hosts 状态中的具体错误、文件权限、外部编辑/冲突和恢复 journal。可信结果快照与 Hosts 应用分开报告；回滚失败时不要假定文件未改变。
-- **提示测量路径干预**：CFI 观察到实际连接地址与固定候选不一致，或发现无法排除的本机 OUTPUT 443 REDIRECT/DNAT。请自行检查透明代理、策略路由和防火墙；CFI 不会自动停服、改规则或添加旁路。缺少 `remote_ip` 证据只表示无法确认路径，不等于已证实直连。
+- **提示测量路径干预或暂无法建立可信直连路径**：CFI 观察到实际连接地址与固定候选不一致，或结构化规则分析显示本机 OUTPUT 链会拦截测量流量且找不到可用的身份豁免。3.1.0 会优先复用规则中已存在的 UID/GID 豁免；只按 mark 放行、旧 xtables 重定向或无法可靠判定的路径会报告具体原因。请自行检查透明代理、策略路由和防火墙；CFI 不会自动停服、改规则、添加旁路或伪造标记。缺少 `remote_ip` 证据只表示无法确认路径，不等于已证实直连。原因与处理见 [排障第 12 节](wiki/Troubleshooting#12-测量路径被干预或证据无效)。
 - **CFST 下载失败**：检查设备时间、CA 证书、DNS、网络连接和 GitHub 镜像设置。
 - **Rill 不可用**：确认 Stable `rill-runtime` 与路径 `/usr/bin/rill-runtime`；否则会自动使用 Native。
 

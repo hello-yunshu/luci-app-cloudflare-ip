@@ -155,7 +155,7 @@ return view.extend({
 		o.rmempty = false;
 
 		o = s.option(form.Flag, 'bypass_proxy', _('Bypass proxy'),
-			_('Check IPv4 and IPv6 routes for the selected IP type before testing. If CFI cannot bypass a detected proxy, it keeps the previous results.'));
+			_('Measure through a direct path. CFI reuses process exemptions already present in the router firewall and never stops the proxy or rewrites its configuration. If no trustworthy direct path can be proven, the run stops and the previous results are kept.'));
 		o.default = '1';
 		o.rmempty = false;
 

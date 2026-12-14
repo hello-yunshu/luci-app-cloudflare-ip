@@ -4,7 +4,7 @@
 
 CFI 是运行在 OpenWrt LuCI 中的 Cloudflare IP 优选工具。它从多个候选来源收集地址，通过测速和**真实 HTTPS 验证目标**筛选可用 IP，生成共享优选结果；你可以按需把结果中的前 N 个地址写入指定域名的本机 Hosts，或通过 LAN 接口独立发布给其他工具。
 
-CFI **不是代理软件、DNS 服务器或网络加速保证**。当前 3.0.0 不再主动改写 OpenClash、Mihomo、PassWall、PassWall2、HomeProxy 的节点配置，也不会自动修改这些软件或 MosDNS 的解析设置。代理客户端是否采用 Hosts 地址，取决于它自己的域名解析链路。
+CFI **不是代理软件、DNS 服务器或网络加速保证**。当前 3.1.0 开发线不再主动改写 OpenClash、Mihomo、PassWall、PassWall2、HomeProxy 的节点配置，也不会自动修改这些软件或 MosDNS 的解析设置；测量直连层只读分析本机规则并复用已有身份豁免。代理客户端是否采用 Hosts 地址，取决于它自己的域名解析链路。
 
 [发布版本](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) · [完整 Wiki](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki) · [配置参考](docs/REFERENCE.md)
 
@@ -17,6 +17,7 @@ CFI **不是代理软件、DNS 服务器或网络加速保证**。当前 3.0.0 �
 - CFI 自有 Hosts 区块、外部同名冲突保护、文件所有权/回滚和 DNS 抽样状态。
 - 手动或定时运行、Reuse 当前可信 IP、运行日志、历史与结果快照。
 - 可选 Rill 辅助排序、Adaptive Measurement 探测调度和 LAN 结果发布；不安装 Rill Runtime 也能完整使用 Native 优选。
+- 通用测量直连层：优先复用防火墙中已有的进程身份豁免，不需要停止或改写 OpenClash、PassWall、HomeProxy 等代理；无法证明可信直连路径时停止发布并保留上一份结果。当前已验证 Native 与身份豁免机制，具体兼容范围见 [Proxy Integration](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Proxy-Integration)。
 
 ## 安装
 
@@ -59,7 +60,7 @@ sha256sum -c sha256sums.txt
 - [升级、备份与恢复](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Upgrade-and-Recovery)
 - [LAN 发布与高级功能](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Advanced-and-LAN)
 
-仓库内也保留可审阅的 [Wiki Markdown 源文件](docs/wiki/)。历史 OpenClash/PassWall 专属内容仅适用于 v2.x 对应旧版本；当前 3.0.0 的代理配合只通过 Hosts 别名，不恢复旧节点写入。
+仓库内也保留可审阅的 [Wiki Markdown 源文件](docs/wiki/)。历史 OpenClash/PassWall 专属内容仅适用于 v2.x 对应旧版本；当前 3.x 的代理配合只通过 Hosts 别名，不恢复旧节点写入。
 
 ## 依赖与许可
 

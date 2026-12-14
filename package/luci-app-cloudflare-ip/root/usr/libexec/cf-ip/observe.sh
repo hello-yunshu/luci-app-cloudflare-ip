@@ -95,59 +95,14 @@ cfip_output_guard() {
     }'
 }
 
-cfip_guard_route() {
-    local family="$1" address="$2" mode="$3" route policy routes legacy
-    if ! route="$(ip "-$family" route get "$address" 2>/dev/null)"; then
-        # netifd installs source-specific IPv6 defaults. A lookup without
-        # a source can fail even though a local socket selects a WAN address.
-        [[ "$family" == 6 ]] || return 1
-        local src sources
-        sources="$(ip -6 -o addr show scope global 2>/dev/null | awk '$4 ~ /^[23]/ && !/ tentative | deprecated / {split($4,a,"/"); print a[1]}')" || return 1
-        [[ -n "$sources" ]] || return 1
-        route=""
-        while read -r src; do
-            route+="$(ip -6 route get "$address" from "$src" 2>/dev/null) " || return 1
-        done <<<"$sources"
-    fi
-    [[ " $route " == *" dev "* ]] || return 1
-    routes="$(ip "-$family" route show table main 2>/dev/null)" || return 1
-    if grep -Eiq ' dev (tun|utun|tap|wg|tailscale|zt|mihomo|Meta|singtun|clash|vpn)[^ ]*( |$)' <<<" $route"; then return 1; fi
-    if grep -Eiq '^(default|[0-9a-f.:]+/1) .*dev (tun|utun|tap|wg|tailscale|zt|mihomo|Meta|singtun|clash|vpn)' <<<"$routes"; then return 1; fi
-    policy="$(ip "-$family" rule show 2>/dev/null)" || return 1
-    awk -v mode="$mode" '
-        /^[0-9]+:[[:space:]]+from all lookup (local|main|default)[[:space:]]*$/ {next}
-        mode=="openclash" && /^[0-9]+:[[:space:]]+from all fwmark 0x162 lookup 354[[:space:]]*$/ {next}
-        NF {exit 1}' <<<"$policy" || return 1
-    # Legacy xtables can coexist with nft. Unknown interception is unsafe.
-    legacy=iptables-save
-    [[ "$family" == 6 ]] && legacy=ip6tables-save
-    if command -v "$legacy" >/dev/null 2>&1; then
-        local inventory
-        inventory="$("$legacy" 2>/dev/null)" || return 1
-        if grep -Eq ' -j (MARK|CONNMARK|TPROXY|REDIRECT|DNAT|NFQUEUE)( |$)' <<<"$inventory"; then return 1; fi
-    fi
+# Adapter over the Direct Path resolver: keeps the legacy guard vocabulary
+# (standard/openclash/exempt/off/blocked) that reuse policy and status read,
+# while the resolver decides with structured nftables analysis.
+cfip_probe_guard_mode() {
+    cfip_dp_resolve >/dev/null
+    cfip_dp_legacy_mode
 }
 
-cfip_probe_guard_mode() {
-    local mode snapshot
-    if [[ "${CFIP_BYPASS_PROXY:-1}" == 0 ]]; then printf off; return; fi
-    snapshot="$(nft -t list ruleset 2>/dev/null)" || { printf blocked; return; }
-    mode="$(cfip_output_guard <<<"$snapshot")" || { printf blocked; return; }
-    if [[ "$mode" != openclash && "$(uci -q get openclash.config.enable 2>/dev/null)" == 1 &&
-          "$(uci -q get openclash.config.router_self_proxy 2>/dev/null)" == 1 ]]; then
-        printf blocked; return
-    fi
-    if [[ "$mode" != standard && "$(CFIP_PROBE_GUARD="$mode" "$CFIP_PROBE_EXEC" id -g 2>/dev/null)" != 65534 ]]; then
-        printf blocked; return
-    fi
-    if [[ "${CFIP_IP_TYPE:-ipv4}" != ipv6 ]]; then
-        cfip_guard_route 4 1.1.1.1 "$mode" || { printf blocked; return; }
-    fi
-    if [[ "${CFIP_IP_TYPE:-ipv4}" != ipv4 ]]; then
-        cfip_guard_route 6 2606:4700:4700::1111 "$mode" || { printf blocked; return; }
-    fi
-    printf '%s' "$mode"
-}
 
 cfip_probe_one() {
     local ip="$1" domain="$2" family="$3" timeout_s="${4:-5}" resolve_ip proto rc=0 raw remaining

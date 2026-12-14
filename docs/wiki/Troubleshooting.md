@@ -226,19 +226,32 @@ cf-ip-auto --status | jq '{reusePolicy,speedtestCompleted,last_result,error,best
 
 ## 12. 测量路径被干预或证据无效
 
-**症状：** `measurement_path_intervention`、实际 `remote_ip` 与固定候选不一致、发现无法排除的本机 OUTPUT 443 REDIRECT/DNAT，或 `probe_evidence_invalid`。此时旧结果和旧映射会保留，不发布新排名或学习奖励。
+**症状：** `measurement_path_intervention`、`measurement_path_changed`、实际 `remote_ip` 与固定候选不一致、概览显示“暂无法建立可信直连路径”，或 `probe_evidence_invalid`。此时旧结果和旧映射会保留，不发布新排名或学习奖励。
+
+3.1.0 会先分析本机 OUTPUT 规则，再决定测量路径。概览中的原因码对应：
+
+| 原因 | 含义与处理 |
+| --- | --- |
+| `local_output_interception_unresolved` | 本机规则重定向测量流量，但没有找到适用的 UID/GID 豁免。检查代理软件的“本机/透明代理”设置，或改用仍保留身份豁免的模式。 |
+| `socket_mark_not_enforceable` | 规则只按 mark 放行。CFI 不会伪造套接字标记；需要代理软件同时提供 UID/GID 豁免，或关闭本机透明代理后测量。 |
+| `legacy_iptables_interception` | 检测到旧 xtables 本机重定向。CFI 不修改这些规则，请自行调整代理软件或豁免测量身份。 |
+| `family_unusable` | 所选 IPv4/IPv6 没有可用直连路由；可先只测另一侧。 |
+| `identity_enforcement_failed` | 规则给出的身份无法实际用于测量子进程，本轮按失败关闭处理。 |
+| `measurement_path_changed` | 测速期间代理或防火墙规则变化，本轮结果被丢弃；确认代理稳定后重试。 |
+| `firewall_inventory_unavailable` / `rule_inventory_unreadable` | 无法读取规则清单，本轮只标记为“未验证”，不会宣称已直连。 |
 
 **只读检查：** 查看状态错误和日志中的 expected/remote 地址；按你的系统是否安装相应工具，只读检查规则与路由：
 
 ```sh
-command -v nft >/dev/null && nft list ruleset 2>/dev/null | grep -Ei 'dnat|redirect|443' || true
+command -v nft >/dev/null && nft -j list ruleset 2>/dev/null | head -c 4000 || true
+command -v nft >/dev/null && nft list ruleset 2>/dev/null | grep -Ei 'hook output|skuid|skgid|mark|dnat|redirect|tproxy' || true
 command -v iptables-save >/dev/null && iptables-save 2>/dev/null | grep -E 'DNAT|REDIRECT|443' || true
 command -v ip >/dev/null && ip route show table all 2>/dev/null | head -n 80 || true
 ```
 
-没有发现规则或缺少 `remote_ip`，**不能证明路径直连**；策略路由、透明代理和其他重定向可能位于不同表或设备。
+没有发现规则或缺少 `remote_ip`，**不能证明路径直连**；策略路由、透明代理和其他重定向可能位于不同表或设备。反过来，看到任意 mark、DNAT 或 TUN 设备也不代表它一定影响候选测量流量，CFI 会尽量区分无关规则。
 
-**下一步：** 在你自有或获授权的网络中，检查本机透明代理、策略路由、防火墙和上游网关，按对应软件官方方法确认或调整测量环境。CFI 不会自动停代理、改防火墙或添加旁路，也不应指导绕过组织安全控制。证据文件缺失/不可读时，同样不要把它解释成“IP 质量差”。
+**下一步：** 在你自有或获授权的网络中，检查本机透明代理、策略路由、防火墙和上游网关，按对应软件官方方法确认或调整测量环境。CFI 不会自动停代理、改防火墙、添加临时规则或添加旁路，也不应指导绕过组织安全控制。证据文件缺失/不可读时，同样不要把它解释成“IP 质量差”。
 
 **恢复条件：** 固定候选的探测连接地址与预期一致、规则检查不再有无法排除的干预，且探测 JSON 完整有效；随后重新运行可产生新的可信结果。旧映射在确认前保持，不要为了继续测速而关闭证书校验。
 

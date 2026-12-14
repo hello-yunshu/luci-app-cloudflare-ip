@@ -3511,3 +3511,115 @@ msgstr "Proxy bypass is off. Transparent proxies may affect results. HTTPS desti
 
 msgid "CFI checks local routing and proxy rules. Upstream proxies may still affect results."
 msgstr "CFI checks local routing and proxy rules. Upstream proxies may still affect results."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "A measured address family has no direct route."
+msgstr "A measured address family has no direct route."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "A previous run stopped because local rules could intercept the measurement traffic. Results and Hosts were left unchanged."
+msgstr "A previous run stopped because local rules could intercept the measurement traffic. Results and Hosts were left unchanged."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Address family readiness"
+msgstr "Address family readiness"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "CFI does not stop proxy clients or change firewall rules. Check the router proxy and routing rules, then run the test again."
+msgstr "CFI does not stop proxy clients or change firewall rules. Check the router proxy and routing rules, then run the test again."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "CFST and HTTPS probes use the socket-group exemption found in the firewall rules."
+msgstr "CFST and HTTPS probes use the socket-group exemption found in the firewall rules."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Checking measurement path"
+msgstr "Checking measurement path"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Combined direct mechanism matched"
+msgstr "Combined direct mechanism matched"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Direct conditions passed"
+msgstr "Direct conditions passed"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Firewall or proxy rules changed during a previous run, so its results were not published."
+msgstr "Firewall or proxy rules changed during a previous run, so its results were not published."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Legacy iptables rules redirect local HTTPS traffic. CFI does not change them; remove the local output redirect or exempt the measurement group yourself."
+msgstr "Legacy iptables rules redirect local HTTPS traffic. CFI does not change them; remove the local output redirect or exempt the measurement group yourself."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Local output rules do not intercept HTTPS measurement traffic."
+msgstr "Local output rules do not intercept HTTPS measurement traffic."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Local output rules may intercept HTTPS traffic, so no direct path could be proven."
+msgstr "Local output rules may intercept HTTPS traffic, so no direct path could be proven."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Local output rules redirect HTTPS traffic and no existing exemption matches a measurement identity."
+msgstr "Local output rules redirect HTTPS traffic and no existing exemption matches a measurement identity."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Measure through a direct path. CFI reuses process exemptions already present in the router firewall and never stops the proxy or rewrites its configuration. If no trustworthy direct path can be proven, the run stops and the previous results are kept."
+msgstr "Measure through a direct path. CFI reuses process exemptions already present in the router firewall and never stops the proxy or rewrites its configuration. If no trustworthy direct path can be proven, the run stops and the previous results are kept."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Measurement path"
+msgstr "Measurement path"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Measurement path blocked"
+msgstr "Measurement path blocked"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "No trustworthy direct path yet"
+msgstr "No trustworthy direct path yet"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Only a packet-mark exemption was found. Measurement clients cannot set socket marks, so CFI does not claim a direct path."
+msgstr "Only a packet-mark exemption was found. Measurement clients cannot set socket marks, so CFI does not claim a direct path."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Process identity exemption matched"
+msgstr "Process identity exemption matched"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Proxy bypass is disabled"
+msgstr "Proxy bypass is disabled"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Socket group exemption"
+msgstr "Socket group exemption"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "The candidate scope is not known yet; the path is verified again before measuring."
+msgstr "The candidate scope is not known yet; the path is verified again before measuring."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "The firewall inventory could not be read, so this run does not verify the direct path."
+msgstr "The firewall inventory could not be read, so this run does not verify the direct path."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "The firewall inventory is unavailable, so this run does not verify the direct path."
+msgstr "The firewall inventory is unavailable, so this run does not verify the direct path."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "The measurement identity could not be applied, so no direct path is claimed."
+msgstr "The measurement identity could not be applied, so no direct path is claimed."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Traffic mark exemption matched"
+msgstr "Traffic mark exemption matched"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "ready"
+msgstr "ready"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "unverified"
+msgstr "unverified"

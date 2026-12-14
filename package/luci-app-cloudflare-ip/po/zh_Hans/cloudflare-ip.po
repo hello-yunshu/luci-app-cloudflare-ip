@@ -3540,3 +3540,115 @@ msgstr "已关闭绕过代理，透明代理可能影响测速结果。仍会校
 
 msgid "CFI checks local routing and proxy rules. Upstream proxies may still affect results."
 msgstr "已检查本机路由与代理规则。上游代理仍可能影响结果。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "A measured address family has no direct route."
+msgstr "参与测速的地址族没有可用的直连路由。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "A previous run stopped because local rules could intercept the measurement traffic. Results and Hosts were left unchanged."
+msgstr "上次运行因本机规则可能拦截测速流量而中止，优选结果与 Hosts 保持不变。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Address family readiness"
+msgstr "地址族就绪状态"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "CFI does not stop proxy clients or change firewall rules. Check the router proxy and routing rules, then run the test again."
+msgstr "CFI 不会停止代理客户端或修改防火墙规则。请检查路由器代理与路由规则后重新测速。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "CFST and HTTPS probes use the socket-group exemption found in the firewall rules."
+msgstr "CFST 与 HTTPS 探测使用防火墙规则中已有的进程组豁免。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Checking measurement path"
+msgstr "正在检查测量路径"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Combined direct mechanism matched"
+msgstr "已匹配组合直连机制"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Direct conditions passed"
+msgstr "原生直连条件已通过"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Firewall or proxy rules changed during a previous run, so its results were not published."
+msgstr "上次运行期间防火墙或代理规则发生变化，其结果未被发布。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Legacy iptables rules redirect local HTTPS traffic. CFI does not change them; remove the local output redirect or exempt the measurement group yourself."
+msgstr "旧版 iptables 规则会重定向本机 HTTPS 流量。CFI 不会修改这些规则，请自行移除本机重定向或为测速进程组配置豁免。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Local output rules do not intercept HTTPS measurement traffic."
+msgstr "本机直出规则不会拦截 HTTPS 测速流量。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Local output rules may intercept HTTPS traffic, so no direct path could be proven."
+msgstr "本机直出规则可能拦截 HTTPS 流量，无法证明直连路径。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Local output rules redirect HTTPS traffic and no existing exemption matches a measurement identity."
+msgstr "本机直出规则会重定向 HTTPS 流量，且现有豁免不匹配任何测速身份。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Measure through a direct path. CFI reuses process exemptions already present in the router firewall and never stops the proxy or rewrites its configuration. If no trustworthy direct path can be proven, the run stops and the previous results are kept."
+msgstr "通过直连路径测速。CFI 复用路由器防火墙中已有的进程豁免，不会停止代理或改写其配置；若无法证明可信直连路径，本次运行会停止并保留上一次结果。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Measurement path"
+msgstr "测量路径"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Measurement path blocked"
+msgstr "测量路径已阻断"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "No trustworthy direct path yet"
+msgstr "暂无法建立可信直连路径"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Only a packet-mark exemption was found. Measurement clients cannot set socket marks, so CFI does not claim a direct path."
+msgstr "仅检测到报文标记豁免。测速客户端无法设置套接字标记，因此 CFI 不会声称已建立直连路径。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Process identity exemption matched"
+msgstr "已匹配进程身份豁免"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Proxy bypass is disabled"
+msgstr "已关闭代理绕过保护"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Socket group exemption"
+msgstr "进程组豁免"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "The candidate scope is not known yet; the path is verified again before measuring."
+msgstr "候选范围尚未确定，测速前会再次校验路径。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "The firewall inventory could not be read, so this run does not verify the direct path."
+msgstr "防火墙规则读取失败，本次测速不校验直连路径。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "The firewall inventory is unavailable, so this run does not verify the direct path."
+msgstr "无法获取防火墙规则，本次测速不校验直连路径。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "The measurement identity could not be applied, so no direct path is claimed."
+msgstr "无法应用测速身份，因此不会声称已建立直连路径。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Traffic mark exemption matched"
+msgstr "已匹配流量标记豁免"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "ready"
+msgstr "就绪"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "unverified"
+msgstr "未验证"

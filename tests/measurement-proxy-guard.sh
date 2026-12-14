@@ -1,95 +1,103 @@
 #!/usr/bin/env bash
+# Measurement activation contract: one executor for every probe, a fail-closed
+# identity switch, and a guard that refuses to publish when the path changed.
+# The rule-analysis matrix lives in tests/measurement-direct-path.sh.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-tmp=$(mktemp -d)
+tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-fixture_lib="$root/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip"
-export CFIP_LIB_DIR="$fixture_lib" CFIP_RUNTIME_DIR="$tmp" CFIP_STATUS_DIR="$tmp"
+libdir="$root/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip"
+fixtures="$root/tests/fixtures/measurement-direct-path"
+export CFIP_LIB_DIR="$libdir" CFIP_RUNTIME_DIR="$tmp/rt" CFIP_STATUS_DIR="$tmp/st"
+mkdir -p "$CFIP_RUNTIME_DIR" "$CFIP_STATUS_DIR"
 source "$root/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2"
-trap 'rm -rf "$tmp"' EXIT
-ip(){
- case "$2 $3" in
- "-o addr") echo "6: wan inet6 240e::1/64 scope global" ;;
- "route get")
-    if [[ "$1" == -6 && "${source_only:-}" == 1 && "${6:-}" != 240e::1 ]]; then return 1; fi
-    if [[ "$1" == -6 ]]; then echo "dev ${device6:-eth1}"; else echo "dev eth0"; fi ;;
- "route show") echo "${fixture_routes:-}" ;;
- "rule show") echo "${fixture_policy:-0: from all lookup local}" ;;
- esac
+
+ip() {
+    case "$2 $3" in
+        "-o addr") echo "6: wan inet6 240e::1/64 scope global" ;;
+        "route get") echo "1.1.1.1 via 192.168.1.1 dev eth0 src 192.168.1.2" ;;
+        *) : ;;
+    esac
 }
-iptables-save(){ echo "${legacy_rules:-}"; }
-ip6tables-save(){ echo "${legacy_rules6:-}"; }
-uci(){ echo "${configured:-0}"; }
-nft(){
- [[ "${unreadable:-0}" == 0 ]] || return 1
- cat <<NFT
-table inet fw4 {
- chain mangle_output {
-  type route hook output priority mangle; policy accept;
-  ${fixture_hook:-}
- }
- chain openclash_mangle_output {
-  ${rule:-}
- }
- chain openclash_mangle_output_v6 {
-  ${v6:-}
- }
-}
-${extra:-}
-NFT
-}
-cat >"$tmp/launch" <<'SH'
+uci() { echo 0; }
+iptables-save() { return 127; }
+nft() { return 1; }
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+# A start-stop-daemon stand-in that records the requested identity.
+cat >"$tmp/dropper" <<'SH'
 #!/bin/sh
-case "$CFIP_PROBE_GUARD" in openclash|exempt) echo 65534;; esac
+while [ "$#" -gt 0 ]; do
+    [ "$1" = "--" ] && break
+    if [ "$1" = "-c" ]; then shift; printf 'identity=%s\n' "$1"; fi
+    shift
+done
+exit 0
 SH
-chmod +x "$tmp/launch"
-CFIP_PROBE_EXEC="$tmp/launch"
-expect(){ local got; got=$(cfip_probe_guard_mode); [[ "$got" == "$1" ]] || { echo "expected $1, got $got"; exit 1; }; }
-expect standard
-unreadable=1 expect blocked
-source_only=1 CFIP_IP_TYPE=both expect standard
-device6=tun0 expect standard
-CFIP_IP_TYPE=both device6=tun0 expect blocked
-CFIP_IP_TYPE=ipv6 legacy_rules6='-A OUTPUT -j REDIRECT' expect blocked
-fixture_policy='100: from all lookup 2022' expect blocked
-extra='table ip6 external {
- chain output {
-  type route hook output priority mangle; policy accept;
-  jump unknown_proxy
- }
- chain unknown_proxy {
-  meta mark set 123
- }
-}'
-CFIP_IP_TYPE=ipv6 expect blocked
-CFIP_BYPASS_PROXY=0 expect off
-extra="${extra/meta mark set 123/meta skgid 65534 return
-  meta mark set 123}"
-CFIP_IP_TYPE=both expect exempt
-extra=''
-configured=1
-expect blocked
-fixture_hook=$'meta nfproto ipv4 jump openclash_mangle_output\nmeta nfproto ipv6 jump openclash_mangle_output_v6'
-rule='meta skgid 65534 counter packets 1 bytes 60 return'
-v6="$rule"
-CFIP_IP_TYPE=both
-fixture_policy='1888: from all fwmark 0x162 lookup 354'
-expect openclash
-v6='meta skgid != 65534 return'
-expect blocked
-v6="$rule"
-rule=$'meta mark set 0x162\nmeta skgid 65534 return'
-expect blocked
-rule="$v6"
-fixture_routes='default dev tun0 scope link'
-expect blocked
-fixture_routes=''
-CFIP_PROBE_EXEC=/bin/false
-expect blocked
+chmod +x "$tmp/dropper"
+
+# Every inherited proxy variable must be gone before the client starts.
+out="$(http_proxy=bad https_proxy=bad HTTP_PROXY=bad HTTPS_PROXY=bad ALL_PROXY=bad all_proxy=bad \
+    ftp_proxy=bad NO_PROXY=bad "$libdir/probe-exec" sh -c 'printf "%s" "${http_proxy-}${https_proxy-}${HTTP_PROXY-}${HTTPS_PROXY-}${ALL_PROXY-}${all_proxy-}${ftp_proxy-}${NO_PROXY-}"')"
+[[ -z "$out" ]] || fail "proxy environment leaked: $out"
+
+# Identity is applied only when the resolver asked for it.
+out="$(CFIP_DP_DROPPER="$tmp/dropper" CFIP_DP_MODE=identity CFIP_DP_UID=0 CFIP_DP_GID=65534 \
+    "$libdir/probe-exec" true)"
+[[ "$out" == "identity=0:65534" ]] || fail "identity not applied: $out"
+out="$(CFIP_DP_DROPPER="$tmp/dropper" CFIP_PROBE_GUARD=openclash "$libdir/probe-exec" true)"
+[[ "$out" == "identity=0:65534" ]] || fail "legacy guard value ignored: $out"
+out="$(CFIP_DP_DROPPER="$tmp/dropper" CFIP_DP_MODE=native "$libdir/probe-exec" printf native)"
+[[ "$out" == "native" ]] || fail "native mode dropped privileges: $out"
+
+# A malformed identity never reaches the dropper.
+set +e
+CFIP_DP_DROPPER="$tmp/dropper" CFIP_DP_MODE=identity CFIP_DP_UID=0 CFIP_DP_GID='65 34' \
+    "$libdir/probe-exec" true >/dev/null 2>&1
+rc=$?
+set -e
+[[ "$rc" == 125 ]] || fail "malformed identity returned $rc, expected 125"
+
+# A dropper that fails must fail the probe, not silently measure as root.
+cat >"$tmp/dropper-fail" <<'SH'
+#!/bin/sh
+exit 125
+SH
+chmod +x "$tmp/dropper-fail"
+set +e
+CFIP_DP_DROPPER="$tmp/dropper-fail" CFIP_DP_MODE=identity CFIP_DP_UID=0 CFIP_DP_GID=65534 \
+    "$libdir/probe-exec" true >/dev/null 2>&1
+rc=$?
+set -e
+[[ "$rc" == 125 ]] || fail "failed identity drop returned $rc, expected 125"
+
+# The enforcement probe the resolver uses rejects a dropper that lies.
+if CFIP_DP_DROPPER="$tmp/dropper-fail" CFIP_PROBE_EXEC="$libdir/probe-exec" cfip_dp_enforcement_ready 0 65534; then
+    fail "enforcement check accepted a failed drop"
+fi
+
+# Guard: a run whose resolved mechanism no longer matches refuses to publish.
+CFIP_MEASUREMENT_PATH_MODE=unsupported
 CFIP_PROBE_GUARD=openclash
 CFIP_TXN_RESULT_FILE="$tmp/txn.json"
-fail_run(){ return 1; }
-if cfip_check_probe_guard; then exit 1; fi
-jq -e '.snapshotSaved==false and .hostsApplyState=="not_attempted"' "$CFIP_TXN_RESULT_FILE" >/dev/null
-CFIP_PROBE_GUARD=standard http_proxy=bad HTTPS_PROXY=bad ALL_PROXY=bad "$fixture_lib/probe-exec" sh -c 'test -z "${http_proxy-}${HTTPS_PROXY-}${ALL_PROXY-}"'
-echo 'PASS measurement guard, socket-group rule order, both address families, failure and environment isolation'
+fail_run() { return 1; }
+if cfip_check_probe_guard >/dev/null 2>&1; then fail "guard accepted an unsupported path"; fi
+jq -e '.snapshotSaved==false and .hostsApplyState=="not_attempted"
+       and .reason=="measurement_path_rule_intervention"' "$CFIP_TXN_RESULT_FILE" >/dev/null ||
+    fail "guard transaction does not describe the blocked run"
+
+# Guard: same mechanism, different ruleset -> fail closed with a distinct reason.
+CFIP_DP_NFT_JSON_FIXTURE="$fixtures/native.json" CFIP_BYPASS_PROXY=1 CFIP_IP_TYPE=ipv4 \
+    cfip_dp_capture authoritative
+[[ "$CFIP_PROBE_GUARD" == standard ]] || fail "native fixture did not resolve to standard"
+CFIP_DP_NFT_JSON_FIXTURE="$fixtures/unrelated.json" CFIP_IP_TYPE=ipv4 cfip_dp_check || rc=$?
+[[ "${rc:-0}" == 2 ]] || fail "ruleset change not detected (rc=${rc:-0})"
+set +e
+cfip_check_probe_guard >/dev/null 2>&1
+rc=$?
+set -e
+[[ "$rc" != 0 ]] || fail "guard accepted a changed ruleset"
+jq -e '.reason=="measurement_path_changed"' "$CFIP_TXN_RESULT_FILE" >/dev/null ||
+    fail "changed-ruleset transaction used the wrong reason"
+
+echo 'PASS measurement executor: env scrub, identity switch, fail-closed drop, guard mismatch and ruleset change'

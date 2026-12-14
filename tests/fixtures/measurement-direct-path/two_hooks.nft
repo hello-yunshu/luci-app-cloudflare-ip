@@ -1,0 +1,5 @@
+add table inet filter
+add chain inet filter out { type filter hook output priority 0; policy accept; }
+add chain inet filter post { type nat hook output priority 10; policy accept; }
+add rule inet filter out meta l4proto tcp tcp dport 443 counter accept
+add rule inet filter post meta l4proto tcp tcp dport 443 redirect to :7892

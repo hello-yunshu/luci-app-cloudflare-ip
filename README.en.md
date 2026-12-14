@@ -4,7 +4,7 @@
 
 CFI is a Cloudflare IP optimization app for OpenWrt LuCI. It collects candidates, benchmarks them, verifies reachability through **real HTTPS validation targets**, and produces one shared ranked result. You can optionally map the first N addresses to selected domain names in the local Hosts file or publish the result independently to other LAN tools.
 
-CFI is **not a proxy, DNS server, or guarantee of faster networking**. The current 3.0.0 line no longer rewrites node settings in OpenClash, Mihomo, PassWall, PassWall2, or HomeProxy, and does not reconfigure their resolver chains or MosDNS. Whether a proxy client uses a Hosts entry depends on its own name-resolution path.
+CFI is **not a proxy, DNS server, or guarantee of faster networking**. The current 3.1.0 development line no longer rewrites node settings in OpenClash, Mihomo, PassWall, PassWall2, or HomeProxy, and does not reconfigure their resolver chains or MosDNS; the measurement direct-path layer only reads local rules and reuses existing identity exemptions. Whether a proxy client uses a Hosts entry depends on its own name-resolution path.
 
 [Releases](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) · [Wiki](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki) · [Configuration reference](docs/REFERENCE.md)
 
@@ -17,6 +17,7 @@ CFI is **not a proxy, DNS server, or guarantee of faster networking**. The curre
 - A CFI-owned Hosts block, external-conflict protection, ownership/rollback evidence and sampled DNS status.
 - Manual or scheduled runs, trusted-IP Reuse, logs, history and durable result snapshots.
 - Optional Rill-assisted ranking, Adaptive Measurement scheduling and LAN publishing. Native optimization works without installing a Rill Runtime.
+- A shared measurement direct-path layer reuses process-identity exemptions already present in the router firewall, so CFI does not need to stop or rewrite OpenClash, PassWall, HomeProxy or other proxies. When no trustworthy direct path can be proven, the run stops and keeps the previous results. Native and identity exemptions are verified today; see [Proxy Integration](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Proxy-Integration) for the current compatibility scope.
 
 ## Installation
 

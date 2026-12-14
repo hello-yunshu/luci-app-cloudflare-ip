@@ -326,10 +326,11 @@ cfip_hosts_publish_final() { touch "$TMP/s2-hosts-published"; return 0; }
 cfip_rill_update_history() { touch "$TMP/s2-history"; }
 CFIP_MEASUREMENT_RULE_FIXTURE='-A OUTPUT -p tcp -d 198.51.100.0/24 --dport 443 -j REDIRECT --to-ports 7890'
 s2_context_snapshot="$TMP/s2-context.json"
-eval "$(declare -f cfip_measurement_path_rule_suspected | sed '1s/cfip_measurement_path_rule_suspected/cfip_measurement_path_rule_suspected_real/')"
-cfip_measurement_path_rule_suspected() {
-    jq -c '[.[].ip]' "$CFIP_MEASUREMENT_CANDIDATES_FILE" >"$s2_context_snapshot"
-    cfip_measurement_path_rule_suspected_real
+eval "$(declare -f cfip_dp_capture | sed '1s/cfip_dp_capture/cfip_dp_capture_real/')"
+cfip_dp_capture() {
+    [[ -n "${CFIP_MEASUREMENT_CANDIDATES_FILE:-}" && -r "${CFIP_MEASUREMENT_CANDIDATES_FILE:-/nonexistent}" ]] &&
+        jq -c '[.[].ip]' "$CFIP_MEASUREMENT_CANDIDATES_FILE" >"$s2_context_snapshot" || true
+    cfip_dp_capture_real "$@"
 }
 run_v2 >"$TMP/s2-clear.out" 2>&1
 clear_run="$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)"

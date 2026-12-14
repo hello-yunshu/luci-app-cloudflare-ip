@@ -1,14 +1,45 @@
 #!/bin/sh
-# Run measurement-only network clients without inherited proxy variables.
+# Measurement activation wrapper.
+#
+# Every measurement client (CFST, HTTPS pins, Reuse validation, Rill sampling,
+# delayed feedback) runs through this helper so one decision applies to all of
+# them. It never changes the service, the config writers or the firewall: it
+# strips inherited proxy variables and, when the Direct Path resolver found an
+# existing socket-group exemption, changes only this child's ids. The child
+# verifies the dropped identity before it execs the real client, so a failed
+# switch can never be mistaken for a direct measurement.
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 unset FTP_PROXY ftp_proxy NO_PROXY no_proxy
-# OpenClash fw4 exempts its socket group. Change only the measurement child,
-# never the service, configuration writers, or the system firewall. BusyBox
-# uses the pidfile for matching; /dev/null avoids matching parallel probes.
-if [ "${CFIP_PROBE_GUARD:-}" = openclash ] || [ "${CFIP_PROBE_GUARD:-}" = exempt ]; then
-    exec /bin/busybox start-stop-daemon -S -p /dev/null -c 0:65534 -x /bin/sh -- -c '
-        [ "$(id -u)" = 0 ] && [ "$(id -g)" = 65534 ] || exit 125
-        exec "$@"
-    ' cfip-measure "$@"
+
+mode="${CFIP_DP_MODE:-}"
+uid="${CFIP_DP_UID:-}"
+gid="${CFIP_DP_GID:-}"
+# Backward compatibility with the pre-3.1 guard values.
+if [ -z "$mode" ]; then
+    case "${CFIP_PROBE_GUARD:-}" in
+        openclash|exempt) mode=identity; uid=0; gid=65534 ;;
+    esac
 fi
-exec "$@"
+[ "$mode" = identity ] || exec "$@"
+
+# Refuse anything that is not a plain numeric identity.
+case "$uid:$gid" in
+    ''|:|*[!0-9:]*|*:|:*|*:*:*) exit 125 ;;
+esac
+drop_script='
+    [ "$(id -u)" = "$1" ] && [ "$(id -g)" = "$2" ] || exit 125
+    shift 2
+    exec "$@"
+'
+# CFIP_DP_DROPPER is a test seam for a start-stop-daemon compatible binary.
+if [ -n "${CFIP_DP_DROPPER:-}" ]; then
+    exec "$CFIP_DP_DROPPER" -S -p /dev/null -c "$uid:$gid" -x /bin/sh -- -c "$drop_script" \
+        cfip-measure "$uid" "$gid" "$@" </dev/null
+fi
+if [ -x /bin/busybox ]; then
+    exec /bin/busybox start-stop-daemon -S -p /dev/null -c "$uid:$gid" -x /bin/sh -- -c "$drop_script" \
+        cfip-measure "$uid" "$gid" "$@" </dev/null
+fi
+command -v start-stop-daemon >/dev/null 2>&1 || exit 125
+exec start-stop-daemon -S -p /dev/null -c "$uid:$gid" -x /bin/sh -- -c "$drop_script" \
+    cfip-measure "$uid" "$gid" "$@" </dev/null
