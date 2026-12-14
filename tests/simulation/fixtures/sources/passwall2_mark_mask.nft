@@ -1,0 +1,7 @@
+table inet fw4 {
+	chain output {
+		type nat hook output priority -105; policy accept;
+		meta mark and 0x000000ff == 0x00000001 counter return
+		meta l4proto tcp tcp dport 443 counter redirect to :7892
+	}
+}

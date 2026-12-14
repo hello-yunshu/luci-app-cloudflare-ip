@@ -24,3 +24,8 @@ __pycache__/
 *.pfx
 *credentials*.json
 *secret*.json
+
+# The local simulation harness versions its raw evidence (text, JSON and a small
+# pcap). The generic *.log rule above would otherwise drop its run logs.
+!tests/simulation/evidence/
+!tests/simulation/evidence/**

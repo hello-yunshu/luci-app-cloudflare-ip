@@ -1,0 +1,10 @@
+PASS layer-b native-exec (rc=0 want=0)
+PASS layer-b identity-real-drop reports 0:65534
+PASS layer-b identity-client (rc=0 want=0)
+PASS layer-b legacy-guard reports 0:65534
+PASS layer-b failing-dropper (rc=125 want=125)
+PASS layer-b false-dropper (rc=1 want=1)
+PASS layer-b noop-dropper (rc=125 want=125)
+PASS layer-b non-numeric-uid (rc=125 want=125)
+PASS layer-b empty-gid (rc=125 want=125)
+layer B: 9/9 checks passed

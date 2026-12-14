@@ -1,0 +1,87 @@
+{
+  "nftables": [
+    {
+      "table": {
+        "family": "inet",
+        "name": "fw4"
+      }
+    },
+    {
+      "chain": {
+        "family": "inet",
+        "hook": "output",
+        "name": "output",
+        "policy": "accept",
+        "prio": -105,
+        "table": "fw4",
+        "type": "nat"
+      }
+    },
+    {
+      "rule": {
+        "chain": "output",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "&": [
+                  {
+                    "meta": {
+                      "key": "mark"
+                    }
+                  },
+                  255
+                ]
+              },
+              "op": "==",
+              "right": 1
+            }
+          },
+          {
+            "counter": {
+              "bytes": 0,
+              "packets": 0
+            }
+          },
+          {
+            "return": null
+          }
+        ],
+        "family": "inet",
+        "table": "fw4"
+      }
+    },
+    {
+      "rule": {
+        "chain": "output",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "payload": {
+                  "field": "dport",
+                  "protocol": "tcp"
+                }
+              },
+              "op": "==",
+              "right": 443
+            }
+          },
+          {
+            "counter": {
+              "bytes": 0,
+              "packets": 0
+            }
+          },
+          {
+            "redirect": {
+              "port": 7892
+            }
+          }
+        ],
+        "family": "inet",
+        "table": "fw4"
+      }
+    }
+  ]
+}

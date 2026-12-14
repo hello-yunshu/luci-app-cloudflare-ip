@@ -1,0 +1,10 @@
+table inet fw4 {
+	chain openclash-out {
+		meta skgid 65534 counter return
+		meta l4proto tcp tcp dport 443 counter redirect to :7892
+	}
+	chain output {
+		type nat hook output priority -105; policy accept;
+		jump openclash-out
+	}
+}

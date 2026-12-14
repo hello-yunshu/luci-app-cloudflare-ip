@@ -1,0 +1,16 @@
+PASS layer-d endpoints-ready
+PASS layer-d d1-gid0-redirect
+PASS layer-d d2-gid0-direct-127001
+PASS layer-d d3-gid-exempt-same-address
+PASS layer-d d4-late-chain-redirect
+PASS layer-d d5-late-chain-exempt
+PASS layer-d redirect-invisible-to-getpeername
+PASS layer-d bad-dropper-refused
+PASS layer-d redirect-counters
+mode=identity reason=identity_exempt proven=true uid=0 gid=65534
+walk_gid0=intercept walk_gid65534=direct
+fingerprint_stable=true check_rc=0
+PASS layer-d resolver-live-ruleset
+PASS layer-d resolver-walk-proof
+PASS layer-d resolver-fingerprint
+PASS layer-d tls-endpoints-clean

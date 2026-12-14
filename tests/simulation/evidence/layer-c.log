@@ -1,0 +1,7 @@
+PASS layer-c native-success
+PASS layer-c identity-success
+PASS layer-c mark-fail-closed
+PASS layer-c unknown-goto-fail-closed
+PASS layer-c unknown-mark-fail-closed
+PASS layer-c reuse-authoritative-refusal
+layer C: 6/6 checks passed

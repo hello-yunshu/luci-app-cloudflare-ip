@@ -1,0 +1,11 @@
+[2026-12-15 01:55:02] measurement direct path: native (direct_egress)
+[2026-12-15 01:55:02] measurement direct path confirmed for candidate scope: native (direct_egress)
+[2026-12-15 01:55:07] measurement direct path: identity (openclash_exempt_identity)
+[2026-12-15 01:55:08] measurement direct path confirmed for candidate scope: identity (openclash_exempt_identity)
+[2026-12-15 01:55:13] run failed: measurement direct path unavailable or changed (unsupported/socket_mark_not_enforceable); refusing to publish results
+[2026-12-15 01:55:16] run failed: measurement direct path unavailable or changed (unsupported/local_output_interception_unresolved); refusing to publish results
+[2026-12-15 01:55:19] run failed: measurement direct path unavailable or changed (unsupported/rule_semantics_uncertain); refusing to publish results
+[2026-12-15 01:55:21] measurement direct path: native (candidate_scope_pending)
+[2026-12-15 01:55:21] pending Rill feedback processing deferred: measurement path not proven yet
+[2026-12-15 01:55:21] reuse validation suppressed: measurement path unproven (local_output_interception_unresolved); no reuse success, result or feedback was recorded
+[2026-12-15 01:55:22] run failed: measurement path intervention during Reuse validation: no CFST fallback, result, Hosts/LAN publication or learning evidence was accepted for this run; verify transparent proxy/DNAT/policy routing manually

@@ -1,0 +1,51 @@
+{
+  "nftables": [
+    {
+      "table": {
+        "family": "inet",
+        "name": "fw4"
+      }
+    },
+    {
+      "chain": {
+        "family": "inet",
+        "hook": "output",
+        "name": "output",
+        "policy": "accept",
+        "prio": 0,
+        "table": "fw4",
+        "type": "filter"
+      }
+    },
+    {
+      "rule": {
+        "chain": "output",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "payload": {
+                  "field": "dport",
+                  "protocol": "tcp"
+                }
+              },
+              "op": "==",
+              "right": 443
+            }
+          },
+          {
+            "counter": {
+              "bytes": 0,
+              "packets": 0
+            }
+          },
+          {
+            "accept": null
+          }
+        ],
+        "family": "inet",
+        "table": "fw4"
+      }
+    }
+  ]
+}

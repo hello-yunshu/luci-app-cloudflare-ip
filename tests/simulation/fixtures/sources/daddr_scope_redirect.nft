@@ -1,0 +1,6 @@
+table inet fw4 {
+	chain output {
+		type nat hook output priority -105; policy accept;
+		ip daddr 104.16.0.0/13 tcp dport 443 counter redirect to :7892
+	}
+}

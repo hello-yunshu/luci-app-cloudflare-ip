@@ -24,6 +24,13 @@
 - 设置页：绕过代理保留原生 `form.Flag`，状态区固定为代理环境、直连机制、IPv4、IPv6 四项，其余放入折叠诊断；未识别代理品牌显示“未识别”，不按机制猜测。
 - **未完成**：Mark-only（仅有 `meta mark` 豁免）的测量执行能力仍未交付。SO_MARK 需要能设置套接字标记的辅助进程，CFST 为静态 Go 二进制、curl 无该选项；nft cgroup/Mark 注入会改动用户防火墙，未在隔离环境取得可复核证据。当前仅在报告中如实标注 `socket_mark_not_enforceable`，不冒充兼容完成。
 
+### 模拟直连 harness（本地验证，未发布）
+
+- 新增 `tests/simulation/` 四层 harness：A 用真实 nft 规则夹具驱动解析器，B 验证 `probe-exec` 执行契约，C 用真实 `run_v2` 发布门禁验证成功/失败关闭与 Reuse 拒绝，D 在一次性 user+network namespace 中用真实内核验证 redirect 与 socket-group 豁免。
+- 夹具由真实 nftables 载入后 `nft -j list ruleset` 导出，覆盖 OpenClash `skgid`、PassWall `skuid`、PassWall2 掩码 mark、HomeProxy 多 hook/TPROXY/IPv6 的代表性形态；唯一手写夹具 `unknown_cgroup_mark` 在文件内说明原因，生成脚本会拒绝来源不明的 JSON。
+- 本机恢复 nftables/tcpdump 后，D 层实测：OUTPUT redirect 命中假代理、`skgid 65534` 直连同一地址、早链 `return` 不豁免晚链、规则计数器增长、解析器对实时规则集给出 `identity/proven`。同时记录 OUTPUT redirect 对 `getpeername` 不可见，直连只能由应答端点、计数器与规则共同证明。
+- 四层全部通过（A 17、B 9、C 6、D 13 项），原始证据保存在 `tests/simulation/evidence/`。四种代理插件本身仍未安装，结果是规则级与内核级验证，不是实机兼容结论；Mark-only 执行能力仍未交付。
+
 
 ## 3.0.0-r2 — 候选修复，尚未发布
 

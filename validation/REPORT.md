@@ -208,7 +208,7 @@ CFI 的 identity 模式只改变子进程身份，不写规则；SIGKILL 后规�
 | --- | --- | --- |
 | 源码已实现 | 是 | 规则保守判定、取反、部分候选、权威提交契约、Reuse 权威范围、当前/历史状态分离、IPv6 身份、PPPoE、Hosts 滑动开关与写互斥、设置页四项摘要 |
 | 自动化通过 | 是 | `tests/measurement-direct-path.sh`（含新反例夹具）、`tests/measurement-path-status.py`、`tests/luci-hosts-bindings.cjs`、`tests/luci-settings-direct-path.cjs`、`tests/measurement-path-evidence.sh`、`tests/measurement-proxy-guard.sh`、`tests/adaptive-measurement.sh`、`tests/adaptive-run-v2-lifecycle.sh`、`tests/rill-observation-path-censor.sh`、`tests/rill-holdout-post-commit.sh`、`tests/rill-context-requalification-lifecycle.sh`、`tests/v2-measurement-deadline.sh`、`tests/reuse-*.sh`；`tests/i18n-contract.py` 与 `tests/i18n-dynamic-contract.py`、`tests/ci-test-inventory.py` 均通过 |
-| 真实内核验证 | 本轮未执行 | 当前沙箱没有 `qemu-system-x86_64`、`docker`、`nft`、`iptables`、`gcc`，无法复现上一阶段的 netns/QEMU 网络证据 |
+| 真实内核验证 | 不在 QEMU/OpenWrt 固件内执行 | 本轮改为宿主 netns 真实内核层（见「模拟直连 harness 复核」）；沙箱仍无 `qemu-system-x86_64`、`docker`、`gcc`，未在 OpenWrt 固件中复跑 |
 | 完整代理插件验证 | 本轮未执行 | 无 OpenClash/PassWall/PassWall2/HomeProxy 运行环境；不宣称插件兼容 |
 | 实际 LuCI 主题验证 | 本轮未执行 | 无可用 OpenWrt/LuCI 实例与 Aurora/Vantage 主题；不以文本快照冒充截图 |
 | Mark 执行能力 | 未交付 | 见下节“未验证与缺口” |
@@ -227,6 +227,35 @@ CFI 的 identity 模式只改变子进程身份，不写规则；SIGKILL 后规�
   - `measurementPathLastRun` 单独保留历史证据。
 - `tests/luci-hosts-bindings.cjs` 通过：开关渲染轨道/滑块，开关请求进行中域名保存不会开始。
 - `tests/luci-settings-direct-path.cjs` 通过：设置页固定四项摘要、历史测量单独标注、Hosts“检查详情”。
+
+## 模拟直连 harness 复核（2026-12-15）
+
+在宿主沙箱恢复 `nftables 1.1.3` 与 `tcpdump 4.99.5` 后，新增
+`tests/simulation/` 四层 harness 并全量跑通（入口 `bash tests/simulation/run.sh`）。
+本次复核只覆盖规则级、执行器级、生命周期级与宿主 netns 内核级；四种代理插件仍
+未安装，不据此宣称实机兼容。
+
+| 层 | 结果 | 覆盖 |
+| --- | --- | --- |
+| A 夹具 | 通过（17 项） | OpenClash `skgid`、PassWall `skuid`、PassWall2 掩码 mark、HomeProxy 多 hook/TPROXY/IPv6、未知 `cgroup` goto/mark、范围待定、绕过开关；另回归 `tests/measurement-direct-path.sh` 与夹具可复现 |
+| B 执行器 | 通过（9 项） | 代理变量清除；真实 `setpriv` 降到 `0:65534`；客户端以该身份运行；失败/不降权/非法身份在客户端启动前被拒（`/bin/false` 保留自身退出码，客户端同样未运行） |
+| C 生命周期 | 通过（6 项） | native/identity 成功发布结果与 Hosts；mark、未知 goto、未知 mark 在探测前失败关闭且不改 Hosts/已发布结果；Reuse 在权威候选范围发现拦截时拒绝复用，不改 Hosts/Reuse 状态、不消费延迟反馈 |
+| D 内核 | 通过（13 项） | 真实 netns：OUTPUT redirect 命中假代理；`skgid 65534` 直连同一地址；早链 `return` 不豁免晚链；计数器增长；解析器读实时 `nft -j` 得 `identity/proven`；指纹稳定；坏 dropper 被拒 |
+
+关键结论：
+
+- OUTPUT redirect 对客户端不可见：`getpeername()` 仍返回原始目的地址
+  `127.0.0.2:443`。因此"直连"必须由应答端点、规则计数器与客户端证书校验共同
+  证明，解析器必须证明规则，不能凭连接成功推断。
+- 早链中的 `return` 只结束该链：默认 GID 仍被晚链 redirect 命中，豁免规则必须
+  在每个相关 OUTPUT 链都成立；夹具与内核层都覆盖了这一点。
+- 证据：`tests/simulation/evidence/`（`summary.txt`、各层 `cases.ndjson` /
+  `scenarios.ndjson`、`nft-ruleset.{json,txt}`、`services.ndjson`、`pcap.txt`、
+  `lo.pcap`、`resolver.log`、`cert-fingerprint.txt`）。
+
+本次仍未验证：四种代理插件的真实运行与联动、真实 WAN/PPPoE/策略路由、
+`192.168.2.1` 生产路由器、LuCI 主题视觉验收。详细边界见
+`tests/simulation/README.md`。
 
 ## 未验证与缺口
 

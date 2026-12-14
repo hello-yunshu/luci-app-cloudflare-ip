@@ -1,0 +1,6 @@
+{"label":"native-success","ok":true,"detail":""}
+{"label":"identity-success","ok":true,"detail":""}
+{"label":"mark-fail-closed","ok":true,"detail":"rc=1"}
+{"label":"unknown-goto-fail-closed","ok":true,"detail":"rc=1"}
+{"label":"unknown-mark-fail-closed","ok":true,"detail":"rc=1"}
+{"label":"reuse-authoritative-refusal","ok":true,"detail":"rc=1"}

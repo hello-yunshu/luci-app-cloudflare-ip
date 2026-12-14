@@ -1,0 +1,13 @@
+table inet fw4 {
+	chain out_early {
+		type nat hook output priority dstnat - 5; policy accept;
+		meta skgid 65534 counter packets 2 bytes 120 return
+		ip daddr 127.0.0.2 tcp dport 443 counter packets 1 bytes 60 redirect to :7892
+	}
+
+	chain out_late {
+		type nat hook output priority dstnat; policy accept;
+		meta skgid 65534 counter packets 2 bytes 120 return
+		ip daddr 127.0.0.9 tcp dport 9999 counter packets 1 bytes 60 redirect to :7892
+	}
+}

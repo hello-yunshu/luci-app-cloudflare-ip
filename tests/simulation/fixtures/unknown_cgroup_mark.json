@@ -1,0 +1,54 @@
+{
+  "_cfipSimulation": "hand-written: nft 1.1.3 serialises `meta mark set` as a mangle statement, so the resolver's meta-statement mark branch cannot be produced by real nft in this sandbox. This fixture pins that contract and proves an unmodelled condition plus a mark rewrite stays fail-closed.",
+  "nftables": [
+    {
+      "table": {
+        "family": "inet",
+        "name": "fw4"
+      }
+    },
+    {
+      "chain": {
+        "family": "inet",
+        "hook": "output",
+        "name": "output",
+        "policy": "accept",
+        "prio": -105,
+        "table": "fw4",
+        "type": "nat"
+      }
+    },
+    {
+      "rule": {
+        "chain": "output",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "meta": {
+                  "key": "cgroup"
+                }
+              },
+              "op": "==",
+              "right": 65536
+            }
+          },
+          {
+            "meta": {
+              "key": "mark",
+              "value": 32
+            }
+          },
+          {
+            "counter": {
+              "bytes": 0,
+              "packets": 0
+            }
+          }
+        ],
+        "family": "inet",
+        "table": "fw4"
+      }
+    }
+  ]
+}

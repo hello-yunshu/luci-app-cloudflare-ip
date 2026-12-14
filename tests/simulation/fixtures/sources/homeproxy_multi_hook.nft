@@ -1,0 +1,16 @@
+table inet fw4 {
+	chain hp-prerouting {
+		type filter hook prerouting priority mangle; policy accept;
+		meta skgid 65534 counter accept
+	}
+	chain hp-output-mark {
+		type route hook output priority mangle; policy accept;
+		meta skgid 65534 counter return
+		meta l4proto tcp tcp dport 443 counter mark set 0x10
+	}
+	chain hp-dstnat {
+		type nat hook output priority -105; policy accept;
+		meta skgid 65534 counter return
+		meta l4proto tcp tcp dport 443 counter redirect to :7892
+	}
+}
