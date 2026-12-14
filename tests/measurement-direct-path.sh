@@ -38,6 +38,13 @@ CFIP_PROBE_EXEC="$tmp/probe-exec"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
+# OpenWrt builds jq without oniguruma; test()/match() abort the whole program and
+# silently downgrade every run to the text fallback.
+program="$(cfip_dp_compile_program)"
+if grep -qE 'test\(|match\(|capture\(|sub\(|gsub\(' <<<"$program"; then
+    fail "compile program uses jq regex functions (unsupported by OpenWrt jq)"
+fi
+
 # $1 fixture name, $2 ip type, $3 candidate scope, $4 expected mode,
 # $5 expected legacy value, $6 expected proven, $7 optional expected reason
 expect() {

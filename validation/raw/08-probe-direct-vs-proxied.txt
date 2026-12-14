@@ -1,0 +1,13 @@
+## direct (probe-exec 0:65534)
+0
+0
+{"success":true,"errorClass":"none","httpCode":200,"remoteIp":"1.1.1.100","expectedIp":"1.1.1.100","pathEvidence":"connected-address","pathInterventionSuspected":false,"connectMs":28.345,"totalMs":223.609}
+counters: mark-0x1=0 skgid-65534=1 redirect-7892=0
+mihomo TCP lines: 0
+
+## proxied (no identity)
+{"success":true,"errorClass":"none","httpCode":200,"remoteIp":"1.1.1.100","expectedIp":"1.1.1.100","pathEvidence":"connected-address","pathInterventionSuspected":false,"connectMs":1.969,"totalMs":219.666}
+counters: mark-0x1=1 skgid-65534=1 redirect-7892=1
+mihomo TCP lines: 1
+mihomo log excerpt:
+time="2026-12-14T11:24:59.902527260Z" level=info msg="[TCP] 1.1.1.15:44834 --> 1.1.1.100:443 match Match using DIRECT"

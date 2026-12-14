@@ -1,0 +1,8 @@
+table inet cfi_proxy { # handle 9
+	chain output { # handle 1
+		type nat hook output priority mangle; policy accept;
+		meta mark 0x00000001 counter packets 0 bytes 0 return comment "mark-0x1" # handle 2
+		meta skgid 65534 counter packets 0 bytes 0 return comment "skgid-65534" # handle 3
+		ip daddr 1.1.1.100 tcp dport 443 counter packets 0 bytes 0 redirect to :7892 comment "redirect-7892" # handle 4
+	}
+}

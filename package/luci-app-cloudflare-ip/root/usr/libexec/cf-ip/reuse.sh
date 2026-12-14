@@ -93,7 +93,14 @@ cfip_reuse_try_current() {
     cp "$current" "$CFIP_SELECTED_FILE"
     # The current IP set is now known. Only definite exclusions may clear an
     # otherwise relevant rule; unknown context stays possible intervention.
-    if declare -F cfip_measurement_path_rule_suspected >/dev/null 2>&1; then
+    # The Direct Path resolver already proved this run's candidate-scoped path.
+    # The legacy text heuristic walks the same table without modelling socket-id
+    # exemptions, so it would flag the rules the resolver accepted (an
+    # OpenClash/PassWall-style `meta skgid ... return` in front of a redirect).
+    # A proven native/identity decision therefore supersedes it.
+    if [[ "${CFIP_DP_PROVEN:-false}" == true && ( "${CFIP_DP_MODE:-}" == native || "${CFIP_DP_MODE:-}" == identity ) ]]; then
+        :
+    elif declare -F cfip_measurement_path_rule_suspected >/dev/null 2>&1; then
         CFIP_MEASUREMENT_CANDIDATES_FILE="$CFIP_SELECTED_FILE"
         if cfip_measurement_path_rule_suspected; then
             CFIP_MEASUREMENT_PATH_BLOCKED=true

@@ -1,0 +1,4 @@
+mode=unsupported reason=local_output_interception_unresolved proven=false
+mode=native reason=direct_egress proven=true
+mode=unsupported reason=local_output_interception_unresolved proven=false
+mode=unsupported reason=local_output_interception_unresolved proven=false

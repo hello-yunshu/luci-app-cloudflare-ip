@@ -73,6 +73,9 @@ cfip_dp_snapshot() {
 cfip_dp_compile_program() {
     cat <<'JQ'
 def isnum: type=="number";
+# OpenWrt builds jq without oniguruma, so regex helpers abort the whole program.
+# Every numeric check below is expressed with explode/all instead.
+def digits: (explode) as $c | ($c|length)>0 and all($c[]; .>=48 and .<=57);
 def metal: (.meta? | type)=="object";
 def port_has_443:
     if isnum then .==443
@@ -82,12 +85,12 @@ def port_has_443:
     else true end;
 def numset:
     if isnum then [.]
-    elif type=="string" then (if test("^[0-9]+$") then [tonumber] else [] end)
+    elif type=="string" then (if digits then [tonumber] else [] end)
     elif (type=="object") and ((.set?|type)=="array") then [.set[]|select(isnum)]
     else [] end;
 def v4num:
     (split(".")) as $p
-    | if ($p|length)==4 and all($p[]; test("^[0-9]{1,3}$"))
+    | if ($p|length)==4 and all($p[]; digits)
       then (($p[0]|tonumber)*16777216 + ($p[1]|tonumber)*65536 + ($p[2]|tonumber)*256 + ($p[3]|tonumber))
       else null end;
 def v4_in($ip; $cidr):
@@ -166,7 +169,18 @@ def rule_scan($cands; $known):
         elif ($e|has("goto")) then .verdict=("goto:"+$e.goto.target)
         elif (($e|has("redirect")) or ($e|has("dnat")) or ($e|has("tproxy")) or ($e|has("masquerade"))
               or ($e|has("dup")) or ($e|has("fwd")) or ($e|has("queue"))) then .verdict="int"
-        elif ($e|has("vmap")) then .verdict="bad"
+        elif ($e|has("vmap")) then
+            # A verdict map that only accepts or returns cannot take the packet
+            # anywhere else, so it is not an interception even when its key is a
+            # condition this walker does not model. Stock fw4 ships exactly such
+            # a rule (`ct state vmap { established: accept, related: accept }`).
+            ($e.vmap.data.set? // [] | map(.[1])) as $vm
+            | if ($vm|length)==0 then .verdict="bad"
+              elif any($vm[]; has("redirect") or has("dnat") or has("tproxy") or has("masquerade")
+                    or has("dup") or has("fwd") or has("queue")) then .verdict="int"
+              elif any($vm[]; has("drop") or has("reject")) then .verdict="drop"
+              elif all($vm[]; has("accept")) then .
+              else .verdict="bad" end
         elif ($e|has("meta")) then
             (if (($e.meta.key?=="mark") and (($e.meta.value?|isnum))) then .verdict=("mark:"+(($e.meta.value)|tostring)) else . end)
         else . end)

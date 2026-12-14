@@ -1,0 +1,24 @@
+## CFST direct (probe-exec 0:65534)
+# XIU2/CloudflareSpeedTest v2.3.5 
+
+开始延迟测速（模式：TCP, 端口：443, 范围：0 ~ 9999 ms, 丢包：1.00)
+1 / 1 [----------------------------------------------------------------------------------] 可用: 1  IP 地址           已发送  已接收  丢包率  平均延迟  下载速度(MB/s)  地区码  
+1.1.1.100         2       2       0.00    18.40     0.00            N/A     
+
+完整测速结果已写入 /tmp/cfst-direct.csv 文件，可使用记事本/表格软件查看。
+counters: mark-0x1=1 skgid-65534=3 redirect-7892=1
+mihomo TCP lines: 0
+
+## CFST proxied (root)
+# XIU2/CloudflareSpeedTest v2.3.5 
+
+开始延迟测速（模式：TCP, 端口：443, 范围：0 ~ 9999 ms, 丢包：1.00)
+1 / 1 [----------------------------------------------------------------------------------] 可用: 1  IP 地址           已发送  已接收  丢包率  平均延迟  下载速度(MB/s)  地区码  
+1.1.1.100         2       2       0.00    2.28      0.00            N/A     
+
+完整测速结果已写入 /tmp/cfst-proxied.csv 文件，可使用记事本/表格软件查看。
+counters: mark-0x1=3 skgid-65534=3 redirect-7892=3
+mihomo TCP lines: 2
+mihomo log excerpt:
+time="2026-12-14T11:25:04.527989230Z" level=info msg="[TCP] 1.1.1.15:44864 --> 1.1.1.100:443 match Match using DIRECT"
+time="2026-12-14T11:25:04.545348270Z" level=info msg="[TCP] 1.1.1.15:44868 --> 1.1.1.100:443 match Match using DIRECT"

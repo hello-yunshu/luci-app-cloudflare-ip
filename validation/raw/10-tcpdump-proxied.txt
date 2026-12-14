@@ -1,0 +1,19 @@
+tcpdump: WARNING: any: That device doesn't support promiscuous mode
+(Promiscuous mode not supported on the "any" device)
+tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
+listening on any, link-type LINUX_SLL2 (Linux cooked v2), snapshot length 262144 bytes
+11:25:04.504341 lo    In  IP 1.1.1.15.44864 > 127.0.0.1.7892: Flags [S], seq 1648459668, win 64240, options [mss 1460,sackOK,TS val 3504166105 ecr 0,nop,wscale 7], length 0
+11:25:04.504662 lo    In  IP 1.1.1.100.443 > 1.1.1.15.44864: Flags [S.], seq 4163968277, ack 1648459669, win 65483, options [mss 65495,sackOK,TS val 3785925886 ecr 3504166105,nop,wscale 7], length 0
+11:25:04.504884 lo    In  IP 1.1.1.15.44864 > 127.0.0.1.7892: Flags [.], ack 4163968278, win 502, options [nop,nop,TS val 3504166106 ecr 3785925886], length 0
+11:25:04.506554 lo    In  IP 1.1.1.15.44864 > 127.0.0.1.7892: Flags [F.], seq 0, ack 1, win 502, options [nop,nop,TS val 3504166108 ecr 3785925886], length 0
+11:25:04.507216 lo    In  IP 1.1.1.15.44868 > 127.0.0.1.7892: Flags [S], seq 3407528103, win 64240, options [mss 1460,sackOK,TS val 3504166109 ecr 0,nop,wscale 7], length 0
+11:25:04.507329 lo    In  IP 1.1.1.100.443 > 1.1.1.15.44868: Flags [S.], seq 4076113472, ack 3407528104, win 65483, options [mss 65495,sackOK,TS val 3785925889 ecr 3504166109,nop,wscale 7], length 0
+11:25:04.507443 lo    In  IP 1.1.1.15.44868 > 127.0.0.1.7892: Flags [.], ack 4076113473, win 502, options [nop,nop,TS val 3504166109 ecr 3785925889], length 0
+11:25:04.507875 br-lan Out IP 1.1.1.15.44872 > 1.1.1.100.443: Flags [S], seq 3361071372, win 64240, options [mss 1460,sackOK,TS val 3504166109 ecr 0,nop,wscale 7], length 0
+11:25:04.507935 eth0  Out IP 1.1.1.15.44872 > 1.1.1.100.443: Flags [S], seq 3361071372, win 64240, options [mss 1460,sackOK,TS val 3504166109 ecr 0,nop,wscale 7], length 0
+11:25:04.507940 lo    In  IP 1.1.1.15.44868 > 127.0.0.1.7892: Flags [F.], seq 0, ack 1, win 502, options [nop,nop,TS val 3504166110 ecr 3785925889], length 0
+11:25:04.508731 eth0  In  IP 1.1.1.100.443 > 1.1.1.15.44872: Flags [S.], seq 141760001, ack 3361071373, win 65535, options [mss 1460], length 0
+11:25:04.508777 br-lan In  IP 1.1.1.100.443 > 1.1.1.15.44872: Flags [S.], seq 141760001, ack 3361071373, win 65535, options [mss 1460], length 0
+12 packets captured
+38 packets received by filter
+0 packets dropped by kernel

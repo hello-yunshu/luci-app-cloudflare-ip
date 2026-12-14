@@ -1,0 +1,440 @@
+{
+  "schemaVersion": 2,
+  "running": true,
+  "enabled": true,
+  "scheduled": true,
+  "disabled": false,
+  "active_run": false,
+  "jobRunning": false,
+  "speedtestCompleted": true,
+  "runId": "1797247660-4137-10033",
+  "requestId": null,
+  "phase": "done",
+  "last_result": "success",
+  "error": "",
+  "ip_type": "ipv4",
+  "ip_count": 1,
+  "requested_ip_count": 1,
+  "speedtest_protocol": "tcp",
+  "best_ips": [
+    "1.1.1.100"
+  ],
+  "script_version": "3.1.0",
+  "package_version": "3.1.0-r1",
+  "cfst_version": "v2.3.5",
+  "candidate_budget": 128,
+  "measurement_input_count": 1,
+  "candidate_count": 1,
+  "eligible_count": 1,
+  "degraded_candidate_count": false,
+  "probeMetrics": {
+    "schemaVersion": 1,
+    "candidatesConsidered": 1,
+    "candidatesProbed": 1,
+    "probeBatches": 1,
+    "avoidedProbes": 0,
+    "totalProbeTimeSeconds": 1,
+    "earlyStopHit": true,
+    "measurementDurationMs": 8845,
+    "schedulerDurationMs": 1142,
+    "probeDurationMs": 2059,
+    "fullCandidateCount": 1,
+    "plannedK": 1,
+    "actualUniqueProbeCount": 1,
+    "expansionCount": 0,
+    "fallbackUsed": false,
+    "auditRun": false,
+    "effectiveAdaptiveMode": "shadow",
+    "effectiveCandidateMode": "shadow"
+  },
+  "efficiency": {
+    "schemaVersion": 1,
+    "candidatesConsidered": 1,
+    "candidatesProbed": 1,
+    "probeBatches": 1,
+    "avoidedProbes": 0,
+    "totalProbeTimeSeconds": 1,
+    "earlyStopHit": true,
+    "measurementDurationMs": 8845,
+    "schedulerDurationMs": 1142,
+    "probeDurationMs": 2059,
+    "fullCandidateCount": 1,
+    "plannedK": 1,
+    "actualUniqueProbeCount": 1,
+    "expansionCount": 0,
+    "fallbackUsed": false,
+    "auditRun": false,
+    "effectiveAdaptiveMode": "shadow",
+    "effectiveCandidateMode": "shadow"
+  },
+  "sourcePolicy": {
+    "requested": "balanced",
+    "effective": "balanced",
+    "registry": [
+      {
+        "id": "balanced",
+        "official": 0.50,
+        "community": 0.30,
+        "carrier": 0.10,
+        "measured": 0.10
+      },
+      {
+        "id": "official-heavy",
+        "official": 0.75,
+        "community": 0.10,
+        "carrier": 0.05,
+        "measured": 0.10
+      },
+      {
+        "id": "history-heavy",
+        "official": 0.35,
+        "community": 0.35,
+        "carrier": 0.10,
+        "measured": 0.20
+      },
+      {
+        "id": "diversity-heavy",
+        "official": 0.35,
+        "community": 0.25,
+        "carrier": 0.25,
+        "measured": 0.15
+      },
+      {
+        "id": "community-heavy",
+        "official": 0.35,
+        "community": 0.45,
+        "carrier": 0.15,
+        "measured": 0.05
+      }
+    ],
+    "deterministic": true
+  },
+  "learningContext": {
+    "cfColoRestriction": "",
+    "ipType": "ipv4",
+    "normalizedTargetDomains": [
+      "cfi.test"
+    ],
+    "speedtestProtocol": "tcp"
+  },
+  "evidenceAggregate": {
+    "comparableDecisions": 0,
+    "wins": 0,
+    "ties": 0,
+    "losses": 0,
+    "winRate": null,
+    "meanRewardDelta": null,
+    "medianRewardDelta": null,
+    "severeRegressionCount": 0,
+    "assistedSelections": 0,
+    "holdoutCount": 0,
+    "holdoutFailures": 0,
+    "currentContextFingerprint": "b9b531de3d4532348dec1a480f151615494ab99bb7816d3e9132ba4a29ae4c3f",
+    "currentLineageId": null,
+    "contextSummary": {
+      "cfColoRestriction": "",
+      "ipType": "ipv4",
+      "normalizedTargetDomains": [
+        "cfi.test"
+      ],
+      "speedtestProtocol": "tcp"
+    },
+    "contextChangedAt": null
+  },
+  "adaptiveMeasurement": {
+    "schemaVersion": 1,
+    "requestedMode": "shadow",
+    "effectiveMode": "shadow",
+    "qualificationState": "insufficient",
+    "qualificationReason": "no_eligible_audit_evidence",
+    "evidenceCount": 0,
+    "freshAt": null,
+    "contextFingerprint": null,
+    "lastContextFingerprint": "b9b531de3d4532348dec1a480f151615494ab99bb7816d3e9132ba4a29ae4c3f",
+    "schedulerVersion": 1,
+    "featureContractVersion": 1,
+    "targetRatioPercent": 25,
+    "minProbeCount": 8,
+    "explorationRatioPercent": 10,
+    "selectedK": 0,
+    "lastRunId": "1797247660-4137-10033",
+    "runCount": 4,
+    "auditSequence": 0,
+    "lastAuditAt": null,
+    "lastAuditDue": false,
+    "lastFallbackReason": null,
+    "lastExpansionCount": 0,
+    "updatedAt": 1797247678,
+    "evidenceWindowSize": 0,
+    "evidenceFreshAt": null,
+    "available": true,
+    "partition": "native-adaptive-measurement",
+    "aggregate": null,
+    "contextPolicy": {
+      "schemaVersion": 1,
+      "policyId": "conservative-default",
+      "supported": false,
+      "reason": "insufficient_context_evidence",
+      "context": {
+        "ipFamily": "ipv4",
+        "poolBucket": "small",
+        "ipCount": 1
+      },
+      "targetRatioPercent": 25,
+      "minProbeCount": 8,
+      "auditInterval": 10,
+      "explorationRatioPercent": 10,
+      "allowedAdjustments": [
+        "targetRatioPercent",
+        "minProbeCount",
+        "auditInterval",
+        "explorationRatioPercent"
+      ],
+      "protectedBoundaries": [
+        "nativeEligibility",
+        "transactionHealth",
+        "rillSafeTopK",
+        "rollbackPolicy"
+      ]
+    },
+    "lastFullAudit": null,
+    "nextAuditInRuns": 6
+  },
+  "operationalHealth": {
+    "schemaVersion": 1,
+    "state": "warning",
+    "reasonCodes": [],
+    "adaptiveState": "insufficient",
+    "candidateState": "off",
+    "reuseState": "FULL_OPTIMIZE",
+    "rolling": {
+      "sampleCounts": {
+        "runOutcome": 5,
+        "fallback": 4,
+        "expansion": 4,
+        "reuse": 0,
+        "audit": 0
+      },
+      "meaningfulByMetric": {
+        "runOutcome": true,
+        "fallback": false,
+        "expansion": false,
+        "reuse": false,
+        "audit": false
+      },
+      "windowSize": 5,
+      "minimumMeaningfulSamples": 5,
+      "meaningful": true,
+      "runFailureMeaningful": true,
+      "fallbackMeaningful": false,
+      "expansionMeaningful": false,
+      "reuseMeaningful": false,
+      "auditMeaningful": false,
+      "runFailureRate": 0.2,
+      "fallbackRate": 0,
+      "expansionRunRate": 0,
+      "reuseValidationFailureRate": null,
+      "comparableAuditCount": 0,
+      "winnerRecallMean": null,
+      "topNRecallMean": null,
+      "severeMissRate": null,
+      "adaptiveRegression": false,
+      "candidateRegression": false
+    },
+    "lastFullOptimizeAt": 1797247689,
+    "lastAuditAt": null,
+    "lastFallbackAt": 1797246435,
+    "recommendedAction": "increase_audit_frequency_and_validate_reuse",
+    "updatedAt": 1797247689,
+    "lastEvent": {
+      "name": "full-optimize-success",
+      "reason": "full_optimize_completed",
+      "at": 1797247689
+    }
+  },
+  "whyThisRun": "Adaptive Shadow: Insufficient fresh evidence",
+  "tar": true,
+  "jq": true,
+  "cfst_installed": true,
+  "env": {
+    "tar": true,
+    "jq": true,
+    "cfst_installed": true
+  },
+  "validationDomains": [
+    "cfi.test"
+  ],
+  "sources": [
+    {
+      "schemaVersion": 1,
+      "id": "cloudflare-official-v4",
+      "success": false,
+      "stale": true,
+      "fromCache": false,
+      "parsedCount": 0,
+      "rejectedCount": 0,
+      "lastError": "fetch_failed",
+      "cacheError": "cache_missing",
+      "contentHash": null,
+      "observedAt": 1797247668.543214
+    },
+    {
+      "schemaVersion": 1,
+      "id": "custom-@source[0]",
+      "success": true,
+      "stale": false,
+      "fromCache": false,
+      "parsedCount": 1,
+      "rejectedCount": 0,
+      "lastError": null,
+      "cacheError": null,
+      "contentHash": null,
+      "observedAt": 1797247669.144486
+    }
+  ],
+  "publisher": {
+    "success": false,
+    "state": "disabled",
+    "listenerReady": false,
+    "observedAt": 1797247690.807632
+  },
+  "intelligence": {
+    "available": false,
+    "state": "disabled",
+    "mode": "off",
+    "protocolChannel": null,
+    "packageChannel": "unknown",
+    "partitionKey": "candidate",
+    "featureSchemaVersion": 2,
+    "modelGeneration": 2
+  },
+  "decision": {
+    "schemaVersion": 2,
+    "runId": "1797247660-4137-10033",
+    "decisionId": null,
+    "selectedActionId": null,
+    "rillSelectedActionId": null,
+    "authorityActionId": "1.1.1.100",
+    "requestedMode": "shadow",
+    "effectiveMode": "off",
+    "fallbackReason": null,
+    "generation": null,
+    "rillOrder": [],
+    "nativeOrder": [
+      "1.1.1.100"
+    ],
+    "selectedOrder": [
+      "1.1.1.100"
+    ],
+    "safeEnvelopeSize": 1,
+    "nativeRillTop1Agreement": false,
+    "rillTop3Overlap": 0,
+    "confidenceLevel": "low",
+    "confidenceReasons": [
+      "native_authority"
+    ],
+    "shadowInvariant": true
+  },
+  "confidenceLevel": "low",
+  "confidenceReasons": [
+    "native_authority"
+  ],
+  "requestedMode": "shadow",
+  "effectiveMode": "off",
+  "fallbackReason": null,
+  "authorityActionId": "1.1.1.100",
+  "nativeRillTop1Agreement": null,
+  "rillTop3Overlap": 0,
+  "transaction": {
+    "success": true,
+    "snapshotSaved": true,
+    "hostsApplyState": "no_targets",
+    "recoveryState": "not_required",
+    "health": "validated"
+  },
+  "directPath": {
+    "schemaVersion": 1,
+    "mode": "identity",
+    "reason": "identity_exempt",
+    "proven": true,
+    "detectedMechanism": "identity",
+    "identity": {
+      "uid": 0,
+      "gid": 65534
+    },
+    "families": {
+      "ip4": {
+        "state": "intercept",
+        "route": "direct"
+      }
+    },
+    "fingerprint": "2ec95fbffb1df8ef96a4d9a0f4a84bff097b218f3097f5763a6bb1ee35d4443b",
+    "ipType": "ipv4",
+    "bypassEnabled": true,
+    "checkedAt": 1797247691
+  },
+  "recovery": {
+    "active": false,
+    "remaining": 86400,
+    "error": null
+  },
+  "status_updated_at": "2026-12-14T11:28:11Z",
+  "last_completed_run_at": "2026-12-14T11:28:11Z",
+  "last_run": "2026-12-14T11:28:11Z",
+  "reusePolicy": {
+    "schemaVersion": 1,
+    "decisionKind": "native-reuse",
+    "actualPolicy": "FULL_OPTIMIZE",
+    "forced": true,
+    "reason": "configuration_changed",
+    "authority": "native-hard-gate",
+    "at": 1797247661
+  },
+  "probeGuard": "standard",
+  "scheduleState": "missing",
+  "migration": null,
+  "hostsHealth": {
+    "current": true,
+    "dnsCurrent": false,
+    "writeState": "no_targets",
+    "dnsState": "unverified",
+    "lastOperationState": "waiting",
+    "lastError": null,
+    "lastCheckedAt": null,
+    "checkedDomains": 0,
+    "totalDomains": 0,
+    "mappingFingerprint": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "dnsIntegration": "managed",
+    "dnsDropinPresent": true,
+    "dnsProjectionPresent": true,
+    "dnsJailReadback": "current",
+    "dnsRuntimeState": "present",
+    "dnsRetryRequired": false,
+    "recoveryState": "not_required",
+    "fileChanged": false
+  },
+  "measurementPath": {
+    "schemaVersion": 1,
+    "mode": "identity",
+    "reason": "identity_exempt",
+    "proven": true,
+    "detectedMechanism": "identity",
+    "identity": {
+      "uid": 0,
+      "gid": 65534
+    },
+    "families": {
+      "ip4": {
+        "state": "intercept",
+        "route": "direct"
+      }
+    },
+    "fingerprint": "2ec95fbffb1df8ef96a4d9a0f4a84bff097b218f3097f5763a6bb1ee35d4443b",
+    "ipType": "ipv4",
+    "bypassEnabled": true,
+    "checkedAt": 1797247691
+  },
+  "configValid": true,
+  "configError": null,
+  "schedulingHealthy": false
+}

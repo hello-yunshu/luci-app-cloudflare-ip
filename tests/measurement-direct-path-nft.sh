@@ -113,6 +113,27 @@ chmod +x "$work/probe-exec"
     [[ "$(cfip_dp_legacy_mode)" == exempt ]] || { echo 'FAIL resolver legacy mode is not exempt' >&2; exit 1; }
     echo 'PASS resolver identified the socket-group exemption from real nft JSON'
 )
+
+# Stock fw4 starts every OUTPUT chain with an accept-only conntrack verdict map
+# (`ct state vmap { established: accept, related: accept }`). It cannot redirect
+# anything, so the resolver must not treat it as an unknown interception.
+nft flush chain inet cfip out
+nft add rule inet cfip out ct state vmap '{ established : accept, related : accept }'
+nft -j list ruleset >"$work/ruleset-vmap.json"
+(
+    export CFIP_RUNTIME_DIR="$work/rt2" CFIP_STATUS_DIR="$work/st2"
+    mkdir -p "$CFIP_RUNTIME_DIR" "$CFIP_STATUS_DIR"
+    source "$root/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/direct-path.sh"
+    ip() { echo "1.1.1.1 via 192.168.1.1 dev eth0 src 192.168.1.2"; }
+    CFIP_PROBE_EXEC="$work/probe-exec"
+    CFIP_DP_NFT_JSON_FIXTURE="$work/ruleset-vmap.json"
+    CFIP_IP_TYPE=ipv4
+    CFIP_MEASUREMENT_CANDIDATE_IPS="203.0.113.1"
+    cfip_dp_capture
+    [[ "$CFIP_DP_MODE" == native && "$CFIP_DP_PROVEN" == true ]] ||
+        { echo "FAIL accept-only vmap changed native decision: $CFIP_DP_MODE/$CFIP_DP_REASON" >&2; exit 1; }
+    echo 'PASS accept-only conntrack vmap is not mistaken for interception'
+)
 INNER
 
 unshare -Urn bash "$work/inner.sh" "$root" "$work"
