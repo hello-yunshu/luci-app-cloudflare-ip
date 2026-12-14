@@ -1,6 +1,6 @@
 # Phase 3 visual evidence
 
-Real LuCI on isolated OpenWrt 24.10.8 r29233, LuCI 26.342.72844~3e7785d. Source snapshot is the uncommitted convergence candidate; exact commit SHA is filled after commit. Browser Playwright/Chromium 153 on macOS, locale zh-CN. No production router was used.
+Real LuCI on isolated OpenWrt 24.10.8 r29233, LuCI 26.342.72844~3e7785d. Captures were taken from the installed `41c0480` package candidate. Final code baseline `c1e4b4d` changes only probe execution/build/test/docs after that; `hosts.js`, `settings.js`, `hosts.sh` and the CSS bytes used here are unchanged. Browser Playwright/Chromium 153 on macOS, locale zh-CN. No production router was used.
 
 | Theme | Mode | View | Width | Actual dark DOM | Scroll width | File | SHA-256 |
 |---|---|---|---:|---:|---:|---|---|

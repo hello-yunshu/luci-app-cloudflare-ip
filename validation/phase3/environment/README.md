@@ -2,8 +2,9 @@
 
 Recorded 2026-12-15. No production router was accessed or modified. Investigation
 was confined to QEMU user-mode networks on `windows-ubuntu` (192.168.3.223).
-Paths below are on that host unless marked MacBook. Temporary test password is
-`cfi-phase3-test`; the private key and images stay outside this repository.
+Paths below are on that host unless marked MacBook. Temporary test credentials,
+the private key and VM images stay outside this repository; see the host's
+`cfi-phase3-env/assets/` directory and do not publish them.
 
 ## Ready-to-use clean UI VM (for the final CFI package and visual matrix)
 
@@ -22,7 +23,7 @@ Paths below are on that host unless marked MacBook. Temporary test password is
     -o IdentitiesOnly=yes -p 12260 root@127.0.0.1
   ```
 
-  Password fallback: `root` / `cfi-phase3-test`.
+  Password fallback is recorded only in the external assets directory.
 - LuCI on 223: <http://127.0.0.1:18160/cgi-bin/luci/>. From a MacBook:
 
   ```sh
@@ -65,14 +66,15 @@ there. Its earlier forced package operations are not a clean baseline.
 
 | Item | Actual result / source |
 |---|---|
-| OpenClash | `luci-app-openclash` **0.48.002**, official GitHub Release IPK installed on the separate investigation VM after replacing dnsmasq with dnsmasq-full; service remained `inactive`. APK also downloaded. Core was not downloaded/started. |
-| PassWall | LuCI **26.12.13-r1** IPK and 25.12+ APK downloaded from `Openwrt-Passwall/openwrt-passwall` release `26.12.13-1`. Initial dependency check lacked chinadns-ng, dns2socks, tcping; no successful install claimed. Dependency source: `Openwrt-Passwall/openwrt-passwall-packages` at `c3dc849a…`. |
-| PassWall2 | **26.12.1-r1** IPK installed successfully on independent `proxy2410` after official deps plus release x86_64 tcping 0.3, geoview 0.2.9 and geo data. APK downloaded. Init script exists; service was not started and no node configured. |
-| HomeProxy | ImmortalWrt 24.10.4 feed package **26.300.08316~d72e293**, SHA256 `d3405f8a18db48b8af8135885253e4ee8392ba4306030047299f964a9827ef30`, depends on sing-box/firewall4/kmod-nft-tproxy/ucode-mod-digest. Install did **not** complete: first insufficient overlay, then `--force-space` filled it and damaged that disposable VM. It is stopped; do not reuse. Upstream HEAD `fadaa676…` has no binary release. |
+| OpenClash | **REPRESENTATIVE DATA-PLANE PASS** on the isolated proxy VM: `luci-app-openclash` 0.48.002, mihomo Meta v1.19.35, existing `cfi-local.yaml`; GID 65534 identity exemption, controlled HTTPS `/retest-identity`, real CFST and before/after path checks passed. Ordinary HTTPS was observed through mihomo/local-socks. This is not a full plugin/mode matrix. |
+| PassWall | LuCI **26.12.13-r1** IPK and 25.12+ APK downloaded from `Openwrt-Passwall/openwrt-passwall` release `26.12.13-1`. Install remained blocked by missing `chinadns-ng`, `dns2socks`; no compatibility result is claimed. Dependency source: `Openwrt-Passwall/openwrt-passwall-packages` at `c3dc849a…`. |
+| PassWall2 | **REPRESENTATIVE MARK DATA-PLANE PASS**: **26.12.1-r1** with Xray on independent `proxy2410`, specific REDIRECT mode; mark 255 direct, ordinary/wrong mark 254 proxied, controlled HTTPS `/retest-mark`, real CFST and before/after path checks passed. Other cores/modes are unverified. |
+| HomeProxy | Earlier install attempts on a disposable VM failed/damaged that disk and are superseded by a separate working copy. Real multi-hook/sing-box **1.12.22** later started, but the latest live/archived rules still produced `unsupported / socket_mark_not_enforceable`; direct measurement was not completed. |
 | Independent cores | Official 24.10.8 feed: sing-box **1.12.22-r1**, xray-core **25.1.30-r1**, v2ray-core **5.30.0-r1**. 25.12: sing-box **1.13.21-r2**. Latest upstream assets found: mihomo **v1.19.35**, sing-box **1.14.9**, Xray **26.11.9**; not installed/run. |
 
-No subscription, real node, credential, DNS/firewall change to a production
-device, or proxy traffic test was used.
+No real subscription/node, published credential, or production DNS/firewall
+change was used. Proxy traffic evidence is limited to controlled endpoints in
+the isolated QEMU topology.
 
 ## Shortest final-package install commands
 
@@ -111,5 +113,6 @@ For the 25.12 VM use port 12250 and `apk add --allow-untrusted /tmp/cfi.apk`.
 Evidence root on 223: `/mnt/storage/cfi-phase3-env/evidence/`; downloads and
 hashes are in `downloads/`, `assets/`, and `snapshots/`. Screenshots from the
 final matrix should remain in `/mnt/storage/cfi-phase3-env/screenshots/` or the
-MacBook `/tmp`, with a text manifest. Do not commit VM images, packages, keys,
-large logs or screenshots covered by `*.png`.
+MacBook `/tmp`, with a text manifest. Do not commit VM images, packages, keys
+or large raw logs; the selected reviewable PNGs and their SHA-256 index are
+intentionally retained in `validation/phase3/screenshots/`.

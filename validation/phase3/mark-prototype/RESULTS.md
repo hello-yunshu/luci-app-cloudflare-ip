@@ -1,8 +1,10 @@
 # CFI phase3 P0-A · SO_MARK prototype evidence
 
-Status: **PROTOTYPE_PASS (isolated Linux amd64)**. This is not product integration,
-not an OpenWrt/real-proxy acceptance result, and not permission to enable Mark
-mode in the resolver without the integration gates.
+Status: **PROTOTYPE_PASS (isolated Linux amd64)**. This file records the original
+prototype, not the later acceptance result. Product integration subsequently
+passed OpenWrt 24.10.8/musl preflight and a PassWall2 representative REDIRECT
+data-plane test; see `../../PHASE3-REPORT.md` for exact SHA, package hashes,
+topology limits and unresolved modes. The integration gates remain mandatory.
 
 ## Fixed identities
 
@@ -146,10 +148,11 @@ Root: `/mnt/storage/cfi-phase3-mark` on `windows-ubuntu` (`192.168.3.223`).
   on OpenWrt but that must be verified with the actual procd/seccomp context.
   A dedicated capability wrapper or granting the measurement binary file
   capabilities needs separate OpenWrt validation; do not borrow proxy UIDs/GIDs.
-- OpenWrt: no libcurl development files were present in the supplied SDK, so the
-  musl curl helper was **not cross-compiled or run**. Add `libcurl` build
-  headers to the package build, keep runtime `+libcurl` compatible with the
-  existing `+curl`, and measure actual IPK/APK size/RSS. The Ubuntu helper was
+- Original prototype limitation, later resolved by the optional package: the
+  first supplied SDK lacked libcurl headers, so that early musl helper was not
+  cross-compiled/run. The final package adds curl build dependencies and was
+  actually built and preflighted on OpenWrt 24.10.8/musl; APK/multi-architecture
+  coverage remains limited by the final CI matrix. The Ubuntu helper was
   17,480 bytes and dynamically linked only to libcurl/libc; this is not an
   OpenWrt size claim. CFST amd64 was 7,962,808 bytes, arm64 7,536,824 bytes,
   ARMv7 7,667,896 bytes. Observed RSS: short TCP about 7.3 MB, concurrent CFST
@@ -163,10 +166,16 @@ Root: `/mnt/storage/cfi-phase3-mark` on `windows-ubuntu` (`192.168.3.223`).
 - IPv6: TCPing, HTTPing, download GET/CSV and curl HTTPS passed in the isolated
   veth topology. Real PPPoE/source-address policy routing remains unverified.
 
-## Not covered
+## Not covered by the original prototype
+
+This list is the prototype-time boundary, not the final integration matrix.
+Later OpenWrt and real-proxy evidence is recorded in `../../PHASE3-REPORT.md`.
 
 Real OpenClash/PassWall/PassWall2/HomeProxy rules and reloads, real WAN/PPPoE
 and multi-WAN route selection, production `192.168.2.1`, OpenWrt musl execution,
 APK/IPK install/upgrade/uninstall and self-update lockdown, concurrent whole-run
 CFST plus HTTPS scheduling at product scale, external SIGKILL/process-group
 cancellation, redirect-scope enforcement, and conntrack-mark interactions.
+Of these, later work covered OpenWrt musl preflight/IPK reinstall and one real
+PassWall2 mode; whole-run cancellation, full APK lifecycle and the other listed
+complex environments remain outside this prototype's claim.
