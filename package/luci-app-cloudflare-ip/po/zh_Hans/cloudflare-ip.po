@@ -3652,3 +3652,204 @@ msgstr "就绪"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
 msgid "unverified"
 msgstr "未验证"
+
+msgid "A previous run detected a measurement path change, so its results were not published."
+msgstr "上次运行检测到测量路径发生变化，因此结果未发布。"
+
+msgid "Add a domain to apply optimized results."
+msgstr "添加域名后即可应用优选结果。"
+
+msgid "An existing socket-group exemption matches the measurement process."
+msgstr "现有进程组豁免与测量进程匹配。"
+
+msgid "Apply optimized IPs to the configured domains automatically."
+msgstr "将优选 IP 自动应用至指定域名。"
+
+msgid "Bound domains"
+msgstr "绑定域名"
+
+msgid "CFI will not publish results without a trustworthy direct path"
+msgstr "无法确认可信直连路径时，不会发布测速结果"
+
+msgid "CFST, HTTPS verification, Reuse, Adaptive and Rill sampling share one measurement execution context."
+msgstr "CFST、HTTPS 验证、Reuse、Adaptive 与 Rill 采样共用同一测量执行上下文。"
+
+msgid "Check again"
+msgstr "重新检查"
+
+msgid "Combined direct mechanism"
+msgstr "组合直连机制"
+
+msgid "Configuration state"
+msgstr "配置状态"
+
+msgid "Current mapping records"
+msgstr "当前映射记录"
+
+msgid "Diagnostics"
+msgstr "诊断详情"
+
+msgid "Direct path mechanism"
+msgstr "直连机制"
+
+msgid "Direct-condition checks cover local OUTPUT rules and routing only; they do not prove an end-to-end direct connection or provide evidence for the current measurement run."
+msgstr "直连条件检查仅覆盖本机 OUTPUT 规则与路由，不代表端到端直连已验证，也不构成本轮测量的验证证据。"
+
+msgid "Disable"
+msgstr "确认停用"
+
+msgid "Disable Hosts mappings?"
+msgstr "停用 Hosts 映射？"
+
+msgid "Disabling removes the Hosts mappings managed by CFI but keeps the configured domains. Proxy nodes that rely on these mappings may temporarily fail to connect."
+msgstr "停用后将移除 CFI 管理的 Hosts 映射记录，但保留已配置的域名。依赖这些映射的代理节点可能暂时无法连接。"
+
+msgid "Disabling..."
+msgstr "正在停用…"
+
+msgid "Domain configuration is kept. CFI optimization and LAN publishing are unaffected."
+msgstr "域名配置仍然保留。CFI 优选和 LAN 发布不受影响。"
+
+msgid "Enable Hosts above before synchronizing."
+msgstr "请先在上方启用 Hosts 再同步。"
+
+msgid "Enable Hosts mappings"
+msgstr "启用 Hosts 映射"
+
+msgid "Enable scheduled optimization"
+msgstr "启用定时优选"
+
+msgid "Enabling..."
+msgstr "正在启用…"
+
+msgid "Hosts mappings are disabled"
+msgstr "Hosts 映射已停用"
+
+msgid "Hosts mappings are disabled, but CFI-managed mappings are still present. The removal did not complete; review the error and retry, or inspect the Hosts file."
+msgstr "Hosts 映射已停用，但 CFI 管理的映射仍然存在。清理未完成，请查看错误后重试，或检查 Hosts 文件。"
+
+msgid "Hosts mappings disabled, but the CFI-managed mappings are still present. Review the error and retry, or inspect the Hosts file."
+msgstr "Hosts 映射已停用，但 CFI 管理的映射仍然存在。请查看错误后重试，或检查 Hosts 文件。"
+
+msgid "Hosts mappings disabled. CFI-managed mappings were removed; the domain list was kept."
+msgstr "Hosts 映射已停用。CFI 管理的映射已移除，域名配置已保留。"
+
+msgid "Hosts mappings enabled."
+msgstr "Hosts 映射已启用。"
+
+msgid "Hosts mappings enabled. The current result will be applied when a compatible result is available."
+msgstr "Hosts 映射已启用。有兼容的优选结果后将自动应用。"
+
+msgid "Last checked"
+msgstr "最近检查时间"
+
+msgid "Last update: %s"
+msgstr "最近更新：%s"
+
+msgid "Legacy iptables rules redirect local HTTPS traffic. CFI does not change them."
+msgstr "旧版 iptables 规则会重定向本机 HTTPS 流量，CFI 不会修改这些规则。"
+
+msgid "Mapping state"
+msgstr "映射状态"
+
+msgid "Measurement evidence"
+msgstr "测量证据"
+
+msgid "Measurement executor"
+msgstr "测量执行器"
+
+msgid "Measurements may be affected by a transparent proxy"
+msgstr "测速可能受到透明代理影响"
+
+msgid "No local output interception detected"
+msgstr "未发现本机 OUTPUT 拦截"
+
+msgid "No measurement evidence in this run."
+msgstr "本轮暂无测量证据。"
+
+msgid "No operation recorded yet"
+msgstr "暂无操作记录"
+
+msgid "Not checked yet"
+msgstr "尚未检查"
+
+msgid "Path fingerprint"
+msgstr "路径指纹"
+
+msgid "Process identity exemption"
+msgstr "进程身份豁免"
+
+msgid "Proxy bypass is off. Transparent proxies may affect results."
+msgstr "代理绕过已关闭，透明代理可能影响测速结果。"
+
+msgid "Proxy environment"
+msgstr "代理环境"
+
+msgid "Reading the local network rules"
+msgstr "正在读取本机网络规则"
+
+msgid "Reason"
+msgstr "判定原因"
+
+msgid "Run the IP optimization automatically on the selected schedule. Manual runs remain available when this is off; Hosts mappings and LAN publishing are unaffected."
+msgstr "按设定周期自动执行 IP 优选。关闭后仍可手动优选，不影响 Hosts 映射和 LAN 结果发布。"
+
+msgid "Save and apply, then verify again"
+msgstr "保存并应用后重新确认"
+
+msgid "Saved configuration"
+msgstr "已保存配置"
+
+msgid "Settings not applied"
+msgstr "设置尚未应用"
+
+msgid "The Hosts setting could not be read back. Reload the page to confirm the actual state."
+msgstr "无法回读 Hosts 设置。请重新加载页面以确认实际状态。"
+
+msgid "The current network environment can attempt a direct measurement"
+msgstr "当前网络环境可尝试直连测速"
+
+msgid "The measurement path could not be classified."
+msgstr "无法判定测量路径。"
+
+msgid "The saved configuration has been applied"
+msgstr "已保存配置已应用"
+
+msgid "Traffic mark exemption"
+msgstr "流量标记豁免"
+
+msgid "Unable to change the Hosts setting."
+msgstr "无法修改 Hosts 设置。"
+
+msgid "Unable to change the Hosts setting: %s"
+msgstr "无法修改 Hosts 设置：%s"
+
+msgid "Unable to read the measurement path status"
+msgstr "无法获取测量路径状态"
+
+msgid "Unsaved domain edits are not applied by this action."
+msgstr "未保存的域名修改不会在此操作中应用。"
+
+msgid "Unsaved or unapplied changes are present"
+msgstr "存在未保存或未应用的修改"
+
+msgid "Unsupported"
+msgstr "不支持"
+
+msgid "Values below describe the saved configuration, not unsaved changes."
+msgstr "以下信息对应已保存的配置，不代表未保存的修改。"
+
+msgid "Waiting for a measurement path check"
+msgstr "等待测量路径检查"
+
+msgid "Waiting for configuration"
+msgstr "等待配置"
+
+msgid "Direct measurement conditions passed"
+msgstr "直连条件已通过"
+
+msgid "Measurement diagnostics"
+msgstr "诊断详情"
+
+msgid "Disable Hosts"
+msgstr "确认停用"

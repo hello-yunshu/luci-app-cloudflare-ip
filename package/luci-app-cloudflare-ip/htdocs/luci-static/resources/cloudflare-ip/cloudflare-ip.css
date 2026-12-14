@@ -113,6 +113,113 @@
 @media (max-width: 360px) {
 	#view .cbi-hosts-page .cfi-hosts-binding-table .cfi-hosts-domain { flex-basis: 100%; }
 }
+
+/* ===== Hosts control card =====
+ * One product-level entry point for the Hosts feature. Only neutral,
+ * theme-derived colours are used: currentColor is mixed with transparent so
+ * light and dark themes keep their own text and border palette. */
+#view .cbi-hosts-page .cfi-hosts-control-card {
+	padding: 1.1rem 1.15rem;
+	margin-block-end: 1rem;
+	border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+	border-radius: .5rem;
+	background: color-mix(in srgb, currentColor 4%, transparent);
+}
+#view .cbi-hosts-page .cfi-hosts-control-header {
+	display: flex; flex-wrap: wrap; align-items: flex-start;
+	justify-content: space-between; gap: .75rem 1rem;
+}
+#view .cbi-hosts-page .cfi-hosts-control-heading { flex: 1 1 12rem; min-width: 0; }
+#view .cbi-hosts-page .cfi-hosts-control-heading h3 { margin: 0 0 .25rem; font-size: 1.0625rem; }
+#view .cbi-hosts-page .cfi-hosts-control-heading .cbi-section-descr { margin: 0; }
+#view .cbi-hosts-page .cfi-hosts-toggle {
+	display: inline-flex; align-items: center; gap: .5rem; flex: 0 0 auto;
+	min-height: 2.25rem; padding: .25rem .6rem; border-radius: .375rem;
+	border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+	background: color-mix(in srgb, currentColor 3%, transparent);
+	cursor: pointer; user-select: none; transition: opacity 150ms ease;
+}
+#view .cbi-hosts-page .cfi-hosts-toggle:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+#view .cbi-hosts-page .cfi-hosts-toggle input { width: 1.15rem; height: 1.15rem; margin: 0; flex: 0 0 auto; }
+#view .cbi-hosts-page .cfi-hosts-toggle input:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+#view .cbi-hosts-page .cfi-hosts-toggle input:disabled { cursor: not-allowed; }
+#view .cbi-hosts-page .cfi-hosts-toggle-text { min-width: 4.5em; font-size: .875rem; font-weight: 500; }
+#view .cbi-hosts-page .cfi-hosts-toggle:has(input:disabled) { opacity: .65; cursor: not-allowed; }
+#view .cbi-hosts-page .cfi-hosts-control-divider {
+	border-top: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+	margin: .875rem 0 1rem;
+}
+#view .cbi-hosts-page .cfi-hosts-summary-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 1rem 1.5rem;
+}
+#view .cbi-hosts-page .cfi-hosts-summary-item { min-width: 0; }
+#view .cbi-hosts-page .cfi-hosts-summary-label { font-size: .8125rem; opacity: .8; margin-block-end: .25rem; }
+#view .cbi-hosts-page .cfi-hosts-summary-value {
+	display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem;
+	font-size: .9375rem; line-height: 1.5; overflow-wrap: anywhere;
+}
+#view .cbi-hosts-page .cfi-hosts-summary-number {
+	font-size: 1.5rem; font-weight: 600; line-height: 1.2;
+	font-variant-numeric: tabular-nums;
+}
+#view .cbi-hosts-page .cfi-hosts-control-foot { margin: 1rem 0 0; font-size: .8125rem; opacity: .8; }
+#view .cbi-hosts-page .cfi-hosts-control-disabled { padding-block: .25rem; }
+#view .cbi-hosts-page .cfi-hosts-control-disabled-title { margin: 0 0 .25rem; font-weight: 600; }
+#view .cbi-hosts-page .cfi-hosts-control-card .alert-message { margin-block: .75rem 0; }
+#view .cbi-hosts-page .cfi-hosts-control-card .cfi-hosts-details { margin-block-start: .5rem; }
+@media (max-width: 359px) {
+	#view .cbi-hosts-page .cfi-hosts-summary-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+	#view .cbi-hosts-page .cfi-hosts-toggle { transition: none; }
+}
+
+/* ===== Measurement path status (Settings) ===== */
+#view .cfi-direct-path-status {
+	max-width: 35rem;
+	margin-block-start: .6rem;
+	padding: .75rem .9rem;
+	border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+	border-radius: .5rem;
+	background: color-mix(in srgb, currentColor 4%, transparent);
+}
+#view .cfi-direct-path-state { display: flex; align-items: flex-start; gap: .6rem; }
+#view .cfi-direct-path-icon {
+	flex: 0 0 auto; width: 1.25rem; height: 1.25rem;
+	line-height: 1.25rem; text-align: center; font-weight: 700;
+}
+#view .cfi-direct-path-state.is-ready .cfi-direct-path-icon { color: var(--success-color, inherit); }
+#view .cfi-direct-path-state.is-warning .cfi-direct-path-icon,
+#view .cfi-direct-path-state.is-error .cfi-direct-path-icon { color: var(--warning-color, inherit); }
+#view .cfi-direct-path-heading { min-width: 0; }
+#view .cfi-direct-path-title { font-size: .9375rem; font-weight: 600; }
+#view .cfi-direct-path-desc { margin-block-start: .15rem; font-size: .8125rem; opacity: .85; overflow-wrap: anywhere; }
+#view .cfi-direct-path-fact {
+	display: grid;
+	grid-template-columns: minmax(5.5rem, 32%) minmax(0, 1fr);
+	gap: .35rem .75rem;
+	margin-block-start: .6rem;
+	padding-block-start: .6rem;
+	border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+	font-size: .8125rem;
+}
+#view .cfi-direct-path-fact-key { opacity: .8; text-align: start; }
+#view .cfi-direct-path-fact-value { min-width: 0; overflow-wrap: anywhere; text-align: start; }
+#view .cfi-direct-path-note { margin: .5rem 0 0; font-size: .75rem; opacity: .75; }
+#view .cfi-direct-path-details > summary {
+	cursor: pointer; padding-block: .5rem .25rem;
+	font-size: .8125rem; font-weight: 600;
+}
+#view .cfi-direct-path-details-body { min-width: 0; }
+#view .cfi-direct-path-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .5rem; }
+#view .cfi-direct-path-actions:empty { display: none; }
+#view .cfi-direct-path-recheck { white-space: normal; height: auto; }
+@media (max-width: 480px) {
+	#view .cfi-direct-path-fact { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
+	#view .cfi-direct-path-fact-value { margin-block-end: .35rem; }
+}
 #maincontent #cfi-rill-diagnostics > h3 {
 	margin-bottom: calc(var(--spacing, .25rem) * 4);
 }

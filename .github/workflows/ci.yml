@@ -107,6 +107,7 @@ jobs:
           bash tests/rill-observation-path-censor.sh
           bash tests/hosts-real-uci.sh
           node tests/luci-hosts-bindings.cjs
+          node tests/luci-settings-direct-path.cjs
           sh tests/publisher-lan-policy.sh
           bash tests/publisher-init-errors.sh
           bash tests/publisher-status-honesty.sh

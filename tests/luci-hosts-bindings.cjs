@@ -58,11 +58,25 @@ global.document = { getElementById: () => null, querySelectorAll: selector =>
   selector === '#view .cbi-page-actions button' ? footerActions : [], head: new Node('head') };
 global.window = {};
 
+let enableCalls = [];
+let enableReply = null;
+let enableImpl = null;
+let confirmCalls = [];
+let confirmAccept = true;
+
 const utils = {
   loadSharedCSS(){},
   renderWithFooter: x => x,
   FOOTER_OPTIONS: {},
-  technicalDetails: error => global.E('details', {}, String(error))
+  technicalDetails: error => global.E('details', {}, String(error)),
+  callHostsEnable: value => {
+    enableCalls.push(value);
+    return Promise.resolve(enableImpl ? enableImpl(value) : { success: true });
+  },
+  confirmAction: (title, message, onConfirm, label) => {
+    confirmCalls.push({ title, message, label });
+    if (confirmAccept) onConfirm();
+  }
 };
 const INITIAL = ['a.cfi-gate.org=1', 'b.cfi-gate.org=2', 'c.cfi-gate.org=3'];
 
@@ -129,6 +143,11 @@ function assertDirty(rootNode, index = 0) {
 }
 
 async function setup(options = {}) {
+  enableCalls = [];
+  enableReply = null;
+  enableImpl = null;
+  confirmCalls = [];
+  confirmAccept = true;
   const bindings = options.bindings || INITIAL.slice();
   const staged = options.uciState || {
     'cf_ip.hosts.enabled': Object.prototype.hasOwnProperty.call(options, 'enabled') ? options.enabled : '1',
@@ -189,8 +208,23 @@ async function setup(options = {}) {
       calls.push({ method: 'sync' });
       return Promise.resolve(statusReply);
     };
+    if (def.method === 'hosts-enable') return input => {
+      calls.push({ method: 'enable', input });
+      return Promise.resolve().then(() => enableReply ? enableReply(input) : { success: true }).then(reply => {
+        if (reply && reply.success === true)
+          staged['cf_ip.hosts.enabled'] = String(input);
+        return reply;
+      });
+    };
     return () => Promise.resolve({});
   }};
+  enableImpl = input => Promise.resolve()
+    .then(() => typeof enableReply === 'function' ? enableReply(input) : (enableReply || { success: true }))
+    .then(reply => {
+      if (reply && reply.success === true)
+        staged['cf_ip.hosts.enabled'] = String(input);
+      return reply;
+    });
   const view = new Function('view','rpc','uci','ui','utils','E','_','document','window',source)(
     { extend: x => x }, rpc, uci, {}, utils, global.E, global._, global.document, global.window);
   footerActions.length = 0;
@@ -212,6 +246,11 @@ async function setup(options = {}) {
     setConfigure: reply => { configureReply = reply; },
     setStatus: reply => { statusReply = reply; },
     setStatusError: error => { statusError = error; },
+    toggleInput: () => rootNode.findAll(n => n.tag === 'input' && n.attrs.role === 'switch')[0],
+    setEnableReply: reply => { enableReply = reply; },
+    setConfirm: value => { confirmAccept = value; },
+    enableCalls: () => enableCalls.slice(),
+    confirmCalls: () => confirmCalls.slice(),
     failReloadNext: () => { reloadFailures++; },
     uciLoads: () => uciLoads,
     uciUnloads: () => uciUnloads
@@ -690,6 +729,85 @@ async function setup(options = {}) {
     const evidence = text(mappedFor(rows(h.root)[0]));
     assert.match(evidence, /Application state unknown/);
     assert.match(evidence, /Mappings unreadable/);
+  }
+
+  // The top card is the single Hosts control entry: it reports saved-domain
+  // and live-mapping counts and never mutates unsaved domain drafts.
+  {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+    const bindings = ['a.cfi-gate.org=1', 'b.cfi-gate.org=2'];
+    const mappings = [
+      { domain: 'a.cfi-gate.org', ip: '104.16.1.1' },
+      { domain: 'a.cfi-gate.org', ip: '104.16.1.2' },
+      { domain: 'b.cfi-gate.org', ip: '104.16.1.3' }
+    ];
+    const h = await setup({ bindings, mappings, status: { state: 'synced', canSync: true, updatedAt: 1 } });
+    const card = h.root.children[0];
+    assert.match(card.attrs.class, /\bcfi-hosts-control-card\b/);
+    assert.match(text(card), /Mapping state/);
+    assert.match(text(card), /Local DNS check/);
+    assert.match(text(card), /Bound domains/);
+    assert.match(text(card), /Current mapping records/);
+    assert.match(text(card), /Last update:/);
+    assert.match(text(card), /\b2\b/, 'bound domains count saved rows only');
+    assert.match(text(card), /\b3\b/, 'mapping records count live IP-domain entries');
+
+    setName(rows(h.root)[0], 'draft.cfi-gate.org');
+    h.setConfirm(false);
+    const toggle = h.toggleInput();
+    assert.equal(toggle.checked, true);
+    toggle.checked = false;
+    await toggle.listeners.change();
+    await flush();
+    assert.equal(h.enableCalls().length, 0, 'cancelled disable must not call the RPC');
+    assert.equal(h.toggleInput().checked, true, 'cancelled disable keeps the switch on');
+    assert.equal(h.confirmCalls().length, 1);
+    assert.match(h.confirmCalls()[0].title, /Disable Hosts mappings\?/);
+    assert.match(h.confirmCalls()[0].message, /Unsaved domain edits are not applied/);
+    assert.deepEqual(domains(h.root), ['draft.cfi-gate.org', 'b.cfi-gate.org'],
+      'a switch action must not apply or drop the domain draft');
+
+    h.setConfirm(true);
+    h.setStatus({ success: true, state: 'disabled', mappedKnown: true, mappings: [], canSync: false, updatedAt: 2 });
+    h.toggleInput().checked = false;
+    await h.toggleInput().listeners.change();
+    await flush();
+    assert.deepEqual(h.enableCalls(), ['0']);
+    assert.equal(h.toggleInput().checked, false, 'switch follows the re-read saved configuration');
+    const compact = text(h.root.children[0]);
+    assert.match(compact, /Hosts mappings are disabled/);
+    assert.match(compact, /Domain configuration is kept/);
+    assert.doesNotMatch(compact, /Bound domains/, 'a clean disabled card collapses the statistics');
+    assert.deepEqual(domains(h.root), ['draft.cfi-gate.org', 'b.cfi-gate.org']);
+    assert.match(text(h.root), /Hosts mappings disabled\. CFI-managed mappings were removed/);
+  }
+
+  // Enabling uses the same RPC, re-reads UCI/status and reports a waiting
+  // result without starting a speed test.
+  {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+    const h = await setup({ enabled: '0', status: { state: 'disabled', mappedKnown: true, mappings: [], canSync: false } });
+    assert.equal(h.toggleInput().checked, false);
+    h.setStatus({ success: true, state: 'waiting', mappedKnown: true, mappings: [], canSync: false, updatedAt: 3 });
+    h.setEnableReply({ success: true, state: 'waiting' });
+    h.toggleInput().checked = true;
+    await h.toggleInput().listeners.change();
+    await flush();
+    assert.deepEqual(h.enableCalls(), ['1']);
+    assert.equal(h.toggleInput().checked, true);
+    assert.match(text(h.root.children[0]), /Waiting for result/);
+    assert.match(text(h.root), /Hosts mappings enabled\. The current result will be applied/);
+
+    // A failed RPC can still have committed the configuration. The switch must
+    // follow the fresh UCI readback rather than the click.
+    const failure = await setup({ enabled: '0', status: { state: 'disabled', mappedKnown: true, mappings: [], canSync: false } });
+    failure.setEnableReply({ success: false, error: 'busy' });
+    failure.toggleInput().checked = true;
+    await failure.toggleInput().listeners.change();
+    await flush();
+    assert.deepEqual(failure.enableCalls(), ['1']);
+    assert.equal(failure.toggleInput().checked, false, 'failed enable keeps the saved configuration visible');
+    assert.match(text(failure.root), /Unable to change the Hosts setting/);
   }
 
   console.log('PASS real hosts.js R4 errors, R7 identity, R8 readback, R9 counts/priority/DNS freshness, long-domain/IPv6 evidence and unknown state');

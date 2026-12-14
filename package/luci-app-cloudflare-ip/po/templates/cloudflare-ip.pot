@@ -3651,3 +3651,204 @@ msgstr ""
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
 msgid "unverified"
 msgstr ""
+
+msgid "A previous run detected a measurement path change, so its results were not published."
+msgstr ""
+
+msgid "Add a domain to apply optimized results."
+msgstr ""
+
+msgid "An existing socket-group exemption matches the measurement process."
+msgstr ""
+
+msgid "Apply optimized IPs to the configured domains automatically."
+msgstr ""
+
+msgid "Bound domains"
+msgstr ""
+
+msgid "CFI will not publish results without a trustworthy direct path"
+msgstr ""
+
+msgid "CFST, HTTPS verification, Reuse, Adaptive and Rill sampling share one measurement execution context."
+msgstr ""
+
+msgid "Check again"
+msgstr ""
+
+msgid "Combined direct mechanism"
+msgstr ""
+
+msgid "Configuration state"
+msgstr ""
+
+msgid "Current mapping records"
+msgstr ""
+
+msgid "Diagnostics"
+msgstr ""
+
+msgid "Direct path mechanism"
+msgstr ""
+
+msgid "Direct-condition checks cover local OUTPUT rules and routing only; they do not prove an end-to-end direct connection or provide evidence for the current measurement run."
+msgstr ""
+
+msgid "Disable"
+msgstr ""
+
+msgid "Disable Hosts mappings?"
+msgstr ""
+
+msgid "Disabling removes the Hosts mappings managed by CFI but keeps the configured domains. Proxy nodes that rely on these mappings may temporarily fail to connect."
+msgstr ""
+
+msgid "Disabling..."
+msgstr ""
+
+msgid "Domain configuration is kept. CFI optimization and LAN publishing are unaffected."
+msgstr ""
+
+msgid "Enable Hosts above before synchronizing."
+msgstr ""
+
+msgid "Enable Hosts mappings"
+msgstr ""
+
+msgid "Enable scheduled optimization"
+msgstr ""
+
+msgid "Enabling..."
+msgstr ""
+
+msgid "Hosts mappings are disabled"
+msgstr ""
+
+msgid "Hosts mappings are disabled, but CFI-managed mappings are still present. The removal did not complete; review the error and retry, or inspect the Hosts file."
+msgstr ""
+
+msgid "Hosts mappings disabled, but the CFI-managed mappings are still present. Review the error and retry, or inspect the Hosts file."
+msgstr ""
+
+msgid "Hosts mappings disabled. CFI-managed mappings were removed; the domain list was kept."
+msgstr ""
+
+msgid "Hosts mappings enabled."
+msgstr ""
+
+msgid "Hosts mappings enabled. The current result will be applied when a compatible result is available."
+msgstr ""
+
+msgid "Last checked"
+msgstr ""
+
+msgid "Last update: %s"
+msgstr ""
+
+msgid "Legacy iptables rules redirect local HTTPS traffic. CFI does not change them."
+msgstr ""
+
+msgid "Mapping state"
+msgstr ""
+
+msgid "Measurement evidence"
+msgstr ""
+
+msgid "Measurement executor"
+msgstr ""
+
+msgid "Measurements may be affected by a transparent proxy"
+msgstr ""
+
+msgid "No local output interception detected"
+msgstr ""
+
+msgid "No measurement evidence in this run."
+msgstr ""
+
+msgid "No operation recorded yet"
+msgstr ""
+
+msgid "Not checked yet"
+msgstr ""
+
+msgid "Path fingerprint"
+msgstr ""
+
+msgid "Process identity exemption"
+msgstr ""
+
+msgid "Proxy bypass is off. Transparent proxies may affect results."
+msgstr ""
+
+msgid "Proxy environment"
+msgstr ""
+
+msgid "Reading the local network rules"
+msgstr ""
+
+msgid "Reason"
+msgstr ""
+
+msgid "Run the IP optimization automatically on the selected schedule. Manual runs remain available when this is off; Hosts mappings and LAN publishing are unaffected."
+msgstr ""
+
+msgid "Save and apply, then verify again"
+msgstr ""
+
+msgid "Saved configuration"
+msgstr ""
+
+msgid "Settings not applied"
+msgstr ""
+
+msgid "The Hosts setting could not be read back. Reload the page to confirm the actual state."
+msgstr ""
+
+msgid "The current network environment can attempt a direct measurement"
+msgstr ""
+
+msgid "The measurement path could not be classified."
+msgstr ""
+
+msgid "The saved configuration has been applied"
+msgstr ""
+
+msgid "Traffic mark exemption"
+msgstr ""
+
+msgid "Unable to change the Hosts setting."
+msgstr ""
+
+msgid "Unable to change the Hosts setting: %s"
+msgstr ""
+
+msgid "Unable to read the measurement path status"
+msgstr ""
+
+msgid "Unsaved domain edits are not applied by this action."
+msgstr ""
+
+msgid "Unsaved or unapplied changes are present"
+msgstr ""
+
+msgid "Unsupported"
+msgstr ""
+
+msgid "Values below describe the saved configuration, not unsaved changes."
+msgstr ""
+
+msgid "Waiting for a measurement path check"
+msgstr ""
+
+msgid "Waiting for configuration"
+msgstr ""
+
+msgid "Direct measurement conditions passed"
+msgstr ""
+
+msgid "Measurement diagnostics"
+msgstr ""
+
+msgid "Disable Hosts"
+msgstr ""

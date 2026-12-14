@@ -2,6 +2,7 @@ cf-openwrt-auto.conf
 /cfst/
 rill-adapter/target/
 .trae/
+.attachments/
 /preview/
 .workbuddy/
 __pycache__/
