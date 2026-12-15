@@ -25,7 +25,7 @@ fail=0; pass=0
 check() { local name="$1" expected="$2" actual="$3"; if [ "$actual" = "$expected" ]; then pass=$((pass+1)); printf 'ok %s\n' "$name"; else fail=$((fail+1)); printf 'FAIL %s expected=<%s> actual=<%s>\n' "$name" "$expected" "$actual"; fi; }
 
 mkdir -p "$D/runtime"
-token="$(cfip_mark_write_token '{"package":{"version":"3.1.0-r1","sha256":"abc","format":"ipk","filename":"mark.ipk","sourceBase":"base"},"pathFingerprint":"fp-one","architecture":"x86_64","packageFormat":"ipk","compatibleVersion":"3.1.0-r1"}')"
+token="$(cfip_mark_write_token '{"package":{"name":"cloudflare-ip-mark-exec","version":"3.1.0-r1","architecture":"x86_64","sha256":"abc","format":"ipk","filename":"mark.ipk","sourceBase":"base"},"pathFingerprint":"fp-one"}')"
 check token-length 48 "${#token}"
 out="$(printf '{"confirmed":true,"confirmationToken":"%s","url":"https://evil.invalid"}' "$token" | cfip_mark_validate_confirmation 2>&1 || true)"
 check extra-field-rejected invalid_request "$out"
@@ -37,6 +37,9 @@ out="$(printf '{"confirmed":true,"confirmationToken":"%s"}' "$tampered" | cfip_m
 check tampered-token-rejected confirmation_expired "$out"
 out="$(printf '{"confirmed":true,"confirmationToken":"%s"}' "$token" | cfip_mark_validate_confirmation 2>&1 || true)"
 check valid-token-accepted 64 "${#out}"
+token_fields_ok=false
+jq -e --arg fp fp-one '.pathFingerprint==$fp and .architecture=="x86_64" and .format=="ipk" and .version=="3.1.0-r1" and .sha256=="abc" and .filename=="mark.ipk" and .sourceBase=="base"' "$D/runtime/token.json" >/dev/null && token_fields_ok=true
+check token-binds-real-package-fields true "$token_fields_ok"
 CFIP_DP_FINGERPRINT=fp-two
 out="$(printf '{"confirmed":true,"confirmationToken":"%s"}' "$token" | cfip_mark_validate_confirmation 2>&1 || true)"
 check changed-path-rejected confirmation_expired "$out"

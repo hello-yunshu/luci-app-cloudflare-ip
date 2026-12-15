@@ -328,7 +328,7 @@ cfip_mark_http_fetch() {
     local url="$1" output="$2" max_bytes="${3:-$CFIP_MARK_MAX_INDEX_BYTES}"
     [ -n "$url" ] && [ -n "$output" ] || return 2
     unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
-    "$CFIP_MARK_CURL_BIN" --fail --silent --show-error --location 0 \
+    "$CFIP_MARK_CURL_BIN" --fail --silent --show-error --no-location \
         --proto '=https' --connect-timeout 10 --max-time 90 \
         --max-filesize "$max_bytes" --output "$output" "$url" >/dev/null 2>&1
 }
@@ -377,15 +377,17 @@ cfip_mark_apk_abi_ok() {
 cfip_mark_write_token() {
     local info_json="$1" token token_hash expires token_file
     cfip_mark_safe_runtime || return 1
-    token="$(od -An -N24 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')" || return 1
+    # Use hex output only: some host hexdump implementations interpret the
+    # BusyBox format differently. tr is already a main-package dependency.
+    token="$(hexdump -v -e '1/1 "%02x"' -n 24 /dev/urandom 2>/dev/null | tr -d ' \n\r')" || return 1
     [ "${#token}" -eq 48 ] || return 1
     token_hash="$(printf '%s' "$token" | sha256sum | awk '{print $1}')"
     expires=$(( $(cfip_mark_now) + CFIP_MARK_TOKEN_TTL ))
     token_file="$CFIP_MARK_RUNTIME_DIR/token.json"
     jq -cn --arg hash "$token_hash" --argjson expires "$expires" --argjson info "$info_json" '
         {schemaVersion:1,tokenHash:$hash,expiresAt:$expires,package:$info.package,
-         pathFingerprint:$info.pathFingerprint,architecture:$info.architecture,
-         format:$info.packageFormat,version:$info.compatibleVersion,sha256:$info.package.sha256,
+         pathFingerprint:$info.pathFingerprint,architecture:$info.package.architecture,
+         format:$info.package.format,version:$info.package.version,sha256:$info.package.sha256,
          filename:$info.package.filename,sourceBase:$info.package.sourceBase}' |
         cfip_atomic_write "$token_file" object || return 1
     printf '%s' "$token"
@@ -611,7 +613,7 @@ cfip_mark_install_start() {
         fi
     fi
     printf '%s\n' "$$" >"$start_gate/pid"
-    task_id="$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+    task_id="$(hexdump -v -e '1/1 "%02x"' -n 12 /dev/urandom | tr -d ' \n\r')"
     now="$(cfip_mark_now)"
     jq -cn --arg id "$task_id" --arg hash "$token_hash" --argjson now "$now" \
         --argjson confirmed "$(jq -c '{version,sha256,filename,sourceBase,pathFingerprint,architecture,format}' "$CFIP_MARK_RUNTIME_DIR/token.json")" '{
@@ -646,7 +648,7 @@ cfip_mark_install_worker() {
     # The start RPC returns before the worker is scheduled. A cancel request in
     # that window belongs to this task and must survive the initial request copy.
     if [ -s "$CFIP_MARK_RUNTIME_DIR/task.json" ] &&
-       [ "$(jq -r --arg id "$task_id" 'select(.taskId==$id) and .cancelRequested==true' "$CFIP_MARK_RUNTIME_DIR/task.json" 2>/dev/null)" != "" ]; then
+       [ "$(jq -r --arg id "$task_id" '.taskId==$id and .cancelRequested==true' "$CFIP_MARK_RUNTIME_DIR/task.json" 2>/dev/null)" = "true" ]; then
         jq -c '.cancelRequested=true' "$request" >"$request.cancel" && mv "$request.cancel" "$request"
     fi
     cp "$request" "$CFIP_MARK_RUNTIME_DIR/task.json"
