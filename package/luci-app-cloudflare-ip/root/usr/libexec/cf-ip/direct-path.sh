@@ -992,7 +992,12 @@ cfip_dp_resolve() {
         else
             if [[ "$fam" == 4 ]]; then route_fp4="${CFIP_DP_ROUTE_FP:-}"; else route_fp6="${CFIP_DP_ROUTE_FP:-}"; fi
             if [[ "$scope_known" != true ]]; then
-                if [[ "$mode" != identity ]]; then fam_state="$(cfip_dp_walk "$compiled" 0 0 "$fam")"; fi
+                # identity/mark states were recomputed above with the selected
+                # execution context; walking them again as uid/gid/mark=0 would
+                # falsely turn a proven exemption back into interception.
+                if [[ "$mode" != identity && "$mode" != mark ]]; then
+                    fam_state="$(cfip_dp_walk "$compiled" 0 0 "$fam")"
+                fi
             fi
         fi
         if [[ ( "$mode" == identity || "$mode" == mark ) && "$fam_state" != direct ]]; then proven=false; fi

@@ -141,6 +141,14 @@ CFIP_PROBE_EXEC="$tmp/probe-exec-mark" CFIP_MARK_CURL_BIN="$mark_bin/cfip-mark-c
     CFIP_MARK_CFST_BIN="$mark_bin/cfst-mark" \
     expect mark_only ipv4 @default mark mark true socket_mark_exempt
 [[ "$CFIP_DP_MARK" == 354 && "$CFIP_DP_MASK" == 4294967295 ]] || fail "full Mark value/mask not exported"
+# Without an exact candidate scope the mechanism remains selected, but the
+# preliminary result is not proven. Recomputing family state as an unmarked
+# socket must not turn the Mark exemption back into intercept.
+CFIP_PROBE_EXEC="$tmp/probe-exec-mark" CFIP_MARK_CURL_BIN="$mark_bin/cfip-mark-curl" \
+    CFIP_MARK_CFST_BIN="$mark_bin/cfst-mark" \
+    expect mark_only ipv4 @none mark mark false candidate_scope_pending
+jq -e '.ip4.state == "direct"' <<<"$CFIP_DP_FAMILIES_JSON" >/dev/null ||
+    fail "preliminary Mark family lost its exemption: $CFIP_DP_FAMILIES_JSON"
 CFIP_PROBE_EXEC="$tmp/probe-exec-mark" CFIP_MARK_CURL_BIN="$mark_bin/cfip-mark-curl" \
     CFIP_MARK_CFST_BIN="$mark_bin/cfst-mark" \
     expect masked_mark ipv4 @default unsupported blocked false mark_execution_not_proven

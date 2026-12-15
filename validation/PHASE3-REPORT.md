@@ -92,19 +92,19 @@ Mark 包在 ui2410 还完成一次真实卸载/重装：卸载 rc=0 后两个二
 |---|---|
 | PassWall2 26.12.1 + Xray，特定 REDIRECT | **代表模式 PASS**：普通/错误 Mark 254 进 Xray，Mark 255 与 GID 9912 直连；最终 resolver `mode=mark / reason=socket_mark_exempt / proven=true / mark=255 mask=255`；真实 HTTPS `/retest-mark` HTTP 200，CFST 一行 `203.0.113.2 1/1`，前后 `cfip_dp_check=0` |
 | OpenClash 0.48.002 + mihomo 1.19.35 | **代表模式 PASS**：GID 65534 身份直连；完整历史与实时规则均为 `identity/openclash_exempt_identity/proven=true`；identity HTTPS `/retest-identity` HTTP 200、CFST 一行、前后 check=0；普通请求经 mihomo/local-socks。此前 `ct state invalid` 误阻断已修正 |
-| HomeProxy + sing-box 1.12.22 | **PARTIAL / unsupported**：真实多 hook 启动，但最新规则仍 intercept，返回 `socket_mark_not_enforceable`；直连数据面未完成 |
-| PassWall 26.12.13 | **BLOCKED**：缺 `chinadns-ng`、`dns2socks`，未完成安装，无兼容结论 |
+| HomeProxy + sing-box 1.12.22 | **特定 redirect_tproxy 模式代表 PASS**：Mark 100/32 直连、普通流量命中 `redirect to :5331`；精确 `10.0.2.2` scope `proven=true`，HTTPS/CFST 与前后 check 通过，临时规则变化 `check=2`。详见 [HOMEPROXY-RESULTS.md](phase3/proxy/HOMEPROXY-RESULTS.md) |
+| PassWall 26.12.13 + Xray 26.11.9 | **特定 REDIRECT 模式代表 PASS**：依赖与 dnsmasq 变体冲突已在隔离 VM 解决；普通 HTTPS 200 且命中 `redirect to :1041`，Mark 255/255 与执行器 HTTPS 200、CFST 1/1，精确 scope 前后 check=0。详见 [PASSWALL-RESULTS.md](phase3/proxy/PASSWALL-RESULTS.md) |
 
-**共同拓扑限制**：权威 resolve/check 的 scope 是可经 eth1 路由的 `203.0.113.3`；实际 HTTPS/CFST 目标是本机 lo 别名 `203.0.113.2`。因此 `check=0` 不是对 `.2` 的精确同 scope 路由证明。CFST 使用 `-dd`；没有验证下载测速、公网 Cloudflare、WAN/PPPoE 或端到端公网直连。
+**拓扑限制分两类**：较早 PassWall2/OpenClash 的权威 scope 是 `203.0.113.3`，实际目标是 lo 别名 `203.0.113.2`，所以其 `check=0` 不是对 `.2` 的精确同 scope 证明。新完成的 HomeProxy/PassWall 使用 `10.0.2.2`，权威 scope 与实际目标一致，路由经 eth1/main；但仍是 QEMU 受控端点，不是 WAN/PPPoE。所有 CFST 均使用 `-dd`，未验证下载测速、公网 Cloudflare 或端到端公网直连。
 
 ### 4.3 真实 LuCI 视觉
 
-共 8 张可复核 PNG，见 [screenshots/README.md](phase3/screenshots/README.md)（含每张 SHA256、主题版本、viewport、actual dark DOM 和宽度）：
+共 14 张可复核 PNG（原 8 张 Bootstrap/Vantage + Aurora 修复版 6 张），见 [screenshots/README.md](phase3/screenshots/README.md) 与 [aurora/README.md](phase3/aurora/README.md)（含每张 SHA256、主题版本、viewport、actual dark DOM 和宽度）：
 
 - LuCI Bootstrap light：Hosts/Settings 1440、Hosts 375。
 - Vantage 1.3.8：light/dark Hosts/Settings 1440，light Hosts 375。
 - 所有入选截图均无登录后未捕获页面异常，`scrollWidth == viewport.width`；1440 图展开检查详情。
-- **Aurora 1.4.0：PARTIAL**。内容可渲染，但在对齐后的 LuCI 26.342 包下出现 `"%s/%s.js%s".format is not a function`，不能记为 clean PASS，未提交其最终明暗 PNG。
+- **Aurora 1.4.0：原异常已定位为主题缺陷；1.4.4 修复后 PASS（1440 明暗）**。1.4.0 漏载 `cbi.js` 导致 `String.format` 未定义；升级到 1.4.4-r20261209 后，登录及 CFI Hosts/Settings 明暗均登录/渲染成功、`formatErrors=0`，共 6 张 PNG。详见 [aurora/README.md](phase3/aurora/README.md)。
 - 截图取自 `41c0480` 安装候选；`c1e4b4d` 未改变 `hosts.js`、`settings.js`、`hosts.sh` 或 CSS。未覆盖英文长文案、125%/200% 缩放、所有失败/残留/草稿/已填充状态，也未选定 Bootstrap 768/320 最终图。
 
 ### 4.4 测试与构建
@@ -146,11 +146,11 @@ Mark 包在 ui2410 还完成一次真实卸载/重装：卸载 rc=0 后两个二
 
 ## 6. 未解决项 / 不得外推的结论
 
-1. **Mark 不是全插件兼容证明**：HomeProxy 仍 unsupported，PassWall 未安装；未验证所有 Xray/sing-box/mihomo 模式、conntrack-mark、fwmark+mask 复杂策略、真实 PPPoE、多 WAN、源路由和 IPv6 公网策略。
+1. **Mark 不是全插件兼容证明**：HomeProxy/PassWall 仅完成上述代表 REDIRECT 模式；未验证所有 Xray/sing-box/mihomo 模式、TPROXY/UDP/IPv6、conntrack-mark、fwmark+mask 复杂策略、真实 PPPoE、多 WAN、源路由和 IPv6 公网策略。
 2. **受控本地 TLS 不是公网 Cloudflare 测速**：没有可靠的下载速度、公网延迟或端到端直连结论；拓扑 `.3/.2` scope 差异需后续用同 scope 可路由端点消除。
 3. **规则分析是保守子集**：未知规则会失败关闭，不保证识别所有防火墙形态；legacy 自定义链、复杂 TUN/多 WAN 仍可能 unavailable。
 4. **Rill 未做多日/全量学习效果评估**：本轮证明的是提交与证据污染边界及指定生命周期，不证明模型收益或长期资格。
-5. **视觉矩阵不完整**：Aurora 有主题兼容异常；英文、缩放、若干异常/草稿状态及更多断点未保存最终 PNG。
+5. **视觉矩阵不完整**：Aurora 修复版仅覆盖 1440 明暗；英文、缩放、若干异常/草稿状态及更多断点未保存最终 PNG。
 6. **架构覆盖有限**：真实包安装仅 x86_64；CFST arm64/ARMv7 只完成交叉编译，未在对应硬件运行。Windows/Hyper-V 因 SSH 未授权 BLOCKED。
 7. **构建不等于全架构运行**：`51e420e` 四组 x86_64 SDK 构建及主包迁移/演练通过；Mark 包在各矩阵完成编译，但 workflow 未单独上传 Mark 包，实际安装/预检仅覆盖 x86_64 24.10.8 IPK。arm64/ARMv7 只有早期交叉编译，未在对应硬件运行。
 

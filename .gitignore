@@ -19,6 +19,7 @@ __pycache__/
 # not incidental local patch files.
 !package/cloudflare-ip-mark/src/*.patch
 !validation/phase3/mark-prototype/*.patch
+!validation/phase3/screenshots/aurora-fixed-*.png
 .env
 .env.*
 !.env.example

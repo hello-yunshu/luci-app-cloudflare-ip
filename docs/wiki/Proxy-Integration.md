@@ -398,8 +398,8 @@ CFI 3.1.0 把原来主要面向 OpenClash 的“绕过代理”升级为通用�
 | 带掩码的 mark、仅 mark 环境 | 可选执行包已在隔离 Linux netns 与 OpenWrt 24.10.8/musl 完成真实 CFST/HTTPS 验证；未安装执行包时仍报告 `unsupported`。真实插件仅 PassWall2 特定 REDIRECT 模式完成 Mark 代表验证 |
 | OpenClash 实机 | mihomo v1.19.35 本机代理模式：GID 65534 身份豁免、真实 HTTPS/CFST 与前后指纹检查通过；仅代表该隔离环境和模式 |
 | PassWall2 实机 | 26.12.1 + Xray 的特定 REDIRECT 模式：Mark 255 直连、普通/错误 Mark 254 进代理、真实 HTTPS/CFST 与前后指纹检查通过；不覆盖全部核心和模式 |
-| HomeProxy 实机 | 真实多 hook/sing-box 1.12.22 已启动，但最新规则仍为 intercept，报告 `socket_mark_not_enforceable`，数据面直连未完成 |
-| PassWall 实机 | **安装受阻**：测试环境缺少 `chinadns-ng`、`dns2socks`，未取得兼容结论 |
+| HomeProxy 实机 | 26.300.08316 + 实际运行 sing-box 1.12.22 的特定 `redirect_tproxy`/global 模式已通过代表验证：Mark 100 直连、普通流量进入 redirect，精确 scope HTTPS/CFST 与前后指纹检查通过；其他模式未覆盖 |
+| PassWall 实机 | 26.12.13 + Xray 26.11.9 的特定 REDIRECT 模式已通过代表验证：Mark 255/255 直连、普通 HTTPS 经 redirect 成功、真实 CFST 1/1；Xray 25.1.30 因 `unknown config id: tunnel` 不兼容该生成配置。其他核心/模式未覆盖 |
 | TUN、VPN、多 WAN、IPv6 复杂拓扑 | **尚未验证**，按 `Unsupported` 保守处理 |
 | 临时防火墙规则方案 | **明确不支持**，未作为默认路径 |
 

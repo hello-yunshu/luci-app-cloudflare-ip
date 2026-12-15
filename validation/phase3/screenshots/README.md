@@ -18,5 +18,5 @@ All eight selected captures had no uncaught post-login page errors in their fina
 ## Other themes / limits
 
 - Bootstrap 768/320px views were also opened in earlier runs but are not selected as final PNG evidence.
-- Aurora 1.4.0: Hosts/Settings content and 1440/768/375/320 layouts rendered, but the theme emitted `"%s/%s.js%s".format is not a function` under aligned LuCI 26.342 packages. **PARTIAL / theme compatibility issue**, not a clean theme PASS; final light/dark captures remain.
+- Aurora 1.4.0 emitted `"%s/%s.js%s".format is not a function` because its login/blank-page template omitted `cbi.js`; this was an upstream theme defect. Aurora **1.4.4-r20261209** fixes it. Real login and CFI Hosts/Settings light/dark 1440 captures now pass with `formatErrors=0`; see [../aurora/README.md](../aurora/README.md). Earlier 1.4.0 PARTIAL result is superseded by that fix, not erased from the historical report.
 - English long-copy sampling, 125%/200% zoom, unsaved/dirty, failure/residual and mapping-enabled populated states are not covered by this set. Do not infer those states passed.
