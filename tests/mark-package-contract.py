@@ -174,6 +174,12 @@ class MarkContract(unittest.TestCase):
             self.assertEqual({r['target']['arch'] for r in result},
                              {t['arch'] for t in identity.mark_targets()})
 
+    def test_ci_loads_hyphenated_qualification_script_by_path(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        self.assertNotIn('from validate_qualification_evidence import', workflow)
+        self.assertIn("Path('scripts/validate-qualification-evidence.py')", workflow)
+        self.assertIn('qualification.validate_mark_assets(', workflow)
+
     def test_registry_rejects_duplicate_and_incomplete_matrix(self):
         original = identity.MARK_TARGET_MATRIX
         try:

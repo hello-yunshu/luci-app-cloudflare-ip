@@ -1250,15 +1250,22 @@ jobs:
           test "$(jq 'length' <<<"$mark_asset_files")" -eq 4
           mark_contract=$(python3 scripts/package_identity.py --mark-contract)
           MARK_ASSET_FILES="$mark_asset_files" MARK_CONTRACT="$mark_contract" python3 - <<'PY'
-          import json, os, sys
+          import importlib.util, json, os, sys
+          from pathlib import Path
           sys.path.insert(0, 'scripts')
           from package_identity import source
-          from validate_qualification_evidence import validate_mark_assets
+          spec = importlib.util.spec_from_file_location(
+              'qualification_for_mark_assets',
+              Path('scripts/validate-qualification-evidence.py'))
+          assert spec and spec.loader
+          qualification = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(qualification)
           assets = json.loads(os.environ['MARK_ASSET_FILES'])
           contract = json.loads(os.environ['MARK_CONTRACT'])
           probe = {'markAssets': assets, 'markContract': contract}
-          validate_mark_assets(probe, os.environ['GITHUB_SHA'], int(os.environ['GITHUB_RUN_ID']),
-                               int(os.environ['GITHUB_RUN_ATTEMPT']), source())
+          qualification.validate_mark_assets(
+              probe, os.environ['GITHUB_SHA'], int(os.environ['GITHUB_RUN_ID']),
+              int(os.environ['GITHUB_RUN_ATTEMPT']), source())
           print('Mark qualification records verified:', len(assets))
           PY
           rill_evidence_dir="$asset_dir/rill-runtime-integration"

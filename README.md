@@ -38,7 +38,7 @@ sha256sum -c sha256sums.txt
 
 `uhttpd` 不是硬依赖。只有启用局域网结果发布时，发布器才需要 `uhttpd` 提供 HTTP 服务。优选和 Hosts 更新可以独立运行。Rill 集成已包含在主包中，但 `rill-runtime` 需按 [运行时兼容性](docs/RUNTIME_COMPATIBILITY.md) 单独安装；当前兼容矩阵的 Stable 最低版本以 `rill-runtime-compat.json` 为准（本分支为 **1.5.6**）。
 
-Mark 组件的发布矩阵固定为 **OpenWrt 24.10.8 / x86_64 与 aarch64_cortex-a53 IPK、25.12.6 / x86_64 与 aarch64_cortex-a53 APK**，查询也只使用设备自身精确 release/架构对应的目录，不跨补丁版本或 CPU 名称拼包。四个最终本地构建均已核验包名、版本、架构、provides、依赖、CFST 版本及两份 ABI compat JSON；x86_64 APK 已在隔离 25.12.6 VM 真实安装，CFST/curl 的 `SO_MARK` 预检及公网 HTTPS/TCP 执行通过，x86_64 IPK 已在隔离 24.10.8 HomeProxy VM 安装并回读。aarch64 两格式与 aarch64 IPK 的目标机运行仍未验证，交叉编译不等于实际执行。上述本地包不绑定最终 CI run，也不是正式 Release 或已准入 Yun feed 的资产；最终可下载资产、SHA 和 CI 绑定必须以同一最终源码的发布资格清单为准。
+Mark 组件的发布矩阵固定为 **OpenWrt 24.10.8 / x86_64 与 aarch64_cortex-a53 IPK、25.12.6 / x86_64 与 aarch64_cortex-a53 APK**，查询也只使用设备自身精确 release/架构对应的目录，不跨补丁版本或 CPU 名称拼包。四个最终本地构建均已核验包名、版本、架构、provides、依赖、CFST 版本及两份 ABI compat JSON；x86_64 APK 已在隔离 25.12.6 VM 真实安装，CFST/curl 的 `SO_MARK` 预检及公网 HTTPS/TCP 执行通过，x86_64 IPK 已在隔离 24.10.8 HomeProxy VM 安装并回读。aarch64 IPK/APK 的目标机安装与运行仍未验证，交叉编译不等于实际执行。上述本地包不绑定最终 CI run，也不是正式 Release 或已准入 Yun feed 的资产；最终可下载资产、SHA 和 CI 绑定必须以同一最终源码的发布资格清单为准。
 
 仅当 OpenWrt release、架构、包格式和 ABI 均匹配，且 [Yun 签名源](https://github.com/hello-yunshu/yun-openwrt-packages/blob/main/docs/INSTALL.md) 已配置、系统信任有效时，才使用原生包管理器安装固定包名（按系统二选一）。**截至本 RC 证据整理时，线上 Yun feed 尚未发布 `cloudflare-ip-mark-exec`；因此正式 feed 更新前，页面应显示“当前系统暂无匹配组件”和手动说明，而不是可立即安装。** 测试 VM 中使用临时测试密钥/测试源的安装演练不属于生产签名链，也不代表线上一键安装已验收。
 
