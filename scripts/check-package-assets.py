@@ -126,11 +126,12 @@ def _read_apk_compat(path: Path, apk_bin: str) -> dict:
                 command.append('--pull=never')
             command += ['-v', f'{file_dir}:/packages:ro', '-v', f'{destination}:/out',
                         'alpine:3.23', 'apk', '--allow-untrusted', 'extract',
-                        '--destination', '/out', f'/packages/{path.name}']
+                        '--no-chown', '--destination', '/out', f'/packages/{path.name}']
             subprocess.run(command, check=True, capture_output=True, text=True)
         else:
-            subprocess.run([apk_bin, '--allow-untrusted', 'extract', '--destination',
-                            str(destination), str(path)], check=True, capture_output=True, text=True)
+            subprocess.run([apk_bin, '--allow-untrusted', 'extract', '--no-chown',
+                            '--destination', str(destination), str(path)],
+                           check=True, capture_output=True, text=True)
         paths = {MARK_COMPAT_PATH, 'usr/libexec/cf-ip/mark-exec-compat.json'}
         matches = {}
         for p in destination.rglob('mark-exec-compat.json'):
