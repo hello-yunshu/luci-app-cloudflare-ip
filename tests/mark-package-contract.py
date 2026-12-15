@@ -179,6 +179,9 @@ class MarkContract(unittest.TestCase):
         self.assertNotIn('from validate_qualification_evidence import', workflow)
         self.assertIn("Path('scripts/validate-qualification-evidence.py')", workflow)
         self.assertIn('qualification.validate_mark_assets(', workflow)
+        self.assertRegex(workflow, r'(?m)^\s+MARK_ASSET_FILES="\$mark_asset_files"\s*$')
+        self.assertRegex(workflow, r'(?m)^\s+MARK_CONTRACT="\$mark_contract"\s*$')
+        self.assertIn('export MARK_ASSET_FILES MARK_CONTRACT', workflow)
 
     def test_registry_rejects_duplicate_and_incomplete_matrix(self):
         original = identity.MARK_TARGET_MATRIX

@@ -1249,7 +1249,10 @@ jobs:
           done < <(find "$asset_dir" -type f \( -name 'cloudflare-ip-mark-exec*.ipk' -o -name 'cloudflare-ip-mark-exec*.apk' \) -print0)
           test "$(jq 'length' <<<"$mark_asset_files")" -eq 4
           mark_contract=$(python3 scripts/package_identity.py --mark-contract)
-          MARK_ASSET_FILES="$mark_asset_files" MARK_CONTRACT="$mark_contract" python3 - <<'PY'
+          MARK_ASSET_FILES="$mark_asset_files"
+          MARK_CONTRACT="$mark_contract"
+          export MARK_ASSET_FILES MARK_CONTRACT
+          python3 - <<'PY'
           import importlib.util, json, os, sys
           from pathlib import Path
           sys.path.insert(0, 'scripts')
