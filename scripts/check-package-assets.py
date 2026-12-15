@@ -121,7 +121,8 @@ def _read_apk_compat(path: Path, apk_bin: str) -> dict:
             # Extraction needs a second, writable scratch mount; no package is
             # installed and no repository/network access is allowed.
             file_dir = path.parent.resolve()
-            command = ['docker', 'run', '--rm', '--network', 'none']
+            command = ['docker', 'run', '--rm', '--network', 'none',
+                       '--user', f'{os.getuid()}:{os.getgid()}']
             if os.environ.get('CFIP_APK_OFFLINE') == '1':
                 command.append('--pull=never')
             command += ['-v', f'{file_dir}:/packages:ro', '-v', f'{destination}:/out',
