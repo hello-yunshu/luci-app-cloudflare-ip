@@ -370,8 +370,15 @@ cfip_mark_parse_apk_info() {
 }
 
 cfip_mark_apk_abi_ok() {
-    local provides="$1"
-    case ",$provides," in *",cfip-mark-exec-abi-$CFIP_MARK_ABI,"*) return 0 ;; *) return 1 ;; esac
+    local provides="$1" item
+    IFS=',' read -r -a items <<<"$provides"
+    for item in "${items[@]}"; do
+        item="${item//[[:space:]]/}"
+        case "$item" in
+            "cfip-mark-exec-abi-$CFIP_MARK_ABI"|"cfip-mark-exec-abi-$CFIP_MARK_ABI="*) return 0 ;;
+        esac
+    done
+    return 1
 }
 
 cfip_mark_write_token() {
@@ -763,6 +770,18 @@ cfip_mark_install_worker() {
             { cfip_mark_worker_fail package_version_mismatch; return 0; }
         [ "$(awk -F': ' '$1=="Architecture"{print $2}' "$work/control" | head -n1)" = "$CFIP_MARK_ARCH" ] ||
             { cfip_mark_worker_fail package_arch_mismatch; return 0; }
+    else
+        # `apk info` without a repository does not inspect a local file on all
+        # supported versions. adbdump reads the actual ADB package metadata;
+        # parse only the top-level fields, never executable package content.
+        apk adbdump "$pkg" >"$work/adb-metadata" 2>/dev/null ||
+            { cfip_mark_worker_fail package_metadata_invalid; return 0; }
+        awk -v pkg="$CFIP_MARK_PACKAGE" -v ver="$version" -v arch="$CFIP_MARK_ARCH" '
+            /^  name: / { if ($2 != pkg) bad=1 }
+            /^  version: / { if ($2 != ver) bad=1 }
+            /^  arch: / { if ($2 != arch) bad=1 }
+            END { exit(bad ? 1 : 0) }
+        ' "$work/adb-metadata" || { cfip_mark_worker_fail package_identity_mismatch; return 0; }
     fi
     if [ "$(jq -r '.cancelRequested // false' "$CFIP_MARK_RUNTIME_DIR/task.json")" = true ]; then
         cfip_mark_set_phase canceled canceled; return 0

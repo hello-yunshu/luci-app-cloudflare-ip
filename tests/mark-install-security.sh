@@ -138,5 +138,14 @@ merged="$(jq -cn --argjson response '{"success":false,"packageAvailability":"unk
 check explicit-false-not-overridden false "$(jq -r '.markCapability.installEligible' <<<"$merged")"
 check explicit-unknown-not-overridden unknown "$(jq -r '.markCapability.packageAvailability' <<<"$merged")"
 
+CFIP_MARK_ABI=1
+abi_func="$(sed -n '/^cfip_mark_apk_abi_ok() {/,/^}/p' package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/mark-install.sh)"
+( eval "$abi_func"; cfip_mark_apk_abi_ok 'cfip-mark-exec-abi-1=3.1.0-r1,cloudflare-ip-mark-exec-any' )
+check apk-versioned-provides 0 $?
+wrong_abi_rc=0
+( eval "$abi_func"; cfip_mark_apk_abi_ok 'cfip-mark-exec-abi-2=3.1.0-r1' ) || wrong_abi_rc=$?
+check apk-wrong-abi-rejected 1 "$wrong_abi_rc"
+check apk-local-identity-uses-adbdump 1 "$(grep -c 'apk adbdump "\$pkg"' package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/mark-install.sh || true)"
+
 printf 'PASS=%d FAIL=%d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
