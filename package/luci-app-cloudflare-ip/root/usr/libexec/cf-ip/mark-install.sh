@@ -377,9 +377,9 @@ cfip_mark_apk_abi_ok() {
 cfip_mark_write_token() {
     local info_json="$1" token token_hash expires token_file
     cfip_mark_safe_runtime || return 1
-    # Use hex output only: some host hexdump implementations interpret the
-    # BusyBox format differently. tr is already a main-package dependency.
-    token="$(hexdump -v -e '1/1 "%02x"' -n 24 /dev/urandom 2>/dev/null | tr -d ' \n\r')" || return 1
+    # Keep the required 48 hex characters without relying on optional od or
+    # hexdump applets/format flags. sha256sum is already required by CFI.
+    token="$(head -c 32 /dev/urandom 2>/dev/null | sha256sum | awk '{print substr($1,1,48)}')" || return 1
     [ "${#token}" -eq 48 ] || return 1
     token_hash="$(printf '%s' "$token" | sha256sum | awk '{print $1}')"
     expires=$(( $(cfip_mark_now) + CFIP_MARK_TOKEN_TTL ))
@@ -613,7 +613,7 @@ cfip_mark_install_start() {
         fi
     fi
     printf '%s\n' "$$" >"$start_gate/pid"
-    task_id="$(hexdump -v -e '1/1 "%02x"' -n 12 /dev/urandom | tr -d ' \n\r')"
+    task_id="$(head -c 32 /dev/urandom | sha256sum | awk '{print substr($1,1,24)}')"
     now="$(cfip_mark_now)"
     jq -cn --arg id "$task_id" --arg hash "$token_hash" --argjson now "$now" \
         --argjson confirmed "$(jq -c '{version,sha256,filename,sourceBase,pathFingerprint,architecture,format}' "$CFIP_MARK_RUNTIME_DIR/token.json")" '{
