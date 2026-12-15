@@ -1179,7 +1179,10 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			changeSignature = uciChangeSignature(changes);
 			if (installationPending())
 				throw markError('configuration_pending');
-			return markRpcWithTimeout(function() { return markRpc().info(); }, 45000, 'mark_info_timeout');
+			/* Backend allows index fetch + signature verification up to its
+			 * own 90 s curl limit. Keep the user in the explicit loading state
+			 * rather than reporting a false failure on slower feeds. */
+			return markRpcWithTimeout(function() { return markRpc().info(); }, 100000, 'mark_info_timeout');
 		}).then(function(result) {
 			if (destroyed || sequence !== infoSequence)
 				return;
