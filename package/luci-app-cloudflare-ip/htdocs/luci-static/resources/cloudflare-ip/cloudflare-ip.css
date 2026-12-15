@@ -115,30 +115,43 @@
 }
 
 /* ===== Hosts control card =====
- * One product-level entry point for the Hosts feature. Only neutral,
- * theme-derived colours are used: currentColor is mixed with transparent so
- * light and dark themes keep their own text and border palette. */
+ * Keep the native .cbi-section surface, radius and shadow. Only the CFI-owned
+ * layout and a light semantic border are specified here. */
+#view .cbi-hosts-page {
+	--cfi-hosts-panel: var(--surface, var(--s1, var(--background-color-high, #fff)));
+	--cfi-hosts-line: var(--hairline, var(--line, var(--border-color-low, color-mix(in srgb, currentColor 16%, transparent))));
+	--cfi-hosts-accent: var(--brand, var(--accent-text, var(--primary-color-medium, var(--primary-color, #0073aa))));
+	--cfi-hosts-on-accent: var(--on-brand, var(--on-primary-color, var(--s1, var(--surface, #fff))));
+	--cfi-hosts-track-off: var(--text-2, var(--text-muted, var(--text-3, var(--text-color-medium, color-mix(in srgb, currentColor 62%, var(--cfi-hosts-panel))))));
+	--cfi-hosts-focus: var(--focus, var(--cfi-hosts-accent));
+}
 #view .cbi-hosts-page .cfi-hosts-control-card {
 	padding: 1.1rem 1.15rem;
 	margin-block-end: 1rem;
-	border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-	border-radius: .5rem;
-	background: color-mix(in srgb, currentColor 4%, transparent);
+	border-color: var(--cfi-hosts-line);
+	background-color: var(--cfi-hosts-panel);
 }
 #view .cbi-hosts-page .cfi-hosts-control-header {
 	display: flex; flex-wrap: wrap; align-items: flex-start;
 	justify-content: space-between; gap: .75rem 1rem;
 }
 #view .cbi-hosts-page .cfi-hosts-control-heading { flex: 1 1 12rem; min-width: 0; }
-#view .cbi-hosts-page .cfi-hosts-control-heading h3 { margin: 0 0 .25rem; font-size: 1.0625rem; }
+/* Aurora draws a border under every h3. Its rule also matches this nested
+ * heading, creating a second line above the CFI summary divider; remove only
+ * that heading decoration inside the Hosts control card. */
+#view .cbi-hosts-page .cfi-hosts-control-card .cfi-hosts-control-heading h3 {
+	margin: 0 0 .25rem; padding-bottom: 0; border-bottom: 0;
+	font-size: 1.0625rem; line-height: 1.5;
+}
 #view .cbi-hosts-page .cfi-hosts-control-heading .cbi-section-descr { margin: 0; }
 /* Compact sliding switch: a real focusable checkbox drives the track/thumb.
- * On uses the active theme accent; off stays neutral. The label keeps a ~44px
- * touch target and no per-theme skin is maintained here. */
+ * Strong theme semantic colours keep on/off distinguishable in both schemes.
+ * The label retains a ~44px touch target and no per-theme skin is maintained. */
 #view .cbi-hosts-page .cfi-hosts-toggle {
-	position: relative;
+	position: relative; box-sizing: border-box;
 	display: inline-flex; align-items: center; gap: .5rem; flex: 0 0 auto;
 	min-height: 2.75rem; min-width: 2.75rem; padding: .25rem .5rem;
+	margin-top: -.625rem; margin-right: -.5rem; line-height: 1;
 	border-radius: .5rem; cursor: pointer; user-select: none;
 	transition: opacity 150ms ease;
 }
@@ -148,41 +161,53 @@
 	opacity: 0; pointer-events: none;
 }
 #view .cbi-hosts-page .cfi-hosts-toggle-track {
-	position: relative; flex: 0 0 auto;
+	position: relative; box-sizing: border-box; flex: 0 0 auto;
 	width: 2.5rem; height: 1.375rem; border-radius: 999px;
-	background: color-mix(in srgb, currentColor 20%, transparent);
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent);
-	transition: background-color 150ms ease;
+	background: var(--cfi-hosts-track-off);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cfi-hosts-track-off) 82%, #000);
+	transition: background-color 150ms ease, box-shadow 150ms ease;
 }
 #view .cbi-hosts-page .cfi-hosts-toggle-thumb {
 	position: absolute; top: 50%; left: .1875rem;
 	width: 1rem; height: 1rem; border-radius: 50%;
-	background: currentColor;
+	background: var(--cfi-hosts-panel);
+	box-shadow: 0 1px 2px rgb(0 0 0 / 28%);
 	transform: translateY(-50%);
-	transition: transform 150ms ease;
+	transition: transform 150ms ease, background-color 150ms ease;
 }
 #view .cbi-hosts-page .cfi-hosts-toggle-input:checked + .cfi-hosts-toggle-track {
-	background: var(--primary-color, var(--accent-color, var(--success-color, color-mix(in srgb, currentColor 62%, transparent))));
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent);
+	background: var(--cfi-hosts-accent);
+	box-shadow: inset 0 0 0 1px var(--cfi-hosts-focus);
 }
 #view .cbi-hosts-page .cfi-hosts-toggle-input:checked + .cfi-hosts-toggle-track .cfi-hosts-toggle-thumb {
-	background: var(--primary-color-contrast, var(--on-primary, #fff));
+	background: var(--cfi-hosts-on-accent);
 }
 #view .cbi-hosts-page .cfi-hosts-toggle-input:checked + .cfi-hosts-toggle-track .cfi-hosts-toggle-thumb {
-	transform: translate(.9375rem, -50%);
+	transform: translate(1.125rem, -50%);
 }
 #view .cbi-hosts-page .cfi-hosts-toggle-input:focus-visible + .cfi-hosts-toggle-track {
-	outline: 2px solid currentColor; outline-offset: 2px;
+	outline: 2px solid var(--cfi-hosts-focus); outline-offset: 3px;
 }
 #view .cbi-hosts-page .cfi-hosts-toggle-input:disabled + .cfi-hosts-toggle-track { opacity: .55; }
+#view .cbi-hosts-page .cfi-hosts-toggle-input[aria-busy="true"] + .cfi-hosts-toggle-track {
+	opacity: .85;
+	box-shadow: inset 0 0 0 2px var(--cfi-hosts-focus);
+}
+#view .cbi-hosts-page .cfi-hosts-toggle-input[aria-busy="true"] + .cfi-hosts-toggle-track .cfi-hosts-toggle-thumb {
+	animation: cfi-hosts-toggle-busy 1s ease-in-out infinite;
+}
 #view .cbi-hosts-page .cfi-hosts-toggle-text {
 	position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
 	overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
 	white-space: nowrap; border: 0;
 }
 #view .cbi-hosts-page .cfi-hosts-toggle:has(input:disabled) { opacity: .65; cursor: not-allowed; }
+#view .cbi-hosts-page .cfi-hosts-toggle:has(input[aria-busy="true"]) { opacity: 1; cursor: progress; }
+@keyframes cfi-hosts-toggle-busy {
+	50% { opacity: .45; }
+}
 #view .cbi-hosts-page .cfi-hosts-control-divider {
-	border-top: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+	border-top: 1px solid var(--cfi-hosts-line);
 	margin: .875rem 0 1rem;
 }
 #view .cbi-hosts-page .cfi-hosts-summary-grid {
@@ -211,7 +236,7 @@
 @media (prefers-reduced-motion: reduce) {
 	#view .cbi-hosts-page .cfi-hosts-toggle,
 	#view .cbi-hosts-page .cfi-hosts-toggle-track,
-	#view .cbi-hosts-page .cfi-hosts-toggle-thumb { transition: none; }
+	#view .cbi-hosts-page .cfi-hosts-toggle-thumb { transition: none; animation: none; }
 }
 
 /* ===== Measurement path status (Settings) ===== */

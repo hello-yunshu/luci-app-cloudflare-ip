@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path, PurePosixPath
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from package_identity import validate_metadata
+from package_identity import mark_asset_name, validate_metadata
 
 HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("qualification_validator", HERE / "validate-qualification-evidence.py")
@@ -20,6 +20,10 @@ PACKAGE_SPEC = importlib.util.spec_from_file_location("package_inspector", HERE 
 assert PACKAGE_SPEC and PACKAGE_SPEC.loader
 PACKAGE = importlib.util.module_from_spec(PACKAGE_SPEC)
 PACKAGE_SPEC.loader.exec_module(PACKAGE)
+CHECK_SPEC = importlib.util.spec_from_file_location("package_asset_checker", HERE / "check-package-assets.py")
+assert CHECK_SPEC and CHECK_SPEC.loader
+CHECK = importlib.util.module_from_spec(CHECK_SPEC)
+CHECK_SPEC.loader.exec_module(CHECK)
 
 
 def require(ok: bool, message: str) -> None:
@@ -31,6 +35,8 @@ def validate(manifest: dict, release_dir: Path, expected_commit: str, expected_r
              version: str, release: int, contract_path: Path, apk_bin: str | None = None,
              expected_run_attempt: int | None = None) -> list[Path]:
     QUAL.validate(manifest, expected_commit, 2, True, expected_run_id, contract_path, expected_run_attempt)
+    QUAL.validate_mark_assets(manifest, expected_commit, expected_run_id, expected_run_attempt,
+                              {"version": version, "release": release})
     assets = manifest["assetFiles"]
     by_format: dict[str, tuple[dict, str]] = {}
     for item in assets:
@@ -61,10 +67,46 @@ def validate(manifest: dict, release_dir: Path, expected_commit: str, expected_r
         actual = PACKAGE.inspect(file, fmt, apk_bin or str(HERE / "apk-metadata.sh"), "luci-app-cloudflare-ip")
         require(actual["sha256"] == item["sha256"] and actual["size"] == item["size"], "package changed during evidence validation")
         require(actual["package"] == meta, f"{fmt} actual package metadata differs from evidence")
+        CHECK.assert_main_not_mark_dependent(file, fmt, apk_bin or str(HERE / "apk-metadata.sh"))
         results.append(file)
+    mark_results = []
+    for item in manifest["markAssets"]:
+        path = item["path"]
+        pure = PurePosixPath(path)
+        require(not pure.is_absolute() and all(part not in ("", ".", "..") for part in pure.parts),
+                "unsafe Mark asset path")
+        name = mark_asset_name(item["package"])
+        matches = [p for p in release_dir.iterdir() if p.is_file() and p.name == name]
+        require(all(not p.is_symlink() for p in matches), "symlink Mark release asset")
+        require(len(matches) == 1, f"release directory does not contain exactly the Mark asset {name}")
+        file = matches[0]
+        raw = file.read_bytes()
+        require(len(raw) == item["size"], f"Mark asset size mismatch: {name}")
+        require(hashlib.sha256(raw).hexdigest() == item["sha256"], f"Mark asset SHA-256 mismatch: {name}")
+        actual = PACKAGE.inspect(file, item["package"]["format"],
+                                apk_bin or str(HERE / "apk-metadata.sh"), "cloudflare-ip-mark-exec")
+        require(actual["sha256"] == item["sha256"] and actual["size"] == item["size"],
+                "Mark package changed during evidence validation")
+        for key in ("name", "version", "release", "architecture", "format", "packageVersion"):
+            require(actual["package"].get(key) == item["package"].get(key),
+                    f"Mark actual package metadata differs from evidence: {key}")
+        target = item["target"]
+        inspected = CHECK.inspect_mark(file, item["package"]["format"],
+                                       apk_bin or str(HERE / "apk-metadata.sh"), target,
+                                       {"version": version, "release": release},
+                                       original_name=item["package"]["packageFilename"])
+        for key in ("provides", "dependencies", "packageFilename"):
+            require(inspected["package"].get(key) == item["package"].get(key),
+                    f"Mark actual {key} differs from evidence")
+        require(inspected["compatibility"] == item["compatibility"],
+                "actual Mark compatibility manifest differs from evidence")
+        require(inspected["releaseName"] == item.get("releaseName") == name,
+                "Mark release name differs from evidence")
+        mark_results.append(file)
     package_files = [p for p in release_dir.rglob("*") if p.suffix in (".ipk", ".apk")]
-    require(set(package_files) == set(results), "release directory contains an extra or substituted package")
-    return results
+    require(set(package_files) == set(results + mark_results),
+            "release directory contains an extra or substituted package")
+    return results + mark_results
 
 
 def main() -> int:

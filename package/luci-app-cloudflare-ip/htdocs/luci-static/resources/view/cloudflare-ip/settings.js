@@ -1,11 +1,107 @@
 'use strict';
 'require view';
 'require form';
+'require rpc';
 'require uci';
+'require ui';
 'require cloudflare-ip/utils as utils';
 
 var BYPASS_OPTION = 'bypass_proxy';
 var IPTYPE_OPTION = 'ip_type';
+var MARK_PACKAGE_NAME = 'cloudflare-ip-mark-exec';
+var MARK_POLL_INTERVAL_MS = 1700;
+var MARK_ACTIVE_PHASES = [ 'queued', 'waiting_lock', 'downloading', 'verifying', 'installing', 'rechecking' ];
+
+var markRpcCalls = null;
+
+/* Declare only on demand: viewing settings never contacts package metadata,
+ * and lightweight form-only test harnesses need no RPC implementation. */
+function markRpc() {
+	if (typeof rpc === 'undefined' || !rpc || typeof rpc.declare !== 'function')
+		throw markError('mark_rpc_unavailable');
+	if (!markRpcCalls) {
+		markRpcCalls = {
+			info: rpc.declare({ object: 'cf_ip', method: 'mark-info', expect: { '': {} } }),
+			install: rpc.declare({
+				object: 'cf_ip', method: 'mark-install', params: [ 'confirmed', 'confirmationToken' ], expect: { '': {} }
+			}),
+			task: rpc.declare({ object: 'cf_ip', method: 'mark-task-status', expect: { '': {} } }),
+			cancel: rpc.declare({ object: 'cf_ip', method: 'mark-cancel', expect: { '': {} } })
+		};
+	}
+	return markRpcCalls;
+}
+
+function markError(code) {
+	code = code || 'mark_rpc_failed';
+	var error = new Error(code);
+	error.code = code;
+	error.errorCode = code;
+	return error;
+}
+
+function markRpcWithTimeout(operation, timeoutMs, timeoutCode) {
+	var timer = null;
+	var setTimeoutImpl = typeof window !== 'undefined' && window && typeof window.setTimeout === 'function'
+		? window.setTimeout : setTimeout;
+	var clearTimeoutImpl = typeof window !== 'undefined' && window && typeof window.clearTimeout === 'function'
+		? window.clearTimeout : clearTimeout;
+	var timeout = new Promise(function(resolve, reject) {
+		timer = setTimeoutImpl(function() {
+			reject(markError(timeoutCode || 'mark_rpc_timeout'));
+		}, timeoutMs);
+	});
+	return Promise.race([ Promise.resolve().then(operation), timeout ]).finally(function() {
+		if (timer !== null)
+			clearTimeoutImpl(timer);
+	});
+}
+
+/* uci.changes() may contain any config and several LuCI operation shapes.
+ * Emptiness, rather than the option name, is the safety property here. */
+function hasChangeContent(value) {
+	if (value === undefined || value === null || value === false)
+		return false;
+	if (typeof value === 'string')
+		return value.length > 0;
+	if (typeof value === 'number' || typeof value === 'boolean')
+		return true;
+	if (Array.isArray(value))
+		return value.some(hasChangeContent);
+	if (typeof value === 'object')
+		return Object.keys(value).some(function(key) { return hasChangeContent(value[key]); });
+	return true;
+}
+
+function uciChangeSignature(changes) {
+	try {
+		return JSON.stringify(changes || {});
+	}
+	catch (error) {
+		return 'unserializable';
+	}
+}
+
+function normalizeIpType(value) {
+	var type = String(value == null ? '' : value).toLowerCase();
+	if (type === '4' || type === 'ip4') return 'ipv4';
+	if (type === '6' || type === 'ip6') return 'ipv6';
+	if (type === 'all' || type === 'dual' || type === 'dualstack') return 'both';
+	return type === 'ipv4' || type === 'ipv6' || type === 'both' ? type : '';
+}
+
+function formatPackageSize(bytes) {
+	var size = Number(bytes);
+	if (!isFinite(size) || size <= 0)
+		return '';
+	if (size >= 1048576) {
+		var mb = size / 1048576;
+		return (mb >= 10 || Math.abs(mb - Math.round(mb)) < 0.05 ? mb.toFixed(0) : mb.toFixed(1)) + ' MB';
+	}
+	if (size >= 1024)
+		return (size / 1024).toFixed(size >= 10240 ? 0 : 1) + ' KB';
+	return Math.round(size) + ' B';
+}
 
 function optionName(node) {
 	if (!node)
@@ -140,31 +236,43 @@ function currentMeasurementPath(status) {
 	return null;
 }
 
-function candidateScope(status) {
+function candidateScope(status, markCapability) {
 	if (!status || typeof status !== 'object')
-		return { known: false, limited: false, label: null };
+		status = {};
 	var scope = Array.isArray(status.measurementScope) ? status.measurementScope : null;
 	var fallback = false;
+	var capabilityScope = markCapability && markCapability.applicability !== 'not_needed' &&
+		markCapability.checkedScope && typeof markCapability.checkedScope === 'object'
+		? markCapability.checkedScope : null;
+	if (!scope || !scope.length) {
+		scope = capabilityScope && Array.isArray(capabilityScope.addresses) ? capabilityScope.addresses : null;
+	}
 	if (!scope || !scope.length) {
 		scope = Array.isArray(status.best_ips) ? status.best_ips : [];
 		fallback = scope.length > 0;
 	}
 	var total = Number(status.measurement_input_count);
-	var count = scope.length;
+	if ((!isFinite(total) || total < 0) && capabilityScope)
+		total = Number(capabilityScope.totalCount);
+	var count = capabilityScope && Number.isFinite(Number(capabilityScope.checkedCount))
+		? Math.max(scope.length, Number(capabilityScope.checkedCount)) : scope.length;
 	var known = count > 0;
 	var truncated = isFinite(total) && total > count;
+	var incomplete = !!(capabilityScope && capabilityScope.scopeComplete === false);
 	return {
 		known: known,
 		count: count,
 		total: isFinite(total) && total >= 0 ? total : null,
 		truncated: truncated,
 		fallback: fallback,
-		limited: fallback || truncated || (known && total === null),
+		limited: fallback || truncated || incomplete || (known && total === null),
 		label: known ? (truncated
 			? _('Status contains only the first %s of %s measured input candidates; the remainder was truncated.').format(count, total)
 			: fallback
 				? _('Selected best IPs only (%s); this legacy fallback is not the complete measured candidate pool.').format(count)
-				: _('Recorded input scope: %s address(es).').format(count))
+				: incomplete
+					? _('Checked scope: %s address(es); the complete candidate range is not confirmed.').format(count)
+					: _('Recorded input scope: %s address(es).').format(count))
 			: _('No recorded candidate scope; destination-sensitive checks remain unconfirmed.')
 	};
 }
@@ -178,16 +286,25 @@ function formatTime(value) {
 	return new Date(seconds * 1000).toLocaleString();
 }
 
-function reasonText(reason) {
+function reasonText(reason, markCapability) {
+	if (reason === 'candidate_scope_pending')
+		return _('Waiting for candidate scope confirmation. The actual candidate addresses are checked before measurement.');
+	if (reason === 'socket_mark_not_enforceable') {
+		if (markCapability && markCapability.component === 'absent' &&
+			markCapability.applicability === 'candidate_verified')
+			return _('A verified packet-mark exemption needs the optional direct-path compatibility component. CFI does not claim a direct path yet.');
+		if (markCapability && markCapability.component && markCapability.component !== 'absent')
+			return _('A packet-mark exemption was found, but the installed component did not pass its execution preflight. Reinstalling is not recommended until the actual failure is resolved.');
+		return _('A packet-mark exemption may exist, but CFI has not verified that the available measurement executables can enforce it. Missing components are only one possible cause.');
+	}
 	var labels = {
 		direct_egress: _('Local output rules do not intercept HTTPS measurement traffic.'),
 		identity_exempt: _('An existing socket-group exemption matches the measurement process.'),
 		openclash_exempt_identity: _('An existing socket-group exemption matches the measurement process.'),
-		candidate_scope_pending: _('The candidate scope is not known yet; the path is verified again before measuring.'),
+		candidate_scope_pending: _('Waiting for candidate scope confirmation. The actual candidate addresses are checked before measurement.'),
 		local_output_interception_unresolved: _('Local output rules redirect HTTPS traffic and no existing exemption matches a measurement identity.'),
 		legacy_iptables_interception: _('Legacy iptables rules redirect local HTTPS traffic. CFI does not change them.'),
-		socket_mark_not_enforceable: _('A packet-mark exemption was found, but the optional CFI Mark measurement executables are not installed. CFI does not claim a direct path.'),
-		mark_execution_not_proven: _('A packet-mark exemption was found, but the pinned CFST/HTTPS executables could not both apply and verify that mark. CFI does not claim a direct path.'),
+		mark_execution_not_proven: _('The compatibility component is present, but the pinned CFST/HTTPS executables could not both apply and verify the packet mark. This is an execution/preflight failure, not proof that the package is absent.'),
 		socket_mark_exempt: _('The pinned CFST and HTTPS measurement executables apply the verified socket mark and match the output exemption.'),
 		identity_enforcement_failed: _('The measurement identity could not be applied, so no direct path is claimed.'),
 		family_unusable: _('A measured address family has no direct route.'),
@@ -203,7 +320,7 @@ function reasonText(reason) {
 
 function mechanismText(mode) {
 	switch (mode) {
-	case 'native':     return _('Native');
+	case 'native':     return _('Native direct connection');
 	case 'identity':   return _('Process identity exemption');
 	case 'mark':       return _('Traffic mark exemption');
 	case 'combined':   return _('Combined direct mechanism');
@@ -214,28 +331,132 @@ function mechanismText(mode) {
 }
 
 function familyText(path, family) {
-	var ipType = path && path.ipType ? String(path.ipType) : 'ipv4';
-	if (ipType !== 'both' && ipType !== family)
+	var ipType = normalizeIpType(path && path.ipType);
+	/* Older current-path objects omitted ipType. In that case the presence of
+	 * a family result is the only safe indication; do not assume IPv4-only for
+	 * an IPv6 check. A missing ipType therefore remains "unreported". */
+	if (ipType && ipType !== 'both' && ipType !== family)
 		return _('Not enabled');
 	var families = path && path.families && typeof path.families === 'object' ? path.families : {};
 	var entry = families[family] || families[family === 'ipv4' ? 'ip4' : 'ip6'] || null;
-	var state = entry && entry.state ? String(entry.state) : '';
+	if (!entry)
+		return ipType ? _('Not checked') : _('Not reported');
+	var state = String(entry.state || entry.route || '').toLowerCase();
 	if (state === 'direct')
-		return _('Ready');
-	if (state === 'blocked' || state === 'unusable' || state === 'unavailable')
-		return _('unavailable');
-	return _('unverified');
+		return path.proven === true ? _('Ready for the checked scope') : _('Route detected; path not proven');
+	if (state === 'pending' || state === 'deferred' || state === 'uncertain' || state === '')
+		return _('Waiting for candidate scope');
+	if (state === 'blocked' || state === 'unusable' || state === 'unavailable' || state === 'none' ||
+		state === 'tunnel' || state === 'drop' || state === 'reject')
+		return _('Unavailable / unproven');
+	return _('Unverified');
 }
 
 function proxyEnvironment(path) {
-	if (!path || !path.reason)
+	if (!path)
 		return _('Not identified');
-	/* A ruleset can name the proxy package it belongs to (OpenClash uses its
-	 * own table names). Anything else stays unconfirmed; never guess a brand
-	 * from the mechanism. */
-	if (String(path.reason).indexOf('openclash') === 0)
+	/* Prefer an explicit backend observation. A role derived from the matched
+	 * identity is acceptable only for OpenClash's verified generator hint. */
+	var explicit = path.proxyEnvironment || path.proxyPackage || path.proxy ||
+		(path.identity && (path.identity.proxyEnvironment || path.identity.package));
+	if (explicit && typeof explicit === 'object')
+		explicit = explicit.name || explicit.displayName || explicit.id;
+	if (explicit) {
+		var name = String(explicit).toLowerCase();
+		if (name === 'openclash' || name.indexOf('openclash') === 0)
+			return 'OpenClash';
+		return _('Not identified');
+	}
+	var role = path.identity && path.identity.role ? String(path.identity.role).toLowerCase() : '';
+	var reason = path.reason ? String(path.reason).toLowerCase() : '';
+	if (role === 'openclash' || role.indexOf('openclash-direct') === 0 ||
+		reason.indexOf('openclash_exempt') === 0)
 		return 'OpenClash';
 	return _('Not identified');
+}
+
+function markPhaseTitle(phase) {
+	switch (String(phase || '')) {
+	case 'queued': return _('Waiting to install compatible component');
+	case 'waiting_lock': return _('Waiting for the package and measurement lock');
+	case 'downloading': return _('Downloading compatible component');
+	case 'verifying': return _('Verifying installation package');
+	case 'installing': return _('Installing compatible component');
+	case 'rechecking': return _('Component installed, rechecking direct conditions');
+	case 'done': return _('Component installed and direct path proven');
+	case 'recheck_failed': return _('Component installed, direct conditions not yet passed');
+	case 'failed': return _('Component installation did not complete');
+	case 'canceled': return _('Component installation canceled');
+	default: return _('Unknown installation task state');
+	}
+}
+
+function markComponentText(value) {
+	switch (String(value || 'unknown')) {
+	case 'absent': return _('Not installed');
+	case 'installed': return _('Installed');
+	case 'incompatible': return _('Incompatible version or architecture');
+	case 'preflight_failed': return _('Installed, execution preflight failed');
+	case 'incomplete': return _('Installation incomplete');
+	default: return _('Unknown');
+	}
+}
+
+function markApplicabilityText(value) {
+	switch (String(value || 'unknown')) {
+	case 'not_needed': return _('Not needed for the current direct path');
+	case 'pending_scope': return _('Waiting for candidate scope confirmation');
+	case 'candidate_verified': return _('Candidate Mark path statically verified');
+	case 'unsupported': return _('Not applicable to this unsupported path');
+	default: return _('Unknown');
+	}
+}
+
+function markErrorText(code) {
+	var labels = {
+		configuration_pending: _('Unapplied UCI changes are present. Save and apply all settings before installing; CFI did not submit the editor draft.'),
+		candidate_scope_pending: _('The actual candidate scope is not confirmed yet. Wait for candidate scope confirmation before installing.'),
+		path_not_candidate_verified: _('The current Mark path has not passed static candidate verification. Installation is not recommended.'),
+		confirmation_expired: _('The installation confirmation expired or was already used. Get the current package information and confirm again.'),
+		install_already_running: _('A component installation task is already running. Its real status has been restored below.'),
+		busy: _('The package manager, measurement or writer lock is busy. Wait for it to become idle before retrying.'),
+		source_unavailable: _('The verified package source is unavailable. Check connectivity and use the manual instructions if needed; no installation was started.'),
+		source_signature_invalid: _('The package source signature could not be trusted. CFI will not offer an automatic installation from it.'),
+		no_matching_package: _('There is no trusted matching package for this system yet. Use the manual instructions or wait for a compatible release.'),
+		abi_incompatible: _('The available package does not match the router component ABI. Do not force-install it.'),
+		insufficient_space: _('There is not enough free space for the package and temporary download. Free space before retrying.'),
+		download_failed: _('The component download failed. No successful installation is claimed; retry when the source is reachable.'),
+		package_hash_mismatch: _('The downloaded package hash did not match the verified metadata. The package was rejected.'),
+		package_signature_invalid: _('The downloaded package signature is invalid. The package was rejected.'),
+		package_arch_mismatch: _('The package architecture does not match this router. Installation was refused.'),
+		package_version_mismatch: _('The installed or downloaded component version does not match the verified package. Check the version before retrying.'),
+		package_manager_failed: _('The native package manager returned an error. Inspect its exit code and package state before retrying; CFI does not claim a rollback.'),
+		installed_version_mismatch: _('The package manager finished, but the expected installed version could not be confirmed. Check the package state before retrying.'),
+		path_not_proven: _('The package is installed, but the current direct path or execution preflight has not passed. This is not a green direct-connection success.'),
+		trust_anchor_invalid: _('The trusted package signing key or feed configuration is invalid. Automatic installation is disabled.'),
+		platform_unsupported: _('This OpenWrt platform, package format or architecture is not supported by the verified component.'),
+		runtime_unsafe: _('The component runtime directory or backend environment failed its safety checks. Automatic installation is disabled.'),
+		cancellation_unavailable: _('Cancellation is only available while the task is queued or waiting for a lock. Package transactions already running cannot be killed from this page.'),
+		confirmation_invalid: _('The installation confirmation is no longer valid. Fetch current package information and start again.'),
+		path_changed: _('The path or configuration changed before installation. The task stopped without treating old evidence as current.'),
+		invalid_request: _('The backend rejected the installation request. Reload the page and try again.'),
+		no_install_task: _('No installation task is available to cancel.'),
+		mark_rpc_timeout: _('The component request timed out. Read the task status before retrying, because a timeout does not prove that the backend operation stopped.'),
+		mark_rpc_failed: _('The component operation could not be completed. Read the current task and package state before retrying.')
+	};
+	return labels[code] || _('The component operation failed. Inspect the technical code and package state before retrying.');
+}
+
+function markTaskReason(task, capability, path) {
+	var reasons = [];
+	if (task && task.errorCode)
+		reasons.push(markErrorText(task.errorCode));
+	var pathReason = path && path.reason ? reasonText(path.reason, capability) : '';
+	if (pathReason && reasons.indexOf(pathReason) < 0)
+		reasons.push(pathReason);
+	if (!reasons.length)
+		reasons.push(_('Read the current path status and execution preflight before relying on this component.'));
+	return reasons.join(' ');
 }
 
 /* Lightweight measurement path widget. Rechecking calls the same read-only
@@ -248,10 +469,54 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 	var lastRun = initialLastRun || null;
 	var changes = initialChanges || {};
 	var changesKnown = !!initialChanges && typeof initialChanges === 'object' && !Array.isArray(initialChanges);
-	var appliedAtCheck = { bypass: applied.bypass, ipType: applied.ipType };
+	var appliedAtCheck = {
+		bypass: applied.bypass === '0' ? '0' : '1',
+		ipType: normalizeIpType(applied.ipType) || 'ipv4'
+	};
 	var requestSequence = 0;
 	var checking = false;
+	var capability = status.markCapability && typeof status.markCapability === 'object'
+		? status.markCapability : null;
+	var task = extractStatusTask(status);
+	var markInfo = null;
+	var infoState = 'idle';
+	var infoError = null;
+	var infoSequence = 0;
+	var installSequence = 0;
+	var showManualInstructions = false;
+	var installUncertain = false;
+	var installSubmitting = false;
+	var cancelSubmitting = false;
+	var taskCompleting = false;
+	var pollTimer = null;
+	var pollGeneration = 0;
+	var polling = false;
+	var pollInFlightGeneration = 0;
+	var pollFailures = 0;
+	var pollError = null;
+	var pollNotified = false;
+	var restoreStarted = false;
+	var diagnosticsOpen = false;
+	var destroyed = false;
+	var changeQuerySequence = 0;
+	var changeTimer = null;
 	var node = E('div', { 'class': 'cfi-direct-path-status', 'role': 'status' });
+
+	function extractStatusTask(value) {
+		if (!value || typeof value !== 'object')
+			return null;
+		var candidate = value.markTask || value.markInstallTask ||
+			(value.markTaskStatus && value.markTaskStatus.task) || null;
+		return candidate && typeof candidate === 'object' && candidate.taskId ? candidate : null;
+	}
+
+	function taskActive(value) {
+		return !!value && MARK_ACTIVE_PHASES.indexOf(String(value.phase || '').toLowerCase()) >= 0;
+	}
+
+	function taskTerminal(value) {
+		return !!value && !taskActive(value) && !!value.phase;
+	}
 
 	function bypassOn() {
 		var value = controlValue(BYPASS_OPTION);
@@ -261,21 +526,70 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 	}
 
 	function pending() {
+		/* Path evidence is invalidated only by path-relevant edits. Installation
+		 * has a stricter global UCI guard in installationPending(). */
 		if (hasStagedPathChange(changes))
 			return true;
 		if (!changesKnown)
 			return true;
 		var bypass = controlValue(BYPASS_OPTION);
-		var ipType = controlValue(IPTYPE_OPTION);
+		var ipType = normalizeIpType(controlValue(IPTYPE_OPTION));
 		if (bypass !== null && bypass !== appliedAtCheck.bypass)
 			return true;
-		if (ipType !== null && ipType !== appliedAtCheck.ipType)
+		if (ipType && ipType !== appliedAtCheck.ipType)
 			return true;
 		return false;
 	}
 
+	function installationPending() {
+		/* The backend rejects every unapplied cf_ip change, not just the two
+		 * options that affect this path. Editor-only changes are also visible
+		 * through the live controls for bypass/IP type; save before install. */
+		if (hasChangeContent(changes))
+			return true;
+		if (!changesKnown)
+			return true;
+		return pending();
+	}
+
+	function changesMatchBefore(before) {
+		var after = {
+			bypass: controlValue(BYPASS_OPTION),
+			ipType: controlValue(IPTYPE_OPTION)
+		};
+		return before.bypass === after.bypass && before.ipType === after.ipType;
+	}
+
+	function refreshChanges() {
+		if (typeof uci.changes !== 'function' || destroyed)
+			return Promise.resolve();
+		var sequence = ++changeQuerySequence;
+		return uci.changes().then(function(latest) {
+			if (destroyed || sequence !== changeQuerySequence)
+				return;
+			changes = latest && typeof latest === 'object' ? latest : null;
+			changesKnown = !!latest && typeof latest === 'object' && !Array.isArray(latest);
+			render();
+		}).catch(function() {
+			if (!destroyed && sequence === changeQuerySequence) {
+				changesKnown = false;
+				render();
+			}
+		});
+	}
+
+	function scheduleChangesRefresh() {
+		if (changeTimer !== null)
+			return;
+		var setTimeoutImpl = typeof window !== 'undefined' && window && window.setTimeout ? window.setTimeout : setTimeout;
+		changeTimer = setTimeoutImpl(function() {
+			changeTimer = null;
+			refreshChanges();
+		}, 120);
+	}
+
 	function scopeRows() {
-		var scope = candidateScope(status);
+		var scope = candidateScope(status, capability);
 		var rows = [[ _('Checked candidate scope'), scope.label ]];
 		rows.push([ _('Current configuration'), _('UCI applied basis: bypass_proxy=%s, ip_type=%s. The status check is evidence for this basis only.')
 			.format(appliedAtCheck.bypass, appliedAtCheck.ipType) ]);
@@ -293,16 +607,27 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		}
 		if (pending())
 			return { title: _('Settings not applied'), desc: _('Save and apply, then verify again'), tone: 'is-pending', icon: '!' };
+		if (task && task.phase === 'rechecking')
+			return { title: _('Component installed, rechecking direct conditions'), desc: _('This is not a direct-path success yet'), tone: 'is-checking', icon: '\u2026' };
+		if (taskActive(task))
+			return { title: markPhaseTitle(task.phase), desc: _('Package download and installation use the verified backend task; do not close the page to assume completion.'), tone: 'is-checking', icon: '\u2026' };
+		if (task && task.phase === 'recheck_failed' && !(path && path.proven === true))
+			return { title: _('Component installed, direct conditions not yet passed'), desc: markTaskReason(task, capability, path), tone: 'is-warning', icon: '!' };
+		if (task && task.phase === 'done' && !(path && path.proven === true))
+			return { title: _('Component installed, confirming current direct path'), desc: _('No success is shown until the current path status is read back'), tone: 'is-checking', icon: '\u2026' };
 		if (error)
 			return { title: _('Unable to read the measurement path status'), desc: _('Check again'), tone: 'is-error', icon: '?' };
+		if (capability && capability.applicability === 'pending_scope' &&
+			(!path || path.reason === 'candidate_scope_pending'))
+			return { title: _('Waiting for candidate scope confirmation'), desc: reasonText('candidate_scope_pending', capability), tone: 'is-idle', icon: '\u2026' };
 		if (path && path.state === 'suspected')
-			return { title: _('Measurement path blocked'), desc: reasonText(path.reason), tone: 'is-warning', icon: '!' };
+			return { title: _('Measurement path blocked'), desc: reasonText(path.reason, capability), tone: 'is-warning', icon: '!' };
 		if (!path || !path.mode)
 			return { title: _('Not checked yet'), desc: _('Waiting for a measurement path check'), tone: 'is-idle', icon: '?' };
 		if (path.mode === 'disabled')
 			return { title: _('Proxy bypass is disabled'), desc: _('Measurements may be affected by a transparent proxy'), tone: 'is-off', icon: '\u2013' };
 		if (path.proven === true) {
-			var scope = candidateScope(status);
+			var scope = candidateScope(status, capability);
 			return {
 				title: scope.limited ? _('Checked path ready; full candidate range pending') : _('Direct measurement conditions passed'),
 				desc: scope.limited
@@ -328,7 +653,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		var rows = [];
 		if (path && path.mode)
 			rows.push([ _('Direct path mechanism'), String(path.mode) + (path.reason ? ' \u00b7 ' + path.reason : '') ]);
-		rows.push([ _('Reason'), reasonText(path && path.reason) ]);
+		rows.push([ _('Reason'), task && task.errorCode ? markErrorText(task.errorCode) : reasonText(path && path.reason, capability) ]);
 		if (path && path.identity && typeof path.identity === 'object') {
 			var identity = [];
 			if (path.identity.uid !== undefined && path.identity.uid !== null)
@@ -347,7 +672,23 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		if (path && path.fingerprint)
 			rows.push([ _('Path fingerprint'), String(path.fingerprint).slice(0, 16) ]);
 		rows.push([ _('Checked configuration basis'), BYPASS_OPTION + '=' + appliedAtCheck.bypass + ', ' + IPTYPE_OPTION + '=' + appliedAtCheck.ipType ]);
-		rows.push([ _('Configuration state'), pending() ? _('Unsaved or unapplied changes are present; the path facts below are not for those drafts') : _('No staged bypass/IP-type change detected; other unsaved edits may still be present') ]);
+		rows.push([ _('Configuration state'), pending() ? _('Unsaved or unapplied changes are present; the path facts below are not for those drafts and component installation is disabled') : _('No unapplied UCI changes detected; editor drafts must still be saved before installation') ]);
+		if (capability) {
+			rows.push([ _('Compatibility component'), markComponentText(capability.component) ]);
+			rows.push([ _('Mark applicability'), markApplicabilityText(capability.applicability) ]);
+			if (capability.installedVersion)
+				rows.push([ _('Installed component version'), String(capability.installedVersion) ]);
+			if (capability.compatibleVersion)
+				rows.push([ _('Matching component version'), String(capability.compatibleVersion) ]);
+			if (capability.architecture || capability.packageFormat)
+				rows.push([ _('Architecture / package format'), [ capability.architecture, capability.packageFormat ].filter(Boolean).join(' / ') ]);
+		}
+		if (task && task.taskId) {
+			rows.push([ _('Install task'), String(task.taskId) ]);
+			rows.push([ _('Task phase'), markPhaseTitle(task.phase) ]);
+			if (task.managerRc !== undefined && task.managerRc !== null && task.managerRc !== 0)
+				rows.push([ _('Package manager exit code'), String(task.managerRc) ]);
+		}
 		scopeRows().forEach(function(row) { rows.push(row); });
 		rows.push([ _('Measurement executor'), _('CFST, HTTPS verification, Reuse, Adaptive and Rill sampling share one measurement execution context.') ]);
 		if (lastRun && lastRun.mode) {
@@ -368,6 +709,220 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			list.appendChild(E('div', { 'class': className + '-value' }, row[1]));
 		});
 		return list;
+	}
+
+	function applyCapability(next) {
+		if (!next || typeof next !== 'object')
+			return;
+		if (next.markCapability && typeof next.markCapability === 'object')
+			capability = next.markCapability;
+		else
+			capability = Object.assign({}, capability || {}, next);
+	}
+
+	function packageMetadata() {
+		var info = markInfo || {};
+		return (info.package && typeof info.package === 'object') ? info.package :
+			(capability && capability.package && typeof capability.package === 'object' ? capability.package : {});
+	}
+
+	function manualMetadata() {
+		var info = markInfo || {};
+		return (info.manualInstructions && typeof info.manualInstructions === 'object') ? info.manualInstructions :
+			(capability && capability.manualInstructions && typeof capability.manualInstructions === 'object'
+				? capability.manualInstructions : {});
+	}
+
+	function isCandidate() {
+		return !!capability && capability.applicability === 'candidate_verified';
+	}
+
+	function rawEligible() {
+		return isCandidate() && capability.installEligible === true &&
+			capability.component === 'absent' && capability.platformSupported !== false &&
+			capability.packageAvailability !== 'unavailable';
+	}
+
+	function locked() {
+		return checking || installSubmitting || cancelSubmitting || taskCompleting ||
+			(task && taskActive(task));
+	}
+
+	function translatedFailure(error, fallbackCode) {
+		var code = error && (error.code || error.errorCode || error.message);
+		return markErrorText(code || fallbackCode);
+	}
+
+	function notifyFailure(title, error) {
+		if (typeof ui === 'undefined' || !ui || typeof utils.noticeError !== 'function')
+			return;
+		utils.noticeError(title, translatedFailure(error), error);
+	}
+
+	function actionButton(label, className, handler, disabled, busyLabel) {
+		var button = E('button', {
+			'type': 'button',
+			'class': 'cbi-button ' + (className || ''),
+			'aria-busy': busyLabel ? 'true' : 'false'
+		}, busyLabel || label);
+		button.disabled = !!disabled;
+		button.addEventListener('click', handler);
+		return button;
+	}
+
+	function manualInstructionsNode() {
+		var manual = manualMetadata();
+		var pkg = manual.package || MARK_PACKAGE_NAME;
+		var feed = manual.feedBase || packageMetadata().sourceBase || '';
+		var format = manual.format || capability.packageFormat || packageMetadata().format || '';
+		var version = packageMetadata().version || capability.compatibleVersion || '';
+		var rows = [
+			E('p', {}, _('No automatic installation is being claimed. In the router\'s native package manager, inspect the trusted feed and install only the matching package; do not ignore signature or architecture checks.')),
+			E('div', { 'class': 'cfi-mark-manual-meta' }, [
+				E('div', {}, [ E('strong', {}, _('Component') + ': '), pkg ]),
+				version ? E('div', {}, [ E('strong', {}, _('Version') + ': '), String(version) ]) : '',
+				format ? E('div', {}, [ E('strong', {}, _('Package format') + ': '), String(format) ]) : '',
+				feed ? E('div', {}, [ E('strong', {}, _('Verified feed base') + ': '), String(feed) ]) : ''
+			]),
+			E('p', { 'class': 'cfi-direct-path-note' }, _('After using the native package manager, return here and choose Recheck direct conditions. Installing the package alone does not prove the direct path.'))
+		];
+		return E('div', { 'class': 'cfi-mark-manual' }, rows);
+	}
+
+	function buildMarkArea() {
+		var active = task && taskActive(task);
+		if (!bypassOn() || (error && !active) || checking)
+			return null;
+		var failedTask = task && [ 'failed', 'canceled', 'recheck_failed' ].indexOf(task.phase) >= 0;
+		var showTask = !!task && (active || failedTask || task.phase === 'rechecking');
+		var showCandidate = isCandidate() && path && path.proven !== true;
+		var showInfo = infoState !== 'idle' || !!infoError;
+		if (!showTask && !showCandidate && !showInfo && !installUncertain)
+			return null;
+		if (!showTask && !showCandidate && !installUncertain)
+			return null;
+
+		var title = '';
+		var desc = '';
+		var tone = 'is-mark';
+		if (installSubmitting) {
+			title = _('Submitting installation confirmation');
+			desc = _('Only the confirmation token is sent; no UCI draft or package path is submitted.');
+		}
+		else if (installUncertain) {
+			title = _('Installation request result unknown');
+			desc = _('Reading the real task state. Do not confirm another installation until the task is known.');
+			tone = 'is-warning';
+		}
+		else if (active) {
+			title = markPhaseTitle(task.phase);
+			desc = task.phase === 'rechecking'
+				? _('The package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.')
+				: _('No percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.');
+		}
+		else if (task && task.phase === 'recheck_failed') {
+			title = _('Component installed, direct conditions not yet passed');
+			desc = markTaskReason(task, capability, path);
+			tone = 'is-warning';
+		}
+		else if (task && task.phase === 'failed') {
+			title = _('Component installation did not complete');
+			desc = markTaskReason(task, capability, path);
+			tone = 'is-error';
+		}
+		else if (task && task.phase === 'canceled') {
+			title = _('Component installation canceled');
+			desc = _('The backend task was canceled before the package transaction completed. Check the package state before retrying.');
+		}
+		else if (infoState === 'loading') {
+			title = _('Getting installation information');
+			desc = _('Checking the trusted matching package for this router. No installation has started.');
+		}
+		else if (infoError) {
+			title = _('Installation information unavailable');
+			desc = translatedFailure(infoError);
+			tone = 'is-warning';
+		}
+		else if (capability && capability.component === 'preflight_failed') {
+			title = _('Component installed, execution preflight failed');
+			desc = markTaskReason(null, capability, path);
+			tone = 'is-warning';
+		}
+		else if (capability && capability.component === 'incompatible') {
+			title = _('A compatible component version is required');
+			desc = markComponentText(capability.component) + '. ' + markTaskReason(null, capability, null);
+			tone = 'is-warning';
+		}
+		else {
+			title = _('Direct-path compatibility component needed');
+			desc = _('The current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path.');
+		}
+
+		var heading = E('div', { 'class': 'cfi-mark-heading' }, [
+			E('div', { 'class': 'cfi-mark-title' }, title),
+			E('div', { 'class': 'cfi-mark-desc' }, desc)
+		]);
+		var statusLine = E('div', {
+			'class': 'cfi-mark-phase',
+			'role': 'status',
+			'aria-live': 'polite'
+		}, active ? markPhaseTitle(task.phase) : (infoState === 'loading' ? _('Getting installation information…') : ''));
+		var actions = [];
+		var anyPending = installationPending();
+		if (anyPending)
+			actions.push(E('span', { 'class': 'cfi-mark-pending' }, _('Settings not applied. Save and apply all UCI changes before installing; LuCI Save and Apply remain available.')));
+
+		if (rawEligible() && !active && !(task && task.installed === true) &&
+			!(task && [ 'recheck_failed', 'rechecking', 'done' ].indexOf(task.phase) >= 0)) {
+			actions.push(actionButton(
+				infoState === 'loading' ? _('Getting installation information…') : _('Install compatible component'),
+				'cbi-button-action cfi-mark-install-button',
+				requestInstallInfo,
+				anyPending || locked() || infoState === 'loading' || installUncertain,
+				infoState === 'loading' ? _('Getting installation information…') : ''
+			));
+		}
+		else if (isCandidate() && !active && [ 'absent', 'unknown' ].indexOf(capability.component) >= 0 &&
+			(!capability.packageAvailability || capability.packageAvailability === 'unknown') &&
+			!infoError && infoState !== 'loading') {
+			actions.push(actionButton(_('Get installation information'), '', requestInstallInfo,
+				anyPending || locked() || installUncertain));
+		}
+
+		var sourceErrorCode = infoError && (infoError.code || infoError.errorCode);
+		var showManual = isCandidate() && [ 'absent', 'incompatible' ].indexOf(capability.component) >= 0 &&
+			!active && (capability.packageAvailability === 'unavailable' ||
+				(sourceErrorCode && [ 'no_matching_package', 'source_unavailable', 'source_signature_invalid',
+					'abi_incompatible', 'trust_anchor_invalid', 'platform_unsupported' ].indexOf(sourceErrorCode) >= 0));
+		if (showManual)
+			actions.push(actionButton(showManualInstructions ? _('Hide installation instructions') : _('View installation instructions'),
+				'', function() { showManualInstructions = !showManualInstructions; render(); }, false));
+
+		if (task && (task.phase === 'queued' || task.phase === 'waiting_lock')) {
+			actions.push(actionButton(cancelSubmitting ? _('Canceling…') : _('Cancel before package transaction'),
+				'cbi-button-reset', cancelInstall, cancelSubmitting || taskCompleting,
+				cancelSubmitting ? _('Canceling…') : ''));
+		}
+		if ((task && [ 'recheck_failed', 'failed', 'canceled', 'done' ].indexOf(task.phase) >= 0) ||
+			(capability && [ 'preflight_failed', 'incompatible', 'incomplete' ].indexOf(capability.component) >= 0)) {
+			actions.push(actionButton(_('Recheck direct conditions'), '', recheck, locked(),
+				checking ? _('Checking…') : ''));
+		}
+		if (installUncertain)
+			actions.push(actionButton(_('Read installation task status'), '', function() { restoreTask(true); }, polling));
+
+		var size = formatPackageSize(packageMetadata().sizeBytes || capability.package && capability.package.sizeBytes);
+		if (size && rawEligible() && !active)
+			actions.push(E('span', { 'class': 'cfi-mark-size' }, _('On-demand installation · %s').format(size)));
+
+		var children = [ heading, statusLine ];
+		if (actions.length)
+			children.push(E('div', { 'class': 'cfi-mark-actions' }, actions));
+		if (showManual && showManualInstructions)
+			children.push(manualInstructionsNode());
+		if (infoError && sourceErrorCode && sourceErrorCode !== 'no_matching_package')
+			children.push(E('p', { 'class': 'cfi-direct-path-note' }, String(sourceErrorCode)));
+		return E('div', { 'class': 'cfi-mark-install cfi-mark-' + tone }, children);
 	}
 
 	function build() {
@@ -392,41 +947,430 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		var details = (!checking && bypassOn() &&
 			((path && (path.mode || path.state === 'suspected')) || (lastRun && lastRun.mode))) ? detailRows() : [];
 		if (details.length) {
-			children.push(E('details', { 'class': 'cfi-direct-path-details' }, [
+			var detailsNode = E('details', { 'class': 'cfi-direct-path-details' }, [
 				E('summary', {}, _('Measurement diagnostics')),
 				E('div', { 'class': 'cfi-direct-path-details-body' }, [
 					keyValue(details, 'cfi-direct-path-fact'),
 					E('p', { 'class': 'cfi-direct-path-note' }, _('Direct-condition checks cover local OUTPUT rules and routing only; they do not prove an end-to-end direct connection or provide evidence for the current measurement run.'))
 				])
-			]));
+			]);
+			detailsNode.open = diagnosticsOpen;
+			detailsNode.addEventListener('toggle', function() { diagnosticsOpen = !!detailsNode.open; });
+			children.push(detailsNode);
 		}
+
+		var markArea = buildMarkArea();
+		if (markArea)
+			children.push(markArea);
 
 		if (bypassOn() && !checking) {
 			recheckButton = E('button', {
 				'type': 'button',
 				'class': 'cbi-button cfi-direct-path-recheck'
 			}, _('Check again'));
+			recheckButton.disabled = locked();
 			recheckButton.addEventListener('click', recheck);
 		}
 		children.push(E('div', { 'class': 'cfi-direct-path-actions' }, recheckButton ? [ recheckButton ] : []));
+		if (pollError && taskActive(task))
+			children.push(E('p', { 'class': 'cfi-direct-path-note' }, translatedFailure(pollError)));
 		return children;
 	}
 
 	function render() {
+		if (destroyed)
+			return;
+		var hadFocus = typeof document !== 'undefined' && document.activeElement && node.contains &&
+			node.contains(document.activeElement);
+		var focusSelector = null;
+		if (hadFocus && document.activeElement && document.activeElement.getAttribute) {
+			var focusClass = (document.activeElement.getAttribute('class') || '').split(/\s+/)
+				.filter(function(name) { return name.indexOf('cfi-mark-') === 0 || name === 'cfi-direct-path-recheck'; })[0];
+			if (focusClass)
+				focusSelector = '.' + focusClass;
+		}
 		node.replaceChildren.apply(node, build());
 		if (error)
 			node.appendChild(utils.technicalDetails(error));
+		if (focusSelector && typeof node.querySelector === 'function') {
+			var target = node.querySelector(focusSelector);
+			if (target && !target.disabled && typeof target.focus === 'function')
+				target.focus();
+		}
 	}
 
-	function recheck(ev) {
-		if (checking)
+	function stopPolling() {
+		pollGeneration += 1;
+		if (pollTimer !== null) {
+			var clearTimeoutImpl = typeof window !== 'undefined' && window && window.clearTimeout ? window.clearTimeout : clearTimeout;
+			clearTimeoutImpl(pollTimer);
+			pollTimer = null;
+		}
+		polling = false;
+	}
+
+	function pageVisible() {
+		if (typeof document === 'undefined' || !document)
+			return true;
+		return document.hidden !== true && document.visibilityState !== 'hidden';
+	}
+
+	function schedulePoll(generation, delay) {
+		if (destroyed || generation !== pollGeneration || !taskActive(task) || !pageVisible())
+			return;
+		if (pollTimer !== null)
+			clearTimeoutImpl(pollTimer);
+		var setTimeoutImpl = typeof window !== 'undefined' && window && window.setTimeout ? window.setTimeout : setTimeout;
+		pollTimer = setTimeoutImpl(function() {
+			pollTimer = null;
+			pollTask(generation);
+		}, typeof delay === 'number' ? delay : MARK_POLL_INTERVAL_MS);
+	}
+
+	function pollTask(generation) {
+		if (destroyed || generation !== pollGeneration || !taskActive(task) || !pageVisible() || polling)
 			return Promise.resolve();
+		polling = true;
+		pollInFlightGeneration = generation;
+		pollError = null;
+		return markRpcWithTimeout(function() { return markRpc().task(); }, 12000, 'mark_task_status_timeout')
+			.then(function(result) {
+				if (generation === pollInFlightGeneration)
+					pollInFlightGeneration = 0;
+				if (destroyed || generation !== pollGeneration) {
+					// This response belongs to a superseded request. Never
+					// clear the polling flag owned by the new generation.
+					return;
+				}
+				if (!result || result.success === false)
+					throw markError(result && (result.errorCode || result.error) || 'mark_task_status_failed');
+				var nextTask = result.task;
+				if (!nextTask || typeof nextTask !== 'object' || !nextTask.taskId ||
+					nextTask.taskId !== task.taskId)
+					throw markError('mark_task_status_invalid');
+				task = nextTask;
+				applyCapability(result.markCapability);
+				pollFailures = 0;
+				if (taskActive(task)) {
+					polling = false;
+					render();
+					schedulePoll(generation);
+					return;
+				}
+				polling = false;
+				finishTask(generation);
+			})
+			.catch(function(failure) {
+				if (destroyed || generation !== pollGeneration)
+					return;
+				polling = false;
+				pollFailures += 1;
+				pollError = failure;
+				if (!pollNotified) {
+					pollNotified = true;
+					notifyFailure(_('Unable to refresh installation task'), failure);
+				}
+				render();
+				if (taskActive(task))
+					schedulePoll(generation, Math.min(10000, MARK_POLL_INTERVAL_MS * Math.min(pollFailures + 1, 4)));
+			});
+	}
+
+	function finishTask(generation) {
+		if (taskCompleting || destroyed || generation !== pollGeneration)
+			return;
+		taskCompleting = true;
+		installUncertain = false;
+		infoSequence += 1;
+		/* A terminal task must never publish an older status response. Read a
+		 * fresh path after the worker has finished; preserve all UCI drafts. */
+		return recheck(null, { preservePending: true, fromTask: true, allowTaskCompletion: true }).then(function() {
+			if (destroyed || generation !== pollGeneration)
+				return;
+			taskCompleting = false;
+			pollError = null;
+			if (task && task.phase === 'done' && path && path.proven === true) {
+				notifySuccess(_('Direct path passed for the checked scope. No speed test was started.'));
+			}
+			else if (task && task.phase === 'recheck_failed') {
+				notifyFailure(_('Component installed, direct conditions not yet passed'), markError(task.errorCode || 'path_not_proven'));
+			}
+			render();
+		}).catch(function() {
+			if (!destroyed && generation === pollGeneration) {
+				taskCompleting = false;
+				render();
+			}
+		});
+	}
+
+	function notifySuccess(message) {
+		if (typeof ui === 'undefined' || !ui || typeof ui.addNotification !== 'function')
+			return;
+		ui.addNotification(null, E('p', {}, message), 'info');
+	}
+
+	function restoreTask(manual) {
+		if (destroyed || restoreStarted && !manual || polling && !manual)
+			return Promise.resolve();
+		restoreStarted = true;
+		var generation = ++pollGeneration;
+		polling = true;
+		return markRpcWithTimeout(function() { return markRpc().task(); }, 12000, 'mark_task_status_timeout')
+			.then(function(result) {
+				if (destroyed || generation !== pollGeneration)
+					return;
+				if (!result || result.success === false)
+					throw markError(result && (result.errorCode || result.error) || 'mark_task_status_failed');
+				if (result.task && result.task.taskId) {
+					task = result.task;
+					applyCapability(result.markCapability);
+					installUncertain = false;
+					pollFailures = 0;
+					if (taskActive(task)) {
+						polling = false;
+						render();
+						schedulePoll(generation, 0);
+					}
+					else {
+						polling = false;
+						finishTask(generation);
+					}
+				}
+				else {
+					polling = false;
+					installUncertain = false;
+					restoreStarted = false;
+					applyCapability(result.markCapability);
+					render();
+				}
+			})
+			.catch(function(failure) {
+				if (destroyed || generation !== pollGeneration)
+					return;
+				polling = false;
+				installUncertain = true;
+				pollError = failure;
+				if (manual)
+					notifyFailure(_('Unable to read installation task status'), failure);
+				render();
+				/* A task known to be active keeps retrying. If installation
+				 * acknowledgement was lost, the manual recovery entry remains. */
+				if (taskActive(task))
+					schedulePoll(generation, 3000);
+			});
+	}
+
+	function requestInstallInfo() {
+		if (infoState === 'loading' || installSubmitting || installUncertain || installationPending())
+			return Promise.resolve();
+		infoState = 'loading';
+		infoError = null;
+		var sequence = ++infoSequence;
+		var before = {
+			bypass: controlValue(BYPASS_OPTION),
+			ipType: controlValue(IPTYPE_OPTION)
+		};
+		var changeSignature = null;
+		render();
+		return refreshChanges().then(function() {
+			if (destroyed || sequence !== infoSequence)
+				return;
+			changeSignature = uciChangeSignature(changes);
+			if (installationPending())
+				throw markError('configuration_pending');
+			return markRpcWithTimeout(function() { return markRpc().info(); }, 45000, 'mark_info_timeout');
+		}).then(function(result) {
+			if (destroyed || sequence !== infoSequence)
+				return;
+			if (!result || result.success === false) {
+				applyCapability(result);
+				throw markError(result && (result.errorCode || result.error) || 'mark_info_failed');
+			}
+			return (typeof uci.changes === 'function' ? uci.changes() : Promise.resolve(changes)).then(function(latestChanges) {
+				if (destroyed || sequence !== infoSequence)
+					return;
+				changes = latestChanges && typeof latestChanges === 'object' ? latestChanges : changes;
+				changesKnown = !!latestChanges && typeof latestChanges === 'object' && !Array.isArray(latestChanges);
+				if (!changesMatchBefore(before) || uciChangeSignature(latestChanges) !== changeSignature ||
+					installationPending())
+					throw markError('configuration_pending');
+				applyCapability(result);
+				markInfo = result;
+				infoState = 'ready';
+				var infoPackage = result.package && typeof result.package === 'object' ? result.package : {};
+				if (result.installEligible === true && result.confirmationToken &&
+					infoPackage.version && (!infoPackage.name || infoPackage.name === MARK_PACKAGE_NAME) &&
+					(result.architecture || infoPackage.architecture) &&
+					(result.packageFormat || infoPackage.format)) {
+					render();
+					openInstallModal(result, sequence);
+				}
+				else {
+					infoError = markError(result && result.errorCode || 'no_matching_package');
+					render();
+				}
+			});
+		}).catch(function(failure) {
+			if (destroyed || sequence !== infoSequence)
+				return;
+			infoState = 'error';
+			infoError = failure;
+			applyCapability(failure.markCapability);
+			render();
+			notifyFailure(_('Unable to get installation information'), failure);
+		});
+	}
+
+	function openInstallModal(info, sequence) {
+		if (typeof ui === 'undefined' || !ui || typeof ui.showModal !== 'function') {
+			notifyFailure(_('Unable to open installation confirmation'), markError('ui_unavailable'));
+			return;
+		}
+		var pkg = info.package || {};
+		var size = formatPackageSize(pkg.sizeBytes);
+		var architecture = info.architecture || capability.architecture || '';
+		var format = info.packageFormat || pkg.format || capability.packageFormat || '';
+		var version = pkg.version || info.compatibleVersion || '';
+		function detail(label, value) {
+			return E('div', { 'class': 'cfi-mark-confirm-row' }, [
+				E('span', { 'class': 'cfi-mark-confirm-key' }, label),
+				E('span', { 'class': 'cfi-mark-confirm-value' }, value)
+			]);
+		}
+		var confirmButton = E('button', {
+			'type': 'button',
+			'class': 'cbi-button cbi-button-action cfi-mark-confirm-install'
+		}, _('Confirm installation'));
+		var cancelButton = E('button', {
+			'type': 'button',
+			'class': 'cbi-button cbi-button-reset cfi-mark-confirm-cancel'
+		}, _('Cancel'));
+		cancelButton.addEventListener('click', function() {
+			if (!installSubmitting)
+				ui.hideModal();
+		});
+		confirmButton.addEventListener('click', function() {
+			if (installSubmitting || sequence !== infoSequence || installationPending())
+				return;
+			installSubmitting = true;
+			installUncertain = false;
+			installSequence += 1;
+			var installGeneration = installSequence;
+			confirmButton.disabled = true;
+			cancelButton.disabled = true;
+			confirmButton.setAttribute('aria-busy', 'true');
+			confirmButton.textContent = _('Checking settings…');
+			render();
+			/* UCI can change while the modal is open. Refresh immediately
+			 * before the privileged request instead of trusting modal-open
+			 * state; the backend independently repeats this check. */
+			return refreshChanges().then(function() {
+				if (destroyed || installGeneration !== installSequence)
+					return null;
+				if (installationPending())
+					throw markError('configuration_pending');
+				confirmButton.textContent = _('Submitting…');
+				return markRpcWithTimeout(function() {
+					return markRpc().install(true, info.confirmationToken);
+				}, 20000, 'mark_install_ack_timeout');
+			}).then(function(result) {
+				if (!result)
+					return;
+				if (destroyed || installGeneration !== installSequence)
+					return;
+				if (!result || result.success !== true || result.accepted !== true || !result.taskId)
+					throw markError(result && (result.errorCode || result.error) || 'mark_install_rejected');
+				installSubmitting = false;
+				ui.hideModal();
+				task = {
+					taskId: result.taskId,
+					phase: result.phase || 'queued',
+					state: 'running',
+					errorCode: null,
+					installed: false,
+					pathProven: false
+				};
+				installUncertain = false;
+				pollFailures = 0;
+				pollNotified = false;
+				render();
+				var generation = ++pollGeneration;
+				schedulePoll(generation, 0);
+			}).catch(function(failure) {
+				if (destroyed || installGeneration !== installSequence)
+					return;
+				installSubmitting = false;
+				var code = failure && (failure.code || failure.errorCode || failure.message);
+				if (code === 'install_already_running') {
+					ui.hideModal();
+					restoreTask(true);
+					return;
+				}
+				if (code === 'mark_install_ack_timeout' || code === 'mark_rpc_timeout') {
+					installUncertain = true;
+					ui.hideModal();
+					render();
+					restoreTask(true);
+					return;
+				}
+				confirmButton.disabled = false;
+				cancelButton.disabled = false;
+				confirmButton.removeAttribute('aria-busy');
+				confirmButton.textContent = _('Confirm installation');
+				infoError = failure;
+				render();
+				notifyFailure(_('Installation was not started'), failure);
+			});
+		});
+		ui.showModal(_('Install direct-path compatibility component?'), [
+			E('p', {}, _('The current network needs this optional component to try the verified traffic-mark exemption. The backend will recheck the path and configuration before downloading.')),
+			E('div', { 'class': 'cfi-mark-confirm-details' }, [
+				detail(_('Component'), MARK_PACKAGE_NAME),
+				detail(_('Version'), version || _('Read from verified package metadata')),
+				detail(_('System'), [ architecture, format ].filter(Boolean).join(' / ') || _('Reported by the router')),
+				size ? detail(_('Download size'), size) : '',
+				detail(_('Source'), _('Yun signed software source'))
+			]),
+			E('p', {}, _('Installation will not actively restart the proxy or router. After installation, CFI will recheck direct conditions and will not automatically start a full speed test.')),
+			E('div', { 'class': 'right cfi-mark-confirm-actions' }, [ cancelButton, confirmButton ])
+		]);
+	}
+
+	function cancelInstall() {
+		if (!task || [ 'queued', 'waiting_lock' ].indexOf(task.phase) < 0 || cancelSubmitting)
+			return Promise.resolve();
+		cancelSubmitting = true;
+		render();
+		return markRpcWithTimeout(function() { return markRpc().cancel(); }, 12000, 'mark_cancel_timeout')
+			.then(function(result) {
+				if (!result || result.success === false)
+					throw markError(result && (result.errorCode || result.error) || 'mark_cancel_failed');
+				cancelSubmitting = false;
+				if (task)
+					task = Object.assign({}, task, { phase: 'canceled', state: 'canceled' });
+				stopPolling();
+				render();
+				return recheck(null, { preservePending: true });
+			})
+			.catch(function(failure) {
+				cancelSubmitting = false;
+				notifyFailure(_('Unable to cancel installation task'), failure);
+				render();
+				restoreTask(true);
+			});
+	}
+
+	function recheck(ev, options) {
+		options = options || {};
+		if (checking || (task && taskActive(task)) || (taskCompleting && !options.allowTaskCompletion))
+			return Promise.resolve();
+		var sequence = ++requestSequence;
 		checking = true;
 		error = null;
 		if (ev && ev.currentTarget)
 			ev.currentTarget.disabled = true;
 		render();
-		var sequence = ++requestSequence;
 		var basis = { bypass: appliedAtCheck.bypass, ipType: appliedAtCheck.ipType };
 		var before = {
 			bypass: controlValue(BYPASS_OPTION),
@@ -435,6 +1379,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		var result = null;
 		var stale = false;
 		var changeSignature = pathChangeSignature(changes);
+		var anyChangeSignature = uciChangeSignature(changes);
 		return Promise.all([
 			utils.callStatus(),
 			typeof uci.changes === 'function' ? uci.changes().catch(function() { return null; }) : Promise.resolve(null)
@@ -444,8 +1389,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			result = results[0];
 			if (!result || typeof result !== 'object' || result.success === false)
 				throw new Error(result && result.error ? result.error : 'status_unavailable');
-			var after = { bypass: controlValue(BYPASS_OPTION), ipType: controlValue(IPTYPE_OPTION) };
-			if (before.bypass !== after.bypass || before.ipType !== after.ipType) {
+			if (!changesMatchBefore(before)) {
 				stale = true;
 				return;
 			}
@@ -458,8 +1402,10 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 					stale = true;
 					error = new Error(_('Settings changed while checking. Review pending changes and check again after Apply.'));
 				}
+				if (options.preservePending && uciChangeSignature(latestChanges) !== anyChangeSignature)
+					stale = true;
 				changes = latestChanges && typeof latestChanges === 'object' ? latestChanges : null;
-				changesKnown = !!latestChanges;
+				changesKnown = !!latestChanges && typeof latestChanges === 'object' && !Array.isArray(latestChanges);
 			});
 		}).then(function() {
 			if (sequence !== requestSequence || stale || !result)
@@ -473,6 +1419,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			};
 			status = result;
 			path = currentMeasurementPath(result);
+			applyCapability(result.markCapability);
 			if (result.measurementPathLastRun && typeof result.measurementPathLastRun === 'object')
 				lastRun = result.measurementPathLastRun;
 		}).catch(function(failure) {
@@ -486,13 +1433,66 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		});
 	}
 
+	function handleVisibility() {
+		if (!pageVisible()) {
+			if (pollTimer !== null) {
+				var clearTimeoutImpl = typeof window !== 'undefined' && window && window.clearTimeout ? window.clearTimeout : clearTimeout;
+				clearTimeoutImpl(pollTimer);
+				pollTimer = null;
+			}
+			return;
+		}
+		if (taskActive(task) && !polling) {
+			var generation = ++pollGeneration;
+			schedulePoll(generation, 0);
+		}
+	}
+
+	function destroy() {
+		destroyed = true;
+		stopPolling();
+		if (changeTimer !== null) {
+			var clearTimeoutImpl = typeof window !== 'undefined' && window && window.clearTimeout ? window.clearTimeout : clearTimeout;
+			clearTimeoutImpl(changeTimer);
+			changeTimer = null;
+		}
+		if (typeof document !== 'undefined' && document && document.removeEventListener)
+			document.removeEventListener('visibilitychange', handleVisibility);
+		if (typeof window !== 'undefined' && window && window.removeEventListener)
+			window.removeEventListener('pagehide', destroy);
+	}
+
+	if (typeof document !== 'undefined' && document && document.addEventListener)
+		document.addEventListener('visibilitychange', handleVisibility);
+	if (typeof window !== 'undefined' && window && window.addEventListener)
+		window.addEventListener('pagehide', destroy);
+
 	render();
+	if (taskActive(task))
+		restoreTask(false);
 
 	return {
 		node: node,
-		/* Re-evaluate only the pending/applied distinction when the user edits
-		 * the bypass switch or the IP type. No RPC is issued from this path. */
-		refresh: function() { render(); }
+		/* Form edits are local only. A debounced UCI read catches Save (without
+		 * Apply) and unrelated option changes; no package RPC is issued. */
+		refresh: function(checkUci) {
+			render();
+			if (checkUci !== false)
+				scheduleChangesRefresh();
+		},
+		destroy: destroy,
+		/* Exposed for the focused UI contract tests, not by other views. */
+		_mark: {
+			requestInfo: requestInstallInfo,
+			restoreTask: restoreTask,
+			cancel: cancelInstall,
+			state: function() {
+				return {
+					task: task, capability: capability, infoState: infoState,
+					installUncertain: installUncertain, polling: polling
+				};
+			}
+		}
 	};
 }
 
@@ -528,6 +1528,7 @@ return view.extend({
 				: (uci.get('cf_ip', 'main', 'ip_type') || 'ipv4')
 		};
 		var pathStatus = buildDirectPathStatus(status, statusResult.error || null, data[2], applied, lastRun);
+		this.__cfiPathStatus = pathStatus;
 		var m, s, o;
 
 		m = new form.Map('cf_ip', _('Settings'));
@@ -716,13 +1717,25 @@ return view.extend({
 			if (rendered && typeof rendered.addEventListener === 'function') {
 				var refreshPath = function(ev) {
 					var name = optionName(ev && ev.target);
-					if (name === BYPASS_OPTION || name === IPTYPE_OPTION)
-						pathStatus.refresh();
+					pathStatus.refresh(name === BYPASS_OPTION || name === IPTYPE_OPTION);
 				};
 				rendered.addEventListener('change', refreshPath);
 				rendered.addEventListener('input', refreshPath);
+				/* LuCI SPA replacement has no uniform destroy callback. Watch
+				 * only the main content container for view replacement, not
+				 * every mutation in the document. pagehide covers full load. */
+				var viewRoot = document.querySelector ? document.querySelector('#maincontent') : null;
+				if (viewRoot && typeof MutationObserver === 'function') {
+					var viewObserver = new MutationObserver(function() {
+						if (!viewRoot.contains(rendered)) {
+							viewObserver.disconnect();
+							pathStatus.destroy();
+						}
+					});
+					viewObserver.observe(viewRoot, { childList: true });
+				}
 			}
-			pathStatus.refresh();
+			pathStatus.refresh(false);
 			return utils.renderWithFooter(rendered, utils.FOOTER_OPTIONS);
 		});
 	}

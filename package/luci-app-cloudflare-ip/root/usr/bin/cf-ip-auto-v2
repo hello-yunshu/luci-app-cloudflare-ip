@@ -44,7 +44,7 @@ CFIP_CFST_INSTALL_TIMEOUT="${CFIP_CFST_INSTALL_TIMEOUT:-120}"
 CFIP_CANDIDATES_FILE=""; CFIP_PROBED_FILE=""; CFIP_NATIVE_FILE=""; CFIP_SELECTED_FILE=""; CFIP_RILL_FILE=""; CFIP_DECISION_FILE=""; CFIP_OUTCOME_FILE=""; CFIP_TXN_RESULT_FILE=""; CFIP_REUSE_DECISION_FILE=""; CFIP_ADAPTIVE_PLAN_FILE=""; CFIP_ADAPTIVE_PROBE_INPUT_FILE=""; CFIP_ADAPTIVE_AUDIT_FILE=""
 CFIP_INPUT_POOL_FILE=""; CFIP_CANDIDATE_INPUT_FILE=""; CFIP_PROBE_INPUT_FILE=""; CFIP_SOURCE_STATUS_FILE=""; CFIP_MEASUREMENT_DEADLINE=0; CFIP_MEASUREMENT_STARTED_AT=0; CFIP_RECOVERY_DEADLINE=0; CFIP_RECOVERY_STARTED_AT=0; CFIP_RECOVERY_ACTIVE=false; CFIP_RECOVERY_ERROR=""
 
-for lib in writer-lock.sh common.sh config.sh status.sh source.sh scheduler.sh cfst.sh direct-path.sh observe.sh adaptive-measurement.sh context-policy.sh publisher.sh rill-disabled.sh reuse.sh operational-health.sh hosts.sh; do
+for lib in writer-lock.sh common.sh config.sh status.sh source.sh candidate-scope.sh scheduler.sh cfst.sh direct-path.sh observe.sh adaptive-measurement.sh context-policy.sh publisher.sh rill-disabled.sh reuse.sh operational-health.sh hosts.sh mark-install.sh; do
     if [[ -r "$CFIP_LIB_DIR/$lib" ]]; then source "$CFIP_LIB_DIR/$lib"; else printf '[cloudflare-ip] ERROR: missing library %s\n' "$CFIP_LIB_DIR/$lib" >&2; exit 1; fi
 done
 if [[ -r "$CFIP_LIB_DIR/candidate-rill.sh" ]]; then source "$CFIP_LIB_DIR/candidate-rill.sh"; fi
@@ -311,15 +311,21 @@ cleanup_run_files(){
 }
 
 write_status() {
-    local active_run="$1" phase="$2" result="$3" error="${4:-}" candidates=0 input_count=0 eligible=0 selected=0 best='[]' rill='{}' adaptive='{}' transaction='{}' sources='[]' publisher='{}' decision='{}' probe_metrics='{}' source_policy='{}' reuse='{}' context='{}' evidence_aggregate='{}' operational='{}' why='' previous='{}' last_completed='' status_now completed_at='' scope_json='[]'
+    local active_run="$1" phase="$2" result="$3" error="${4:-}" candidates=0 input_count=0 eligible=0 selected=0 best='[]' rill='{}' adaptive='{}' transaction='{}' sources='[]' publisher='{}' decision='{}' probe_metrics='{}' source_policy='{}' reuse='{}' context='{}' evidence_aggregate='{}' operational='{}' why='' previous='{}' last_completed='' status_now completed_at='' scope_json='[]' scope_count=0 scope_complete=false candidate_scope='null'
     [[ -f "$CFIP_CANDIDATES_FILE" ]] && candidates="$(jq 'length' "$CFIP_CANDIDATES_FILE" 2>/dev/null || printf 0)"
     [[ -f "$CFIP_INPUT_POOL_FILE" ]] && input_count="$(jq 'length' "$CFIP_INPUT_POOL_FILE" 2>/dev/null || printf 0)"
     [[ -f "$CFIP_NATIVE_FILE" ]] && eligible="$(jq 'length' "$CFIP_NATIVE_FILE" 2>/dev/null || printf 0)"
     [[ -f "$CFIP_SELECTED_FILE" ]] && selected="$(jq 'length' "$CFIP_SELECTED_FILE" 2>/dev/null || printf 0)"
     [[ -f "$CFIP_SELECTED_FILE" ]] && best="$(jq '[.[].ip]' "$CFIP_SELECTED_FILE" 2>/dev/null || printf '[]')"
     # The authoritative candidate scope is what later status checks must
-    # evaluate against. Persist a bounded copy; the pool is already budgeted.
-    [[ -f "$CFIP_INPUT_POOL_FILE" ]] && scope_json="$(jq -c '[.[].ip][0:256]' "$CFIP_INPUT_POOL_FILE" 2>/dev/null || printf '[]')"
+    # evaluate against. Preserve the full supported budget (100..512), never a
+    # selected-IP subset. Larger/corrupt pools stay explicitly incomplete.
+    if [[ -f "$CFIP_INPUT_POOL_FILE" ]]; then
+        candidate_scope="$(cfip_candidate_scope_run_json "$CFIP_INPUT_POOL_FILE" "$CFIP_IP_TYPE" "$CFIP_CANDIDATE_BUDGET" "${CFIP_MEASUREMENT_SCOPE_CHECKED:-false}" 2>/dev/null || printf null)"
+        if jq -e '.scopeComplete==true' <<<"$candidate_scope" >/dev/null 2>&1; then scope_complete=true; fi
+        scope_json="$(jq -c '.normalizedIps // []' <<<"$candidate_scope" 2>/dev/null || printf '[]')"
+        scope_count="$(jq -r '.checkedCount // 0' <<<"$candidate_scope" 2>/dev/null || printf 0)"
+    fi
     [[ -f "$CFIP_SOURCE_STATUS_FILE" ]] && sources="$(cat "$CFIP_SOURCE_STATUS_FILE" 2>/dev/null || printf '[]')"
     rill="$(cfip_rill_status_json 2>/dev/null || printf '{"available":false,"state":"error"}')"
     adaptive="$(cfip_adaptive_status_json 2>/dev/null || printf '{"available":false,"effectiveMode":"shadow","qualificationState":"insufficient"}')"
@@ -344,6 +350,14 @@ write_status() {
     command -v jq >/dev/null 2>&1 && jq_ok=true
     [[ -x "$CFIP_WORK_DIR/cfst/cfst" ]] && cfst_ok=true
     cfst_version="$(cfip_cfst_version "$CFIP_WORK_DIR/cfst/cfst" 2>/dev/null || true)"
+    local executor_json="${CFIP_CFST_EXECUTOR_JSON:-}" cfst_run_json
+    if [[ -z "$executor_json" ]]; then
+        case "${CFIP_DP_MODE:-}" in
+            native|identity|mark) executor_json="$(cfip_cfst_executor_json "$CFIP_DP_MODE" 2>/dev/null || printf null)" ;;
+        esac
+    fi
+    [[ -n "$executor_json" ]] || executor_json=null
+    cfst_run_json="$(cfip_cfst_run_record_json)"
     local recovery_remaining recovery_active
     recovery_remaining="$(cfip_recovery_remaining)"
     [[ "${CFIP_RECOVERY_ACTIVE:-false}" == true ]] && recovery_active=true || recovery_active=false
@@ -353,9 +367,9 @@ write_status() {
     # decision; without this record the UI would fall back to "checking" after a
     # successful run.
     [[ -n "${CFIP_DP_MODE:-}" ]] && direct_path="$(cfip_dp_json_from_globals 2>/dev/null || printf null)"
-    status_json="$(jq -en --argjson schemaVersion "$ENGINE_SCHEMA_VERSION" --argjson activeRun "$active_run" --argjson enabled "$CFIP_ENABLED" --argjson speedtestCompleted "${CFIP_SPEEDTEST_COMPLETED:-false}" --arg runId "$CFIP_RUN_ID" --arg requestId "${CFIP_RUN_REQUEST_ID:-}" --arg phase "$phase" --arg lastResult "$result" --arg error "$error" --arg ipType "$CFIP_IP_TYPE" --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" --arg version "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" --arg cfstVersion "$cfst_version" --argjson requested "$CFIP_IP_COUNT" --argjson candidates "$candidates" --argjson inputCount "$input_count" --argjson budget "$CFIP_CANDIDATE_BUDGET" --argjson eligible "$eligible" --argjson selected "$selected" --slurpfile best_input <(printf '%s\n' "$best") --slurpfile intelligence_input <(printf '%s\n' "$rill") --slurpfile adaptive_input <(printf '%s\n' "$adaptive") --slurpfile transaction_input <(printf '%s\n' "$transaction") --slurpfile sources_input <(printf '%s\n' "$sources") --slurpfile publisher_input <(printf '%s\n' "$publisher") --slurpfile decision_input <(printf '%s\n' "$decision") --slurpfile probeMetrics_input <(printf '%s\n' "$probe_metrics") --slurpfile sourcePolicy_input <(printf '%s\n' "$source_policy") --slurpfile context_input <(printf '%s\n' "$context") --slurpfile evidenceAggregate_input <(printf '%s\n' "$evidence_aggregate") --slurpfile operational_input <(printf '%s\n' "$operational") --arg why "$why" --argjson tar "$tar_ok" --argjson jq "$jq_ok" --argjson cfst "$cfst_ok" --arg validationDomains "${CFIP_TARGET_DOMAINS:-}" --argjson recoveryRemaining "$recovery_remaining" --argjson recoveryActive "$recovery_active" --arg recoveryError "${CFIP_RECOVERY_ERROR:-}" --arg statusUpdatedAt "$(date -u -r "$status_now" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u '+%Y-%m-%dT%H:%M:%SZ')" --arg lastCompleted "$completed_at" --argjson directPath "$direct_path" --argjson measurementScope "$scope_json" '
+    status_json="$(jq -en --argjson schemaVersion "$ENGINE_SCHEMA_VERSION" --argjson activeRun "$active_run" --argjson enabled "$CFIP_ENABLED" --argjson speedtestCompleted "${CFIP_SPEEDTEST_COMPLETED:-false}" --arg runId "$CFIP_RUN_ID" --arg requestId "${CFIP_RUN_REQUEST_ID:-}" --arg phase "$phase" --arg lastResult "$result" --arg error "$error" --arg ipType "$CFIP_IP_TYPE" --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" --arg version "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" --arg cfstVersion "$cfst_version" --argjson requested "$CFIP_IP_COUNT" --argjson candidates "$candidates" --argjson inputCount "$input_count" --argjson budget "$CFIP_CANDIDATE_BUDGET" --argjson eligible "$eligible" --argjson selected "$selected" --slurpfile best_input <(printf '%s\n' "$best") --slurpfile intelligence_input <(printf '%s\n' "$rill") --slurpfile adaptive_input <(printf '%s\n' "$adaptive") --slurpfile transaction_input <(printf '%s\n' "$transaction") --slurpfile sources_input <(printf '%s\n' "$sources") --slurpfile publisher_input <(printf '%s\n' "$publisher") --slurpfile decision_input <(printf '%s\n' "$decision") --slurpfile probeMetrics_input <(printf '%s\n' "$probe_metrics") --slurpfile sourcePolicy_input <(printf '%s\n' "$source_policy") --slurpfile context_input <(printf '%s\n' "$context") --slurpfile evidenceAggregate_input <(printf '%s\n' "$evidence_aggregate") --slurpfile operational_input <(printf '%s\n' "$operational") --arg why "$why" --argjson tar "$tar_ok" --argjson jq "$jq_ok" --argjson cfst "$cfst_ok" --arg validationDomains "${CFIP_TARGET_DOMAINS:-}" --argjson recoveryRemaining "$recovery_remaining" --argjson recoveryActive "$recovery_active" --arg recoveryError "${CFIP_RECOVERY_ERROR:-}" --arg statusUpdatedAt "$(date -u -r "$status_now" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u '+%Y-%m-%dT%H:%M:%SZ')" --arg lastCompleted "$completed_at" --argjson directPath "$direct_path" --argjson measurementScope "$scope_json" --argjson scopeCount "$scope_count" --argjson scopeComplete "$scope_complete" --argjson candidateScope "$candidate_scope" --argjson cfstExecutor "$executor_json" --argjson cfstLastRun "$cfst_run_json" '
       $intelligence_input[0] as $intelligence | $adaptive_input[0] as $adaptive | $sources_input[0] as $sources | $operational_input[0] as $operational | $evidenceAggregate_input[0] as $evidenceAggregate | $context_input[0] as $context | $transaction_input[0] as $transaction | $probeMetrics_input[0] as $probeMetrics | $decision_input[0] as $decision | $publisher_input[0] as $publisher | $sourcePolicy_input[0] as $sourcePolicy | $best_input[0] as $best |
-      {schemaVersion:$schemaVersion,running:$enabled,enabled:$enabled,scheduled:$enabled,disabled:($enabled|not),active_run:$activeRun,jobRunning:$activeRun,speedtestCompleted:$speedtestCompleted,runId:$runId,requestId:(if $requestId=="" then null else $requestId end),phase:$phase,last_result:$lastResult,error:$error,ip_type:$ipType,ip_count:$selected,requested_ip_count:$requested,speedtest_protocol:$protocol,best_ips:$best,script_version:$version,package_version:$packageVersion,cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),candidate_budget:$budget,measurement_input_count:$inputCount,candidate_count:$candidates,eligible_count:$eligible,degraded_candidate_count:($selected<$requested),probeMetrics:$probeMetrics,efficiency:$probeMetrics,sourcePolicy:$sourcePolicy,learningContext:$context,evidenceAggregate:$evidenceAggregate,adaptiveMeasurement:$adaptive,operationalHealth:$operational,whyThisRun:(if $why=="" then null else $why end),tar:$tar,jq:$jq,cfst_installed:$cfst,env:{tar:$tar,jq:$jq,cfst_installed:$cfst},validationDomains:($validationDomains|split(",")|map(select(length>0))),sources:$sources,publisher:$publisher,intelligence:$intelligence,decision:$decision,confidenceLevel:($decision.confidenceLevel // null),confidenceReasons:($decision.confidenceReasons // []),requestedMode:($decision.requestedMode // null),effectiveMode:($decision.effectiveMode // null),fallbackReason:($decision.fallbackReason // null),authorityActionId:($decision.authorityActionId // null),nativeRillTop1Agreement:($decision.nativeRillTop1Agreement // null),rillTop3Overlap:($decision.rillTop3Overlap // null),transaction:$transaction,directPath:$directPath,measurementScope:$measurementScope,recovery:{active:$recoveryActive,remaining:$recoveryRemaining,error:(if $recoveryError=="" then null else $recoveryError end)},status_updated_at:$statusUpdatedAt,last_completed_run_at:(if $lastCompleted=="" then null else $lastCompleted end),last_run:(if $lastCompleted=="" then null else $lastCompleted end)}')" || return $?
+      {schemaVersion:$schemaVersion,running:$enabled,enabled:$enabled,scheduled:$enabled,disabled:($enabled|not),active_run:$activeRun,jobRunning:$activeRun,speedtestCompleted:$speedtestCompleted,runId:$runId,requestId:(if $requestId=="" then null else $requestId end),phase:$phase,last_result:$lastResult,error:$error,ip_type:$ipType,ip_count:$selected,requested_ip_count:$requested,speedtest_protocol:$protocol,best_ips:$best,script_version:$version,package_version:$packageVersion,cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),candidate_budget:$budget,measurement_input_count:$inputCount,candidate_count:$candidates,eligible_count:$eligible,degraded_candidate_count:($selected<$requested),probeMetrics:$probeMetrics,efficiency:$probeMetrics,sourcePolicy:$sourcePolicy,learningContext:$context,evidenceAggregate:$evidenceAggregate,adaptiveMeasurement:$adaptive,operationalHealth:$operational,whyThisRun:(if $why=="" then null else $why end),tar:$tar,jq:$jq,cfst_installed:$cfst,env:{tar:$tar,jq:$jq,cfst_installed:$cfst},validationDomains:($validationDomains|split(",")|map(select(length>0))),sources:$sources,publisher:$publisher,intelligence:$intelligence,decision:$decision,confidenceLevel:($decision.confidenceLevel // null),confidenceReasons:($decision.confidenceReasons // []),requestedMode:($decision.requestedMode // null),effectiveMode:($decision.effectiveMode // null),fallbackReason:($decision.fallbackReason // null),authorityActionId:($decision.authorityActionId // null),nativeRillTop1Agreement:($decision.nativeRillTop1Agreement // null),rillTop3Overlap:($decision.rillTop3Overlap // null),transaction:$transaction,directPath:$directPath,measurementScope:$measurementScope,measurementScopeTotal:(if ($candidateScope.poolComplete // false) then ($candidateScope.totalCount // null) else null end),measurementScopeComplete:$scopeComplete,measurementScopeCheckedCount:$scopeCount,measurementScopePoolComplete:($candidateScope.poolComplete // false),measurementScopeLimitedHistory:($scopeComplete|not),measurementScopeConfigMatches:true,candidateScope:$candidateScope,cfst_executor:$cfstExecutor,cfst_last_run:$cfstLastRun,recovery:{active:$recoveryActive,remaining:$recoveryRemaining,error:(if $recoveryError=="" then null else $recoveryError end)},status_updated_at:$statusUpdatedAt,last_completed_run_at:(if $lastCompleted=="" then null else $lastCompleted end),last_run:(if $lastCompleted=="" then null else $lastCompleted end)}')" || return $?
     if [[ -s "${CFIP_REUSE_DECISION_FILE:-}" ]]; then
         status_json="$(jq -e --slurpfile reuse "$CFIP_REUSE_DECISION_FILE" '. + {reusePolicy: ($reuse[0] // {})}' <<<"$status_json")" || return $?
     fi
@@ -400,6 +414,9 @@ ensure_cfst(){
         [[ -x "$mark_cfst" ]] || return 1
         mark_version="$(cfip_cfst_version "$mark_cfst" 2>/dev/null || true)"
         [[ "$mark_version" == v2.3.5-cfi-mark ]] || return 1
+        [[ -n "${CFIP_PROBE_EXEC:-}" && -x "$CFIP_PROBE_EXEC" ]] || return 1
+        CFIP_DP_MODE=mark CFIP_DP_MARK="${CFIP_DP_MARK:-}" CFIP_DP_MASK="${CFIP_DP_MASK:-}" \
+            "$CFIP_PROBE_EXEC" "$mark_cfst" --cfip-preflight >/dev/null 2>&1 || return 1
         return 0
     fi
     [[ -x "$CFIP_WORK_DIR/cfst/cfst" ]] && return 0
@@ -410,12 +427,19 @@ ensure_cfst(){
 }
 
 run_cfst() {
-    local cfst="$CFIP_WORK_DIR/cfst/cfst" out="$CFIP_RUNTIME_DIR/cfst-$CFIP_RUN_ID.csv" remaining rc=0
+    local cfst="$CFIP_WORK_DIR/cfst/cfst" out="$CFIP_RUNTIME_DIR/cfst-$CFIP_RUN_ID.csv" remaining rc=0 parse_rc=0 parsed_count=0 partial_csv=false reason=""
     local -a args
+    CFIP_CFST_LAST_RC=""; CFIP_CFST_LAST_REASON_CODE=""; CFIP_CFST_LAST_RUN_JSON=""
     if [[ "${CFIP_DP_MODE:-}" == mark ]]; then
         cfst="${CFIP_MARK_CFST_BIN:-$CFIP_LIB_DIR/cfst-mark}"
     fi
-    [[ -x "$cfst" && -s "$CFIP_CANDIDATE_INPUT_FILE" ]] || return 1
+    if [[ ! -x "$cfst" || ! -s "$CFIP_CANDIDATE_INPUT_FILE" ]]; then
+        rc=1; reason=cfst_not_runnable_or_input_empty
+        if [[ ! -x "$cfst" ]]; then rc=127; reason=executor_missing; fi
+        cfip_cfst_record_run "$rc" "$reason" false 0
+        return "$rc"
+    fi
+    rm -f "$out"
     cfip_cfst_invocation_record
     args=(-f "$CFIP_CANDIDATE_INPUT_FILE" -n "$CFIP_SPEEDTEST_THREADS" -t "$CFIP_SPEEDTEST_PING_COUNT" -dn "$CFIP_SPEEDTEST_DN" -dt "$CFIP_SPEEDTEST_DT" -tll "$CFIP_SPEEDTEST_TLL")
     if [[ "$CFIP_SPEEDTEST_PROTOCOL" == http ]]; then
@@ -429,16 +453,52 @@ run_cfst() {
     if [[ "${CFIP_DP_MODE:-}" == identity && "${CFIP_DP_UID:-0}" != 0 ]]; then
         : >"$out" && chmod 0666 "$out" 2>/dev/null || true
     fi
-    remaining="$(cfip_deadline_remaining)"; ((remaining>0)) || return 124
+    remaining="$(cfip_deadline_remaining)"
+    if ((remaining<=0)); then
+        cfip_cfst_record_run 124 measurement_timeout false 0
+        return 124
+    fi
     # probe-exec drops inherited proxy variables, so the speed test measures the
     # candidates themselves instead of a configured forward proxy.
-    cfip_run_with_timeout "$remaining" "$CFIP_PROBE_EXEC" "$cfst" "${args[@]}" >/dev/null 2>&1 || rc=$?
-    if ((rc==124)); then return 124; fi
-    [[ -s "$out" ]] || return 2
-    cfip_parse_cfst "$CFIP_CANDIDATES_FILE" "$CFIP_SPEEDTEST_PROTOCOL" "$CFIP_PROBE_TOP_COUNT" "$out:auto"
-    local parse_rc=$?
-    rm -f "$out"
-    ((parse_rc==0)) || return 3
+    cfip_run_with_timeout "$remaining" "$CFIP_PROBE_EXEC" "$cfst" "${args[@]}" >/dev/null 2>"$CFIP_RUNTIME_DIR/cfst-$CFIP_RUN_ID.stderr" || rc=$?
+    [[ -s "$out" ]] && partial_csv=true
+    if ((rc!=0)); then
+        case "$rc" in
+            124) reason=measurement_timeout ;;
+            125) reason=executor_preflight_failed ;;
+            126) reason=executor_permission_denied ;;
+            127) reason=executor_missing ;;
+            *) if grep -Eqi 'SO_MARK|operation not permitted|permission denied' "$CFIP_RUNTIME_DIR/cfst-$CFIP_RUN_ID.stderr" 2>/dev/null; then
+                   reason=executor_permission_or_mark_failure
+               elif [[ "$partial_csv" == true ]]; then reason=partial_csv_rejected
+               else reason=cfst_process_failed; fi ;;
+        esac
+        # A nonzero process result invalidates the whole invocation. In
+        # particular, a timeout/kill can leave a parseable partial CSV; it is
+        # not a valid upstream partial-result contract and must not reach rank.
+        rm -f "$out" "$CFIP_CANDIDATES_FILE" "$CFIP_RUNTIME_DIR/cfst-$CFIP_RUN_ID.stderr"
+        cfip_cfst_record_run "$rc" "$reason" "$partial_csv" 0
+        return "$rc"
+    fi
+    if [[ ! -s "$out" ]]; then
+        printf '[]\n' | cfip_atomic_write "$CFIP_CANDIDATES_FILE" array || true
+        cfip_cfst_record_run 2 no_valid_candidates false 0
+        rm -f "$out" "$CFIP_RUNTIME_DIR/cfst-$CFIP_RUN_ID.stderr"
+        return 2
+    fi
+    cfip_parse_cfst "$CFIP_CANDIDATES_FILE" "$CFIP_SPEEDTEST_PROTOCOL" "$CFIP_PROBE_TOP_COUNT" "$out:auto" || parse_rc=$?
+    if ((parse_rc!=0)); then
+        rm -f "$out" "$CFIP_CANDIDATES_FILE" "$CFIP_RUNTIME_DIR/cfst-$CFIP_RUN_ID.stderr"
+        cfip_cfst_record_run 3 output_parse_failed "$partial_csv" 0
+        return 3
+    fi
+    parsed_count="$(jq 'length' "$CFIP_CANDIDATES_FILE" 2>/dev/null || printf 0)"
+    rm -f "$out" "$CFIP_RUNTIME_DIR/cfst-$CFIP_RUN_ID.stderr"
+    if ((parsed_count==0)); then
+        cfip_cfst_record_run 2 no_valid_candidates "$partial_csv" 0
+        return 2
+    fi
+    cfip_cfst_record_run 0 "" "$partial_csv" "$parsed_count"
     return 0
 }
 
@@ -715,6 +775,8 @@ run_v2() {
     local reuse_allowed=true
     CFIP_RUN_ENTERED=false; CFIP_RUN_STATUS_CAPTURED=false; CFIP_ERROR=""
     CFIP_SPEEDTEST_COMPLETED=false
+    CFIP_MEASUREMENT_SCOPE_CHECKED=false
+    CFIP_CFST_EXECUTOR_JSON=""; CFIP_CFST_LAST_RUN_JSON=""; CFIP_CFST_LAST_RC=""; CFIP_CFST_LAST_REASON_CODE=""
     CFIP_RECOVERY_ERROR=""
     load_config || return 1
     # The boot delay must not hold the writer lock: an auto-run waiting here is
@@ -804,13 +866,23 @@ run_v2() {
     fi
     write_status true "$CFIP_PHASE" "$CFIP_LAST_RESULT" ""
     CFIP_PHASE=acquiring
-    ensure_cfst || { fail_run "failed to prepare CloudflareSpeedTest"; return 1; }
+    # Source records and local official CIDR fallbacks do not execute CFST.
+    # Acquire the real pool first so the path decision and executor choice use
+    # the same destination scope that CFST will measure.
     cfip_prepare_candidate_pool "$CFIP_INPUT_POOL_FILE" "$CFIP_CANDIDATE_INPUT_FILE" "$CFIP_SOURCE_STATUS_FILE" || { fail_run "no candidate IPs available from enabled sources/cache"; return 1; }
     # The source pool is the exact destination scope for the upcoming CFST and
     # probes. Resolve the direct path again with that scope: this pass is the
     # authoritative one, and every later check compares against its fingerprint.
     CFIP_MEASUREMENT_CANDIDATES_FILE="$CFIP_INPUT_POOL_FILE"
     cfip_dp_capture authoritative || CFIP_MEASUREMENT_PATH_MODE=unsupported
+    # Completeness describes the scope that was evaluated, not whether the
+    # path passed. A rejected/missing-Mark path still has useful complete
+    # scope evidence; directPath.proven remains the separate trust decision.
+    if [[ "${CFIP_BYPASS_PROXY:-1}" != 0 && "${CFIP_DP_SCOPE_KNOWN:-false}" == true ]]; then
+        CFIP_MEASUREMENT_SCOPE_CHECKED=true
+    else
+        CFIP_MEASUREMENT_SCOPE_CHECKED=false
+    fi
     # Bypass on means the run promises a direct measurement path. A refused,
     # deferred or unreadable inventory is not proof of a direct path, so it must
     # stop the run before any result, history, learning or Hosts mapping is
@@ -825,6 +897,24 @@ run_v2() {
         return 1
     fi
     cfip_log "measurement direct path confirmed for candidate scope: ${CFIP_DP_MODE}${CFIP_DP_REASON:+ (${CFIP_DP_REASON})}"
+    # Only now prepare the executor for the mechanism actually selected. Mark
+    # uses its own version-matched binary and never downloads standard CFST;
+    # Native/Identity retain the existing standard download/update flow.
+    ensure_cfst || {
+        local executor_json
+        executor_json="$(cfip_cfst_executor_json "${CFIP_DP_MODE:-native}" 2>/dev/null || printf null)"
+        CFIP_CFST_LAST_RUN_JSON="$(jq -cn --argjson executor "$executor_json" \
+            '{schemaVersion:1,rc:1,reasonCode:"executor_prepare_failed",accepted:false,executor:$executor}')"
+        fail_run "failed to prepare ${CFIP_DP_MODE:-native} CloudflareSpeedTest executor"
+        return 1
+    }
+    CFIP_CFST_EXECUTOR_JSON="$(cfip_cfst_executor_json "${CFIP_DP_MODE:-native}" 2>/dev/null || printf null)"
+    cfip_https_executor_ready || {
+        CFIP_CFST_LAST_RUN_JSON="$(jq -cn --argjson executor "$CFIP_CFST_EXECUTOR_JSON" \
+            '{schemaVersion:1,rc:125,reasonCode:"https_executor_prepare_failed",accepted:false,executor:$executor}')"
+        fail_run "failed to prepare ${CFIP_DP_MODE:-native} HTTPS measurement executor"
+        return 1
+    }
     write_status true "$CFIP_PHASE" "$CFIP_LAST_RESULT" ""
     # One inexpensive CFST-path diagnostic. A transport failure is not proof of
     # interception and is left to the normal candidate gates; an observed
@@ -845,13 +935,15 @@ run_v2() {
             cfip_log "optional pre-CFST path diagnostic evidence unavailable (rc=$path_probe_rc); required candidate and final probes remain authoritative"
         fi
     fi
+    # Preparation and the optional diagnostic can take time. Revalidate the
+    # exact scope/executor context immediately before starting CFST.
+    cfip_check_probe_guard || return 1
     CFIP_PHASE=measuring
     CFIP_MEASUREMENT_STARTED_AT="$(cfip_monotonic_seconds)"
     CFIP_MEASUREMENT_STARTED_MS="$(cfip_now_millis)"
     CFIP_MEASUREMENT_DEADLINE=$((CFIP_MEASUREMENT_STARTED_AT+CFIP_MEASUREMENT_TIMEOUT))
     write_status true "$CFIP_PHASE" "$CFIP_LAST_RESULT" ""
     local cfstrc=0
-    cfip_check_probe_guard || return 1
     run_cfst || cfstrc=$?
     if ((cfstrc!=0)); then
         fail_run "$(cfip_cfst_failure_message "$cfstrc")"
@@ -883,6 +975,12 @@ run_v2() {
         cfip_adaptive_probe "$CFIP_PROBE_INPUT_FILE" "$CFIP_PROBED_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" "$CFIP_IP_COUNT" "$CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE" "$CFIP_ADAPTIVE_MAX_PROBE_COUNT" "$CFIP_ADAPTIVE_PLAN_FILE" "$CFIP_PROBE_METRICS_FILE" "$CFIP_ADAPTIVE_EFFECTIVE_MODE" || { fail_run "candidate probing failed"; return 1; }
     fi
     cfip_check_probe_guard || return 1
+    if cfip_probe_records_executor_failed "$CFIP_PROBED_FILE"; then
+        jq -cn '{success:false,reason:"measurement_executor_failed",snapshotSaved:false,hostsApplyState:"not_attempted",recoveryState:"not_attempted"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+        finalize_adaptive_audit false censored
+        fail_run "measurement executor could not apply its identity/SO_MARK or failed to start; refusing to record candidate-quality failure or fall back silently"
+        return 1
+    fi
     if cfip_probe_records_path_blocked "$CFIP_PROBED_FILE"; then
         CFIP_MEASUREMENT_PATH_BLOCKED=true; CFIP_MEASUREMENT_PATH_REASON=measurement_path_intervention
         jq -cn '{success:false,reason:"measurement_path_intervention",snapshotSaved:false,hostsApplyState:"not_attempted",recoveryState:"not_attempted"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
@@ -926,6 +1024,12 @@ run_v2() {
     local publication_probe_rc=0
     cfip_post_apply_probe "$CFIP_SELECTED_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" "$CFIP_OUTCOME_FILE" || publication_probe_rc=$?
     cfip_check_probe_guard || return 1
+    if cfip_probe_records_executor_failed "$CFIP_OUTCOME_FILE"; then
+        jq -cn '{success:false,reason:"measurement_executor_failed",snapshotSaved:false,hostsApplyState:"not_attempted",recoveryState:"not_attempted"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+        finalize_adaptive_audit false censored
+        fail_run "publication probe executor failed; no quality feedback, ranking, learning evidence or Hosts mapping was published"
+        return 1
+    fi
     if cfip_probe_records_path_blocked "$CFIP_OUTCOME_FILE"; then
         CFIP_MEASUREMENT_PATH_BLOCKED=true; CFIP_MEASUREMENT_PATH_REASON=measurement_path_intervention
         jq -cn '{success:false,reason:"measurement_path_intervention",snapshotSaved:false,hostsApplyState:"not_attempted",recoveryState:"not_attempted"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
@@ -1074,7 +1178,7 @@ cfip_current_hosts_health_json() {
 }
 
 cmd_status(){
-    local version="" metadata work_dir cfst_installed=false schedule="unknown" schedule_expr="" migration hosts_health enabled config_valid="" config_error="" validation_output scope_ips="" last_run_direct="null"
+    local version="" metadata work_dir cfst_installed=false schedule="unknown" schedule_expr="" migration hosts_health enabled config_valid="" config_error="" validation_output scope_ips="" last_run_direct="null" mark_capability="null" mark_task="null"
     if ! command -v uci >/dev/null 2>&1 || ! uci -q show cf_ip.main >/dev/null 2>&1; then
         schedule="unknown"
         enabled=""
@@ -1107,21 +1211,28 @@ cmd_status(){
         cfst_installed=true
         version="$(cfip_cfst_version "$work_dir/cfst/cfst" 2>/dev/null || true)"
     fi
-    local CFIP_BYPASS_PROXY CFIP_IP_TYPE
+    local CFIP_BYPASS_PROXY CFIP_IP_TYPE CFIP_CANDIDATE_BUDGET
     CFIP_BYPASS_PROXY="$(uci_get cf_ip.main.bypass_proxy 1)"
     CFIP_IP_TYPE="$(uci_get cf_ip.main.ip_type ipv4)"
+    CFIP_CANDIDATE_BUDGET="$(uci_get cf_ip.main.candidate_budget "${CFIP_CANDIDATE_BUDGET:-128}")"
+    [[ "$CFIP_CANDIDATE_BUDGET" =~ ^[0-9]+$ ]] || CFIP_CANDIDATE_BUDGET=0
     # Evaluate the current condition against the last authoritative candidate
     # scope, not against the most recently selected addresses alone: a
     # destination-scoped rule that excludes the selected IPs may still catch
     # the rest of the pool CFST measures.
+    local scope_fragment='{"measurementScope":[],"measurementScopeTotal":null,"measurementScopeCheckedCount":0,"measurementScopeComplete":false,"measurementScopePoolComplete":false,"measurementScopeLimitedHistory":true,"measurementScopeConfigMatches":false,"candidateScope":{"schemaVersion":1,"source":"selected_best_ips","totalCount":null,"checkedCount":0,"scopeComplete":false,"historyOnly":true,"authoritativeIps":[]}}'
     if [[ -s "$CFIP_STATUS_FILE" ]]; then
-        scope_ips="$(jq -r '(.measurementScope // []) | .[0:256] | map(tostring) | join(",")' "$CFIP_STATUS_FILE" 2>/dev/null || true)"
-        [[ -n "$scope_ips" ]] || scope_ips="$(jq -r '(.best_ips // []) | map(tostring) | join(",")' "$CFIP_STATUS_FILE" 2>/dev/null || true)"
+        scope_fragment="$(cfip_status_candidate_scope_fragment "$CFIP_STATUS_FILE" "$CFIP_IP_TYPE" "${CFIP_CANDIDATE_BUDGET:-128}" 2>/dev/null || printf '{}')"
+        scope_ips="$(jq -r 'if .measurementScopeComplete==true then (.candidateScope.authoritativeIps // []) else [] end | map(tostring) | join(",")' <<<"$scope_fragment" 2>/dev/null || true)"
     fi
     if [[ -n "$scope_ips" ]]; then
         export CFIP_MEASUREMENT_CANDIDATE_IPS="$scope_ips"
+        export CFIP_MEASUREMENT_SCOPE_COMPLETE=true
+        export CFIP_MEASUREMENT_POOL_COMPLETE=true
+        export CFIP_MEASUREMENT_TOTAL_COUNT="$(jq -r '.measurementScopeTotal' <<<"$scope_fragment")"
     else
         unset CFIP_MEASUREMENT_CANDIDATE_IPS
+        export CFIP_MEASUREMENT_SCOPE_COMPLETE=false
     fi
     # Read-only resolve: a status query must never create or rewrite runtime
     # files, and it reports the conditions as they are right now.
@@ -1129,8 +1240,14 @@ cmd_status(){
     # The persisted record belongs to a previous run. Keep it as historical
     # evidence only; it never satisfies the current-condition check.
     last_run_direct="$(cfip_dp_last_run_json 2>/dev/null || printf null)"
+    mark_capability="$(cfip_mark_capability_json 2>/dev/null || printf null)"
+    mark_task="$(cfip_mark_task_read 2>/dev/null || printf null)"
+    local current_executor=null
+    case "${CFIP_DP_MODE:-}" in
+        native|identity|mark) current_executor="$(cfip_cfst_executor_json "$CFIP_DP_MODE" 2>/dev/null || printf null)" ;;
+    esac
     metadata="$(jq -cn --arg guard "$(cfip_dp_legacy_mode)" --arg script "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" \
-      --argjson directPath "$(cfip_dp_json_from_globals)" \
+      --argjson directPath "$(cfip_dp_json_from_globals)" --argjson cfstExecutor "$current_executor" \
       --argjson tar "$(command -v tar >/dev/null 2>&1 && printf true || printf false)" \
       --argjson jq "$(command -v jq >/dev/null 2>&1 && printf true || printf false)" \
       --argjson cfst "$cfst_installed" \
@@ -1141,9 +1258,9 @@ cmd_status(){
     fi
     if [[ -f "$CFIP_STATUS_FILE" ]]; then
         jq -es --argjson current "$metadata" --arg version "$version" --arg schedule "$schedule" \
-          --arg enabled "$enabled" --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" '
+          --arg enabled "$enabled" --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" --argjson markCapability "$mark_capability" --argjson markTask "$mark_task" --argjson scopeFragment "$scope_fragment" '
           if length != 1 or (.[0]|type) != "object" then error("invalid status file") else .[0] end |
-          . + ($current|del(.env,.directPath)) + {
+          . + ($current|del(.env,.directPath,.cfstExecutor)) + {
             env:((if (.env|type)=="object" then .env else {} end)
                  | del(.passwall_installed,.passwall_running,.passwall2_installed,.passwall2_running,
                        .homeproxy_installed,.homeproxy_running,.openclash_installed,.openclash_running)
@@ -1159,13 +1276,15 @@ cmd_status(){
             configValid:(if $configValid=="true" then true elif $configValid=="false" then false else null end),
             configError:(if $configError=="" then null else $configError end),
             schedulingHealthy:(($schedule=="scheduled" or $schedule=="disabled" or $schedule=="unknown") and ($configValid!="false")),
-            cfst_version:(if $version=="" then null else $version end)
-          }' "$CFIP_STATUS_FILE" || { cfip_json_error "status file is empty or invalid"; return 1; }
+            cfst_version:(if $version=="" then null else $version end),
+            cfst_executor:$current.cfstExecutor,
+            markCapability:$markCapability,markInstallTask:$markTask
+          } | . + $scopeFragment' "$CFIP_STATUS_FILE" || { cfip_json_error "status file is empty or invalid"; return 1; }
         return
     fi
     jq -cn --argjson current "$metadata" --arg cfstVersion "$version" --arg schedule "$schedule" --arg enabled "$enabled" \
-      --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" \
-      '($current|del(.directPath)) + {schemaVersion:2,running:false,enabled:($enabled=="true"),active_run:false,phase:"idle",last_result:"unknown",best_ips:[],scheduleState:$schedule,configValid:(if $configValid=="true" then true elif $configValid=="false" then false else null end),configError:(if $configError=="" then null else $configError end),schedulingHealthy:(($schedule=="scheduled" or $schedule=="disabled" or $schedule=="unknown") and ($configValid!="false")),migration:$migration,hostsHealth:$hostsHealth,measurementPath:(if ($current.directPath|type)=="object" then $current.directPath else $measurementRisk end),measurementPathCurrent:(if ($current.directPath|type)=="object" then $current.directPath else null end),measurementPathLastRun:(if ($lastRun|type)=="object" then $lastRun else null end),cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),intelligence:{available:false}}'
+      --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" --argjson markCapability "$mark_capability" --argjson markTask "$mark_task" --argjson scopeFragment "$scope_fragment" \
+      '($current|del(.directPath)) + {schemaVersion:2,cfst_executor:$current.cfstExecutor,running:false,enabled:($enabled=="true"),active_run:false,phase:"idle",last_result:"unknown",best_ips:[],scheduleState:$schedule,configValid:(if $configValid=="true" then true elif $configValid=="false" then false else null end),configError:(if $configError=="" then null else $configError end),schedulingHealthy:(($schedule=="scheduled" or $schedule=="disabled" or $schedule=="unknown") and ($configValid!="false")),migration:$migration,hostsHealth:$hostsHealth,measurementPath:(if ($current.directPath|type)=="object" then $current.directPath else $measurementRisk end),measurementPathCurrent:(if ($current.directPath|type)=="object" then $current.directPath else null end),measurementPathLastRun:(if ($lastRun|type)=="object" then $lastRun else null end),cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),markCapability:$markCapability,markInstallTask:$markTask,intelligence:{available:false}} + $scopeFragment'
 }
 cmd_check_env(){
     local legacy='{}'
@@ -1366,6 +1485,11 @@ cmd_mark_stopped(){
     jq -cn --argjson jobRunning "$(jq -r '.jobRunning' "$CFIP_STATUS_FILE")" '{success:true,running:false,scheduled:false,jobRunning:$jobRunning}'
 }
 cmd_adaptive_status(){ load_config aux >/dev/null || return 1; CFIP_ADAPTIVE_READONLY=true; jq -cn --argjson adaptive "$(cfip_adaptive_status_json)" '{success:true,adaptiveMeasurement:$adaptive}'; }
+cmd_mark_info(){ cfip_mark_context || { cfip_json_error "configuration unavailable"; return 1; }; local response capability; response="$(cfip_mark_info)" || response='{"success":false,"errorCode":"mark_info_failed"}'; capability="$(cfip_mark_capability_json 2>/dev/null || printf null)"; jq -cn --argjson response "$response" --argjson capability "$capability" '$response + {markCapability:(if ($capability|type)=="object" then $capability + {packageAvailability:($response.packageAvailability // $capability.packageAvailability),installEligible:($response.installEligible // $capability.installEligible)} else null end)}'; }
+cmd_mark_install(){ cfip_mark_context || { jq -cn '{success:false,errorCode:"configuration_unavailable",accepted:false}'; return 0; }; cfip_mark_install_start; }
+cmd_mark_task_status(){ cfip_mark_task_status; }
+cmd_mark_cancel(){ cfip_mark_cancel; }
+cmd_mark_install_worker(){ cfip_mark_install_worker "${1:-}"; }
 
 to_cron(){
     cfip_schedule_expression "$@"
@@ -1407,7 +1531,7 @@ EOF_U
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     action=""; arg=""; arg2=""; no_delay=false
-    while (($#)); do case "$1" in --run) action=run ;; --status) action=status ;; --check-env) action=check-env ;; --refresh-env) action=refresh-env ;; --validate-config) action=validate-config; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --version) action=version ;; --read-log) action=read-log ;; --clear-log) action=clear-log ;; --ip-history) action=ip-history ;; --download-cfst) action=download-cfst ;; --source-status) action=source-status ;; --source-registry) action=source-registry ;; --source-refresh) action=source-refresh ;; --publisher-status) action=publisher-status ;; --hosts-status) action=hosts-status ;; --hosts-sync) action=hosts-sync ;; --hosts-enable) action=hosts-enable; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --hosts-configure) action=hosts-configure ;; --hosts-disable) action=hosts-disable ;; --adaptive-status) action=adaptive-status ;; --rill-self-check) action=rill-self-check ;; --rill-diagnostics) action=rill-diagnostics ;; --rill-reset) action=rill-reset; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --self-update) action=self-update ;; --write-status) action=write-status ;; --write-status-held) action=write-status-held ;; --mark-stopped) action=mark-stopped ;; --mark-stopped-held) action=mark-stopped-held ;; --no-delay) no_delay=true ;; --to-cron) action=to-cron; if (($# > 1)); then shift; arg="${1:-}"; fi; if (($# > 1)); then shift; arg2="${1:-}"; fi ;; -h|--help) usage; exit 0 ;; *) cfip_json_error "unexpected argument: $1"; exit 2 ;; esac; shift; done
+    while (($#)); do case "$1" in --run) action=run ;; --status) action=status ;; --check-env) action=check-env ;; --refresh-env) action=refresh-env ;; --validate-config) action=validate-config; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --version) action=version ;; --read-log) action=read-log ;; --clear-log) action=clear-log ;; --ip-history) action=ip-history ;; --download-cfst) action=download-cfst ;; --source-status) action=source-status ;; --source-registry) action=source-registry ;; --source-refresh) action=source-refresh ;; --publisher-status) action=publisher-status ;; --hosts-status) action=hosts-status ;; --hosts-sync) action=hosts-sync ;; --hosts-enable) action=hosts-enable; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --hosts-configure) action=hosts-configure ;; --hosts-disable) action=hosts-disable ;; --adaptive-status) action=adaptive-status ;; --rill-self-check) action=rill-self-check ;; --rill-diagnostics) action=rill-diagnostics ;; --rill-reset) action=rill-reset; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --self-update) action=self-update ;; --mark-info) action=mark-info ;; --mark-install) action=mark-install ;; --mark-task-status) action=mark-task-status ;; --mark-cancel) action=mark-cancel ;; --mark-install-worker) action=mark-install-worker; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --write-status) action=write-status ;; --write-status-held) action=write-status-held ;; --mark-stopped) action=mark-stopped ;; --mark-stopped-held) action=mark-stopped-held ;; --no-delay) no_delay=true ;; --to-cron) action=to-cron; if (($# > 1)); then shift; arg="${1:-}"; fi; if (($# > 1)); then shift; arg2="${1:-}"; fi ;; -h|--help) usage; exit 0 ;; *) cfip_json_error "unexpected argument: $1"; exit 2 ;; esac; shift; done
     [[ "$no_delay" == true ]] && CFIP_SKIP_STARTUP_DELAY=true
-    case "$action" in run|'') run_v2 ;; status) cmd_status ;; check-env) cmd_check_env ;; refresh-env) run_locked_entry false cmd_refresh_env ;; validate-config) cmd_validate_config "$arg" ;; version) cmd_version ;; read-log) cfip_read_log_json ;; clear-log) run_locked_entry false cmd_clear_log ;; ip-history) cmd_ip_history ;; download-cfst) run_locked_entry false cmd_download_cfst ;; source-status) cmd_source_status ;; source-registry) cmd_source_registry ;; source-refresh) run_locked_entry false cmd_source_refresh ;; publisher-status) cmd_publisher_status ;; hosts-status) cmd_hosts_status ;; hosts-sync) cmd_hosts_sync ;; hosts-enable) run_locked_entry false cmd_hosts_enable "$arg" ;; hosts-configure) arg="$(mktemp "${TMPDIR:-/tmp}/cfip-hosts-input.XXXXXX")" || exit 1; cat >"$arg" || exit 1; if run_locked_entry false cmd_hosts_configure "$arg"; then rc=0; else rc=$?; fi; rm -f "$arg"; exit "$rc" ;; hosts-disable) run_locked_entry false cmd_hosts_disable ;; adaptive-status) cmd_adaptive_status ;; rill-self-check) cmd_rill_self_check ;; rill-diagnostics) cmd_rill_diagnostics ;; rill-reset) run_locked_entry false cmd_rill_reset "$arg" ;; self-update) cmd_self_update ;; write-status) run_locked_entry false cmd_write_status ;; write-status-held) cmd_write_status ;; mark-stopped) run_locked_entry false cmd_mark_stopped ;; mark-stopped-held) cmd_mark_stopped ;; to-cron) to_cron "$arg" "$arg2" ;; *) usage; exit 2 ;; esac
+    case "$action" in run|'') run_v2 ;; status) cmd_status ;; check-env) cmd_check_env ;; refresh-env) run_locked_entry false cmd_refresh_env ;; validate-config) cmd_validate_config "$arg" ;; version) cmd_version ;; read-log) cfip_read_log_json ;; clear-log) run_locked_entry false cmd_clear_log ;; ip-history) cmd_ip_history ;; download-cfst) run_locked_entry false cmd_download_cfst ;; source-status) cmd_source_status ;; source-registry) cmd_source_registry ;; source-refresh) run_locked_entry false cmd_source_refresh ;; publisher-status) cmd_publisher_status ;; hosts-status) cmd_hosts_status ;; hosts-sync) cmd_hosts_sync ;; hosts-enable) run_locked_entry false cmd_hosts_enable "$arg" ;; hosts-configure) arg="$(mktemp "${TMPDIR:-/tmp}/cfip-hosts-input.XXXXXX")" || exit 1; cat >"$arg" || exit 1; if run_locked_entry false cmd_hosts_configure "$arg"; then rc=0; else rc=$?; fi; rm -f "$arg"; exit "$rc" ;; hosts-disable) run_locked_entry false cmd_hosts_disable ;; adaptive-status) cmd_adaptive_status ;; rill-self-check) cmd_rill_self_check ;; rill-diagnostics) cmd_rill_diagnostics ;; rill-reset) run_locked_entry false cmd_rill_reset "$arg" ;; self-update) cmd_self_update ;; mark-info) cmd_mark_info ;; mark-install) cmd_mark_install ;; mark-task-status) cmd_mark_task_status ;; mark-cancel) cmd_mark_cancel ;; mark-install-worker) cmd_mark_install_worker "$arg" ;; write-status) run_locked_entry false cmd_write_status ;; write-status-held) cmd_write_status ;; mark-stopped) run_locked_entry false cmd_mark_stopped ;; mark-stopped-held) cmd_mark_stopped ;; to-cron) to_cron "$arg" "$arg2" ;; *) usage; exit 2 ;; esac
 fi

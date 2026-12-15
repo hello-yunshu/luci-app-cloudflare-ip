@@ -13,10 +13,31 @@ libdir="$root/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip"
 fixtures="$root/tests/fixtures/measurement-direct-path"
 sim_fixtures="$root/tests/simulation/fixtures"
 export CFIP_LIB_DIR="$libdir" CFIP_RUNTIME_DIR="$tmp/rt" CFIP_STATUS_DIR="$tmp/st"
+# Identity eligibility reads the installed upstream generator and local group
+# database. Unit tests use a synthetic, dedicated root; live VM tests do not.
+identity_root="$tmp/identity-root"
+mkdir -p "$identity_root/etc" "$identity_root/usr/share/openclash" \
+    "$identity_root/usr/share/passwall" "$identity_root/usr/share/passwall2"
+cat >"$identity_root/etc/passwd" <<'EOF'
+root:x:0:0:root:/root:/bin/sh
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+EOF
+cat >"$identity_root/etc/group" <<'EOF'
+root:x:0:
+nogroup:x:65534:
+EOF
+printf 'DIRECT_GID=9911\n' >"$identity_root/usr/share/passwall/utils.sh"
+printf 'nft add rule meta skgid $DIRECT_GID return\n' >"$identity_root/usr/share/passwall/nftables.sh"
+printf 'DIRECT_GID=9912\n' >"$identity_root/usr/share/passwall2/utils.sh"
+printf 'nft add rule meta skgid $DIRECT_GID return\n' >"$identity_root/usr/share/passwall2/nftables.sh"
+mkdir -p "$identity_root/etc/init.d"
+printf 'procd_set_param group "nogroup"\nnft add rule openclash_output skgid == 65534 counter return\n' >"$identity_root/etc/init.d/openclash"
+export CFIP_DP_IDENTITY_ROOT="$identity_root"
 mkdir -p "$CFIP_RUNTIME_DIR" "$CFIP_STATUS_DIR"
 source "$root/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2"
 
 ip() {
+    local i route_uid=0
     if [[ "${CFIP_TEST_NO_LEGACY:-0}" == 1 && "$1" == "--version" ]]; then return 127; fi
     if [[ -n "${CFIP_TEST_ROUTE_RULES:-}" && "$2 $3" == "rule show" ]]; then
         printf '%s\n' "$CFIP_TEST_ROUTE_RULES"; return 0
@@ -29,7 +50,18 @@ ip() {
         "rule show") echo "0: from all lookup local"; echo "32766: from all lookup main" ;;
         "route get")
             local target="${4:-1.1.1.1}"
-            if [[ -n "${fixture_route_by_target:-}" ]]; then
+            for ((i=1;i<=$#;i++)); do
+                if [[ "${!i}" == uid ]]; then
+                    ((i++)); route_uid="${!i}"
+                fi
+            done
+            if [[ "$route_uid" != 0 && -n "${fixture_route_by_uid:-}" ]]; then
+                awk -v ip="$target" -v uid="$route_uid" '
+                    $1=="uid" && $2==uid {active=1; next}
+                    $1=="uid" {active=0}
+                    active && $1==ip {print; found=1}
+                    END {exit(found?0:1)}' <<<"$fixture_route_by_uid"
+            elif [[ -n "${fixture_route_by_target:-}" ]]; then
                 awk -v ip="$target" '$1==ip {print; found=1} END{exit(found?0:1)}' <<<"$fixture_route_by_target"
             else
                 echo "$target via 192.168.1.1 dev ${fixture_device:-eth0} src 192.168.1.2"
@@ -47,7 +79,12 @@ nft() { return 1; }
 cat >"$tmp/probe-exec" <<'SH'
 #!/bin/sh
 case "${CFIP_DP_MODE:-}" in
-    identity) printf '%s:%s\n' "${CFIP_DP_UID:-0}" "${CFIP_DP_GID:-}"; exit 0 ;;
+    identity)
+        uid="${CFIP_DP_UID:-0}"; gid="${CFIP_DP_GID:-}"
+        caps=0000000000000000
+        [ "$uid" = 0 ] && caps=000001ffffffffff
+        printf 'Uid=%s\nGid=%s\nGroups=%s\nCapEff=%s\n' "$uid" "$gid" "$gid" "$caps"
+        exit 0 ;;
 esac
 exec "$@"
 SH
@@ -78,7 +115,8 @@ expect() {
             *) scope="1.1.1.1" ;;
         esac
     elif [[ "$3" == @none ]]; then scope=""; else scope="$3"; fi
-    CFIP_DP_NFT_JSON_FIXTURE="$fixtures/$fixture.json" CFIP_IP_TYPE="$type" \
+    if [[ "$fixture" = /* ]]; then fixture_json="$fixture.json"; else fixture_json="$fixtures/$fixture.json"; fi
+    CFIP_DP_NFT_JSON_FIXTURE="$fixture_json" CFIP_IP_TYPE="$type" \
         CFIP_MEASUREMENT_CANDIDATE_IPS="$scope" CFIP_BYPASS_PROXY="${fixture_bypass:-1}" \
         cfip_dp_capture
     [[ "$CFIP_DP_MODE" == "$want_mode" ]] ||
@@ -103,10 +141,12 @@ expect openclash both @default identity openclash true openclash_exempt_identity
 [[ "$CFIP_DP_UID" == 0 && "$CFIP_DP_GID" == 65534 ]] ||
     fail "openclash identity ${CFIP_DP_UID}:${CFIP_DP_GID} != 0:65534"
 
-# socket-user exemption still resolves, but the uid is borrowed too.
+# The conventional nobody UID is paired with nogroup and no capabilities.
 expect passwall_uid ipv4 @default identity exempt true identity_exempt
-[[ "$CFIP_DP_UID" == 65534 && "$CFIP_DP_GID" == 0 ]] ||
-    fail "passwall uid identity ${CFIP_DP_UID}:${CFIP_DP_GID} != 65534:0"
+[[ "$CFIP_DP_UID" == 65534 && "$CFIP_DP_GID" == 65534 ]] ||
+    fail "nobody uid identity ${CFIP_DP_UID}:${CFIP_DP_GID} != 65534:65534"
+jq -e '.identity.kind=="unprivileged-identity" and .identity.role=="unprivileged-nobody"' \
+    <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "unprivileged identity evidence missing"
 
 # Mark-only exemptions are detected, never claimed as usable.
 expect mark_only ipv4 @default unsupported blocked false socket_mark_not_enforceable
@@ -299,6 +339,96 @@ expect_chain_uncertain negated_dport_redirect ipv4 "1.1.1.1"
 expect_chain_uncertain dual_ipv6_blocked both "1.1.1.1 2606:4700::1111"
 jq -e '.ip4.state != "direct" and .ip6.state == "blocked"' <<<"$CFIP_DP_FAMILIES_JSON" >/dev/null ||
     fail "dual-stack final family evidence was not retained: $CFIP_DP_FAMILIES_JSON"
+
+# Dedicated PassWall2 GID 9912 is accepted only with matching installed
+# generator evidence. The number itself is never a universal trust value.
+make_gid_fixture() {
+    local gid="$1" out="$2"
+    jq -c --argjson gid "$gid" '
+        .nftables |= map(if .rule then .rule.expr |= map(
+            if (.match.left.meta.key? == "skuid") then .match.left.meta.key="skgid" | .match.right=$gid else . end)
+            else . end)' "$fixtures/passwall_uid.json" >"$out"
+}
+make_gid_fixture 9912 "$tmp/gid9912.json"
+make_gid_fixture 9911 "$tmp/gid9911.json"
+make_gid_fixture 12345 "$tmp/gid12345.json"
+make_gid_fixture 0 "$tmp/gid0.json"
+make_gid_fixture 27 "$tmp/gid27.json"
+expect "$tmp/gid9912" ipv4 @default identity exempt true identity_exempt
+[[ "$CFIP_DP_UID:$CFIP_DP_GID" == 0:9912 ]] || fail "9912 was not used: $CFIP_DP_UID:$CFIP_DP_GID"
+jq -e '.identity.kind=="root-group-exemption" and .identity.role=="passwall2"' \
+    <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "9912 identity evidence: $(cfip_dp_json_from_globals)"
+# Eligibility is derived from the actual upstream assignment.
+printf 'DIRECT_GID=9913\n' >"$identity_root/usr/share/passwall2/utils.sh"
+expect "$tmp/gid9912" ipv4 @default unsupported blocked false local_output_interception_unresolved
+printf 'DIRECT_GID=9912\n' >"$identity_root/usr/share/passwall2/utils.sh"
+# PassWall's distinct current dedicated GID is also evidence-driven.
+expect "$tmp/gid9911" ipv4 @default identity exempt true identity_exempt
+[[ "$CFIP_DP_GID" == 9911 ]] || fail "9911 was not used"
+jq -e '.identity.role=="passwall"' <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "9911 role mismatch"
+# Unknown low/high ids and a privileged named group are rejected.
+printf 'root:x:0:\nsudo:x:27:\nnogroup:x:65534:\n' >"$identity_root/etc/group"
+expect "$tmp/gid12345" ipv4 @default unsupported blocked false local_output_interception_unresolved
+expect "$tmp/gid27" ipv4 @default unsupported blocked false local_output_interception_unresolved
+printf 'root:x:0:\nnogroup:x:65534:\n' >"$identity_root/etc/group"
+# ID 0 already matches the initial root socket, so Native is the truthful
+# result; it must never be serialized as a borrowed identity.
+expect "$tmp/gid0" ipv4 @default native standard true direct_egress
+[[ -z "$CFIP_DP_GID" ]] || fail "GID 0 was claimed as a dedicated identity"
+jq -e '.identity==null' <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "native GID0 result exported identity"
+jq -c '.nftables |= map(if .rule then .rule.expr |= map(
+    if (.match.left.meta.key? == "skuid") then .match.right=0 else . end) else . end)' \
+    "$fixtures/passwall_uid.json" >"$tmp/uid0.json"
+expect "$tmp/uid0" ipv4 @default native standard true direct_egress
+[[ -z "$CFIP_DP_UID$CFIP_DP_GID" ]] || fail "UID 0 was claimed as a dedicated identity"
+
+# A candidate whose exact route fails must not prevent trying the next safe
+# identity. Ordering is lexical: 65534 before 9912. Make 65534 route to a
+# tunnel and prove 9912 is then selected.
+make_two_identity_fixture() {
+    jq -c '.nftables |= (map(if .rule and (.rule.expr[0].match.left.meta.key? == "skuid") then
+        . as $uidrule |
+        [$uidrule,
+         ($uidrule | .rule.expr[0].match.left.meta.key="skgid" | .rule.expr[0].match.right=9912)]
+      else . end) | flatten)' "$fixtures/passwall_uid.json" >"$tmp/two-identity.json"
+}
+make_two_identity_fixture
+fixture_route_by_uid=$'uid 65534\n1.1.1.1 via 192.168.1.1 dev tun0 src 192.168.1.2\nuid 0\n1.1.1.1 via 192.168.1.1 dev eth0 src 192.168.1.2' \
+    expect "$tmp/two-identity" ipv4 @default identity exempt true identity_exempt
+[[ "$CFIP_DP_GID" == 9912 ]] || fail "route-failed 65534 candidate did not continue to 9912"
+unset fixture_route_by_uid
+# If every safe candidate has a bad route, fail closed rather than publishing
+# a firewall-only match. With a Mark exemption present, fallback Mark is still
+# allowed only after its own walk and route checks.
+fixture_route_by_target=$'1.1.1.1 via 192.168.1.1 dev tun0 src 192.168.1.2' \
+    expect "$tmp/gid9912" ipv4 @default unsupported blocked false family_unusable
+unset fixture_route_by_target
+
+# Static Mark analysis needs no executor and never changes top-level proven.
+CFIP_PROBE_EXEC=/bin/false expect mark_only ipv4 @default unsupported blocked false socket_mark_not_enforceable
+jq -e '.markAnalysis.applicability=="unknown" and
+        .markAnalysis.reasonCode=="scope_incomplete" and
+        .markAnalysis.scopeComplete==false and .proven==false' \
+    <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "known incomplete scope was not unknown"
+CFIP_MEASUREMENT_SCOPE_COMPLETE=1 CFIP_PROBE_EXEC=/bin/false \
+    expect mark_only ipv4 @default unsupported blocked false socket_mark_not_enforceable
+[[ "$CFIP_DP_PROVEN" == false ]] || fail "static Mark analysis set proven=true"
+jq -e '.markAnalysis.applicability=="candidate_verified" and
+        .markAnalysis.value==354 and .markAnalysis.mask==4294967295 and
+        .markAnalysis.checkedCount==1 and .markAnalysis.totalCount==1 and
+        .markAnalysis.familyCounts.ip4==1 and .markAnalysis.scopeComplete==true' \
+    <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "static Mark candidate evidence incomplete: $(cfip_dp_json_from_globals)"
+# Unknown route evidence cannot become candidate_verified.
+CFIP_MEASUREMENT_SCOPE_COMPLETE=1 CFIP_TEST_ROUTE_RULES='32765: from all fwmark 0x162 lookup 100' \
+    CFIP_TEST_ROUTE_GET='42.0.0.0 via 192.168.1.1 dev eth0 src 192.168.1.2' \
+    expect mark_only ipv4 @default unsupported blocked false socket_mark_not_enforceable
+jq -e '.markAnalysis.applicability=="unknown" and .markAnalysis.scopeComplete==true' \
+    <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "bad marked route became verified"
+unset CFIP_TEST_ROUTE_RULES CFIP_TEST_ROUTE_GET CFIP_MEASUREMENT_SCOPE_COMPLETE
+# No exact scope means pending_scope even when a literal mark exists.
+CFIP_PROBE_EXEC=/bin/false expect mark_only ipv4 @none unsupported blocked false socket_mark_not_enforceable
+jq -e '.markAnalysis.applicability=="pending_scope" and .markAnalysis.scopeComplete==false' \
+    <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "unscoped Mark analysis was not pending"
 
 # Enforcement must fail closed: no drop capability means no identity claim.
 CFIP_DP_NFT_JSON_FIXTURE="$fixtures/openclash.json" CFIP_PROBE_EXEC=/bin/false \

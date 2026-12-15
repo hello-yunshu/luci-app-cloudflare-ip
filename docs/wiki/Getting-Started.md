@@ -39,6 +39,8 @@
 
 CFST 是插件调用的测速工具。按页面概览/诊断入口安装或选择与设备匹配的版本；下载失败时先检查设备时间、DNS、CA 和网络。Rill 运行环境不是必需依赖。
 
+Native 或安全 UID/GID Identity 可用时，不需要额外安装 Mark 组件。`cloudflare-ip-mark-exec` 仅在当前 Mark 路径已验证且确实缺包时按需安装；它不是主包硬依赖，普通状态页不会自动下载或查询软件包。安装前核对 OpenWrt release、架构、格式和签名/ABI，不要使用 `--force-depends`、`--allow-untrusted` 或任意 URL 包。详见 [Mark 组件安装、升级与卸载](Proxy-Integration#106-mark-组件安装升级与卸载)。
+
 ## 2. 填写验证域名
 
 打开 **设置** 页，找到 **验证域名**。从一个你实际使用、可通过 HTTPS 访问的 Cloudflare 站点开始。打开这个站点，例如浏览器地址栏显示 `https://www.cloudflare.com/learning/` 时，域名部分是 `www.cloudflare.com`。请按你实际访问的站点填写，每条只写一个域名。

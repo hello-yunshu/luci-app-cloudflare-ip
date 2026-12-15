@@ -8,7 +8,7 @@ CFI **不是代理软件、DNS 服务器或网络加速保证**。当前 3.1.0 �
 
 [发布版本](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) · [完整 Wiki](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki) · [配置参考](docs/REFERENCE.md)
 
-> **版本状态**：3.0.0 系列采用 **Hosts Only** 架构，不再写入第三方代理节点。本文对应当前 `3.0.0-r2` 源码；`v3.0.0-2` 是否正式发布以 [Release 页面](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) 和资格清单为准，未发布前不要把源码版本号当作可下载的正式包。`v2.7.2-4` 及更早版本的代理节点教程只适用于对应历史版本。
+> **版本状态**：3.0.0 系列采用 **Hosts Only** 架构，不再写入第三方代理节点。本文对应当前 **3.1.0 RC 开发源码**，继续沿用该边界；3.1.0 的最终 SHA、CI、已发布资产和资格清单以对应 Release / `qualification.json` 为准，未发布前不要把源码版本号当作可下载的正式包。`v3.0.0-2` 及更早版本的发布状态以 [Release 页面](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) 为准；`v2.7.2-4` 及更早版本的代理节点教程只适用于对应历史版本。
 
 ## 核心功能
 
@@ -17,7 +17,9 @@ CFI **不是代理软件、DNS 服务器或网络加速保证**。当前 3.1.0 �
 - CFI 自有 Hosts 区块、外部同名冲突保护、文件所有权/回滚和 DNS 抽样状态。
 - 手动或定时运行、Reuse 当前可信 IP、运行日志、历史与结果快照。
 - 可选 Rill 辅助排序、Adaptive Measurement 探测调度和 LAN 结果发布；不安装 Rill Runtime 也能完整使用 Native 优选。
-- 测量直连层：优先复用防火墙中已有且可证明的进程身份或 Mark 豁免，不需要停止或改写 OpenClash、PassWall、HomeProxy 等代理；未知规则、取反目的地址、部分候选豁免都按保守语义处理，无法证明可信直连路径时停止发布并保留上一份结果。Mark 执行需另装与架构匹配的可选 `cloudflare-ip-mark-exec` 包；未安装或路由证据不足时保持 unsupported。真实代理仅验证报告中列出的版本与代表模式，具体见 [Proxy Integration](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Proxy-Integration)。设置页显示当前条件，最近一次实际测量作为单独标注的历史证据保留。
+- 测量直连层按 **Native 原生直连 → 已验证的安全 UID/GID Identity → 按需 Mark → unsupported / 待确认** 选择，实际依据是当前候选 scope、防火墙和路由，而不是代理品牌或固定 UID/GID。无需 Mark 时使用标准 CFST/curl；未知规则、待确认范围、部分候选豁免或无法证明的路径不会被当成直连，也不会诱导安装组件。无法建立可信路径时不发布新结果，并保留上一份可信结果。
+- Mark 组件 `cloudflare-ip-mark-exec` 是独立可选包，**不是主包硬依赖，不会默认下载或安装**。普通状态轮询不查询软件包；只有点击“获取安装信息”等明确操作，才访问固定的 Yun 签名源。仅在静态 Mark 路径已验证、只缺匹配组件等条件成立时提供安装入口；无匹配包、来源/签名/ABI/架构不符或规则仍未知时只给可信说明。安装不重启代理或路由器、不自动开始完整测速、不提交 UCI 草稿；组件可独立升级/卸载，主包升级不会自动卸载它，卸载后的状态以当前 Native/Identity/Mark 证据为准。
+- 身份线索也有边界：OpenClash GID 65534、PassWall 9911、PassWall2 9912 来自相应安装脚本/账户证据和实际规则核对，**不是通用高 UID/GID 白名单，也不保证所有版本、核心或模式**。`root + 非特权 GID` 仍保留 root 能力，不是降权沙箱。已证实的 RC 受控完整产品流程、历史 Mark 结果及未验证范围见 [Proxy Integration](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Proxy-Integration)；不要外推为所有代理、CPU 或公网环境均已支持。设置页显示当前条件，最近一次实际测量单独标为历史证据。
 
 ## 安装
 
@@ -35,6 +37,20 @@ sha256sum -c sha256sums.txt
 不要同时安装 IPK 和 APK。以发布页和 `qualification.json` 中列出的实际文件名为准，发布流程通过 [软件包标识脚本](scripts/package_identity.py) 生成文件名。
 
 `uhttpd` 不是硬依赖。只有启用局域网结果发布时，发布器才需要 `uhttpd` 提供 HTTP 服务。优选和 Hosts 更新可以独立运行。Rill 集成已包含在主包中，但 `rill-runtime` 需按 [运行时兼容性](docs/RUNTIME_COMPATIBILITY.md) 单独安装；当前兼容矩阵的 Stable 最低版本以 `rill-runtime-compat.json` 为准（本分支为 **1.5.6**）。
+
+Mark 组件的发布矩阵固定为 **OpenWrt 24.10.8 / x86_64 与 aarch64_cortex-a53 IPK、25.12.6 / x86_64 与 aarch64_cortex-a53 APK**，查询也只使用设备自身精确 release/架构对应的目录，不跨补丁版本或 CPU 名称拼包。四个最终本地构建均已核验包名、版本、架构、provides、依赖、CFST 版本及两份 ABI compat JSON；x86_64 APK 已在隔离 25.12.6 VM 真实安装，CFST/curl 的 `SO_MARK` 预检及公网 HTTPS/TCP 执行通过，x86_64 IPK 已在隔离 24.10.8 HomeProxy VM 安装并回读。aarch64 两格式与 aarch64 IPK 的目标机运行仍未验证，交叉编译不等于实际执行。上述本地包不绑定最终 CI run，也不是正式 Release 或已准入 Yun feed 的资产；最终可下载资产、SHA 和 CI 绑定必须以同一最终源码的发布资格清单为准。
+
+仅当 OpenWrt release、架构、包格式和 ABI 均匹配，且 [Yun 签名源](https://github.com/hello-yunshu/yun-openwrt-packages/blob/main/docs/INSTALL.md) 已配置、系统信任有效时，才使用原生包管理器安装固定包名（按系统二选一）。**截至本 RC 证据整理时，线上 Yun feed 尚未发布 `cloudflare-ip-mark-exec`；因此正式 feed 更新前，页面应显示“当前系统暂无匹配组件”和手动说明，而不是可立即安装。** 测试 VM 中使用临时测试密钥/测试源的安装演练不属于生产签名链，也不代表线上一键安装已验收。
+
+```sh
+# 24.10 / IPK
+opkg update && opkg install cloudflare-ip-mark-exec
+
+# 25.12 / APK
+apk update && apk add cloudflare-ip-mark-exec
+```
+
+不要加 `--force-depends`、`--allow-untrusted` 或其他强制忽略架构/签名的参数，也不要改成任意 URL、文件路径或第三方包。源未配置、信任无效或没有匹配包时，请保留手动诊断，不要强行安装。组件独立升级/卸载：IPK 使用 `opkg upgrade` / `opkg remove`，APK 使用 `apk upgrade` / `apk del`，命令中仍只指定固定包名。主包升级不自动卸载组件，卸载后重新检查当前路径，可能回到 Native/Identity，也可能仍需要组件或显示 unsupported。详见 [代理配合](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki/Proxy-Integration#106-mark-组件安装升级与卸载)。
 
 升级前备份 `/etc/config/cf_ip`、`/etc/cf_ip` 与 `/etc/hosts`，不要用会清除配置的强制重装参数。`3.0.0-r1 → 3.0.0-r2` 保留现有 3.x 配置与结果；从 2.x 升级仍会执行一次性架构迁移并可能暂停自动优选，需按概览提示确认。从旧 APK 第一次升级到带新提交 hook 的版本前，先按 [回滚与恢复](docs/ROLLBACK_AND_RECOVERY.md) 停止旧运行并检查未决 `txn-*`。首次旧 APK 不会获得新 hook 的追溯保护。
 

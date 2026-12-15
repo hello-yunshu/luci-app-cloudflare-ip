@@ -7,6 +7,8 @@ if (!String.prototype.format) Object.defineProperty(String.prototype, 'format', 
   let i = 0; const args = arguments; return this.replace(/%s/g, () => String(args[i++]));
 }, configurable: true });
 const source = fs.readFileSync(path.join(__dirname, '../package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js'), 'utf8');
+const activeHarnesses = new Set();
+function destroyAllHarnesses() { for (const destroy of Array.from(activeHarnesses)) destroy(); activeHarnesses.clear(); }
 
 class Node {
   constructor(tag, attrs, children) {
@@ -23,6 +25,8 @@ class Node {
   }
   replaceChildren(...children) { this.children = []; this.textContent = ''; children.forEach(c => this.appendChild(c)); }
   addEventListener(type, fn) { this.listeners[type] = fn; }
+  setAttribute(name, value) { this.attrs[name] = String(value); }
+  removeAttribute(name) { delete this.attrs[name]; }
   querySelector() { return null; }
   querySelectorAll() { return []; }
 }
@@ -41,11 +45,13 @@ function find(node, predicate) {
   return null;
 }
 
-async function harness({ status, changes = {}, control = {} }) {
+async function harness({ status, changes = {}, control = {}, rpcHandlers = {} }) {
   const statusCalls = [];
+  const rpcCalls = [];
+  const modals = [];
   let statusGate = null;
-  const uciCalls = [];
   let changesValue = changes;
+  const uciCalls = [];
   const bypass = { type: 'checkbox', checked: control.bypass !== undefined ? control.bypass : true, disabled: false };
   const ipType = { type: 'select', value: control.ipType || 'ipv4', disabled: false };
   const field = { appendChild: child => { field.child = child; return child; } };
@@ -80,14 +86,44 @@ async function harness({ status, changes = {}, control = {} }) {
     },
     TypedSection: 'service', Flag: 'flag', ListValue: 'list', Value: 'value', DynamicList: 'dynamic', DummyValue: 'dummy'
   };
+  const rpcMethods = [];
+  const rpc = {
+    declare: options => {
+      rpcMethods.push(options.method);
+      return (...args) => {
+        rpcCalls.push({ method: options.method, args });
+        if (rpcHandlers[options.method])
+          return Promise.resolve(rpcHandlers[options.method](args, { uci, changesValue }));
+        const error = new Error('unexpected RPC ' + options.method + ' ' + JSON.stringify(args));
+        error.code = 'RPC_FIXTURE_NOT_CONFIGURED';
+        return Promise.reject(error);
+      };
+    }
+  };
+  const ui = {
+    showModal: (title, children) => { const modal = { title, children, hidden: false }; modals.push(modal); return modal; },
+    hideModal: () => { if (modals.length) modals[modals.length - 1].hidden = true; },
+    addNotification: () => {}
+  };
+  utils.noticeError = () => {};
   const view = new Function('view', 'form', 'uci', 'rpc', 'ui', 'utils', 'document', 'window', 'E', '_', source)(
-    { extend: value => value }, form, uci, {}, {}, utils, document, {}, (tag, attrs, children) => new Node(tag, attrs, children), value => value);
+    { extend: value => value }, form, uci, rpc, ui, utils, document, {}, (tag, attrs, children) => new Node(tag, attrs, children), value => value);
   const data = [null, { status }, changes];
-  await view.render(data);
+  const instance = await view.render(data);
   const pathNode = field.child;
   function recheckButton() { return find(pathNode, node => node.tag === 'button' && /Check again/.test(text(node))); }
+  function button(re, root = pathNode) { return find(root, node => node.tag === 'button' && re.test(text(node)) && !node.disabled); }
+  async function click(node) { assert.ok(node, 'button exists and is enabled'); await node.listeners.click({ currentTarget: node }); await new Promise(resolve => setImmediate(resolve)); }
+  function destroy() {
+    if (view && view.__cfiPathStatus && view.__cfiPathStatus.destroy)
+      view.__cfiPathStatus.destroy();
+    activeHarnesses.delete(destroy);
+  }
+  activeHarnesses.add(destroy);
   return {
-    pathNode, bypass, ipType, rendered, statusCalls, uciCalls,
+    pathNode, bypass, ipType, rendered, statusCalls, uciCalls, rpcCalls, rpcMethods, modals, button, click,
+    destroy,
+    findNode: re => find(pathNode, n => re.test(text(n))),
     setChanges: value => { changesValue = value; },
     deferStatus: () => { statusGate = {}; return statusGate; },
     resolveStatus: value => { const gate = statusGate; statusGate = null; gate.resolve(value); },
@@ -145,5 +181,55 @@ async function harness({ status, changes = {}, control = {} }) {
   assert.equal(h.uciCalls.some(call => call === 'set' || call === 'save'), false, 'recheck never saves the draft');
   assert.equal(h.statusCalls.length, 1, 'render fixture supplies initial data; recheck makes exactly one read-only status call');
 
-  console.log('PASS phase3 settings current/history, structured UCI changes, scope honesty and stale response protection');
-})().catch(error => { console.error(error); process.exit(1); });
+  const eligibleCapability = {
+    applicability: 'candidate_verified', component: 'absent', packageAvailability: 'available',
+    installEligible: true, platformSupported: true, packageFormat: 'ipk', architecture: 'x86_64',
+    compatibleVersion: '3.1.0-r1', package: { name: 'cloudflare-ip-mark-exec', version: '3.1.0-r1', sizeBytes: 3145728, source: 'yun-signed-feed' },
+    checkedScope: { checkedCount: 2, totalCount: 2, scopeComplete: true }
+  };
+  const markPath = { mode: 'unsupported', proven: false, reason: 'socket_mark_not_enforceable', ipType: 'ipv4', bypassEnabled: true };
+  h = await harness({ status: { measurementPathCurrent: markPath, markCapability: eligibleCapability } });
+  assert.match(h.text(), /Direct-path compatibility component needed/);
+  assert.ok(h.button(/Install compatible component/), 'eligible missing component offers install');
+  assert.equal(h.rpcCalls.some(call => call.method === 'mark-info'), false, 'page load must not query package source');
+
+  h = await harness({ status: { measurementPathCurrent: { ...markPath, reason: 'candidate_scope_pending' },
+    markCapability: { ...eligibleCapability, applicability: 'pending_scope', installEligible: false, packageAvailability: 'unknown' } } });
+  assert.doesNotMatch(h.text(), /Install compatible component|Get installation information/);
+  assert.match(h.text(), /Waiting for candidate scope confirmation/);
+
+  h = await harness({ changes: { cf_ip: [['set', 'main', 'cron_interval', '1h']] },
+    status: { measurementPathCurrent: markPath, markCapability: eligibleCapability } });
+  const blockedInstall = h.button(/Install compatible component/);
+  assert.equal(blockedInstall, null, 'any unapplied UCI change disables installation');
+  assert.match(h.text(), /Settings not applied/);
+
+  let installArgs = null;
+  h = await harness({
+    status: { measurementPathCurrent: markPath, markCapability: eligibleCapability },
+    rpcHandlers: {
+      'mark-info': () => ({ success: true, ...eligibleCapability, confirmationToken: 'a'.repeat(48) }),
+      'mark-install': args => { installArgs = args; return { success: true, accepted: true, taskId: 'task-1', phase: 'queued' }; },
+      'mark-task-status': () => ({ success: true, task: { taskId: 'task-1', phase: 'downloading', state: 'running' }, markCapability: null })
+    }
+  });
+  await h.click(h.button(/Install compatible component/));
+  assert.equal(h.modals.length, 1, 'trusted info opens native confirmation modal');
+  assert.match(text(h.modals[0]), /cloudflare-ip-mark-exec/);
+  assert.match(text(h.modals[0]), /3\.1\.0-r1/);
+  assert.match(text(h.modals[0]), /x86_64/);
+  const confirm = find(h.modals[0], n => n.tag === 'button' && /Confirm installation/.test(text(n)));
+  await h.click(confirm);
+  assert.deepEqual(installArgs, [true, 'a'.repeat(48)], 'LuCI declare params map to confirmed/token in fixed order');
+  assert.equal(h.uciCalls.some(call => call === 'set' || call === 'save'), false, 'install never submits UCI drafts');
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.ok(h.rpcCalls.some(call => call.method === 'mark-task-status'), 'accepted task starts real status polling');
+  h.destroy();
+
+  h = await harness({ status: { measurementPathCurrent: markPath,
+    markCapability: { ...eligibleCapability, packageAvailability: 'unavailable', installEligible: false } } });
+  assert.doesNotMatch(h.text(), /Install compatible component/);
+
+  console.log('PASS phase3 settings current/history, scope honesty, stale responses and Mark install gating');
+  destroyAllHarnesses();
+})().catch(error => { console.error(error); destroyAllHarnesses(); process.exit(1); });

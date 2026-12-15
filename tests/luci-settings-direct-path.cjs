@@ -100,6 +100,23 @@ assert.match(css, /cfi-hosts-summary-grid/);
 assert.match(css, /cfi-hosts-toggle-track/);
 assert.match(css, /cfi-hosts-toggle-thumb/);
 assert.match(css, /prefers-reduced-motion/);
+const hostsCss = bodyOf(css, '#view .cbi-hosts-page {', '/* ===== Measurement path status (Settings) ===== */');
+assert.match(hostsCss, /--cfi-hosts-panel:\s*var\(--surface,\s*var\(--s1,\s*var\(--background-color-high/);
+assert.match(hostsCss, /--cfi-hosts-line:\s*var\(--hairline,\s*var\(--line,\s*var\(--border-color-low/);
+assert.match(hostsCss, /--cfi-hosts-accent:\s*var\(--brand,\s*var\(--accent-text,\s*var\(--primary-color-medium/);
+assert.match(hostsCss, /--cfi-hosts-on-accent:\s*var\(--on-brand,\s*var\(--on-primary-color,\s*var\(--s1/);
+const zhPo = fs.readFileSync(path.join(pkg, 'po/zh_Hans/cloudflare-ip.po'), 'utf8');
+for (const [msgid, msgstr] of [['Not confirmed', '尚未确认'], ['Not reported', '尚未报告'], ['Inactive', '未激活']])
+  assert.ok(zhPo.includes(`msgid "${msgid}"\nmsgstr "${msgstr}"`), `zh_CN translation for ${msgid} must be explicit`);
+assert.match(hostsCss, /\.cfi-hosts-control-card\s*\{[^}]*background-color:\s*var\(--cfi-hosts-panel\)/s,
+  'the card must use the native theme panel surface instead of a heavy currentColor wash');
+assert.doesNotMatch(hostsCss, /\.cfi-hosts-control-card\s*\{[^}]*background:\s*color-mix\(in srgb,\s*currentColor 4%/s);
+assert.match(hostsCss, /\.cfi-hosts-control-card \.cfi-hosts-control-heading h3\s*\{[^}]*border-bottom:\s*0/s,
+  'Aurora title and CFI divider must not duplicate the heading separator');
+assert.match(hostsCss, /\.cfi-hosts-toggle-input:focus-visible \+ \.cfi-hosts-toggle-track\s*\{[^}]*outline:/s);
+assert.match(hostsCss, /\.cfi-hosts-toggle-input\[aria-busy="true"\]/);
+assert.match(hostsCss, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.cfi-hosts-toggle-thumb\s*\{[^}]*animation:\s*none/s);
+assert.doesNotMatch(hostsCss, /--brand\s*:/, 'CFI must not override global theme accent variables');
 assert.doesNotMatch(css, /^\s*\.cfi-hosts-control-card/m, 'unscoped card styles would leak into other LuCI pages');
 assert.doesNotMatch(css, /^\s*\.cfi-direct-path-status/m, 'unscoped path styles would leak into other LuCI pages');
 

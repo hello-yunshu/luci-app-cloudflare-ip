@@ -41,6 +41,8 @@ def main():
             expected.get('attempt', a.run_attempt))
 
     originals = validate(manifest, a.packages)
+    main_names = {Path(item['path']).name for item in manifest['assetFiles']}
+    main_originals = [p for p in originals if p.name in main_names]
     cases = []
 
     def reject(label, change=None, mutate=None, **expected):
@@ -48,7 +50,13 @@ def main():
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
             for file in originals:
-                shutil.copyfile(file, directory / file.name)
+                if file.name in main_names:
+                    shutil.copyfile(file, directory / file.name)
+            # Keep the valid Mark matrix present for main-asset negative cases;
+            # Mark-specific mutations are added by focused contract tests.
+            for item in manifest['markAssets']:
+                source = a.packages / item['releaseName']
+                shutil.copyfile(source, directory / item['releaseName'])
             changed = copy.deepcopy(manifest)
             if change:
                 change(changed)
@@ -74,7 +82,7 @@ def main():
     reject('runtime pin', lambda m: m['rill']['package'].update(commit='0' * 40))
 
     def tamper(directory):
-        file = directory / originals[0].name
+        file = directory / main_originals[0].name
         raw = bytearray(file.read_bytes())
         raw[len(raw) // 2] ^= 1
         file.write_bytes(raw)
@@ -82,7 +90,7 @@ def main():
     reject('extra package', mutate=lambda d: (d / 'unexpected.ipk').write_bytes(b'extra'))
 
     def symlink(directory):
-        file = directory / originals[0].name
+        file = directory / main_originals[0].name
         file.unlink()
         file.symlink_to(originals[0].resolve())
     reject('symlink asset', mutate=symlink)

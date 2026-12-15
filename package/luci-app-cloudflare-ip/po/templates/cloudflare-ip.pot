@@ -3993,3 +3993,387 @@ msgstr ""
 
 msgid "The pinned CFST and HTTPS measurement executables apply the verified socket mark and match the output exemption."
 msgstr ""
+
+msgid "Inactive"
+msgstr ""
+
+msgid "Not reported"
+msgstr ""
+
+msgid "Not confirmed"
+msgstr ""
+
+msgid "A compatible component version is required"
+msgstr ""
+
+msgid "A component installation task is already running. Its real status has been restored below."
+msgstr ""
+
+msgid "A packet-mark exemption may exist, but CFI has not verified that the available measurement executables can enforce it. Missing components are only one possible cause."
+msgstr ""
+
+msgid "A packet-mark exemption was found, but the installed component did not pass its execution preflight. Reinstalling is not recommended until the actual failure is resolved."
+msgstr ""
+
+msgid "A verified packet-mark exemption needs the optional direct-path compatibility component. CFI does not claim a direct path yet."
+msgstr ""
+
+msgid "After using the native package manager, return here and choose Recheck direct conditions. Installing the package alone does not prove the direct path."
+msgstr ""
+
+msgid "Architecture / package format"
+msgstr ""
+
+msgid "Cancel before package transaction"
+msgstr ""
+
+msgid "Canceling…"
+msgstr ""
+
+msgid "Cancellation is only available while the task is queued or waiting for a lock. Package transactions already running cannot be killed from this page."
+msgstr ""
+
+msgid "Candidate Mark path statically verified"
+msgstr ""
+
+msgid "Checked scope: %s address(es); the complete candidate range is not confirmed."
+msgstr ""
+
+msgid "Checking settings…"
+msgstr ""
+
+msgid "Checking the trusted matching package for this router. No installation has started."
+msgstr ""
+
+msgid "Checking…"
+msgstr ""
+
+msgid "Compatibility component"
+msgstr ""
+
+msgid "Component"
+msgstr ""
+
+msgid "Component installation canceled"
+msgstr ""
+
+msgid "Component installation did not complete"
+msgstr ""
+
+msgid "Component installed and direct path proven"
+msgstr ""
+
+msgid "Component installed, confirming current direct path"
+msgstr ""
+
+msgid "Component installed, direct conditions not yet passed"
+msgstr ""
+
+msgid "Component installed, execution preflight failed"
+msgstr ""
+
+msgid "Component installed, rechecking direct conditions"
+msgstr ""
+
+msgid "Confirm installation"
+msgstr ""
+
+msgid "Direct path passed for the checked scope. No speed test was started."
+msgstr ""
+
+msgid "Direct-path compatibility component needed"
+msgstr ""
+
+msgid "Download size"
+msgstr ""
+
+msgid "Downloading compatible component"
+msgstr ""
+
+msgid "Get installation information"
+msgstr ""
+
+msgid "Getting installation information"
+msgstr ""
+
+msgid "Getting installation information…"
+msgstr ""
+
+msgid "Hide installation instructions"
+msgstr ""
+
+msgid "Incompatible version or architecture"
+msgstr ""
+
+msgid "Install compatible component"
+msgstr ""
+
+msgid "Install direct-path compatibility component?"
+msgstr ""
+
+msgid "Install task"
+msgstr ""
+
+msgid "Installation incomplete"
+msgstr ""
+
+msgid "Installation information unavailable"
+msgstr ""
+
+msgid "Installation request result unknown"
+msgstr ""
+
+msgid "Installation was not started"
+msgstr ""
+
+msgid "Installation will not actively restart the proxy or router. After installation, CFI will recheck direct conditions and will not automatically start a full speed test."
+msgstr ""
+
+msgid "Installed component version"
+msgstr ""
+
+msgid "Installed, execution preflight failed"
+msgstr ""
+
+msgid "Installing compatible component"
+msgstr ""
+
+msgid "Mark applicability"
+msgstr ""
+
+msgid "Matching component version"
+msgstr ""
+
+msgid "Native direct connection"
+msgstr ""
+
+msgid "No automatic installation is being claimed. In the router's native package manager, inspect the trusted feed and install only the matching package; do not ignore signature or architecture checks."
+msgstr ""
+
+msgid "No installation task is available to cancel."
+msgstr ""
+
+msgid "No percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues."
+msgstr ""
+
+msgid "No success is shown until the current path status is read back"
+msgstr ""
+
+msgid "No unapplied UCI changes detected; editor drafts must still be saved before installation"
+msgstr ""
+
+msgid "Not applicable to this unsupported path"
+msgstr ""
+
+msgid "Not needed for the current direct path"
+msgstr ""
+
+msgid "On-demand installation · %s"
+msgstr ""
+
+msgid "Only the confirmation token is sent; no UCI draft or package path is submitted."
+msgstr ""
+
+msgid "Package download and installation use the verified backend task; do not close the page to assume completion."
+msgstr ""
+
+msgid "Package format"
+msgstr ""
+
+msgid "Package manager exit code"
+msgstr ""
+
+msgid "Read from verified package metadata"
+msgstr ""
+
+msgid "Read installation task status"
+msgstr ""
+
+msgid "Read the current path status and execution preflight before relying on this component."
+msgstr ""
+
+msgid "Reading the real task state. Do not confirm another installation until the task is known."
+msgstr ""
+
+msgid "Ready for the checked scope"
+msgstr ""
+
+msgid "Recheck direct conditions"
+msgstr ""
+
+msgid "Reported by the router"
+msgstr ""
+
+msgid "Route detected; path not proven"
+msgstr ""
+
+msgid "Settings not applied. Save and apply all UCI changes before installing; LuCI Save and Apply remain available."
+msgstr ""
+
+msgid "Submitting installation confirmation"
+msgstr ""
+
+msgid "Submitting…"
+msgstr ""
+
+msgid "System"
+msgstr ""
+
+msgid "Task phase"
+msgstr ""
+
+msgid "The actual candidate scope is not confirmed yet. Wait for candidate scope confirmation before installing."
+msgstr ""
+
+msgid "The available package does not match the router component ABI. Do not force-install it."
+msgstr ""
+
+msgid "The backend rejected the installation request. Reload the page and try again."
+msgstr ""
+
+msgid "The backend task was canceled before the package transaction completed. Check the package state before retrying."
+msgstr ""
+
+msgid "The compatibility component is present, but the pinned CFST/HTTPS executables could not both apply and verify the packet mark. This is an execution/preflight failure, not proof that the package is absent."
+msgstr ""
+
+msgid "The component download failed. No successful installation is claimed; retry when the source is reachable."
+msgstr ""
+
+msgid "The component operation could not be completed. Read the current task and package state before retrying."
+msgstr ""
+
+msgid "The component operation failed. Inspect the technical code and package state before retrying."
+msgstr ""
+
+msgid "The component request timed out. Read the task status before retrying, because a timeout does not prove that the backend operation stopped."
+msgstr ""
+
+msgid "The component runtime directory or backend environment failed its safety checks. Automatic installation is disabled."
+msgstr ""
+
+msgid "The current Mark path has not passed static candidate verification. Installation is not recommended."
+msgstr ""
+
+msgid "The current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path."
+msgstr ""
+
+msgid "The current network needs this optional component to try the verified traffic-mark exemption. The backend will recheck the path and configuration before downloading."
+msgstr ""
+
+msgid "The downloaded package hash did not match the verified metadata. The package was rejected."
+msgstr ""
+
+msgid "The downloaded package signature is invalid. The package was rejected."
+msgstr ""
+
+msgid "The installation confirmation expired or was already used. Get the current package information and confirm again."
+msgstr ""
+
+msgid "The installation confirmation is no longer valid. Fetch current package information and start again."
+msgstr ""
+
+msgid "The installed or downloaded component version does not match the verified package. Check the version before retrying."
+msgstr ""
+
+msgid "The native package manager returned an error. Inspect its exit code and package state before retrying; CFI does not claim a rollback."
+msgstr ""
+
+msgid "The package architecture does not match this router. Installation was refused."
+msgstr ""
+
+msgid "The package is installed, but the current direct path or execution preflight has not passed. This is not a green direct-connection success."
+msgstr ""
+
+msgid "The package is installed. CFI is checking the actual execution and current path; direct success is not shown yet."
+msgstr ""
+
+msgid "The package manager finished, but the expected installed version could not be confirmed. Check the package state before retrying."
+msgstr ""
+
+msgid "The package manager, measurement or writer lock is busy. Wait for it to become idle before retrying."
+msgstr ""
+
+msgid "The package source signature could not be trusted. CFI will not offer an automatic installation from it."
+msgstr ""
+
+msgid "The path or configuration changed before installation. The task stopped without treating old evidence as current."
+msgstr ""
+
+msgid "The trusted package signing key or feed configuration is invalid. Automatic installation is disabled."
+msgstr ""
+
+msgid "The verified package source is unavailable. Check connectivity and use the manual instructions if needed; no installation was started."
+msgstr ""
+
+msgid "There is no trusted matching package for this system yet. Use the manual instructions or wait for a compatible release."
+msgstr ""
+
+msgid "There is not enough free space for the package and temporary download. Free space before retrying."
+msgstr ""
+
+msgid "This OpenWrt platform, package format or architecture is not supported by the verified component."
+msgstr ""
+
+msgid "This is not a direct-path success yet"
+msgstr ""
+
+msgid "Unable to cancel installation task"
+msgstr ""
+
+msgid "Unable to get installation information"
+msgstr ""
+
+msgid "Unable to open installation confirmation"
+msgstr ""
+
+msgid "Unable to read installation task status"
+msgstr ""
+
+msgid "Unable to refresh installation task"
+msgstr ""
+
+msgid "Unapplied UCI changes are present. Save and apply all settings before installing; CFI did not submit the editor draft."
+msgstr ""
+
+msgid "Unavailable / unproven"
+msgstr ""
+
+msgid "Unknown installation task state"
+msgstr ""
+
+msgid "Unsaved or unapplied changes are present; the path facts below are not for those drafts and component installation is disabled"
+msgstr ""
+
+msgid "Unverified"
+msgstr ""
+
+msgid "Verified feed base"
+msgstr ""
+
+msgid "Verifying installation package"
+msgstr ""
+
+msgid "Version"
+msgstr ""
+
+msgid "View installation instructions"
+msgstr ""
+
+msgid "Waiting for candidate scope"
+msgstr ""
+
+msgid "Waiting for candidate scope confirmation"
+msgstr ""
+
+msgid "Waiting for candidate scope confirmation. The actual candidate addresses are checked before measurement."
+msgstr ""
+
+msgid "Waiting for the package and measurement lock"
+msgstr ""
+
+msgid "Waiting to install compatible component"
+msgstr ""
+
+msgid "Yun signed software source"
+msgstr ""

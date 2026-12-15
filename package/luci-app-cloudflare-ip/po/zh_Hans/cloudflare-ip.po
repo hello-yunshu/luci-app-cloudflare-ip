@@ -3994,3 +3994,387 @@ msgstr "套接字 Mark"
 
 msgid "The pinned CFST and HTTPS measurement executables apply the verified socket mark and match the output exemption."
 msgstr "固定版本的 CFST 与 HTTPS 测量执行程序会应用已验证的套接字 Mark，并匹配 OUTPUT 豁免。"
+
+msgid "Inactive"
+msgstr "未激活"
+
+msgid "Not reported"
+msgstr "尚未报告"
+
+msgid "Not confirmed"
+msgstr "尚未确认"
+
+msgid "A compatible component version is required"
+msgstr "需要匹配的组件版本"
+
+msgid "A component installation task is already running. Its real status has been restored below."
+msgstr "已有组件安装任务正在运行，已在下方恢复其真实状态。"
+
+msgid "A packet-mark exemption may exist, but CFI has not verified that the available measurement executables can enforce it. Missing components are only one possible cause."
+msgstr "可能存在数据包标记豁免，但 CFI 尚未验证现有测量执行器能否应用该标记。缺少组件只是可能原因之一。"
+
+msgid "A packet-mark exemption was found, but the installed component did not pass its execution preflight. Reinstalling is not recommended until the actual failure is resolved."
+msgstr "已发现数据包标记豁免，但已安装组件未通过执行预检。实际故障解决前不建议重新安装。"
+
+msgid "A verified packet-mark exemption needs the optional direct-path compatibility component. CFI does not claim a direct path yet."
+msgstr "已确认存在适用的数据包标记豁免，但需要可选的直连兼容组件；CFI 尚未证明直连路径。"
+
+msgid "After using the native package manager, return here and choose Recheck direct conditions. Installing the package alone does not prove the direct path."
+msgstr "使用原生包管理器后，请返回此处选择“重新检查直连条件”。仅安装软件包并不能证明直连成功。"
+
+msgid "Architecture / package format"
+msgstr "架构 / 包格式"
+
+msgid "Cancel before package transaction"
+msgstr "在软件包事务开始前取消"
+
+msgid "Canceling…"
+msgstr "正在取消…"
+
+msgid "Cancellation is only available while the task is queued or waiting for a lock. Package transactions already running cannot be killed from this page."
+msgstr "仅在任务排队或等待锁时可以取消。已经开始的软件包事务不能从此页面终止。"
+
+msgid "Candidate Mark path statically verified"
+msgstr "候选 Mark 路径已通过静态检查"
+
+msgid "Checked scope: %s address(es); the complete candidate range is not confirmed."
+msgstr "已检查范围：%s 个地址；完整候选范围尚未确认。"
+
+msgid "Checking settings…"
+msgstr "正在检查设置…"
+
+msgid "Checking the trusted matching package for this router. No installation has started."
+msgstr "正在检查此路由器的可信匹配软件包，尚未开始安装。"
+
+msgid "Checking…"
+msgstr "正在检查…"
+
+msgid "Compatibility component"
+msgstr "兼容组件"
+
+msgid "Component"
+msgstr "组件"
+
+msgid "Component installation canceled"
+msgstr "组件安装已取消"
+
+msgid "Component installation did not complete"
+msgstr "组件安装未完成"
+
+msgid "Component installed and direct path proven"
+msgstr "组件已安装，直连路径已验证"
+
+msgid "Component installed, confirming current direct path"
+msgstr "组件已安装，正在确认当前直连路径"
+
+msgid "Component installed, direct conditions not yet passed"
+msgstr "组件已安装，直连条件尚未通过"
+
+msgid "Component installed, execution preflight failed"
+msgstr "组件已安装，但执行预检失败"
+
+msgid "Component installed, rechecking direct conditions"
+msgstr "组件已安装，正在重新检查直连条件"
+
+msgid "Confirm installation"
+msgstr "确认安装"
+
+msgid "Direct path passed for the checked scope. No speed test was started."
+msgstr "已检查范围内直连条件通过，未启动测速。"
+
+msgid "Direct-path compatibility component needed"
+msgstr "需要直连兼容组件"
+
+msgid "Download size"
+msgstr "下载大小"
+
+msgid "Downloading compatible component"
+msgstr "正在下载兼容组件"
+
+msgid "Get installation information"
+msgstr "获取安装信息"
+
+msgid "Getting installation information"
+msgstr "正在获取安装信息"
+
+msgid "Getting installation information…"
+msgstr "正在获取安装信息…"
+
+msgid "Hide installation instructions"
+msgstr "收起安装说明"
+
+msgid "Incompatible version or architecture"
+msgstr "版本或架构不兼容"
+
+msgid "Install compatible component"
+msgstr "安装兼容组件"
+
+msgid "Install direct-path compatibility component?"
+msgstr "安装直连兼容组件？"
+
+msgid "Install task"
+msgstr "安装任务"
+
+msgid "Installation incomplete"
+msgstr "安装未完成"
+
+msgid "Installation information unavailable"
+msgstr "安装信息不可用"
+
+msgid "Installation request result unknown"
+msgstr "安装请求结果未知"
+
+msgid "Installation was not started"
+msgstr "安装尚未开始"
+
+msgid "Installation will not actively restart the proxy or router. After installation, CFI will recheck direct conditions and will not automatically start a full speed test."
+msgstr "安装不会主动重启代理或路由器。安装后 CFI 将重新检查直连条件，不会自动开始完整测速。"
+
+msgid "Installed component version"
+msgstr "已安装组件版本"
+
+msgid "Installed, execution preflight failed"
+msgstr "已安装，执行预检失败"
+
+msgid "Installing compatible component"
+msgstr "正在安装兼容组件"
+
+msgid "Mark applicability"
+msgstr "Mark 适用性"
+
+msgid "Matching component version"
+msgstr "匹配的组件版本"
+
+msgid "Native direct connection"
+msgstr "原生直连"
+
+msgid "No automatic installation is being claimed. In the router's native package manager, inspect the trusted feed and install only the matching package; do not ignore signature or architecture checks."
+msgstr "当前不能自动安装。请在路由器原生包管理器中检查可信软件源，只安装匹配的软件包；不要忽略签名或架构检查。"
+
+msgid "No installation task is available to cancel."
+msgstr "没有可取消的安装任务。"
+
+msgid "No percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues."
+msgstr "除非后端报告真实字节进度，否则不显示百分比。你可以离开此页面，后端任务会继续。"
+
+msgid "No success is shown until the current path status is read back"
+msgstr "回读当前路径状态前不显示成功"
+
+msgid "No unapplied UCI changes detected; editor drafts must still be saved before installation"
+msgstr "未检测到未应用的 UCI 更改；安装前仍需保存编辑器草稿"
+
+msgid "Not applicable to this unsupported path"
+msgstr "不适用于当前不受支持的路径"
+
+msgid "Not needed for the current direct path"
+msgstr "当前直连路径不需要"
+
+msgid "On-demand installation · %s"
+msgstr "按需安装 · %s"
+
+msgid "Only the confirmation token is sent; no UCI draft or package path is submitted."
+msgstr "仅发送确认令牌，不提交 UCI 草稿或软件包路径。"
+
+msgid "Package download and installation use the verified backend task; do not close the page to assume completion."
+msgstr "软件包下载和安装由已验证的后端任务执行；不要把关闭页面视为完成。"
+
+msgid "Package format"
+msgstr "软件包格式"
+
+msgid "Package manager exit code"
+msgstr "包管理器退出码"
+
+msgid "Read from verified package metadata"
+msgstr "从已验证的软件包元数据读取"
+
+msgid "Read installation task status"
+msgstr "读取安装任务状态"
+
+msgid "Read the current path status and execution preflight before relying on this component."
+msgstr "依赖此组件前，请读取当前路径状态和执行预检结果。"
+
+msgid "Reading the real task state. Do not confirm another installation until the task is known."
+msgstr "正在读取真实任务状态。确认任务情况前，请勿再次发起安装。"
+
+msgid "Ready for the checked scope"
+msgstr "已检查范围已就绪"
+
+msgid "Recheck direct conditions"
+msgstr "重新检查直连条件"
+
+msgid "Reported by the router"
+msgstr "由路由器报告"
+
+msgid "Route detected; path not proven"
+msgstr "已发现路由，但路径尚未证明"
+
+msgid "Settings not applied. Save and apply all UCI changes before installing; LuCI Save and Apply remain available."
+msgstr "设置尚未应用。安装前请保存并应用全部 UCI 更改；仍可使用 LuCI 的“保存并应用”。"
+
+msgid "Submitting installation confirmation"
+msgstr "正在提交安装确认"
+
+msgid "Submitting…"
+msgstr "正在提交…"
+
+msgid "System"
+msgstr "系统"
+
+msgid "Task phase"
+msgstr "任务阶段"
+
+msgid "The actual candidate scope is not confirmed yet. Wait for candidate scope confirmation before installing."
+msgstr "实际候选范围尚未确认。请等待候选范围确认后再安装。"
+
+msgid "The available package does not match the router component ABI. Do not force-install it."
+msgstr "可用软件包与路由器组件 ABI 不匹配，请勿强制安装。"
+
+msgid "The backend rejected the installation request. Reload the page and try again."
+msgstr "后端拒绝了安装请求。请刷新页面后重试。"
+
+msgid "The backend task was canceled before the package transaction completed. Check the package state before retrying."
+msgstr "后端任务在软件包事务完成前已取消。重试前请检查软件包状态。"
+
+msgid "The compatibility component is present, but the pinned CFST/HTTPS executables could not both apply and verify the packet mark. This is an execution/preflight failure, not proof that the package is absent."
+msgstr "兼容组件已存在，但固定的 CFST/HTTPS 执行器未能同时应用并验证数据包标记。这是执行或预检失败，不代表缺少软件包。"
+
+msgid "The component download failed. No successful installation is claimed; retry when the source is reachable."
+msgstr "组件下载失败，不能视为安装成功；请在软件源可访问后重试。"
+
+msgid "The component operation could not be completed. Read the current task and package state before retrying."
+msgstr "组件操作未能完成。重试前请读取当前任务和软件包状态。"
+
+msgid "The component operation failed. Inspect the technical code and package state before retrying."
+msgstr "组件操作失败。重试前请检查技术错误码和软件包状态。"
+
+msgid "The component request timed out. Read the task status before retrying, because a timeout does not prove that the backend operation stopped."
+msgstr "组件请求超时。超时不能证明后端操作已停止，重试前请先读取任务状态。"
+
+msgid "The component runtime directory or backend environment failed its safety checks. Automatic installation is disabled."
+msgstr "组件运行目录或后端环境未通过安全检查，已禁用自动安装。"
+
+msgid "The current Mark path has not passed static candidate verification. Installation is not recommended."
+msgstr "当前 Mark 路径未通过候选范围静态验证，不建议安装。"
+
+msgid "The current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path."
+msgstr "当前网络存在候选流量标记豁免。安装可选组件后可能允许直连测量，但这仍不是已证明的直连路径。"
+
+msgid "The current network needs this optional component to try the verified traffic-mark exemption. The backend will recheck the path and configuration before downloading."
+msgstr "当前网络需要此可选组件才能尝试已验证的流量标记豁免。下载前后端会重新检查路径和配置。"
+
+msgid "The downloaded package hash did not match the verified metadata. The package was rejected."
+msgstr "下载软件包的哈希与已验证元数据不匹配，软件包已被拒绝。"
+
+msgid "The downloaded package signature is invalid. The package was rejected."
+msgstr "下载软件包的签名无效，软件包已被拒绝。"
+
+msgid "The installation confirmation expired or was already used. Get the current package information and confirm again."
+msgstr "安装确认已过期或已使用。请重新获取当前软件包信息并再次确认。"
+
+msgid "The installation confirmation is no longer valid. Fetch current package information and start again."
+msgstr "安装确认已失效。请获取当前软件包信息后重新开始。"
+
+msgid "The installed or downloaded component version does not match the verified package. Check the version before retrying."
+msgstr "已安装或下载的组件版本与已验证软件包不匹配。重试前请检查版本。"
+
+msgid "The native package manager returned an error. Inspect its exit code and package state before retrying; CFI does not claim a rollback."
+msgstr "原生包管理器返回错误。重试前请检查退出码和软件包状态；CFI 不保证事务已回滚。"
+
+msgid "The package architecture does not match this router. Installation was refused."
+msgstr "软件包架构与此路由器不匹配，已拒绝安装。"
+
+msgid "The package is installed, but the current direct path or execution preflight has not passed. This is not a green direct-connection success."
+msgstr "软件包已安装，但当前直连路径或执行预检尚未通过。这不是直连成功。"
+
+msgid "The package is installed. CFI is checking the actual execution and current path; direct success is not shown yet."
+msgstr "软件包已安装。CFI 正在检查实际执行和当前路径，暂不显示直连成功。"
+
+msgid "The package manager finished, but the expected installed version could not be confirmed. Check the package state before retrying."
+msgstr "包管理器已结束，但无法确认预期的已安装版本。重试前请检查软件包状态。"
+
+msgid "The package manager, measurement or writer lock is busy. Wait for it to become idle before retrying."
+msgstr "包管理器、测量或写锁正在占用。请等待空闲后重试。"
+
+msgid "The package source signature could not be trusted. CFI will not offer an automatic installation from it."
+msgstr "软件源签名不受信任，CFI 不会通过它提供自动安装。"
+
+msgid "The path or configuration changed before installation. The task stopped without treating old evidence as current."
+msgstr "安装前路径或配置已变化，任务已停止，未将旧证据当作当前状态。"
+
+msgid "The trusted package signing key or feed configuration is invalid. Automatic installation is disabled."
+msgstr "受信任的软件包签名密钥或软件源配置无效，已禁用自动安装。"
+
+msgid "The verified package source is unavailable. Check connectivity and use the manual instructions if needed; no installation was started."
+msgstr "已验证的软件源不可用。请检查网络连接，必要时使用手动说明；安装尚未开始。"
+
+msgid "There is no trusted matching package for this system yet. Use the manual instructions or wait for a compatible release."
+msgstr "当前系统尚无受信任的匹配软件包。请使用手动说明，或等待兼容版本发布。"
+
+msgid "There is not enough free space for the package and temporary download. Free space before retrying."
+msgstr "软件包和临时下载空间不足。请释放空间后重试。"
+
+msgid "This OpenWrt platform, package format or architecture is not supported by the verified component."
+msgstr "已验证组件不支持此 OpenWrt 平台、软件包格式或架构。"
+
+msgid "This is not a direct-path success yet"
+msgstr "这还不是直连成功"
+
+msgid "Unable to cancel installation task"
+msgstr "无法取消安装任务"
+
+msgid "Unable to get installation information"
+msgstr "无法获取安装信息"
+
+msgid "Unable to open installation confirmation"
+msgstr "无法打开安装确认"
+
+msgid "Unable to read installation task status"
+msgstr "无法读取安装任务状态"
+
+msgid "Unable to refresh installation task"
+msgstr "无法刷新安装任务"
+
+msgid "Unapplied UCI changes are present. Save and apply all settings before installing; CFI did not submit the editor draft."
+msgstr "存在未应用的 UCI 更改。安装前请保存并应用全部设置；CFI 未提交编辑器草稿。"
+
+msgid "Unavailable / unproven"
+msgstr "不可用 / 未证明"
+
+msgid "Unknown installation task state"
+msgstr "未知安装任务状态"
+
+msgid "Unsaved or unapplied changes are present; the path facts below are not for those drafts and component installation is disabled"
+msgstr "存在未保存或未应用的更改；以下路径事实不代表这些草稿，组件安装已禁用"
+
+msgid "Unverified"
+msgstr "未验证"
+
+msgid "Verified feed base"
+msgstr "已验证的软件源地址"
+
+msgid "Verifying installation package"
+msgstr "正在校验安装包"
+
+msgid "Version"
+msgstr "版本"
+
+msgid "View installation instructions"
+msgstr "查看安装说明"
+
+msgid "Waiting for candidate scope"
+msgstr "等待候选范围"
+
+msgid "Waiting for candidate scope confirmation"
+msgstr "等待候选范围确认"
+
+msgid "Waiting for candidate scope confirmation. The actual candidate addresses are checked before measurement."
+msgstr "等待候选范围确认。实际候选地址会在测量前再次检查。"
+
+msgid "Waiting for the package and measurement lock"
+msgstr "正在等待软件包与测量锁"
+
+msgid "Waiting to install compatible component"
+msgstr "等待安装兼容组件"
+
+msgid "Yun signed software source"
+msgstr "Yun 签名软件源"

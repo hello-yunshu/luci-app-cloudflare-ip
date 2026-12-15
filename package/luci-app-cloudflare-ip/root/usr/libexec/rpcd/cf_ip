@@ -41,6 +41,21 @@ command_result_input() {
 	fi
 }
 
+command_result_input_mark() {
+	_result_rc=0
+	_result_json="$("$CF_IP_AUTO_BIN" --mark-install 2>/dev/null)" || _result_rc=$?
+	if _result_json="$(printf '%s\n' "$_result_json" | jq -ces 'if length==1 and (.[0]|type)=="object" then .[0] else error("one result object required") end' 2>/dev/null)"; then
+		if [ "$_result_rc" -ne 0 ]; then
+			printf '%s\n' "$_result_json" | jq -c --argjson rc "$_result_rc" '.success=false | . + {errorCode:(.errorCode // "mark_install_failed"),rc:$rc}'
+		else
+			printf '%s\n' "$_result_json"
+		fi
+	else
+		[ "$_result_rc" -ne 0 ] || _result_rc=1
+		printf '{"success":false,"errorCode":"backend_invalid_result","rc":%s}\n' "$_result_rc"
+	fi
+}
+
 service_running_state() {
 	case "$(uci -q get cf_ip.main.enabled 2>/dev/null)" in
 		1|on|true|enabled)
@@ -216,6 +231,10 @@ case "$1" in
 	"clear-log": {},
 	"ip-history": {},
 	"download-cfst": {},
+	"mark-info": {},
+	"mark-install": { "confirmed": "confirmed", "confirmationToken": "confirmationToken" },
+	"mark-task-status": {},
+	"mark-cancel": {},
 	"source-status": {},
 	"source-registry": {},
 	"source-refresh": {},
@@ -240,6 +259,26 @@ EOF
 		case "$method" in
 			status|check-env|refresh-env|read-log|clear-log|ip-history|download-cfst|source-status|source-registry|source-refresh|publisher-status|hosts-status|adaptive-status|rill-self-check|rill-diagnostics|self-update)
 				command_result "--$method"
+				;;
+			mark-info)
+				command_result --mark-info
+				;;
+			mark-install)
+				# The helper accepts exactly two fixed fields. It ignores any
+				# extra URL/package/architecture/version keys and revalidates
+				# the one-time confirmation against its signed metadata.
+				_result_input="$(head -c 16385)"
+				if [ "${#_result_input}" -gt 16384 ]; then
+					printf '{"success":false,"errorCode":"invalid_request"}\n'
+				else
+					printf '%s\n' "$_result_input" | command_result_input_mark
+				fi
+				;;
+			mark-task-status)
+				command_result --mark-task-status
+				;;
+			mark-cancel)
+				command_result --mark-cancel
 				;;
 			hosts-sync)
 				command_result --hosts-sync

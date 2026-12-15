@@ -8,8 +8,12 @@ import json
 import re
 import sys
 from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from package_identity import validate_metadata
+from package_identity import (
+    MARK_ABI, MARK_CFST_VERSION, MARK_NAME, MARK_PROVIDES,
+    build_version, mark_source_contract, mark_targets, source, validate_metadata,
+)
 from qualification_jobs import require_success
 from migration_matrix import validate as validate_migration_matrices
 
@@ -25,6 +29,89 @@ def fail(message: str) -> int:
 def require(value: object, condition: bool, message: str) -> None:
     if not condition:
         raise ValueError(message)
+
+
+def validate_mark_assets(manifest: dict, commit: str, run_id: int, run_attempt: int,
+                         authority: dict, root: Path | None = None) -> None:
+    def need(condition: bool, message: str) -> None:
+        if not condition:
+            raise ValueError(message)
+    root = root or Path(__file__).resolve().parents[1]
+    expected_targets = mark_targets(root)
+    expected = {(t['pkgtype'], t['arch'], t['packageArch']): t for t in expected_targets}
+    assets = manifest.get('markAssets')
+    need(isinstance(assets, list), 'markAssets must be an array')
+    need(len(assets) == len(expected_targets),
+         f'release must bind exactly {len(expected_targets)} Mark targets')
+    source_contract = mark_source_contract(root)
+    recorded_contract = manifest.get('markContract')
+    need(recorded_contract == source_contract,
+         'Mark source/ABI/trust contract differs from reviewed source authority')
+    seen = set()
+    for asset in assets:
+        need(isinstance(asset, dict), 'Mark asset must be an object')
+        need(isinstance(asset.get('sha256'), str) and bool(HEX64.fullmatch(asset['sha256'])),
+             'invalid Mark asset sha256')
+        need(type(asset.get('size')) is int and asset['size'] > 0, 'invalid Mark asset size')
+        need(asset.get('commit') == commit, 'Mark asset commit does not match qualification SHA')
+        need(asset.get('runId') == run_id and type(asset['runId']) is int,
+             'Mark asset run ID does not match qualification run')
+        need(asset.get('runAttempt') == run_attempt and type(asset['runAttempt']) is int,
+             'Mark asset run attempt does not match qualification attempt')
+        target = asset.get('target')
+        need(isinstance(target, dict), 'Mark target missing')
+        key = (target.get('pkgtype'), target.get('arch'), target.get('packageArch'))
+        need(key in expected, 'unknown Mark build target')
+        need(key not in seen, 'duplicate Mark target')
+        seen.add(key)
+        need(target.get('branch') == expected[key]['branch'], 'Mark target OpenWrt branch mismatch')
+        fmt = key[0]
+        expected_artifact = f'{MARK_NAME}-{fmt}-{expected[key]["branch"]}-{key[1]}'
+        path = asset.get('path')
+        need(isinstance(path, str) and path and '\\' not in path, 'invalid Mark asset path')
+        need(not path.startswith('/') and all(part not in ('', '.', '..') for part in path.split('/')),
+             'unsafe Mark asset path')
+        need(path.startswith(expected_artifact + '/'),
+             'Mark evidence path does not belong to its exact target artifact')
+        need(path not in {a.get('path') for a in assets if a is not asset}, 'duplicate Mark path')
+        meta = asset.get('package')
+        need(isinstance(meta, dict), 'Mark package metadata missing')
+        expected_version = build_version(authority['version'], fmt)
+        expected_raw = f'{expected_version}-r{authority["release"]}'
+        need(meta.get('name') == MARK_NAME and meta.get('format') == fmt,
+             'wrong Mark package name/format')
+        need(meta.get('version') == expected_version and meta.get('release') == authority['release']
+             and meta.get('packageVersion') == expected_raw,
+             'Mark package version differs from source authority')
+        need(meta.get('architecture') == key[2], 'Mark package architecture mismatch')
+        expected_filename = (f'{MARK_NAME}_{expected_raw}_{key[2]}.ipk'
+                             if fmt == 'ipk' else f'{MARK_NAME}-{expected_raw}.apk')
+        need(meta.get('packageFilename') == expected_filename,
+             'Mark original package filename mismatch')
+        need(path == f'{expected_artifact}/{expected_filename}',
+             'Mark evidence path must identify the unique original package')
+        expected_release_name = (expected_filename if fmt == 'ipk'
+                                 else f'{MARK_NAME}-{expected_raw}-{key[2]}.apk')
+        need(asset.get('releaseName') == expected_release_name,
+             'Mark flat release asset name mismatch')
+        provides = meta.get('provides')
+        need(isinstance(provides, list) and MARK_PROVIDES in provides,
+             f'Mark package does not provide {MARK_PROVIDES}')
+        dependencies = meta.get('dependencies')
+        need(isinstance(dependencies, list) and any('libcurl' in item for item in dependencies),
+             'Mark package libcurl dependency missing from evidence')
+        compat = asset.get('compatibility')
+        need(compat == {'schemaVersion': 1, 'executorAbi': MARK_ABI,
+                        'cfstVersion': MARK_CFST_VERSION},
+             'Mark compatibility manifest mismatch')
+        verification = asset.get('verification')
+        need(isinstance(verification, dict)
+             and verification.get('packageBytes') == 'PASS'
+             and verification.get('packageMetadata') == 'PASS'
+             and verification.get('targetInstallation') == 'NOT_RUN'
+             and verification.get('targetExecution') == 'NOT_RUN',
+             'Mark verification scope must not claim target installation/execution')
+    need(seen == set(expected), 'Mark target matrix incomplete')
 
 
 def validate(
@@ -141,6 +228,7 @@ def validate(
             require(package_meta, isinstance(package_meta.get("architecture"), str) and package_meta["architecture"] in ("all", "noarch"), "invalid package architecture")
             validate_metadata(package_meta, name)
         require(formats, formats == {"ipk", "apk"}, "release assets must contain exactly one IPK and one APK")
+        validate_mark_assets(manifest, commit, run_id, attempt, source(ROOT))
         validate_migration_matrices(migration.get("currentMatrices"), assets)
     if require_release_eligible:
         require(contract_path, contract_path is not None, "strict release validation requires the pinned contract")

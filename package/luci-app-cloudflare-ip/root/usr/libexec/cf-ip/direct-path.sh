@@ -34,6 +34,10 @@ CFIP_DP_FAMILIES_JSON="{}"
 CFIP_DP_MARK_DETECTED=false
 CFIP_DP_FINGERPRINT=""
 CFIP_DP_STATE_FILE="${CFIP_DP_STATE_FILE:-}"
+CFIP_DP_IDENTITY_KIND=""
+CFIP_DP_IDENTITY_DETAIL=""
+CFIP_DP_MARK_ANALYSIS_JSON='{"applicability":"unknown","reasonCode":"not_evaluated","candidates":[],"checkedCount":0,"totalCount":0,"scopeComplete":false}'
+CFIP_DP_SCOPE_COMPLETE=false
 
 cfip_dp_state_file() {
     printf '%s' "${CFIP_DP_STATE_FILE:-${CFIP_RUNTIME_DIR:-/tmp/cf_ip}/measurement-path.json}"
@@ -512,13 +516,15 @@ cfip_dp_route_finish() {
 # the exact SO_MARK for Mark mode; an unsupported or ambiguous query is never
 # retried as unmarked when policy rules could depend on it.
 cfip_dp_route_family() {
-    local family="$1" uid="$2" scope="$3" rules="" ips="" ip route norm
+    local family="$1" uid="$2" scope="$3" rules="" rules_raw="" ips="" ip route norm
     local dev via table sig first_sig="" kind=direct evidence="" sources src
     local -a query
     CFIP_DP_ROUTE_RC=2; CFIP_DP_ROUTE_KIND=none; CFIP_DP_ROUTE_FP=""
-    CFIP_DP_ROUTE_EVIDENCE=""
+    CFIP_DP_ROUTE_EVIDENCE=""; CFIP_DP_ROUTE_CHECKED=0
     command -v ip >/dev/null 2>&1 || return 2
-    rules="$(ip "-$family" rule show 2>/dev/null | cfip_dp_route_normalize)" ||
+    rules_raw="$(ip "-$family" rule show 2>/dev/null)" ||
+        { cfip_dp_route_finish 2 none "" ""; return 2; }
+    rules="$(printf '%s\n' "$rules_raw" | cfip_dp_route_normalize)" ||
         { cfip_dp_route_finish 2 none "" ""; return 2; }
     ips="$(jq -r --arg f "$family" '.[] | select((contains(":") and $f=="6") or ((contains(":")|not) and $f=="4"))' <<<"$scope" 2>/dev/null)" ||
         { cfip_dp_route_finish 2 none "$rules" ""; return 2; }
@@ -529,10 +535,11 @@ cfip_dp_route_family() {
         # uid 0 is the default and omitting it keeps busybox-compatible queries.
         [[ -n "$uid" && "$uid" != 0 ]] && query+=(uid "$uid")
         if [[ -n "${CFIP_DP_ROUTE_MARK:-}" ]]; then
-            # With no fwmark policy rule, main/local routing cannot depend on
-            # the mark. BusyBox still misparses `mark`, so omit it only in that
-            # case and retain the mark in the fingerprint/context.
-            if grep -Eq '(^|[[:space:]])fwmark[[:space:]]' <<<"$rules"; then
+            # Normal Mark execution may omit the mark only when no fwmark rule
+            # can consume it. Static applicability uses the exact query even
+            # in that case; BusyBox rejection then stays unknown, not verified.
+            if [[ "${CFIP_DP_ROUTE_MARK_EXACT:-0}" == 1 ]] ||
+               grep -Eq '(^|[[:space:]])fwmark[[:space:]]' <<<"$rules"; then
                 query+=(mark "$CFIP_DP_ROUTE_MARK")
             fi
         fi
@@ -557,14 +564,23 @@ cfip_dp_route_family() {
         # destination and can answer "42.0.0.0" for "get 1.1.1.1 mark 42".
         # Accept only a reply for the exact queried address; never parse that
         # unrelated route as candidate evidence.
-        reply_target="$(awk '{print $1}' <<<"$norm")"
+        # Use a non-whitespace separator: tab is IFS whitespace, so Bash read
+        # would collapse the empty table field and shift src into table.
+        IFS='|' read -r reply_target route_dev route_via route_table route_src < <(awk '
+            { if (NR==1) reply=$1
+              for (i=1; i<NF; i++) {
+                  if ($i=="dev" && dev=="") dev=$(i+1)
+                  else if ($i=="via" && via=="") via=$(i+1)
+                  else if ($i=="table" && table=="") table=$(i+1)
+                  else if ($i=="src" && src=="") src=$(i+1)
+              }
+            }
+            END { printf "%s|%s|%s|%s|%s\n", reply, dev, via, table, src }
+        ' <<<"$norm")
         if [[ -z "$reply_target" || "$reply_target" != "$ip" ]]; then
             cfip_dp_route_finish 2 none "$rules" "$evidence query-target-mismatch $ip $norm"; return 2
         fi
-        dev="$(awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1);exit}}' <<<"$norm")"
-        via="$(awk '{for(i=1;i<NF;i++) if($i=="via"){print $(i+1);exit}}' <<<"$norm")"
-        table="$(awk '{for(i=1;i<NF;i++) if($i=="table"){print $(i+1);exit}}' <<<"$norm")"
-        src="$(awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1);exit}}' <<<"$norm")"
+        dev="$route_dev"; via="$route_via"; table="$route_table"; src="$route_src"
         if [[ -z "$src" && "$family" == 6 && -n "${CFIP_DP_ROUTE_SOURCE6:-}" ]]; then src="$CFIP_DP_ROUTE_SOURCE6"; fi
         [[ -n "$dev" && -n "$src" ]] ||
             { cfip_dp_route_finish 2 none "$rules" "$evidence incomplete-route $ip $norm"; return 2; }
@@ -579,6 +595,7 @@ cfip_dp_route_family() {
             cfip_dp_route_finish 2 mixed "$rules" "$evidence mixed-route $ip $norm"; return 2
         fi
         evidence+="$ip $norm;"$'\n'
+        CFIP_DP_ROUTE_CHECKED=$((CFIP_DP_ROUTE_CHECKED+1))
     done <<<"$ips"
     [[ -n "$evidence" ]] || { cfip_dp_route_finish 2 none "$rules" ""; return 2; }
     cfip_dp_route_finish 0 "$kind" "$rules" "$evidence"
@@ -697,22 +714,144 @@ cfip_dp_scope_json() {
     jq -Rsc 'split("\n") | map(explode | map(select(.!=32 and .!=9 and .!=10 and .!=13)) | implode) | map(select(length>0)) | unique' <<<"$ips"
 }
 
-# Socket identities that may be borrowed. Only dedicated high ids are trusted:
-# borrowing a real service account would make CFI traffic impersonate that
-# service, and uid/gid 0 would not isolate the probe at all. A rule that only
-# exempts part of the candidate scope cannot justify a whole-run identity.
+# Upstream identity evidence is intentionally small and version-pinned by the
+# actual generated rules, not by "large uid/gid". Values below are only clues:
+# cfip_dp_identity_eligible additionally requires the installed upstream
+# generator to declare the same dedicated direct identity. No account/group is
+# created or modified. OpenClash's conventional nobody/nogroup is 65534.
+cfip_dp_upstream_identity_hint() {
+    local kind="$1" value="$2"
+    case "$kind:$value" in
+        g:65534) printf 'openclash-direct-gid' ;;
+        g:9911) printf 'passwall-direct-gid' ;;
+        g:9912) printf 'passwall2-direct-gid' ;;
+        *) return 1 ;;
+    esac
+}
+
+cfip_dp_read_small_file() {
+    local file="$1"
+    [[ -f "$file" && -r "$file" ]] || return 1
+    awk 'NR<=2500 {print}' "$file" 2>/dev/null
+}
+
+cfip_dp_identity_root() {
+    printf '%s' "${CFIP_DP_IDENTITY_ROOT:-}"
+}
+
+# Return the upstream role that actually declares this exact ID, if any.
+# Matching assignments in installed code prevents a random service account or
+# an arbitrary nft rule from becoming trusted merely because its number equals
+# a historically observed value.
+cfip_dp_identity_upstream_role() {
+    local kind="$1" value="$2" root text role
+    root="$(cfip_dp_identity_root)"
+    if [[ "$kind:$value" == "u:65534" ]]; then
+        text="$(cfip_dp_read_small_file "$root/etc/passwd" 2>/dev/null || true)"
+        grep -Eq '^[^:]+:[^:]*:65534:65534:' <<<"$text" || return 1
+        printf 'unprivileged-nobody'
+        return 0
+    fi
+    [[ "$kind" == g ]] || return 1
+    if [[ "$value" == 65534 && -r "$root/etc/group" ]] &&
+       awk -F: '$3=="65534" && ($1=="nogroup" || $1=="nobody") && $4=="" {found=1} END {exit(found?0:1)}' "$root/etc/group"; then
+        printf 'unprivileged-nogroup'
+        return 0
+    fi
+    for role in passwall2 passwall openclash; do
+        case "$role" in
+            passwall|passwall2)
+                text="$(cfip_dp_read_small_file "$root/usr/share/$role/utils.sh" 2>/dev/null || true)"
+                [[ -n "$text" ]] || continue
+                grep -Eq "^[[:space:]]*DIRECT_GID=${value}([[:space:]]|$)" <<<"$text" || continue
+                # The same installation must generate the dedicated OUTPUT
+                # return; an unused constant alone is not identity evidence.
+                text="$(cfip_dp_read_small_file "$root/usr/share/$role/nftables.sh" 2>/dev/null || true)"
+                grep -Eq 'skgid[[:space:]]*\$DIRECT_GID' <<<"$text" || continue
+                ;;
+            openclash)
+                [[ "$value" == 65534 ]] || continue
+                # OpenClash generates its OUTPUT redirect/TPROXY exemptions in
+                # /etc/init.d/openclash. Require both the exact gid return and
+                # the dedicated nogroup process declaration.
+                text="$(cfip_dp_read_small_file "$root/etc/init.d/openclash" 2>/dev/null || true)"
+                [[ -n "$text" ]] || continue
+                grep -Eq 'skgid[[:space:]]*==?[[:space:]]*65534[^;]*return|gid-owner[[:space:]]+65534' <<<"$text" || continue
+                grep -Eq 'procd_set_param[[:space:]]+group[[:space:]]+"?nogroup"?' <<<"$text" || continue
+                ;;
+        esac
+        printf '%s' "$role"
+        return 0
+    done
+    return 1
+}
+
+# Resolve /etc/passwd and /etc/group without assuming a distribution-specific
+# numeric nobody account. PassWall/PassWall2 deliberately use a numeric socket
+# GID without requiring a group entry, so absence from /etc/group is acceptable
+# only when the installed generator owns that exact DIRECT_GID.
+cfip_dp_identity_account_safe() {
+    local kind="$1" value="$2" role="$3" root name _ uid gid gecos home shell members found=false
+    case "$value" in ''|*[!0-9]*|0) return 1 ;; esac
+    ((value<=4294967294)) || return 1
+    root="$(cfip_dp_identity_root)"
+    if [[ "$kind" == u ]]; then
+        [[ "$role" == unprivileged-nobody && "$value" == 65534 && -r "$root/etc/passwd" ]] || return 1
+        while IFS=: read -r name _ uid gid gecos home shell; do
+            [[ "$uid" == "$value" ]] || continue
+            [[ "$gid" == 65534 ]] || return 1
+            case "$name" in nobody|nogroup) ;; *) return 1 ;; esac
+            case "$shell" in */nologin|*/false) ;; *) return 1 ;; esac
+            return 0
+        done <"$root/etc/passwd"
+        return 1
+    fi
+    [[ "$kind" == g ]] || return 1
+    if [[ -r "$root/etc/group" ]]; then
+        while IFS=: read -r name _ gid members; do
+            [[ "$gid" == "$value" ]] || continue
+            found=true
+            # A named privileged service group must not be borrowed just
+            # because an unrelated rule mentions its numeric id.
+            case "$name" in
+                nogroup|nobody) ;;
+                *) [[ "$role" == passwall* && "$name" == "$role"* ]] || return 1 ;;
+            esac
+            [[ -z "$members" ]] || return 1
+            case "$name" in root|wheel|sudo|adm|shadow|www-data|docker|ubus|dnsmasq) return 1 ;; esac
+        done <"$root/etc/group"
+    fi
+    # Dedicated PassWall constants need no /etc/group entry. This does not
+    # grant a group or create one; it is only the socket matching value.
+    [[ "$role" == passwall* ]] && return 0
+    # The conventional unprivileged group must actually resolve locally.
+    [[ ( "$role" == openclash || "$role" == unprivileged-nogroup ) && "$value" == 65534 && "$found" == true ]] || return 1
+    return 0
+}
+
+cfip_dp_identity_eligible() {
+    local kind="$1" value="$2" role
+    role="$(cfip_dp_identity_upstream_role "$kind" "$value")" || return 1
+    cfip_dp_identity_account_safe "$kind" "$value" "$role" || return 1
+    CFIP_DP_CANDIDATE_ROLE="$role"
+    return 0
+}
+
+# Enumerate literal equality candidates from actual OUTPUT rules. Eligibility
+# is checked separately so unknown/privileged identities are visibly rejected
+# in diagnostics without scanning or trying every local account.
 cfip_dp_identity_candidates() {
     local compiled="$1" family="$2"
     printf '%s\n' "$compiled" | awk -F'\t' -v FAM="$family" '
         $1=="R" && ($2=="" || $2==FAM) && $6=="yes" && ($8=="ret" || $8=="acc") {
-            n=split($7,c,","); 
+            n=split($7,c,",")
             for (i=1;i<=n;i++) {
                 split(c[i],a,":")
                 if (a[1]!="g" && a[1]!="u") continue
                 if (a[2]!="=") continue
                 split(a[3],v,"|")
                 for (j=1;j<=length(v);j++)
-                    if (v[j] ~ /^[0-9]+$/ && v[j]+0>=60000 && v[j]+0<=65535) print a[1], v[j]+0
+                    if (v[j] ~ /^[0-9]+$/) print a[1], v[j]+0
             }
         }' | sort -u
 }
@@ -747,14 +886,134 @@ cfip_dp_mark_enforcement_ready() {
     return 0
 }
 
-# Verify that probe-exec really reaches the requested identity before claiming
-# an identity-based direct path.
+# Verify the complete child privilege context, not just id -u/id -g. Root UID
+# plus a dedicated GID retains root capabilities: it is a firewall matching
+# mode, never a sandbox. A non-root UID must have no effective capabilities and
+ # no supplementary groups beyond the requested primary GID.
 cfip_dp_enforcement_ready() {
-    local uid="$1" gid="$2" out
+    local uid="$1" gid="$2" out euid egid groups caps line
+    [[ "$uid" =~ ^[0-9]+$ && "$gid" =~ ^[0-9]+$ ]] || return 1
     [[ -n "${CFIP_PROBE_EXEC:-}" && -x "${CFIP_PROBE_EXEC}" ]] || return 1
     out="$(CFIP_DP_MODE=identity CFIP_DP_UID="$uid" CFIP_DP_GID="$gid" \
-        "$CFIP_PROBE_EXEC" sh -c 'printf "%s:%s" "$(id -u)" "$(id -g)"' 2>/dev/null)" || return 1
-    [[ "$out" == "$uid:$gid" ]]
+        "$CFIP_PROBE_EXEC" /bin/sh -c '
+            awk -F: "/^Uid:|^Gid:|^Groups:|^CapEff:/ {gsub(/^[ \t]+/, \"\", \$2); print \$1 \"=\" \$2}" /proc/self/status
+        ' 2>/dev/null)" || return 1
+    euid="$(sed -n 's/^Uid=[[:space:]]*\([0-9][0-9]*\).*/\1/p' <<<"$out" | head -n1)"
+    egid="$(sed -n 's/^Gid=[[:space:]]*\([0-9][0-9]*\).*/\1/p' <<<"$out" | head -n1)"
+    groups="$(sed -n 's/^Groups=[[:space:]]*//p' <<<"$out" | head -n1)"
+    caps="$(sed -n 's/^CapEff=[[:space:]]*//p' <<<"$out" | head -n1)"
+    [[ "$euid" == "$uid" && "$egid" == "$gid" ]] || return 1
+    [[ -n "$caps" ]] || return 1
+    # start-stop-daemon may print only the primary GID. Any additional group
+    # is rejected rather than assuming it is harmless.
+    for group in $groups; do [[ "$group" == "$gid" ]] || return 1; done
+    if [[ "$uid" == 0 ]]; then
+        CFIP_DP_ENFORCEMENT_KIND=root-group-exemption
+    else
+        [[ "$caps" =~ ^0+$ ]] || return 1
+        CFIP_DP_ENFORCEMENT_KIND=unprivileged-identity
+    fi
+    return 0
+}
+
+# Read-only static Mark applicability. This never checks for or executes the
+# optional component, and never sets the authoritative proven flag. A verified
+# candidate means only that the literal firewall value and exact marked route
+# are supported for the complete declared scope.
+cfip_dp_mark_analyze() {
+    local compiled="$1" scope="$2" scope_known="$3" fams="$4"
+    local total=0 pair mark mask fam state rc checked expected candidate_json=""
+    local best_value="" best_mask="" best_checked=0 any_unknown=false any_unsupported=false
+    local family_counts_json="{}" family_total=0
+    local verified=false applicability="unknown" reason_code="no_literal_mark_candidate"
+    local -a family_list
+    unset CFIP_DP_ROUTE_MARK
+    CFIP_DP_MARK_ANALYSIS_JSON='{"applicability":"unknown","reasonCode":"not_evaluated","value":null,"mask":null,"candidates":[],"checkedCount":0,"totalCount":0,"scopeComplete":false}'
+    total="$(jq 'length' <<<"$scope" 2>/dev/null)" || total=0
+    [[ "$total" =~ ^[0-9]+$ ]] || total=0
+    if [[ "$scope_known" != true || "${CFIP_DP_SCOPE_COMPLETE:-false}" != true ]]; then
+        reason_code="scope_incomplete"; applicability="unknown"
+        if [[ "$scope_known" != true ]]; then
+            reason_code="candidate_scope_pending"; applicability="pending_scope"
+        fi
+        CFIP_DP_MARK_ANALYSIS_JSON="$(jq -cn --arg app "$applicability" --arg reason "$reason_code" --argjson total "$total" \
+            '{applicability:$app,reasonCode:$reason,value:null,mask:null,candidates:[],checkedCount:0,totalCount:$total,familyCounts:{},scopeComplete:false}')"
+        return 0
+    fi
+    read -r -a family_list <<<"$fams"
+    for fam in "${family_list[@]}"; do
+        family_total="$(jq --arg f "$fam" '[.[] | select((contains(":") and $f=="6") or ((contains(":")|not) and $f=="4"))] | length' <<<"$scope")"
+        family_counts_json="$(jq -c --argjson obj "$family_counts_json" --arg f "ip$fam" --argjson n "$family_total" '$obj + {($f):$n}' <<<"null")"
+    done
+    while IFS=/ read -r mask mark; do
+        [[ -n "$mark" ]] || continue
+        [[ "$mark" =~ ^[0-9]+$ && "$mask" =~ ^[0-9]+$ ]] || continue
+        ((mark > 0 && mark <= 2147483647 && mask != 0)) || continue
+        local fw_ok=true route_ok=true cand_checked=0 cand_status=verified cand_reason=""
+        for fam in "${family_list[@]}"; do
+            state="$(cfip_dp_walk "$compiled" 0 0 "$fam" "$mark")"
+            if [[ "$state" != direct && "$state" != deferred ]]; then
+                fw_ok=false; cand_status=unsupported; cand_reason="firewall_$state"; break
+            fi
+        done
+        if [[ "$fw_ok" == true ]]; then
+            export CFIP_DP_ROUTE_MARK="$mark" CFIP_DP_ROUTE_MARK_EXACT=1
+            for fam in "${family_list[@]}"; do
+                rc=0
+                cfip_dp_route_family "$fam" 0 "$scope" || rc=$?
+                rc=${rc:-0}
+                expected="$(jq --arg f "$fam" '[.[] | select((contains(":") and $f=="6") or ((contains(":")|not) and $f=="4"))] | length' <<<"$scope")"
+                checked="${CFIP_DP_ROUTE_CHECKED:-0}"
+                if ((rc != 0 || checked != expected)); then
+                    route_ok=false
+                    if ((rc == 1)); then cand_status=unsupported; cand_reason="route_tunnel"; any_unsupported=true
+                    else cand_status=unknown; cand_reason="route_evidence_uncertain"; any_unknown=true; fi
+                    break
+                fi
+                cand_checked=$((cand_checked+checked))
+            done
+            unset CFIP_DP_ROUTE_MARK
+        else
+            any_unsupported=true
+        fi
+        ((cand_checked > best_checked)) && best_checked=$cand_checked
+        candidate_json="$(jq -cn --argjson value "$mark" --argjson mask "$mask" \
+            --arg status "$cand_status" --arg reason "$cand_reason" --argjson checked "$cand_checked" \
+            --argjson total "$total" '{value:$value,mask:$mask,applicability:$status,reasonCode:(if $reason=="" then null else $reason end),checkedCount:$checked,totalCount:$total}')"
+        if [[ -z "$CFIP_DP_MARK_ANALYSIS_JSON" ]]; then CFIP_DP_MARK_ANALYSIS_JSON="[]"; fi
+        # Accumulate in a newline-delimited temporary global; assembly happens
+        # after all pairs so each value remains JSON-escaped and numeric.
+        CFIP_DP_MARK_CANDIDATE_LINES+="$candidate_json"$'\n'
+        if [[ "$cand_status" == verified ]]; then
+            verified=true
+            if [[ -z "$best_value" ]]; then best_value="$mark"; best_mask="$mask"; best_checked="$cand_checked"; fi
+        fi
+    done < <(for fam in "${family_list[@]}"; do cfip_dp_mark_candidates "$compiled" "$fam"; done | sort -u)
+    if [[ "$verified" == true ]]; then
+        applicability=candidate_verified; reason_code=candidate_firewall_and_route_verified
+    elif [[ "$any_unknown" == true ]]; then
+        applicability=unknown; reason_code=route_evidence_uncertain
+    elif [[ "$any_unsupported" == true ]]; then
+        applicability=unsupported; reason_code=mark_firewall_or_route_unsupported
+    fi
+    local candidates_json="[]"
+    if [[ -n "${CFIP_DP_MARK_CANDIDATE_LINES:-}" ]]; then
+        candidates_json="$(printf '%s' "$CFIP_DP_MARK_CANDIDATE_LINES" | jq -sc '.')"
+    fi
+    CFIP_DP_MARK_ANALYSIS_JSON="$(jq -cn --arg app "$applicability" --arg reason "$reason_code" \
+        --arg value "$best_value" --arg mask "$best_mask" --argjson checked "$best_checked" \
+        --argjson total "$total" --argjson candidates "$candidates_json" --argjson families "$family_counts_json" \
+        '{applicability:$app,reasonCode:$reason,value:(if $value=="" then null else ($value|tonumber) end),
+          mask:(if $mask=="" then null else ($mask|tonumber) end),candidates:$candidates,
+          checkedCount:$checked,totalCount:$total,familyCounts:$families,scopeComplete:true,
+          countUnit:"address-family-queries"}')"
+    unset CFIP_DP_MARK_CANDIDATE_LINES CFIP_DP_ROUTE_MARK
+    return 0
+}
+
+cfip_dp_mark_analysis_json() {
+    cfip_dp_mark_analyze "$@" >/dev/null || return 1
+    printf '%s' "$CFIP_DP_MARK_ANALYSIS_JSON"
 }
 
 # Fingerprint of everything that decides the measurement path. Counters and
@@ -778,13 +1037,18 @@ cfip_dp_fingerprint_text() {
 cfip_dp_json_from_globals() {
     jq -cn --arg mode "$CFIP_DP_MODE" --arg reason "$CFIP_DP_REASON" --argjson proven "$CFIP_DP_PROVEN" \
         --argjson families "${CFIP_DP_FAMILIES_JSON:-{\}}" --arg uid "${CFIP_DP_UID:-}" --arg gid "${CFIP_DP_GID:-}" \
+        --arg identityKind "${CFIP_DP_IDENTITY_KIND:-}" --arg identityDetail "${CFIP_DP_IDENTITY_DETAIL:-}" \
+        --argjson markAnalysis "${CFIP_DP_MARK_ANALYSIS_JSON:-{\}}" \
         --arg markValue "${CFIP_DP_MARK:-}" --arg maskValue "${CFIP_DP_MASK:-}" \
         --argjson mark "$CFIP_DP_MARK_DETECTED" --arg fingerprint "$CFIP_DP_FINGERPRINT" \
         --argjson now "$(date +%s)" --arg ipType "$(cfip_dp_ip_type)" --arg bypass "${CFIP_BYPASS_PROXY:-1}" '
         {schemaVersion:1,mode:$mode,reason:(if $reason=="" then null else $reason end),
          proven:$proven,detectedMechanism:(if $mark then "mark" elif $mode=="identity" then "identity" else null end),
-         identity:(if $gid=="" then null else {uid:($uid|tonumber),gid:($gid|tonumber)} end),
+         identity:(if $gid=="" then null else {uid:($uid|tonumber),gid:($gid|tonumber),
+             kind:(if $identityKind=="" then null else $identityKind end),
+             role:(if $identityDetail=="" then null else $identityDetail end)} end),
          socketMark:(if $markValue=="" then null else {value:($markValue|tonumber),mask:(if $maskValue=="" then null else ($maskValue|tonumber) end)} end),
+         markAnalysis:$markAnalysis,
          families:$families,fingerprint:(if $fingerprint=="" then null else $fingerprint end),
          ipType:$ipType,bypassEnabled:($bypass!="0"),checkedAt:$now}'
 }
@@ -803,6 +1067,38 @@ cfip_dp_publish() {
     fi
 }
 
+# Determine whether the normalized scope is the complete measured pool, not a
+# selected subset. Explicit evidence wins. The product's initial authoritative
+# capture names CFIP_INPUT_POOL_FILE; Reuse/Rill targets and comma-separated
+# diagnostics do not become complete merely because their JSON is valid.
+cfip_dp_scope_complete() {
+    local scope_json="$1" scope_known="$2" count declared
+    [[ "$scope_known" == true ]] || { printf false; return 0; }
+    case "${CFIP_MEASUREMENT_SCOPE_COMPLETE:-}" in
+        1|true) printf true; return 0 ;;
+        0|false) printf false; return 0 ;;
+    esac
+    if [[ "${CFIP_MEASUREMENT_POOL_COMPLETE:-false}" == true && -n "${CFIP_MEASUREMENT_TOTAL_COUNT:-}" ]]; then
+        count="$(jq 'length' <<<"$scope_json" 2>/dev/null || echo 0)"
+        [[ "$CFIP_MEASUREMENT_TOTAL_COUNT" =~ ^[0-9]+$ && "$count" == "$CFIP_MEASUREMENT_TOTAL_COUNT" ]] &&
+            { printf true; return 0; }
+    fi
+    if [[ "${CFIP_DP_CAPTURE_AUTHORITATIVE:-0}" == 1 &&
+          -n "${CFIP_MEASUREMENT_CANDIDATES_FILE:-}" && -n "${CFIP_INPUT_POOL_FILE:-}" &&
+          "$CFIP_MEASUREMENT_CANDIDATES_FILE" == "$CFIP_INPUT_POOL_FILE" &&
+          -f "$CFIP_MEASUREMENT_CANDIDATES_FILE" ]]; then
+        printf true; return 0
+    fi
+    if [[ "${CFIP_DP_CAPTURE_AUTHORITATIVE:-0}" != 1 &&
+          "${CFIP_MEASUREMENT_PATH_SCOPE_KNOWN:-false}" == true &&
+          "${CFIP_MEASUREMENT_PATH_SCOPE_COMPLETE:-false}" == true &&
+          -n "${CFIP_MEASUREMENT_PATH_SCOPE_JSON:-}" &&
+          "$CFIP_MEASUREMENT_PATH_SCOPE_JSON" == "$scope_json" ]]; then
+        printf true; return 0
+    fi
+    printf false
+}
+
 # Main resolver.
 cfip_dp_resolve() {
     local json compiled scope_json scope_known=false legacy_rc=1 inventory_unknown=false
@@ -813,11 +1109,16 @@ cfip_dp_resolve() {
     local uid="" gid="" env_hint="" mark_bypass=false solved=false
     local mark_value="" mark_mask="" chosen_mark="" chosen_mask="" mark_ready=false mark_seen=false
     local key val chosen_uid chosen_gid all_direct fam_state fam_json final_uid
+    local chosen_role="" route_mark_saved="${CFIP_DP_ROUTE_MARK:-}" route_exact_saved="${CFIP_DP_ROUTE_MARK_EXACT:-0}"
+    local candidate_route_ok=true expected_count=0 identity_route_failed=false identity_route_rc=0
+    local -A identity_route_reuse=()
+    local identity_route_key=""
 
     CFIP_DP_MODE=""; CFIP_DP_REASON=""; CFIP_DP_PROVEN=false; CFIP_DP_UID=""; CFIP_DP_GID=""
     CFIP_DP_MARK=""; CFIP_DP_MASK=""
     CFIP_DP_FAMILIES_JSON="{}"; CFIP_DP_MARK_DETECTED=false; CFIP_DP_FINGERPRINT=""
-    unset CFIP_DP_ROUTE_MARK
+    CFIP_DP_IDENTITY_KIND=""; CFIP_DP_IDENTITY_DETAIL=""; CFIP_DP_SCOPE_COMPLETE=false
+    unset CFIP_DP_ROUTE_MARK CFIP_DP_ROUTE_MARK_EXACT
 
     if [[ "${CFIP_BYPASS_PROXY:-1}" == 0 ]]; then
         CFIP_DP_MODE=disabled; CFIP_DP_REASON=bypass_disabled
@@ -831,6 +1132,7 @@ cfip_dp_resolve() {
     # startup pass must not reject a rule that excludes every real candidate.
     scope_json="$(cfip_dp_scope_json)" && scope_known=true || scope_known=false
     CFIP_DP_SCOPE_JSON="$scope_json"; CFIP_DP_SCOPE_KNOWN="$scope_known"
+    CFIP_DP_SCOPE_COMPLETE="$(cfip_dp_scope_complete "$scope_json" "$scope_known")"
 
     if ! cfip_dp_snapshot; then
         if [[ "$scope_known" == true ]]; then
@@ -897,7 +1199,8 @@ cfip_dp_resolve() {
     elif ((f_intercept>0)); then
         while read -r key val; do
             [[ -n "$key" ]] || continue
-            if [[ "$key" == g ]]; then chosen_uid=0; chosen_gid="$val"; else chosen_uid="$val"; chosen_gid=0; fi
+            cfip_dp_identity_eligible "$key" "$val" || continue
+            if [[ "$key" == g ]]; then chosen_uid=0; chosen_gid="$val"; else chosen_uid="$val"; chosen_gid=65534; fi
             cfip_dp_enforcement_ready "$chosen_uid" "$chosen_gid" || continue
             all_direct=true
             for fam in "${fams[@]}"; do
@@ -906,10 +1209,32 @@ cfip_dp_resolve() {
                 fam_state="$(cfip_dp_walk "$compiled" "$chosen_uid" "$chosen_gid" "$fam")"
                 case "$fam_state" in direct|deferred) ;; *) all_direct=false ;; esac
             done
-            if [[ "$all_direct" == true ]]; then
-                solved=true; uid="$chosen_uid"; gid="$chosen_gid"; break
+            if [[ "$all_direct" == true && "$scope_known" == true ]]; then
+                candidate_route_ok=true
+                for fam in "${fams[@]}"; do
+                    identity_route_rc=0
+                    cfip_dp_route_family "$fam" "$chosen_uid" "$scope_json" || identity_route_rc=$?
+                    expected_count="$(jq --arg f "$fam" '[.[] | select((contains(":") and $f=="6") or ((contains(":")|not) and $f=="4"))] | length' <<<"$scope_json")"
+                    if ((identity_route_rc != 0 || CFIP_DP_ROUTE_CHECKED != expected_count)); then
+                        candidate_route_ok=false
+                        identity_route_failed=true
+                        break
+                    fi
+                    # Reuse only this just-completed, successful candidate query
+                    # in the immediate final serialization below. A later run or
+                    # checkpoint must query again; this is not a cross-run cache.
+                    identity_route_reuse["$chosen_uid:$chosen_gid:$fam"]="$(jq -cn \
+                        --arg fp "$CFIP_DP_ROUTE_FP" --arg kind "$CFIP_DP_ROUTE_KIND" \
+                        --arg evidence "$CFIP_DP_ROUTE_EVIDENCE" \
+                        '{rc:0,checked:$checked,fp:$fp,kind:$kind,evidence:$evidence}' \
+                        --argjson checked "${CFIP_DP_ROUTE_CHECKED:-0}")"
+                done
+                [[ "$candidate_route_ok" == true ]] || continue
             fi
-        done < <(for fam in "${fams[@]}"; do cfip_dp_identity_candidates "$compiled" "$fam"; done | sort -u)
+            if [[ "$all_direct" == true ]]; then
+                solved=true; uid="$chosen_uid"; gid="$chosen_gid"; chosen_role="$CFIP_DP_CANDIDATE_ROLE"; break
+            fi
+        done < <(for fam in "${fams[@]}"; do cfip_dp_identity_candidates "$compiled" "$fam"; done | sort -u | sort -k1,1r -k2,2n)
         if [[ "$solved" == true ]]; then
             mode=identity; proven=true
             if [[ "$env_hint" == openclash ]]; then reason=openclash_exempt_identity; else reason=identity_exempt; fi
@@ -949,6 +1274,9 @@ cfip_dp_resolve() {
                 else
                     reason=socket_mark_not_enforceable
                 fi
+            elif [[ "$identity_route_failed" == true ]]; then
+                mode=unsupported
+                if ((identity_route_rc==1)); then reason=family_unusable; else reason=route_evidence_uncertain; fi
             elif ((f_uncertain>0)); then
                 mode=unsupported; reason=rule_semantics_uncertain
             else
@@ -975,7 +1303,15 @@ cfip_dp_resolve() {
         fi
         if [[ "$scope_known" == true && "$mode" != unsupported ]]; then
             final_uid=0; [[ "$mode" == identity ]] && final_uid="$uid"
-            if cfip_dp_route_family "$fam" "$final_uid" "$scope_json"; then
+            identity_route_key="$uid:$gid:$fam"
+            if [[ "$mode" == identity && -n "${identity_route_reuse[$identity_route_key]:-}" ]]; then
+                route_rc=0
+                CFIP_DP_ROUTE_RC=0
+                CFIP_DP_ROUTE_FP="$(jq -r '.fp' <<<"${identity_route_reuse[$identity_route_key]}")"
+                CFIP_DP_ROUTE_KIND="$(jq -r '.kind' <<<"${identity_route_reuse[$identity_route_key]}")"
+                CFIP_DP_ROUTE_EVIDENCE="$(jq -r '.evidence' <<<"${identity_route_reuse[$identity_route_key]}")"
+                CFIP_DP_ROUTE_CHECKED="$(jq -r '.checked' <<<"${identity_route_reuse[$identity_route_key]}")"
+            elif cfip_dp_route_family "$fam" "$final_uid" "$scope_json"; then
                 route_rc=0
             else
                 route_rc=$?
@@ -1019,8 +1355,30 @@ cfip_dp_resolve() {
         mode=unsupported; proven=false; reason=legacy_inventory_unreadable
     fi
 
+    # Static Mark applicability is deliberately independent of executor
+    # availability and of the Identity-vs-Mark winner. Run it after the final
+    # authoritative route checks, in a subshell, so its exact-mark queries
+    # cannot overwrite the winner's route evidence/fingerprint.
+    local mark_analysis
+    mark_analysis="$(cfip_dp_mark_analysis_json "$compiled" "$scope_json" "$scope_known" "${fams[*]}" 2>/dev/null)" ||
+        mark_analysis='{"applicability":"unknown","reasonCode":"analysis_failed","value":null,"mask":null,"candidates":[],"checkedCount":0,"totalCount":0,"scopeComplete":false}'
+    CFIP_DP_MARK_ANALYSIS_JSON="$mark_analysis"
+    # Preserve the final route context after the independent analysis.
+    if [[ "$mode" == mark && -n "$CFIP_DP_MARK" ]]; then
+        export CFIP_DP_ROUTE_MARK="$CFIP_DP_MARK"
+    else
+        unset CFIP_DP_ROUTE_MARK
+    fi
+    CFIP_DP_ROUTE_MARK_EXACT="$route_exact_saved"
+
     CFIP_DP_MODE="$mode"; CFIP_DP_REASON="$reason"; CFIP_DP_PROVEN="$proven"
     CFIP_DP_UID="$uid"; CFIP_DP_GID="$gid"; CFIP_DP_MARK_DETECTED="$mark_bypass"
+    if [[ "$mode" == identity ]]; then
+        CFIP_DP_IDENTITY_KIND="$CFIP_DP_ENFORCEMENT_KIND"
+        CFIP_DP_IDENTITY_DETAIL="$chosen_role"
+    else
+        CFIP_DP_IDENTITY_KIND=""; CFIP_DP_IDENTITY_DETAIL=""
+    fi
     if [[ "$mode" != mark ]]; then CFIP_DP_MARK=""; CFIP_DP_MASK=""; unset CFIP_DP_ROUTE_MARK; fi
     CFIP_DP_FAMILIES_JSON="$json_families"
     CFIP_DP_FINGERPRINT="$(cfip_dp_fingerprint_for "$json" \
@@ -1096,8 +1454,10 @@ cfip_dp_resolve_text() {
         standard)
             CFIP_DP_MODE=native; CFIP_DP_REASON=direct_egress; CFIP_DP_PROVEN=true ;;
         openclash|exempt)
-            if cfip_dp_enforcement_ready 0 65534; then
+            if cfip_dp_identity_eligible g 65534 && cfip_dp_enforcement_ready 0 65534; then
                 CFIP_DP_MODE=identity; CFIP_DP_UID=0; CFIP_DP_GID=65534; CFIP_DP_PROVEN=true
+                CFIP_DP_IDENTITY_KIND="$CFIP_DP_ENFORCEMENT_KIND"
+                CFIP_DP_IDENTITY_DETAIL="$CFIP_DP_CANDIDATE_ROLE"
                 CFIP_DP_REASON="${mode}_exempt_identity"
             else
                 CFIP_DP_MODE=unsupported; CFIP_DP_REASON=identity_enforcement_failed
@@ -1159,10 +1519,13 @@ cfip_dp_export_env() {
 # preliminary/current fingerprint; the authoritative pass refines it with the
 # exact candidate scope and later checks compare against that refined value.
 cfip_dp_capture() {
+    CFIP_DP_CAPTURE_AUTHORITATIVE=0
+    [[ "${1:-}" == authoritative ]] && CFIP_DP_CAPTURE_AUTHORITATIVE=1
     cfip_dp_resolve >/dev/null || return 1
     CFIP_MEASUREMENT_PATH_MODE="$CFIP_DP_MODE"
     CFIP_MEASUREMENT_PATH_SCOPE_JSON="${CFIP_DP_SCOPE_JSON:-[]}"
     CFIP_MEASUREMENT_PATH_SCOPE_KNOWN="${CFIP_DP_SCOPE_KNOWN:-false}"
+    CFIP_MEASUREMENT_PATH_SCOPE_COMPLETE="${CFIP_DP_SCOPE_COMPLETE:-false}"
     # The startup pass gets a preliminary fingerprint for its early guard;
     # the authoritative pass replaces it with the exact candidate scope.
     CFIP_MEASUREMENT_PATH_FINGERPRINT="${CFIP_DP_FINGERPRINT:-}"
@@ -1216,7 +1579,7 @@ cfip_dp_status_json() {
     fi
     file="$(cfip_dp_state_file)"
     if [[ -s "$file" ]] && jq -e 'type=="object" and .schemaVersion==1' "$file" >/dev/null 2>&1; then
-        jq -c '{mode,reason,proven,detectedMechanism,identity,families,checkedAt,fingerprint,ipType,bypassEnabled}' "$file"
+        jq -c '{mode,reason,proven,detectedMechanism,identity,socketMark,markAnalysis,families,checkedAt,fingerprint,ipType,bypassEnabled}' "$file"
         return 0
     fi
     printf 'null'

@@ -196,7 +196,12 @@ function dnsDetail(value) {
 	case 'unsafe_confdir': return _('Unsafe configuration directory');
 	case 'current': return _('Current mapping loaded');
 	case 'stale': return _('Previous mapping still loaded');
-	default: return value || _('unknown');
+	case 'present': return _('present');
+	case 'missing': return _('missing');
+	case 'inactive': return _('Inactive');
+	case 'not_reported': return _('Not reported');
+	case 'unknown': return _('Not confirmed');
+	default: return _('Unknown');
 	}
 }
 
@@ -420,7 +425,7 @@ function renderControlCard(status, ctx) {
 		details.push(statusItem(_('Namespace readback'), [ dnsDetail(state.dnsJailReadback) ]));
 		if (!enabled && cleanup && cleanup !== 'not_requested')
 			details.push(statusItem(_('DNS cleanup'), [ cleanup === 'clean' || cleanup === 'not_applicable'
-				? _('confirmed or not applicable') : cleanup === 'residual' ? _('residual state remains') : _('unknown') ]));
+				? _('confirmed or not applicable') : cleanup === 'residual' ? _('residual state remains') : _('Not confirmed') ]));
 	}
 	if (dnsCurrent && Number(state.dnsUnmappedDomains) > 0)
 		details.push(E('p', {}, _('%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked.').format(state.dnsUnmappedDomains)));

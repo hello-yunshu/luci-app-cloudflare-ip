@@ -18,6 +18,7 @@ Also asserts the authoritative commit contract is present in the run entry
 points: a bypass-on run and Reuse validation must require `proven=true`, not
 merely "not unsupported".
 """
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -67,7 +68,8 @@ with tempfile.TemporaryDirectory(prefix='cfip-path-status-') as directory:
     base = Path(directory)
     results = []
 
-    def run_case(name, nft_mode):
+    def run_case(name, nft_mode, complete_scope=False):
+        scope_ips = [str(ip) for ip in list(ipaddress.ip_network('104.16.0.0/12').hosts())[:512]] if complete_scope else ['1.1.1.1']
         root = base / name
         status = root / 'status'
         runtime = root / 'runtime'
@@ -83,12 +85,27 @@ with tempfile.TemporaryDirectory(prefix='cfip-path-status-') as directory:
             'fingerprint': 'historical', 'ipType': 'ipv4', 'bypassEnabled': True,
             'checkedAt': 100
         }))
-        (status / 'status.json').write_text(json.dumps({
+        cached = {
             'schemaVersion': 2, 'last_result': 'success', 'best_ips': ['1.1.1.1'],
-            'measurementScope': ['1.1.1.1'], 'selected_ip_count': 1,
+            'measurementScope': scope_ips, 'selected_ip_count': 1,
             'directPath': {'mode': 'identity', 'proven': True, 'reason': 'identity_exempt',
                            'checkedAt': 100, 'families': {'ip4': {'state': 'direct'}}}
-        }))
+        }
+        if complete_scope:
+            cached.update({
+                'ip_type': 'ipv4', 'candidate_budget': 512,
+                'measurement_input_count': 512,
+                'measurementScopeTotal': 512, 'measurementScopeCheckedCount': 512,
+                'measurementScopeComplete': True, 'measurementScopePoolComplete': True,
+                'candidateScope': {
+                    'schemaVersion': 1, 'source': 'run_pool', 'rawCount': 512,
+                    'validCount': 512, 'invalidCount': 0, 'duplicateCount': 0,
+                    'totalCount': 512, 'checkedCount': 512, 'scopeComplete': True,
+                    'poolComplete': True, 'authoritativeIps': scope_ips,
+                    'config': {'ipType': 'ipv4', 'budget': 512}
+                }
+            })
+        (status / 'status.json').write_text(json.dumps(cached))
         (tools / 'uci').write_text(
             '#!/bin/sh\n'
             'case "$*" in\n'
@@ -96,6 +113,7 @@ with tempfile.TemporaryDirectory(prefix='cfip-path-status-') as directory:
             '  *"get cf_ip.main.enabled"*) echo 0 ;;\n'
             '  *"get cf_ip.main.bypass_proxy"*) echo 1 ;;\n'
             '  *"get cf_ip.main.ip_type"*) echo ipv4 ;;\n'
+            '  *"get cf_ip.main.candidate_budget"*) echo 512 ;;\n'
             '  *"get cf_ip.hosts.enabled"*) echo 0 ;;\n'
             '  *) echo "" ;;\n'
             'esac\n')
@@ -112,7 +130,7 @@ with tempfile.TemporaryDirectory(prefix='cfip-path-status-') as directory:
         (tools / 'ip').write_text(
             '#!/bin/sh\n'
             'case "$*" in\n'
-            '  *"route get"*) echo "1.1.1.1 via 10.0.0.1 dev eth0 src 10.0.0.2" ;;\n'
+            '  *"route get"*) for target in "$@"; do case "$target" in *.*.*.*) echo "$target via 10.0.0.1 dev eth0 src 10.0.0.2"; exit 0;; esac; done; exit 1 ;;\n'
             '  *) exit 0 ;;\n'
             'esac\n')
         (tools / 'ip').chmod(0o755)
@@ -141,8 +159,11 @@ with tempfile.TemporaryDirectory(prefix='cfip-path-status-') as directory:
             'CFIP_INIT_DIR': str(init),
             'CFIP_LOG_FILE': str(root / 'log'),
         })
+        # The complete-scope case performs one controlled route query per
+        # address (512), so allow for a loaded shared CI host without reducing
+        # the scope or replacing it with a sampled assertion.
         run = subprocess.run([BASH, str(worker)], env=env, capture_output=True,
-                             text=True, timeout=20)
+                             text=True, timeout=90 if complete_scope else 20)
         try:
             assert run.returncode == 0, run.stderr
             data = json.loads(run.stdout)
@@ -152,9 +173,24 @@ with tempfile.TemporaryDirectory(prefix='cfip-path-status-') as directory:
             assert isinstance(current, dict), 'measurementPathCurrent missing'
             assert isinstance(last, dict) and last.get('proven') is True, \
                 'last-run evidence is missing or not marked historical'
-            if nft_mode == 'native':
-                assert current.get('proven') is True, 'readable direct ruleset was not proven'
+            if nft_mode == 'native' and complete_scope:
+                assert current.get('proven') is True, 'readable direct ruleset with complete scope was not proven: %r' % {
+                    'reason': current.get('reason'), 'families': current.get('families'),
+                    'scopeComplete': data.get('measurementScopeComplete'),
+                    'scopeTotal': data.get('measurementScopeTotal'),
+                    'checked': data.get('measurementScopeCheckedCount')}
                 assert primary.get('proven') is True, 'primary path did not follow the current condition'
+                assert data.get('measurementScopeComplete') is True, \
+                    'complete current-run evidence was not accepted'
+            elif nft_mode == 'native':
+                # Legacy records do not prove that the stored array is the full
+                # pool. The current condition stays pending even if this one
+                # selected address has a readable direct route.
+                assert current.get('proven') is not True, \
+                    'legacy partial scope was treated as a complete current proof'
+                assert current.get('reason') == 'candidate_scope_pending', current.get('reason')
+                assert data.get('measurementScopeComplete') is False
+                assert data.get('measurementScopeLimitedHistory') is True
             else:
                 assert current.get('proven') is not True, \
                     'unreadable inventory was reported as a proven current path'
@@ -169,7 +205,8 @@ with tempfile.TemporaryDirectory(prefix='cfip-path-status-') as directory:
                             'stdout': run.stdout[-1500:], 'stderr': run.stderr[-800:]})
 
     run_case('unreadable-inventory', 'fail')
-    run_case('readable-direct', 'native')
+    run_case('readable-direct-legacy-scope', 'native')
+    run_case('readable-direct-complete-scope', 'native', complete_scope=True)
 
 print(json.dumps({'status': 'FAIL' if failures else 'PASS',
                   'scope': 'actual cmd_status current-vs-last-run separation and commit contract',

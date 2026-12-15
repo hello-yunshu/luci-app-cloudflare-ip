@@ -75,7 +75,7 @@ define Package/luci-app-cloudflare-ip/install
 	$(INSTALL_DIR) $(1)/usr/libexec/rpcd
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/rpcd/cf_ip $(1)/usr/libexec/rpcd/
 	$(INSTALL_DIR) $(1)/usr/libexec/cf-ip
-	for script in writer-lock.sh common.sh config.sh status.sh source.sh scheduler.sh cfst.sh direct-path.sh observe.sh adaptive-measurement.sh context-policy.sh probe-exec publisher.sh rill-disabled.sh candidate-rill.sh reuse.sh operational-health.sh hosts.sh; do \
+	for script in writer-lock.sh common.sh config.sh status.sh source.sh candidate-scope.sh scheduler.sh cfst.sh direct-path.sh observe.sh adaptive-measurement.sh context-policy.sh probe-exec publisher.sh rill-disabled.sh candidate-rill.sh reuse.sh operational-health.sh hosts.sh mark-install.sh; do \
 		$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/$$$$script $(1)/usr/libexec/cf-ip/; \
 	done
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/migrate-self-update-url.sh $(1)/usr/libexec/cf-ip/
@@ -86,6 +86,8 @@ define Package/luci-app-cloudflare-ip/install
 	$(INSTALL_DIR) $(1)/usr/share/cf-ip
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/root/usr/share/cf-ip/candidate-rill-feature-schema-v2.json $(1)/usr/share/cf-ip/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/root/usr/share/cf-ip/rill-runtime-compat.json $(1)/usr/share/cf-ip/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/root/usr/share/cf-ip/yun-openwrt-feed-usign.pub $(1)/usr/share/cf-ip/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/root/usr/share/cf-ip/yun-feed.rsa.pub $(1)/usr/share/cf-ip/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/etc/init.d/cf_ip_publisher $(1)/etc/init.d/
 	$(INSTALL_DIR) $(1)/www/luci-static/resources/view/cloudflare-ip
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/htdocs/luci-static/resources/view/cloudflare-ip/*.js $(1)/www/luci-static/resources/view/cloudflare-ip/

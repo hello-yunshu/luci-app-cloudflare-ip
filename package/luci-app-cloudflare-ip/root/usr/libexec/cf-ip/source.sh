@@ -543,7 +543,7 @@ cfip_expand_ipv6_hex() {
     local -a lg
     local -a rg
     groups=(); lg=(); rg=()
-    addr="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
+    addr="$(printf '%s' "${1:-}" | tr 'A-Z' 'a-z')"
     [[ "$addr" != *:::* && "$addr" != *::*::* ]] || return 1
     if [[ "$addr" == *::* ]]; then
         left="${addr%%::*}"; right="${addr##*::}"
@@ -567,7 +567,7 @@ cfip_expand_ipv6_hex() {
 }
 
 cfip_ipv6_hex_to_full() {
-    local hex="$1" out="" i
+    local hex="${1:-}" out="" i
     ((${#hex}==32)) || return 1
     for ((i=0;i<32;i+=4)); do [[ -n "$out" ]] && out+=:; out+="${hex:i:4}"; done
     printf '%s' "$out"

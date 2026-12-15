@@ -4,7 +4,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cloudflare-ip-mark-exec
-PKG_VERSION:=3.1.0
+include $(TOPDIR)/package-version.mk
 PKG_RELEASE:=1
 
 PKG_SOURCE:=cfst-v2.3.5.tar.gz
@@ -38,6 +38,7 @@ define Package/cloudflare-ip-mark-exec
   TITLE:=CFI SO_MARK measurement executables (optional)
   URL:=https://github.com/hello-yunshu/luci-app-cloudflare-ip
   DEPENDS:=$(GO_ARCH_DEPENDS) +libcurl
+  PROVIDES:=cfip-mark-exec-abi-1
 endef
 
 define Package/cloudflare-ip-mark-exec/description
@@ -68,6 +69,10 @@ define Package/cloudflare-ip-mark-exec/install
 	$(INSTALL_BIN) $(GO_PKG_BUILD_BIN_DIR)/CloudflareSpeedTest $(1)/usr/libexec/cf-ip/cfst-mark
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/cfip-mark-curl $(1)/usr/libexec/cf-ip/cfip-mark-curl
 	$(INSTALL_DATA) ./src/cfst-mark_version.txt $(1)/usr/libexec/cf-ip/cfst-mark_version.txt
+	$(INSTALL_DIR) $(1)/usr/share/cf-ip
+	$(INSTALL_DATA) ./src/mark-exec-compat.json $(1)/usr/share/cf-ip/mark-exec-compat.json
+	# Existing preflight reads beside the executables; keep both records identical.
+	$(INSTALL_DATA) ./src/mark-exec-compat.json $(1)/usr/libexec/cf-ip/mark-exec-compat.json
 	$(INSTALL_DIR) $(1)/usr/share/doc/cloudflare-ip-mark-exec
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/LICENSE $(1)/usr/share/doc/cloudflare-ip-mark-exec/CFST-LICENSE
 	$(INSTALL_DATA) ./src/cfst-v2.3.5-so-mark.patch $(1)/usr/share/doc/cloudflare-ip-mark-exec/cfst-v2.3.5-so-mark.patch

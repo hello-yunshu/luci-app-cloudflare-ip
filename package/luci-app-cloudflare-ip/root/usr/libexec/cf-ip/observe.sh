@@ -104,6 +104,28 @@ cfip_probe_guard_mode() {
 }
 
 
+# Verify the HTTPS half of the selected measurement executor before CFST.
+# Standard curl is used by Native/Identity; Mark uses the restricted adapter
+# and its own SO_MARK preflight. No download or silent executor substitution.
+cfip_https_executor_ready() {
+    local mode="${CFIP_DP_MODE:-native}" curl_bin probe_exec
+    probe_exec="${CFIP_PROBE_EXEC:-${CFIP_LIB_DIR:-/usr/libexec/cf-ip}/probe-exec}"
+    [[ -n "$probe_exec" && -x "$probe_exec" ]] || return 1
+    if [[ "$mode" == mark ]]; then
+        curl_bin="${CFIP_MARK_CURL_BIN:-${CFIP_LIB_DIR:-/usr/libexec/cf-ip}/cfip-mark-curl}"
+        [[ -x "$curl_bin" ]] || return 1
+        CFIP_DP_MODE=mark CFIP_DP_MARK="${CFIP_DP_MARK:-}" CFIP_DP_MASK="${CFIP_DP_MASK:-}" \
+            "$probe_exec" "$curl_bin" --cfip-preflight >/dev/null 2>&1 || return 1
+    else
+        if [[ -n "${CFIP_CURL_BIN:-}" ]]; then curl_bin="$CFIP_CURL_BIN"; else curl_bin="$(command -v curl 2>/dev/null || true)"; fi
+        [[ -n "$curl_bin" && -x "$curl_bin" ]] || return 1
+        if [[ "$mode" == identity ]] && declare -F cfip_dp_enforcement_ready >/dev/null 2>&1; then
+            cfip_dp_enforcement_ready "${CFIP_DP_UID:-0}" "${CFIP_DP_GID:-}" || return 1
+        fi
+    fi
+    return 0
+}
+
 cfip_probe_one() {
     local ip="$1" domain="$2" family="$3" timeout_s="${4:-5}" resolve_ip proto rc=0 raw='' remaining
     resolve_ip="$ip"
@@ -149,11 +171,13 @@ cfip_probe_one() {
         fi
     fi
     if [[ "$path_blocked" != true ]] && ((rc == 0)) && [[ "$code" =~ ^[0-9]+$ ]] && ((code >= 200 && code < 500)); then success=true; elif [[ "$path_blocked" != true ]]; then
-        case "$rc" in 6) err=dns ;; 7) err=connect ;; 28) err=timeout ;; 35|51|60) err=tls ;; 124) err=measurement_budget ;; *) err=http_or_transport ;; esac
+        case "$rc" in 6) err=dns ;; 7) err=connect ;; 28) err=timeout ;; 35|51|60) err=tls ;; 124) err=measurement_budget ;; 125|126|127) err=measurement_executor_failed ;; *) err=http_or_transport ;; esac
     fi
+    local executor_failure=false
+    if ((rc==125 || rc==126 || rc==127)); then executor_failure=true; err=measurement_executor_failed; fi
     jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" --arg err "$err" \
       --arg remote_ip "$remote_ip" --arg expected_ip "$expected_ip" --arg path_evidence "$path_evidence" \
-      --argjson path_blocked "$path_blocked" \
+      --argjson path_blocked "$path_blocked" --argjson executor_failure "$executor_failure" \
       --argjson success "$success" --argjson rc "$rc" --argjson code "${code:-0}" \
       --argjson connect "$(awk -v x="${connect:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
       --argjson tls "$(awk -v x="${tls:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
@@ -161,7 +185,20 @@ cfip_probe_one() {
       --argjson total "$(awk -v x="${total:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
       '{schemaVersion:1,ip:$ip,domain:$domain,family:$family,success:$success,errorClass:$err,curlExit:$rc,httpCode:$code,
         connectMs:$connect,tlsMs:$tls,ttfbMs:$ttfb,totalMs:$total,remoteIp:$remote_ip,expectedIp:$expected_ip,
-        pathEvidence:$path_evidence,pathInterventionSuspected:$path_blocked}'
+        pathEvidence:$path_evidence,pathInterventionSuspected:$path_blocked,executorFailure:$executor_failure}'
+}
+
+cfip_probe_records_executor_failed() {
+    local file="$1" result
+    [[ -f "$file" ]] || return 2
+    result="$(jq -r '
+      def failed: type=="object" and ((.executorFailure==true) or (.errorClass=="measurement_executor_failed"));
+      if type=="array" then [.[] | if type=="object" and (.probes|type)=="array" then (.probes[]|failed) else failed end] | any
+      elif type=="object" and (.probes|type)=="array" then [.probes[]|failed] | any
+      else failed end' "$file" 2>/dev/null)" || return 2
+    [[ "$result" == true ]] && return 0
+    [[ "$result" == false ]] && return 1
+    return 2
 }
 
 cfip_probe_record_path_blocked() {

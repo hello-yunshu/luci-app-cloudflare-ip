@@ -9,6 +9,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -17,7 +18,7 @@ import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'scripts'),str(ROOT/'tests')]
-from package_identity import source,artifact_names,filename
+from package_identity import source,artifact_names,filename,mark_source_contract
 from package_contract_fixtures import manifest
 
 def load(name,file):
@@ -25,10 +26,14 @@ def load(name,file):
 
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('sdk_directory',type=Path)
+parser.add_argument('--mark-sdk',type=Path,required=True,help='directory containing the four separate Mark SDK artifact folders')
+parser.add_argument('--apk-bin',default=str(ROOT/'scripts/apk-metadata.sh'))
 args=parser.parse_args()
+os.environ.setdefault('CFIP_APK_OFFLINE','1')
 checker=load('checker',ROOT/'scripts/check-package-assets.py')
 validator=load('binding',ROOT/'scripts/validate-release-assets.py')
-assets=checker.check(args.sdk_directory)
+assets=checker.check(args.sdk_directory,apk_bin=args.apk_bin)
+mark_assets=checker.check_mark_sdk(args.mark_sdk,args.apk_bin)
 public=set(artifact_names(public_only=True))
 assets=[a for a in assets if a['path'].split('/')[0] in public]
 assert len(assets)==2
@@ -37,7 +42,12 @@ with tempfile.TemporaryDirectory() as directory:
  release=Path(directory)
  for asset in assets:
   shutil.copy(args.sdk_directory/asset['path'],release/Path(asset['path']).name)
+ for asset in mark_assets:
+  source=args.mark_sdk/asset['path']
+  shutil.copy(source,release/asset['releaseName'])
  evidence=manifest(assets)
+ evidence['markAssets']=mark_assets
+ evidence['markContract']=mark_source_contract()
  def validate(data=evidence, version=identity['version']):
   return validator.validate(data,release,data['commit'],data['runId'],version,identity['release'],contract,expected_run_attempt=data['runAttempt'])
  validate()
@@ -62,9 +72,11 @@ with tempfile.TemporaryDirectory() as directory:
  extra=release/'extra.apk';extra.write_bytes(b'extra');rejected('extra package',validate);extra.unlink()
  nested=release/'nested';nested.mkdir();shutil.copy(first,nested/first.name);rejected('nested duplicate basename',validate);shutil.rmtree(nested)
  first.rename(release/'saved');first.symlink_to(release/'saved');rejected('symlink asset',validate);first.unlink();(release/'saved').rename(first)
- (release/'sha256sums.txt').write_text(''.join(a['sha256']+'  '+Path(a['path']).name+'\n' for a in assets))
- checker.check(release,True)
+ all_release_assets=[(Path(a['path']).name,a['sha256']) for a in assets]
+ all_release_assets += [(a['releaseName'],a['sha256']) for a in mark_assets]
+ (release/'sha256sums.txt').write_text(''.join(digest+'  '+name+'\n' for name,digest in all_release_assets))
+ checker.check(release,True,args.apk_bin,include_mark=True)
  checksum=(release/'sha256sums.txt').read_text();(release/'sha256sums.txt').write_text(checksum+checksum.splitlines()[0]+'\n')
- rejected('duplicate checksum',lambda:checker.check(release,True))
+ rejected('duplicate checksum',lambda:checker.check(release,True,args.apk_bin,include_mark=True))
  print('PASS real-artifact positive and metadata/bytes/path/checksum negative regression')
- print(json.dumps({'sourceIdentity':identity,'assets':assets},indent=2))
+ print(json.dumps({'sourceIdentity':identity,'assets':assets,'markAssets':mark_assets},indent=2))

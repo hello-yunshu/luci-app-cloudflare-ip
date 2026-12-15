@@ -693,6 +693,31 @@ async function setup(options = {}) {
     assert.match(statusText, new RegExp(formatTime(lastSuccessAt).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
 
+  // DNS detail codes are localized evidence, not raw backend identifiers.
+  {
+    const h = await setup({ status: {
+      state: 'synced', mappedKnown: true, mappings: [], enabled: true,
+      dnsIntegration: 'managed', dnsJailReadback: 'unknown', dnsRuntimeState: 'missing'
+    } });
+    const card = h.root.children[0];
+    const details = card.findAll(n => n.tag === 'details');
+    assert.ok(details.length > 0, 'diagnostic disclosure is rendered');
+    const detailText = text(details[details.length - 1]);
+    assert.match(detailText, /Namespace readback\s+Not confirmed/);
+    assert.doesNotMatch(detailText, /\bunknown\b/, 'raw unknown must not leak into diagnostics');
+
+    const refreshed = await setup({ enabled: '0', status: {
+      state: 'disabled', mappedKnown: true, mappings: [],
+      dnsIntegration: 'managed', dnsCleanupState: 'not_reported',
+      dnsJailReadback: 'future_dns_state', dnsProjectionPresent: false
+    } });
+    const refreshedCard = refreshed.root.children[0];
+    const refreshedDetails = refreshedCard.findAll(n => n.tag === 'details');
+    const refreshedText = text(refreshedDetails[refreshedDetails.length - 1]);
+    assert.match(refreshedText, /Namespace readback\s+Unknown/);
+    assert.match(refreshedText, /DNS cleanup\s+Not confirmed/);
+    assert.doesNotMatch(refreshedText, /future_dns_state|not_reported|\bunknown\b/);
+  }
   {
     const h = await setup();
     for (const [code, message] of [
@@ -827,6 +852,8 @@ async function setup(options = {}) {
     toggle.checked = false;
     toggle.listeners.change();
     assert.equal(toggle.disabled, true, 'the switch is locked while its request is in flight');
+    assert.equal(toggle.getAttribute('aria-busy'), 'true', 'busy state is exposed to assistive technology');
+    assert.match(text(h.root.children[0]), /Disabling\.\.\./, 'busy text remains available to assistive technology');
     const before = h.calls.filter(call => call.method === 'configure').length;
     await h.save();
     assert.equal(h.calls.filter(call => call.method === 'configure').length, before,

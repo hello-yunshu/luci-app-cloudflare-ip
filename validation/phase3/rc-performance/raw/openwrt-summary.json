@@ -1,0 +1,54 @@
+[
+  {
+    "version": "baseline",
+    "case": "daddr_scope",
+    "budget": 128,
+    "captureMs": 35830.000,
+    "mode": "native",
+    "reason": "direct_egress",
+    "proven": true,
+    "routeGet": 128,
+    "applicability": null,
+    "samples": 1,
+    "clock": "/proc/uptime 10ms"
+  },
+  {
+    "version": "baseline",
+    "case": "mark_only",
+    "budget": 128,
+    "captureMs": 35780.000,
+    "mode": "mark",
+    "reason": "socket_mark_exempt",
+    "proven": true,
+    "routeGet": 128,
+    "applicability": null,
+    "samples": 1,
+    "clock": "/proc/uptime 10ms"
+  },
+  {
+    "version": "final",
+    "case": "daddr_scope",
+    "budget": 128,
+    "captureMs": 36450.000,
+    "mode": "native",
+    "reason": "direct_egress",
+    "proven": true,
+    "routeGet": 128,
+    "applicability": "unknown",
+    "samples": 1,
+    "clock": "/proc/uptime 10ms"
+  },
+  {
+    "version": "final",
+    "case": "mark_only",
+    "budget": 128,
+    "captureMs": 66920.000,
+    "mode": "mark",
+    "reason": "socket_mark_exempt",
+    "proven": true,
+    "routeGet": 256,
+    "applicability": "candidate_verified",
+    "samples": 1,
+    "clock": "/proc/uptime 10ms"
+  }
+]
