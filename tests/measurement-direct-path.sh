@@ -213,6 +213,11 @@ CFIP_TEST_ROUTE_RULES='32765: from all fwmark 0x16/0xff lookup 100' \
     CFIP_MARK_CFST_BIN="$mark_bin/cfst-mark" \
     expect masked_mark ipv4 @default unsupported blocked false route_evidence_uncertain
 unset CFIP_TEST_ROUTE_RULES CFIP_TEST_ROUTE_GET
+# Multiple route replies are ambiguous and must not collapse into one route.
+CFIP_MEASUREMENT_CANDIDATE_IPS='1.1.1.1' \
+    CFIP_TEST_ROUTE_GET=$'1.1.1.1 via 192.168.1.1 dev eth0 src 192.168.1.2\n1.1.1.1 via 192.168.1.254 dev eth0 src 192.168.1.2' \
+    expect native ipv4 @default unsupported blocked false route_evidence_uncertain
+unset CFIP_TEST_ROUTE_GET CFIP_MEASUREMENT_CANDIDATE_IPS
 mv "$mark_bin/cfst-mark" "$mark_bin/cfst-mark.off"
 CFIP_PROBE_EXEC="$tmp/probe-exec-mask" CFIP_MARK_CURL_BIN="$mark_bin/cfip-mark-curl" \
     CFIP_MARK_CFST_BIN="$mark_bin/cfst-mark" \

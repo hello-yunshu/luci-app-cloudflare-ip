@@ -575,7 +575,7 @@ cfip_dp_route_family() {
                   else if ($i=="src" && src=="") src=$(i+1)
               }
             }
-            END { printf "%s|%s|%s|%s|%s\n", reply, dev, via, table, src }
+            END { if (NR != 1) reply=""; printf "%s|%s|%s|%s|%s\n", reply, dev, via, table, src }
         ' <<<"$norm")
         if [[ -z "$reply_target" || "$reply_target" != "$ip" ]]; then
             cfip_dp_route_finish 2 none "$rules" "$evidence query-target-mismatch $ip $norm"; return 2
