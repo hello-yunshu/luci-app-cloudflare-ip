@@ -131,5 +131,12 @@ context_out="$(bash -c '
 ' _ package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/candidate-scope.sh package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/mark-install.sh "$D/status/complete.json")"
 check mark-context-complete '10.0.2.2|true|1' "$context_out"
 
+# Explicit false/unknown in a fresh info response must not be replaced by a
+# stale eligible capability through jq's // operator.
+merge_expr='$response + {markCapability:(if ($capability|type)=="object" then $capability + {packageAvailability:(if ($response|has("packageAvailability")) then $response.packageAvailability else $capability.packageAvailability end),installEligible:(if ($response|has("installEligible")) then $response.installEligible else $capability.installEligible end)} else null end)}'
+merged="$(jq -cn --argjson response '{"success":false,"packageAvailability":"unknown","installEligible":false}' --argjson capability '{"packageAvailability":"available","installEligible":true}' "$merge_expr")"
+check explicit-false-not-overridden false "$(jq -r '.markCapability.installEligible' <<<"$merged")"
+check explicit-unknown-not-overridden unknown "$(jq -r '.markCapability.packageAvailability' <<<"$merged")"
+
 printf 'PASS=%d FAIL=%d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
