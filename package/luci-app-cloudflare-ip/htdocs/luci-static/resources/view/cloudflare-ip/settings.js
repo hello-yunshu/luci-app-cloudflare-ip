@@ -1727,7 +1727,8 @@ return view.extend({
 				/* LuCI SPA replacement has no uniform destroy callback. Watch
 				 * only the main content container for view replacement, not
 				 * every mutation in the document. pagehide covers full load. */
-				var viewRoot = document.querySelector ? document.querySelector('#maincontent') : null;
+				var viewRoot = typeof document !== 'undefined' && document.querySelector
+					? document.querySelector('#maincontent') : null;
 				if (viewRoot && typeof MutationObserver === 'function') {
 					var viewObserver = new MutationObserver(function() {
 						if (!viewRoot.contains(rendered)) {
