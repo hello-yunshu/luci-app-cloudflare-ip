@@ -8,7 +8,7 @@ CFI **不是代理软件、DNS 服务器或网络加速保证**。当前 3.1.0 �
 
 [发布版本](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) · [完整 Wiki](https://github.com/hello-yunshu/luci-app-cloudflare-ip/wiki) · [配置参考](docs/REFERENCE.md)
 
-> **版本状态**：3.0.0 系列采用 **Hosts Only** 架构，不再写入第三方代理节点。本文对应当前 **3.1.0 RC 开发源码**，继续沿用该边界；3.1.0 的最终 SHA、CI、已发布资产和资格清单以对应 Release / `qualification.json` 为准，未发布前不要把源码版本号当作可下载的正式包。`v3.0.0-2` 及更早版本的发布状态以 [Release 页面](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) 为准；`v2.7.2-4` 及更早版本的代理节点教程只适用于对应历史版本。
+> **版本状态**：3.0.0 系列采用 **Hosts Only** 架构，不再写入第三方代理节点。本文对应当前 **3.1.0 RC 开发源码**，继续沿用该边界。软件候选 `8eb9c6f4127fbed787273fa98b214282fee0e204` 的 CI run [`49677621869`](https://github.com/hello-yunshu/luci-app-cloudflare-ip/actions/runs/49677621869) attempt 1 已完成 **34/34** 项并生成 `releaseEligible=true` 的[资格清单](validation/phase3/rc-release-8eb9c6f/qualification.json)（SHA256 `00c5560d773d64f1179e20d76612cd619b8d191ec2b2d61b8f3901d6b4e9bbab`），离线六包 release preflight 与 10 个拒绝场景通过。**这不是已合并 main、已创建 Tag/Release 或已发布到 Yun feed 的正式版本**；文档后续提交可能改变分支头，但不改变已资格验证的源码树。未正式发布前，不要把源码版本号当作可下载的 Release 包。`v3.0.0-2` 及更早版本的发布状态以 [Release 页面](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) 为准；`v2.7.2-4` 及更早版本的代理节点教程只适用于对应历史版本。
 
 ## 核心功能
 
@@ -38,7 +38,7 @@ sha256sum -c sha256sums.txt
 
 `uhttpd` 不是硬依赖。只有启用局域网结果发布时，发布器才需要 `uhttpd` 提供 HTTP 服务。优选和 Hosts 更新可以独立运行。Rill 集成已包含在主包中，但 `rill-runtime` 需按 [运行时兼容性](docs/RUNTIME_COMPATIBILITY.md) 单独安装；当前兼容矩阵的 Stable 最低版本以 `rill-runtime-compat.json` 为准（本分支为 **1.5.6**）。
 
-Mark 组件的发布矩阵固定为 **OpenWrt 24.10.8 / x86_64 与 aarch64_cortex-a53 IPK、25.12.6 / x86_64 与 aarch64_cortex-a53 APK**，查询也只使用设备自身精确 release/架构对应的目录，不跨补丁版本或 CPU 名称拼包。四个最终本地构建均已核验包名、版本、架构、provides、依赖、CFST 版本及两份 ABI compat JSON；x86_64 APK 已在隔离 25.12.6 VM 真实安装，CFST/curl 的 `SO_MARK` 预检及公网 HTTPS/TCP 执行通过，x86_64 IPK 已在隔离 24.10.8 HomeProxy VM 安装并回读。aarch64 IPK/APK 的目标机安装与运行仍未验证，交叉编译不等于实际执行。上述本地包不绑定最终 CI run，也不是正式 Release 或已准入 Yun feed 的资产；最终可下载资产、SHA 和 CI 绑定必须以同一最终源码的发布资格清单为准。
+Mark 组件的发布矩阵固定为 **OpenWrt 24.10.8 / x86_64 与 aarch64_cortex-a53 IPK、25.12.6 / x86_64 与 aarch64_cortex-a53 APK**，查询也只使用设备自身精确 release/架构对应的目录，不跨补丁版本或 CPU 名称拼包。四个最终本地构建均已核验包名、版本、架构、provides、依赖、CFST 版本及两份 ABI compat JSON；x86_64 APK 已在隔离 25.12.6 VM 真实安装，CFST/curl 的 `SO_MARK` 预检及公网 HTTPS/TCP 执行通过，x86_64 IPK 已在隔离 24.10.8 HomeProxy VM 安装并回读。aarch64 IPK/APK 的目标机安装与运行仍未验证，交叉编译不等于实际执行。上述四个包的 SHA256 与 `8eb9c6f` / run `49677621869` attempt 1 的 CI 资格资产完全一致（x86 实机证据因此可对应同哈希字节），但 CI 的目标安装/执行字段仍单独保持 `NOT_RUN`。它们尚未创建为正式 Release，也尚未准入 Yun feed；正式下载仍以实际 Release 与同 run 的 `qualification.json` 为准。六包名称、大小和 SHA256 见 [RC 报告](validation/phase3/RC-3.1.0-REPORT.md#3-mark-包矩阵)及 [SHA256SUMS](validation/phase3/rc-release-8eb9c6f/SHA256SUMS)。
 
 仅当 OpenWrt release、架构、包格式和 ABI 均匹配，且 [Yun 签名源](https://github.com/hello-yunshu/yun-openwrt-packages/blob/main/docs/INSTALL.md) 已配置、系统信任有效时，才使用原生包管理器安装固定包名（按系统二选一）。**截至本 RC 证据整理时，线上 Yun feed 尚未发布 `cloudflare-ip-mark-exec`；因此正式 feed 更新前，页面应显示“当前系统暂无匹配组件”和手动说明，而不是可立即安装。** 测试 VM 中使用临时测试密钥/测试源的安装演练不属于生产签名链，也不代表线上一键安装已验收。
 

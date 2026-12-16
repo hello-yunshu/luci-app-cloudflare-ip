@@ -1,0 +1,858 @@
+{
+  "schemaVersion": 1,
+  "commit": "8eb9c6f4127fbed787273fa98b214282fee0e204",
+  "runId": 49677621869,
+  "runAttempt": 1,
+  "generatedAt": "2026-12-16T00:23:05Z",
+  "jobs": {
+    "package-identity": {
+      "result": "success",
+      "outputs": {
+        "matrix": "{\"include\": [{\"branch\": \"v24.10.5\", \"pkgtype\": \"ipk\", \"arch\": \"x86_64\", \"rust_target\": \"x86_64-unknown-linux-musl\", \"public\": true}, {\"branch\": \"v25.12.0\", \"pkgtype\": \"apk\", \"arch\": \"x86_64\", \"rust_target\": \"x86_64-unknown-linux-musl\", \"public\": true}, {\"branch\": \"v24.10.8\", \"pkgtype\": \"ipk\", \"arch\": \"x86_64\", \"rust_target\": \"x86_64-unknown-linux-musl\", \"public\": false}, {\"branch\": \"v25.12.6\", \"pkgtype\": \"apk\", \"arch\": \"x86_64\", \"rust_target\": \"x86_64-unknown-linux-musl\", \"public\": false}]}",
+        "mark_matrix": "{\"include\": [{\"branch\": \"v24.10.8\", \"pkgtype\": \"ipk\", \"arch\": \"x86_64\", \"packageArch\": \"x86_64\"}, {\"branch\": \"v24.10.8\", \"pkgtype\": \"ipk\", \"arch\": \"aarch64_cortex-a53\", \"packageArch\": \"aarch64_cortex-a53\"}, {\"branch\": \"v25.12.6\", \"pkgtype\": \"apk\", \"arch\": \"x86_64\", \"packageArch\": \"x86_64\"}, {\"branch\": \"v25.12.6\", \"pkgtype\": \"apk\", \"arch\": \"aarch64_cortex-a53\", \"packageArch\": \"aarch64_cortex-a53\"}]}"
+      }
+    },
+    "host-contract": {
+      "result": "success",
+      "outputs": {}
+    },
+    "legacy-contract": {
+      "result": "success",
+      "outputs": {}
+    },
+    "rpc-luci-contract": {
+      "result": "success",
+      "outputs": {}
+    },
+    "openwrt-package": {
+      "result": "success",
+      "outputs": {}
+    },
+    "mark-package": {
+      "result": "success",
+      "outputs": {}
+    },
+    "package-migration": {
+      "result": "success",
+      "outputs": {}
+    },
+    "rill-runtime-integration": {
+      "result": "success",
+      "outputs": {}
+    },
+    "package-release-guard": {
+      "result": "success",
+      "outputs": {}
+    },
+    "workflow-lint": {
+      "result": "success",
+      "outputs": {}
+    },
+    "real-cfst-smoke": {
+      "result": "success",
+      "outputs": {}
+    },
+    "release-asset-contract": {
+      "result": "success",
+      "outputs": {}
+    },
+    "docker-replay": {
+      "result": "success",
+      "outputs": {}
+    },
+    "rootfs-contract": {
+      "result": "success",
+      "outputs": {}
+    },
+    "i18n-contract": {
+      "result": "success",
+      "outputs": {}
+    }
+  },
+  "artifacts": [
+    {
+      "digest": "sha256:b78b22112b70e0c714348587d220cd2d3da598caf7690776d31f0768fc879a89",
+      "name": "rill-runtime-integration-evidence-run-49677621869-attempt-1",
+      "size": 661
+    },
+    {
+      "digest": "sha256:4997bd47020768db9cb2a4a79bb60aa3e018856968c1e5891667d966ba1761d4",
+      "name": "writer-lock-v25.12.0-apk-run-49677621869-attempt-1",
+      "size": 2139
+    },
+    {
+      "digest": "sha256:8a29df468bc876c041b193916cd976a141a75e350fda1b7c84a47013cc072581",
+      "name": "luci-app-cloudflare-ip-apk-v25.12.0-run-49677621869-attempt-1",
+      "size": 3808730
+    },
+    {
+      "digest": "sha256:6f7ac180572a9574bdbd24121383658e7c5aca0d5381417eb9f2c7a165b7014b",
+      "name": "writer-lock-v24.10.8-ipk-run-49677621869-attempt-1",
+      "size": 2137
+    },
+    {
+      "digest": "sha256:876eaebd3f0dee1dce6396ccaa6eaa564b04d94cc0d7b86aa3965b1d04b6022c",
+      "name": "cloudflare-ip-mark-exec-ipk-v24.10.8-x86_64-run-49677621869-attempt-1",
+      "size": 3020613
+    },
+    {
+      "digest": "sha256:93298aaae27f52cf1190fbc1096e77e27ea554a401f812a7abbd36d651d3bdc2",
+      "name": "luci-app-cloudflare-ip-ipk-v24.10.5-run-49677621869-attempt-1",
+      "size": 3790355
+    },
+    {
+      "digest": "sha256:2a0dfcb4bfacc3e95f4c13cb760b9b60e637ecb093c48befb1ed15fe527c916a",
+      "name": "cloudflare-ip-mark-exec-apk-v25.12.6-x86_64-run-49677621869-attempt-1",
+      "size": 3300588
+    },
+    {
+      "digest": "sha256:ac869a5796829c45aaee1275274ee10327bf940c70add247cea3c85454b9be8e",
+      "name": "writer-lock-v24.10.5-ipk-run-49677621869-attempt-1",
+      "size": 2141
+    },
+    {
+      "digest": "sha256:18c807f83d68d7bd90197596bb11de2a54b302e184caa3b134ea335653938250",
+      "name": "package-migration-apk-v25.12.6-run-49677621869-attempt-1",
+      "size": 346378
+    },
+    {
+      "digest": "sha256:53be01e70add368857f6f89603b99b47bda8864bbd0859fca9b95c68c195baf3",
+      "name": "writer-lock-v25.12.6-apk-run-49677621869-attempt-1",
+      "size": 2140
+    },
+    {
+      "digest": "sha256:1b8ba7a68e6b7cb973e7f1784ac02ab820344aaa1a43c4be44b335cdb73239a0",
+      "name": "luci-app-cloudflare-ip-apk-v25.12.6-run-49677621869-attempt-1",
+      "size": 3808725
+    },
+    {
+      "digest": "sha256:4fca8d3cc715c9e2a7040589357d9977142ec79e42be08168a41f3f048812a0c",
+      "name": "historical-v2.6.0-8-apk",
+      "size": 182418
+    },
+    {
+      "digest": "sha256:51d1841a873d86ecfd468190aeb9f8caad39f8c9d35f9a14e29382b5022224fb",
+      "name": "luci-app-cloudflare-ip-ipk-v24.10.8-run-49677621869-attempt-1",
+      "size": 3790338
+    },
+    {
+      "digest": "sha256:03c3f943f3766eed9195af7d903037f7ad352cadcd5e5c645f1de85e6faec06a",
+      "name": "package-migration-ipk-v24.10.8-run-49677621869-attempt-1",
+      "size": 459320
+    },
+    {
+      "digest": "sha256:b3db92a9a63f23b014a60426036f489a8be62d69f9dcce91befc10cd2b5eebf8",
+      "name": "package-drill-ipk-v24.10.8-run-49677621869-attempt-1",
+      "size": 1466
+    },
+    {
+      "digest": "sha256:120e543a24f63d52fffa0ade186bf35d263eddea0d6a48e9a477b5f61a0e854d",
+      "name": "cloudflare-ip-mark-exec-apk-v25.12.6-aarch64_cortex-a53-run-49677621869-attempt-1",
+      "size": 2980898
+    },
+    {
+      "digest": "sha256:b7301436d3f5624816636779eca5ca5cffcbee79d7fecd2004a0e4fbae056d4e",
+      "name": "historical-v2.6.0-8-ipk",
+      "size": 182984
+    },
+    {
+      "digest": "sha256:233ba52cd2c2f9063c2e502f3275250a24f89f2cb872e8d4d49e2917c2226ed4",
+      "name": "historical-v2.6.0-2-apk",
+      "size": 131386
+    },
+    {
+      "digest": "sha256:e5aca4eab300a052544c1304620952c5eceac21a2b95e950421e820b3de7e3ed",
+      "name": "historical-v2.6.0-9-ipk",
+      "size": 183069
+    },
+    {
+      "digest": "sha256:780cb3a645d7e5e5106518b241f31906b1676e59aa42590cf7718cea5652c737",
+      "name": "package-drill-apk-v25.12.6-run-49677621869-attempt-1",
+      "size": 1480
+    },
+    {
+      "digest": "sha256:5a619992ddb8ffac08d780379d2bcdc2c4d0c756844ac79e5671e1c405da19e8",
+      "name": "historical-v2.6.0-9-apk",
+      "size": 182523
+    },
+    {
+      "digest": "sha256:757c8496421cbd32f56128683b6ad0118e64d3506bbffb064ddaffb555435514",
+      "name": "cloudflare-ip-mark-exec-ipk-v24.10.8-aarch64_cortex-a53-run-49677621869-attempt-1",
+      "size": 2776044
+    },
+    {
+      "digest": "sha256:8a68869ab996ab6f9c6577b29438555e2f1f08210a0468473abeb5f8a77fa198",
+      "name": "historical-v2.6.0-2-ipk",
+      "size": 131627
+    },
+    {
+      "digest": "sha256:42803d6ce2f24792d24440a0fc244ed25336aaa0245915f686b960278228d01d",
+      "name": "cfst-byte-qualification-run-49677621869-attempt-1",
+      "size": 5839
+    }
+  ],
+  "assetFiles": [
+    {
+      "path": "luci-app-cloudflare-ip-ipk-v24.10.5/luci-app-cloudflare-ip_3.1.0-r1_all.ipk",
+      "sha256": "0a08db5fa41eab6802f6b84ee52d1ad4292b4ecf51f8affe88273f7c9cd49a01",
+      "size": 327043,
+      "package": {
+        "architecture": "all",
+        "format": "ipk",
+        "name": "luci-app-cloudflare-ip",
+        "packageVersion": "3.1.0-r1",
+        "release": 1,
+        "version": "3.1.0"
+      }
+    },
+    {
+      "path": "luci-app-cloudflare-ip-apk-v25.12.0/luci-app-cloudflare-ip-3.1.0-r1.apk",
+      "sha256": "09da6e9028f6ff57913fdc77f90e21bdfae03860a710042a57ba7fdfe5ed0f99",
+      "size": 326246,
+      "package": {
+        "architecture": "noarch",
+        "format": "apk",
+        "name": "luci-app-cloudflare-ip",
+        "packageVersion": "3.1.0-r1",
+        "release": 1,
+        "version": "3.1.0"
+      }
+    }
+  ],
+  "markAssets": [
+    {
+      "commit": "8eb9c6f4127fbed787273fa98b214282fee0e204",
+      "compatibility": {
+        "cfstVersion": "v2.3.5-cfi-mark",
+        "executorAbi": 1,
+        "schemaVersion": 1
+      },
+      "package": {
+        "architecture": "aarch64_cortex-a53",
+        "dependencies": [
+          "libc",
+          "libcurl4"
+        ],
+        "format": "ipk",
+        "name": "cloudflare-ip-mark-exec",
+        "packageFilename": "cloudflare-ip-mark-exec_3.1.0-r1_aarch64_cortex-a53.ipk",
+        "packageVersion": "3.1.0-r1",
+        "provides": [
+          "cfip-mark-exec-abi-1"
+        ],
+        "release": 1,
+        "version": "3.1.0"
+      },
+      "path": "cloudflare-ip-mark-exec-ipk-v24.10.8-aarch64_cortex-a53/cloudflare-ip-mark-exec_3.1.0-r1_aarch64_cortex-a53.ipk",
+      "releaseName": "cloudflare-ip-mark-exec_3.1.0-r1_aarch64_cortex-a53.ipk",
+      "runAttempt": 1,
+      "runId": 49677621869,
+      "schemaVersion": 1,
+      "sha256": "7e6fa9b7ffd05a7c4064c76295343b369d8e4be71f7adf6ad5f4f3c8f345284c",
+      "size": 2772892,
+      "target": {
+        "arch": "aarch64_cortex-a53",
+        "branch": "v24.10.8",
+        "packageArch": "aarch64_cortex-a53",
+        "pkgtype": "ipk"
+      },
+      "verification": {
+        "packageBytes": "PASS",
+        "packageMetadata": "PASS",
+        "targetExecution": "NOT_RUN",
+        "targetInstallation": "NOT_RUN"
+      }
+    },
+    {
+      "commit": "8eb9c6f4127fbed787273fa98b214282fee0e204",
+      "compatibility": {
+        "cfstVersion": "v2.3.5-cfi-mark",
+        "executorAbi": 1,
+        "schemaVersion": 1
+      },
+      "package": {
+        "architecture": "aarch64_cortex-a53",
+        "dependencies": [
+          "libc",
+          "libcurl4"
+        ],
+        "format": "apk",
+        "name": "cloudflare-ip-mark-exec",
+        "packageFilename": "cloudflare-ip-mark-exec-3.1.0-r1.apk",
+        "packageVersion": "3.1.0-r1",
+        "provides": [
+          "cfip-mark-exec-abi-1",
+          "cloudflare-ip-mark-exec-any"
+        ],
+        "release": 1,
+        "version": "3.1.0"
+      },
+      "path": "cloudflare-ip-mark-exec-apk-v25.12.6-aarch64_cortex-a53/cloudflare-ip-mark-exec-3.1.0-r1.apk",
+      "releaseName": "cloudflare-ip-mark-exec-3.1.0-r1-aarch64_cortex-a53.apk",
+      "runAttempt": 1,
+      "runId": 49677621869,
+      "schemaVersion": 1,
+      "sha256": "b90c59d40cd3cdac128360a3c0f22f0df85b241059e092b365b534cc5a4160db",
+      "size": 2992119,
+      "target": {
+        "arch": "aarch64_cortex-a53",
+        "branch": "v25.12.6",
+        "packageArch": "aarch64_cortex-a53",
+        "pkgtype": "apk"
+      },
+      "verification": {
+        "packageBytes": "PASS",
+        "packageMetadata": "PASS",
+        "targetExecution": "NOT_RUN",
+        "targetInstallation": "NOT_RUN"
+      }
+    },
+    {
+      "commit": "8eb9c6f4127fbed787273fa98b214282fee0e204",
+      "compatibility": {
+        "cfstVersion": "v2.3.5-cfi-mark",
+        "executorAbi": 1,
+        "schemaVersion": 1
+      },
+      "package": {
+        "architecture": "x86_64",
+        "dependencies": [
+          "libc",
+          "libcurl4"
+        ],
+        "format": "ipk",
+        "name": "cloudflare-ip-mark-exec",
+        "packageFilename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+        "packageVersion": "3.1.0-r1",
+        "provides": [
+          "cfip-mark-exec-abi-1"
+        ],
+        "release": 1,
+        "version": "3.1.0"
+      },
+      "path": "cloudflare-ip-mark-exec-ipk-v24.10.8-x86_64/cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+      "releaseName": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+      "runAttempt": 1,
+      "runId": 49677621869,
+      "schemaVersion": 1,
+      "sha256": "04d362aeb20d1940c5864c7ad94717fd768b1dedd8fdce305fea585e283f40e2",
+      "size": 3017511,
+      "target": {
+        "arch": "x86_64",
+        "branch": "v24.10.8",
+        "packageArch": "x86_64",
+        "pkgtype": "ipk"
+      },
+      "verification": {
+        "packageBytes": "PASS",
+        "packageMetadata": "PASS",
+        "targetExecution": "NOT_RUN",
+        "targetInstallation": "NOT_RUN"
+      }
+    },
+    {
+      "commit": "8eb9c6f4127fbed787273fa98b214282fee0e204",
+      "compatibility": {
+        "cfstVersion": "v2.3.5-cfi-mark",
+        "executorAbi": 1,
+        "schemaVersion": 1
+      },
+      "package": {
+        "architecture": "x86_64",
+        "dependencies": [
+          "libc",
+          "libcurl4"
+        ],
+        "format": "apk",
+        "name": "cloudflare-ip-mark-exec",
+        "packageFilename": "cloudflare-ip-mark-exec-3.1.0-r1.apk",
+        "packageVersion": "3.1.0-r1",
+        "provides": [
+          "cfip-mark-exec-abi-1",
+          "cloudflare-ip-mark-exec-any"
+        ],
+        "release": 1,
+        "version": "3.1.0"
+      },
+      "path": "cloudflare-ip-mark-exec-apk-v25.12.6-x86_64/cloudflare-ip-mark-exec-3.1.0-r1.apk",
+      "releaseName": "cloudflare-ip-mark-exec-3.1.0-r1-x86_64.apk",
+      "runAttempt": 1,
+      "runId": 49677621869,
+      "schemaVersion": 1,
+      "sha256": "174a0c3ba63110c47cb7f839b20334bc07a3c44ced107230a79422463f3d6bed",
+      "size": 3310678,
+      "target": {
+        "arch": "x86_64",
+        "branch": "v25.12.6",
+        "packageArch": "x86_64",
+        "pkgtype": "apk"
+      },
+      "verification": {
+        "packageBytes": "PASS",
+        "packageMetadata": "PASS",
+        "targetExecution": "NOT_RUN",
+        "targetInstallation": "NOT_RUN"
+      }
+    }
+  ],
+  "markContract": {
+    "cfstSourceSha256": "50cdb7fe8fba26b5e2564772605860a5b8843b797b7f8ab58626d5e1a493b00f",
+    "cfstVersion": "v2.3.5-cfi-mark",
+    "compatibilityPath": "usr/share/cf-ip/mark-exec-compat.json",
+    "distributionTrust": {
+      "integrity": "SHA-256 plus exact commit, workflow run ID and run attempt binding",
+      "note": "HTTPS and a SHA-256 checksum do not by themselves establish a publisher signature or admission to a trusted OpenWrt package feed.",
+      "publisherSignatureVerification": "NOT_PERFORMED_BY_THIS_CONTRACT",
+      "transport": "HTTPS for release/artifact retrieval",
+      "trustedFeedAdmission": "NOT_EVALUATED"
+    },
+    "executorAbi": 1,
+    "productVersionBinding": "same VERSION authority as the main package; ABI is independent of future CFI versions",
+    "provides": "cfip-mark-exec-abi-1",
+    "schemaVersion": 1,
+    "soMarkPatchSha256": "69371f2013be9bd567df7f66c3c53e4121d646dc40ab267c8a500f8b918fab87"
+  },
+  "rill": {
+    "schemaVersion": 4,
+    "consumer": "hello-yunshu/luci-app-cloudflare-ip",
+    "package": {
+      "repository": "hello-yunshu/rill-openwrt-packages",
+      "commit": "78ba109e9a5a2f4db55d02b62ead5fa93038aeae",
+      "qualificationRunId": 45984125953,
+      "qualificationManifestSha256": "59b02e1a2cdc5fcbf949a7ddd371cf8db06861f9f9762c1aff76e54d195781b9"
+    },
+    "stablePackageQualification": "PASS",
+    "stableRuntimeIntegration": "PASS",
+    "runtime": {
+      "version": "1.5.6",
+      "channel": "stable",
+      "tag": "stable-main-50175cd",
+      "commit": "50175cd54fce3a8b1cac77ec851dc468719181e8",
+      "sourceType": "immutable-git-commit",
+      "binarySha256": "e7a7b55ded49551df27992b23a3e7423134ca5d7f861ab70a82ae1527edbaca8"
+    },
+    "integration": {
+      "test": "tests/rill-feedback-integration.sh",
+      "status": "pass",
+      "sameRelease": true,
+      "sourcePackage": "rill-runtime",
+      "packageBinary": "/usr/bin/rill-runtime"
+    }
+  },
+  "packageMigration": {
+    "schemaVersion": 1,
+    "currentMatrices": [
+      {
+        "schemaVersion": 1,
+        "packageManager": "ipk",
+        "offlineLifecycle": {
+          "status": "PASS",
+          "packagePayloadRemoved": true,
+          "dependenciesPreserved": true,
+          "userDataPreserved": true,
+          "reinstalled": true,
+          "evidenceDirectory": "ipk-uninstall-reinstall",
+          "scope": "offline package manager; online hooks not evaluated"
+        },
+        "ownershipConflict": {
+          "rawInitialInstallRecoveryVerified": false,
+          "guardedAdmission": false,
+          "admissionExitCode": 0,
+          "rawManagerStateMutated": true,
+          "id": "owner-conflict",
+          "status": "PASS",
+          "exitCode": 255,
+          "rejected": true,
+          "foreignOwnerPreserved": true,
+          "preexistingPayloadPreserved": true,
+          "installedStatePreserved": true,
+          "userDataPreserved": true,
+          "evidenceDirectory": "ipk-negative-owner-conflict"
+        },
+        "negativeInstalls": [
+          {
+            "id": "missing",
+            "status": "PASS",
+            "rejected": true,
+            "exitCode": 255,
+            "installedStatePreserved": true,
+            "payloadPreserved": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "ipk-negative-missing"
+          },
+          {
+            "id": "truncated",
+            "status": "PASS",
+            "rejected": true,
+            "exitCode": 255,
+            "installedStatePreserved": true,
+            "payloadPreserved": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "ipk-negative-truncated"
+          }
+        ],
+        "inputs": {
+          "legacyBase": {
+            "package": {
+              "architecture": "all",
+              "format": "ipk",
+              "name": "luci-app-cloudflare-ip",
+              "packageVersion": "2.6.0-r2",
+              "release": 2,
+              "version": "2.6.0"
+            },
+            "schemaVersion": 1,
+            "sha256": "aaf473909ecb9d06ad5a564f38db53a43b17332bf6b1b4bced007728806eb297",
+            "size": 111436
+          },
+          "legacyAddon": {
+            "package": {
+              "architecture": "all",
+              "format": "ipk",
+              "name": "luci-app-cloudflare-ip-rill",
+              "packageVersion": "2.6.0-r2",
+              "release": 2,
+              "version": "2.6.0"
+            },
+            "schemaVersion": 1,
+            "sha256": "017a3662f90720d29a54bedd62e324d9e4f5fd36585207da502066c4b2b282f2",
+            "size": 19661
+          },
+          "currentBase": {
+            "package": {
+              "architecture": "all",
+              "format": "ipk",
+              "name": "luci-app-cloudflare-ip",
+              "packageVersion": "3.1.0-r1",
+              "release": 1,
+              "version": "3.1.0"
+            },
+            "schemaVersion": 1,
+            "sha256": "e84cc33cadd6297ebeac0f09de316f87d8c8edb48471e75f0e290030e8ad9c06",
+            "size": 327078
+          },
+          "currentAddon": {
+            "package": {
+              "architecture": "all",
+              "format": "ipk",
+              "name": "luci-app-cloudflare-ip-rill",
+              "packageVersion": "3.1.0-r1",
+              "release": 1,
+              "version": "3.1.0"
+            },
+            "schemaVersion": 1,
+            "sha256": "2100e626102c425c8c2d4440c0d00ccbe7ebb9ea92fc5be88156fa35583ceded",
+            "size": 885
+          },
+          "recentBase": {
+            "package": {
+              "architecture": "all",
+              "format": "ipk",
+              "name": "luci-app-cloudflare-ip",
+              "packageVersion": "2.6.0-r8",
+              "release": 8,
+              "version": "2.6.0"
+            },
+            "schemaVersion": 1,
+            "sha256": "f8eacae0a812420e44f047e6fa8d410755b00e33370feecc824a2337508d0a35",
+            "size": 182732
+          }
+        },
+        "scenarios": [
+          {
+            "id": "a",
+            "from": [
+              "legacyBase"
+            ],
+            "to": [
+              "currentBase"
+            ],
+            "addon": "absent",
+            "status": "PASS",
+            "runtimeAbsent": true,
+            "runtimePresent": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "ipk-a"
+          },
+          {
+            "id": "b",
+            "from": [
+              "legacyBase",
+              "legacyAddon"
+            ],
+            "to": [
+              "currentBase"
+            ],
+            "addon": "retained",
+            "status": "PASS",
+            "runtimeAbsent": true,
+            "runtimePresent": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "ipk-b"
+          },
+          {
+            "id": "c",
+            "from": [
+              "legacyBase",
+              "legacyAddon"
+            ],
+            "to": [
+              "currentBase",
+              "currentAddon"
+            ],
+            "addon": "replaced",
+            "status": "PASS",
+            "runtimeAbsent": true,
+            "runtimePresent": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "ipk-c"
+          },
+          {
+            "id": "d",
+            "from": [
+              "legacyBase",
+              "legacyAddon"
+            ],
+            "to": [
+              "currentBase"
+            ],
+            "addon": "removed",
+            "status": "PASS",
+            "runtimeAbsent": true,
+            "runtimePresent": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "ipk-d"
+          },
+          {
+            "id": "e",
+            "from": [
+              "recentBase"
+            ],
+            "to": [
+              "currentBase"
+            ],
+            "addon": "absent",
+            "status": "PASS",
+            "runtimeAbsent": true,
+            "runtimePresent": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "ipk-e"
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "packageManager": "apk",
+        "offlineLifecycle": {
+          "status": "PASS",
+          "packagePayloadRemoved": true,
+          "dependenciesPreserved": true,
+          "userDataPreserved": true,
+          "reinstalled": true,
+          "evidenceDirectory": "apk-uninstall-reinstall",
+          "scope": "offline package manager; online hooks not evaluated"
+        },
+        "ownershipConflict": {
+          "rawInitialInstallRecoveryVerified": true,
+          "guardedAdmission": true,
+          "admissionExitCode": 65,
+          "rawManagerStateMutated": true,
+          "id": "owner-conflict",
+          "status": "PASS",
+          "exitCode": 1,
+          "rejected": true,
+          "foreignOwnerPreserved": true,
+          "preexistingPayloadPreserved": true,
+          "installedStatePreserved": true,
+          "userDataPreserved": true,
+          "evidenceDirectory": "apk-negative-owner-conflict"
+        },
+        "negativeInstalls": [
+          {
+            "id": "missing",
+            "status": "PASS",
+            "rejected": true,
+            "exitCode": 1,
+            "installedStatePreserved": true,
+            "payloadPreserved": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "apk-negative-missing"
+          },
+          {
+            "id": "truncated",
+            "status": "PASS",
+            "rejected": true,
+            "exitCode": 99,
+            "installedStatePreserved": true,
+            "payloadPreserved": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "apk-negative-truncated"
+          }
+        ],
+        "inputs": {
+          "legacyBase": {
+            "package": {
+              "architecture": "noarch",
+              "format": "apk",
+              "name": "luci-app-cloudflare-ip",
+              "packageVersion": "2.6.0-r2",
+              "release": 2,
+              "version": "2.6.0"
+            },
+            "schemaVersion": 1,
+            "sha256": "32eae85134e23fce8a18b5b857d63bee747587586188ac6a9af70609053ef98a",
+            "size": 111375
+          },
+          "legacyAddon": {
+            "package": {
+              "architecture": "noarch",
+              "format": "apk",
+              "name": "luci-app-cloudflare-ip-rill",
+              "packageVersion": "2.6.0-r2",
+              "release": 2,
+              "version": "2.6.0"
+            },
+            "schemaVersion": 1,
+            "sha256": "dd3f6610a99c588dd0b32f5f960c1a3a71abe0a97a19cd261d59cef00edd296b",
+            "size": 19458
+          },
+          "currentBase": {
+            "package": {
+              "architecture": "noarch",
+              "format": "apk",
+              "name": "luci-app-cloudflare-ip",
+              "packageVersion": "3.1.0-r1",
+              "release": 1,
+              "version": "3.1.0"
+            },
+            "schemaVersion": 1,
+            "sha256": "b3d3e04c72a321bc3c8accd66137b8990d65d1cbfd790c65bcced588171aff12",
+            "size": 326250
+          },
+          "currentAddon": {
+            "package": {
+              "architecture": "noarch",
+              "format": "apk",
+              "name": "luci-app-cloudflare-ip-rill",
+              "packageVersion": "3.1.0-r1",
+              "release": 1,
+              "version": "3.1.0"
+            },
+            "schemaVersion": 1,
+            "sha256": "570397217895d03749730b67d42d5f641a25151b43b56f38101afa983aaba4c7",
+            "size": 703
+          },
+          "recentBase": {
+            "package": {
+              "architecture": "noarch",
+              "format": "apk",
+              "name": "luci-app-cloudflare-ip",
+              "packageVersion": "2.6.0-r8",
+              "release": 8,
+              "version": "2.6.0"
+            },
+            "schemaVersion": 1,
+            "sha256": "32dd0aabdd8d5634bc10793600bbb6ca0508f1ae8b615d963bb8fc763580ea66",
+            "size": 182025
+          }
+        },
+        "scenarios": [
+          {
+            "id": "a",
+            "from": [
+              "legacyBase"
+            ],
+            "to": [
+              "currentBase"
+            ],
+            "addon": "absent",
+            "status": "PASS",
+            "runtimeAbsent": true,
+            "runtimePresent": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "apk-a"
+          },
+          {
+            "id": "b",
+            "from": [
+              "legacyBase",
+              "legacyAddon"
+            ],
+            "to": [
+              "currentBase"
+            ],
+            "addon": "retained",
+            "status": "PASS",
+            "runtimeAbsent": true,
+            "runtimePresent": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "apk-b"
+          },
+          {
+            "id": "c",
+            "from": [
+              "legacyBase",
+              "legacyAddon"
+            ],
+            "to": [
+              "currentBase",
+              "currentAddon"
+            ],
+            "addon": "replaced",
+            "status": "PASS",
+            "runtimeAbsent": true,
+            "runtimePresent": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "apk-c"
+          },
+          {
+            "id": "d",
+            "from": [
+              "legacyBase",
+              "legacyAddon"
+            ],
+            "to": [
+              "currentBase"
+            ],
+            "addon": "removed",
+            "status": "PASS",
+            "runtimeAbsent": true,
+            "runtimePresent": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "apk-d"
+          },
+          {
+            "id": "e",
+            "from": [
+              "recentBase"
+            ],
+            "to": [
+              "currentBase"
+            ],
+            "addon": "absent",
+            "status": "PASS",
+            "runtimeAbsent": true,
+            "runtimePresent": true,
+            "userDataPreserved": true,
+            "evidenceDirectory": "apk-e"
+          }
+        ]
+      }
+    ],
+    "recentToCurrentMeaning": "recent base is the previous released pre-release; current from/to identity is in currentMatrix",
+    "legacyVersion": "2.6.0-r2",
+    "sourceTag": "v2.6.0-2",
+    "sourceSHA": "652476bd3cdc410bc16e3a47ee96b685c84acbbb",
+    "currentSHA": "8eb9c6f4127fbed787273fa98b214282fee0e204",
+    "ipk": "PASS",
+    "apk": "PASS",
+    "baseOnlyUpgrade": true,
+    "baseAddonToBaseUpgrade": true,
+    "addonRemovalSafe": true,
+    "recentToCurrent": true,
+    "runtimeAbsent": true,
+    "runtimePresent": true
+  },
+  "qualificationState": "automated-qualification",
+  "releaseEligible": true
+}

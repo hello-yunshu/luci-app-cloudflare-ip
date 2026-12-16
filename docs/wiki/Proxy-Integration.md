@@ -399,7 +399,7 @@ OpenClash 的 GID **65534**、PassWall 的 **9911**、PassWall2 的 **9912** 是
 
 ### 10.5 已验证与未验证范围
 
-以下 runId 只标识所列隔离环境中的受控产品运行，**不是最终整合提交 SHA、CI run、正式发布资产或公网测速结论**；最终 SHA/CI/资产绑定须来自同一最终源码的资格清单。
+以下 runId 只标识所列隔离环境中的受控产品运行，**不是正式发布资产或公网测速结论**。最终软件候选已定为 `8eb9c6f4127fbed787273fa98b214282fee0e204`，CI run `49677621869` attempt 1 的 34/34 job 成功且 `releaseEligible=true`；资格清单为 `validation/phase3/rc-release-8eb9c6f/qualification.json`（仓库内证据，manifest SHA256 `00c5560d773d64f1179e20d76612cd619b8d191ec2b2d61b8f3901d6b4e9bbab`）。这仍不是 main 合并、Tag/Release、线上 feed 发布或所有代理/设备的验收；下列旧 runId 不得改标为该最终 SHA 的整包运行。
 
 **本轮 RC：无 Mark 的 Identity / 只读证据**
 
@@ -445,11 +445,11 @@ OpenClash 的 GID **65534**、PassWall 的 **9911**、PassWall2 的 **9912** 是
 | 25.12.6 / x86_64 | APK | 最终本地包 `174a0c3b…3d6bed`（3,310,678 B）已在隔离 VM 真实 `apk add`，版本/双 compat 回读成功；CFST `--cfip-preflight` rc=0、curl 公网 HTTPS 200、CFST 公网 TCP 2/2。**这是执行组件验证，不是代理豁免或完整产品测速证明** |
 | 25.12.6 / aarch64_cortex-a53 | APK | 最终本地包 `b90c59d4…a4160db`（2,992,119 B）完成构建与包内核验；目标机安装/运行 **NOT_RUN**，不宣称支持所有 ARM64 或其他 CPU |
 
-四个包均为 `3.1.0-r1`、provides `cfip-mark-exec-abi-1`，双 compat 均为 `executorAbi:1` / `cfstVersion:v2.3.5-cfi-mark`。以上哈希是本地最终构建，**不是同 SHA CI/run-attempt 资格绑定，也不是正式 Release 或线上 feed 签名证明**。安装器只查询设备精确 `DISTRIB_RELEASE` / `DISTRIB_ARCH` 对应目录，不把 24.10.8 包替代为 24.10.5 或其他架构；无精确匹配即不提供自动安装。
+四个包均为 `3.1.0-r1`、provides `cfip-mark-exec-abi-1`，双 compat 均为 `executorAbi:1` / `cfstVersion:v2.3.5-cfi-mark`。上述四个 SHA256 与 `8eb9c6f` / run `49677621869` attempt 1 的 CI 资格字节完全一致；完整 provenance、主包哈希和大小以同 run 的 `qualification.json` 与 `validation/phase3/rc-release-8eb9c6f/SHA256SUMS` 为准。**CI 资格不等于 CI 已在四种目标机执行，也不是正式 Release 或线上 feed 签名证明**；aarch64 仍为 NOT_RUN。安装器只查询设备精确 `DISTRIB_RELEASE` / `DISTRIB_ARCH` 对应目录，不把 24.10.8 包替代为 24.10.5 或其他架构；无精确匹配即不提供自动安装。
 
 自动安装信息只在用户主动点击后查询固定的 **Yun 签名源**，并要求 release、架构、包格式、ABI 匹配，源已配置且系统信任有效。IPK 索引与包使用固定 usign 公钥验证；APK 的 Mark 索引、fetch 和包校验只使用固定 Yun 公钥与固定 Yun 仓库，系统其他仓库/密钥仅用于安装本地包时解析普通依赖。普通状态页轮询不会反复联网查包。未知规则、待确认范围、无匹配包、源不可信或平台不支持时，只显示原因和手动说明，不提供“强制安装即可解决”的暗示。
 
-**当前线上 Yun feed 的 24.10.8/x86_64 索引尚无 Mark 包，25.12 线上索引也不能视为已发布。** 因而 feed 更新和发布资格完成前，一键安装不能标为生产可用；临时测试密钥/测试源的演练必须标为 `TEST_ONLY`，不能替代正式签名链。
+**当前线上 Yun feed 的 24.10.8/x86_64 索引尚无 Mark 包，25.12 线上索引也不能视为已发布。** 因而正式 Release 准入与 feed 更新完成前，一键安装不能标为生产可用；CI 软件资格通过不会自动改变线上 feed。临时测试密钥/测试源的演练必须标为 `TEST_ONLY`，不能替代正式签名链。
 
 手动安装同样先核对系统与可信源，再按包管理器二选一：
 
@@ -463,7 +463,7 @@ apk update && apk add cloudflare-ip-mark-exec
 
 不要使用 `--force-depends`、`--allow-untrusted` 或忽略架构/ABI 的参数，不要安装任意 URL、任意本地路径或第三方同名包。升级时仍只指定固定包名：IPK 用 `opkg upgrade cloudflare-ip-mark-exec`，APK 用 `apk upgrade cloudflare-ip-mark-exec`；卸载对应使用 `opkg remove cloudflare-ip-mark-exec` 或 `apk del cloudflare-ip-mark-exec`，不要连带删除主包、CFI 数据或其他代理软件。安装、升级或卸载组件都不会重启代理/路由器，不会自动开始完整测速，也不会提交设置页未应用的 UCI 草稿。安装成功只说明包事务完成；必须回读版本并通过实际执行预检与当前路径检查，才可能使用 Mark。
 
-组件由原生包管理器独立升级和卸载，主包升级不会自动卸载它。卸载后点击“重新检查”并查看当前真实状态：Native/Identity 可用时回到标准客户端；若 Mark 仍是唯一可行路径，则会再次显示需要组件、预检失败或 unsupported。第三阶段 x86_64 IPK 曾完成真实卸载/重装与预检恢复，本轮最终 x86_64 APK/IPK 也完成安装与执行回读；但这不代表四目标、生产签名 feed、完整一键事务及升级生命周期均已全部通过。正式发布前，最终 SHA、CI run/attempt、各资产哈希和资格绑定仍须来自同版本发布证据；未完成前不得写成“四架构全部可用”或“线上一键安装已发布”。
+组件由原生包管理器独立升级和卸载，主包升级不会自动卸载它。卸载后点击“重新检查”并查看当前真实状态：Native/Identity 可用时回到标准客户端；若 Mark 仍是唯一可行路径，则会再次显示需要组件、预检失败或 unsupported。第三阶段 x86_64 IPK 曾完成真实卸载/重装与预检恢复，本轮最终 x86_64 APK/IPK 也完成安装与执行回读；但这不代表四目标、生产签名 feed、完整一键事务及升级生命周期均已全部通过。最终候选 `8eb9c6f` 的同版本 CI run/attempt、六包哈希和资格绑定已经完成并通过离线 release-preflight；但仍不得写成“四架构全部可用”或“线上一键安装已发布”，因为 aarch64 目标机、生产签名 feed 和未修改整包的一键生命周期尚未完成。
 
 
 ## 11. 版本与资料边界

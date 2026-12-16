@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "status": "PREPARED_FOR_REVIEW",
+  "repository": "hello-yunshu/luci-app-cloudflare-ip",
+  "candidateCommit": "8eb9c6f4127fbed787273fa98b214282fee0e204",
+  "testedCommit": "8eb9c6f4127fbed787273fa98b214282fee0e204",
+  "tree": "bb02f30ac24e5953b48625950a6a18adbd2296cc",
+  "runId": 49677621869,
+  "runAttempt": 1,
+  "qualificationManifestSha256": "00c5560d773d64f1179e20d76612cd619b8d191ec2b2d61b8f3901d6b4e9bbab",
+  "identity": {
+    "name": "luci-app-cloudflare-ip",
+    "version": "3.1.0",
+    "release": 1,
+    "channel": "stable",
+    "tag": "v3.1.0-1",
+    "packageVersion": "3.1.0-r1"
+  },
+  "tagAvailable": true,
+  "tagState": "available",
+  "tagCommit": null,
+  "tagConflict": false,
+  "assets": [
+    {
+      "path": "luci-app-cloudflare-ip-ipk-v24.10.5/luci-app-cloudflare-ip_3.1.0-r1_all.ipk",
+      "sha256": "0a08db5fa41eab6802f6b84ee52d1ad4292b4ecf51f8affe88273f7c9cd49a01",
+      "size": 327043,
+      "package": {
+        "architecture": "all",
+        "format": "ipk",
+        "name": "luci-app-cloudflare-ip",
+        "packageVersion": "3.1.0-r1",
+        "release": 1,
+        "version": "3.1.0"
+      }
+    },
+    {
+      "path": "luci-app-cloudflare-ip-apk-v25.12.0/luci-app-cloudflare-ip-3.1.0-r1.apk",
+      "sha256": "09da6e9028f6ff57913fdc77f90e21bdfae03860a710042a57ba7fdfe5ed0f99",
+      "size": 326246,
+      "package": {
+        "architecture": "noarch",
+        "format": "apk",
+        "name": "luci-app-cloudflare-ip",
+        "packageVersion": "3.1.0-r1",
+        "release": 1,
+        "version": "3.1.0"
+      }
+    }
+  ],
+  "runtimeContract": {
+    "schemaVersion": 3,
+    "policy": {
+      "major": 1,
+      "track": "latest-qualified-stable"
+    },
+    "resolved": {
+      "version": "1.5.6",
+      "tag": "stable-main-50175cd",
+      "upstreamCommit": "50175cd54fce3a8b1cac77ec851dc468719181e8",
+      "sourceType": "immutable-git-commit"
+    },
+    "openwrtPackage": {
+      "repository": "hello-yunshu/rill-openwrt-packages",
+      "commit": "78ba109e9a5a2f4db55d02b62ead5fa93038aeae",
+      "package": "rill-runtime",
+      "packageVersion": "1.5.6",
+      "packageRelease": 11,
+      "channel": "stable",
+      "binary": "/usr/bin/rill-runtime"
+    },
+    "qualification": {
+      "required": true,
+      "workflow": "qualify.yml",
+      "manifestSchemaVersion": 4,
+      "status": "PASS",
+      "runId": 45984125953,
+      "runAttempt": 1,
+      "manifestSha256": "59b02e1a2cdc5fcbf949a7ddd371cf8db06861f9f9762c1aff76e54d195781b9"
+    },
+    "packageMigration": {
+      "legacyVersion": "2.6.0-r2",
+      "sourceTag": "v2.6.0-2",
+      "sourceSHA": "652476bd3cdc410bc16e3a47ee96b685c84acbbb"
+    },
+    "legacyRuntime": {
+      "package": "rill-runtime-preview",
+      "channel": "legacy-preview",
+      "migration": "explicit-uninstall-required"
+    }
+  },
+  "devicePolicy": {
+    "schemaVersion": 1,
+    "date": "2026-10-24",
+    "timezone": "Asia/Shanghai",
+    "source": "Current user instruction in this chat",
+    "instruction": "\u73b0\u5728\u4e0d\u7528\u628a\u672c\u5730\u5b9e\u673a\u9a8c\u8bc1\u4f5c\u4e3a\u963b\u585e\uff0c\u53ef\u4ee5\u5b8c\u6210\u5b9e\u673a\u9a8c\u8bc1\uff0c\u5b8c\u6210g6\u3001g7",
+    "deviceValidation": {
+      "authorized": true,
+      "blocksG6G7Completion": false,
+      "candidateAcceptance": "NOT RUN",
+      "scope": "Available local OpenWrt deployment; report actual coverage separately",
+      "requiresBackupAndRecoveryBeforeMutation": true
+    },
+    "soak": {
+      "status": "NOT STARTED",
+      "blocksG6G7Preparation": false,
+      "resultMustNotBeInferredFromSoftwareTests": true
+    },
+    "softwareQualification": "Still required for the final exact candidate and dependency bytes",
+    "publication": "Separate concrete proposal approval remains required; no merge/tag/Release/feed authorization inferred"
+  },
+  "actualDeviceCoverage": "See separate candidate deployment receipt; software results do not imply device PASS",
+  "publication": "NOT AUTHORIZED / NOT RUN",
+  "automaticStablePromotion": "ENABLED",
+  "approvalRequired": "Approve this exact SHA, tag, run/attempt, package digests, Runtime pins, support scope and rollback plan before merge/tag/Release/feed actions"
+}
