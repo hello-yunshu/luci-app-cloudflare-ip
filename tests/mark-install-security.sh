@@ -382,6 +382,9 @@ TX="$D/tx"; mkdir -p "$TX/runtime"
 ) || true
 check token-write-failure-blocks-spawn token_write_failed "$(jq -r '.errorCode // empty' "$TX/out.json" 2>/dev/null)"
 check token-write-failure-no-task absent "$([[ -s "$TX/runtime/task.json" ]] && echo present || echo absent)"
+# The claim is released with the failed authorisation, so the operator can retry
+# instead of being told that an installation is already running.
+check token-write-failure-releases-claim absent "$([[ -e "$TX/runtime/claim.deadbeef" ]] && echo present || echo absent)"
 
 IF="$D/instfail"; mkdir -p "$IF" "$D/fakebin2"
 printf '#!/bin/sh\ntouch %s\n' "$D/opkg-called2" >"$D/fakebin2/opkg"; chmod +x "$D/fakebin2/opkg"

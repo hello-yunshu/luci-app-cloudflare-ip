@@ -930,7 +930,8 @@ cfip_mark_install_start_locked() {
         startedAt:$now,updatedAt:$now,finishedAt:null,installed:false,pathProven:false,
         errorCode:null,cancelRequested:false,worker:{pid:null,bootId:$boot,alive:false},
         confirmed:$confirmed}' >"$CFIP_MARK_RUNTIME_DIR/request.json" ||
-        { jq -cn '{success:false,errorCode:"task_write_failed",accepted:false}'; return 0; }
+        { rm -f "$CFIP_MARK_RUNTIME_DIR/claim.$token_hash"
+          jq -cn '{success:false,errorCode:"task_write_failed",accepted:false}'; return 0; }
     chmod 600 "$CFIP_MARK_RUNTIME_DIR/request.json" 2>/dev/null || true
     # Consume only the token that was actually validated. A concurrent mark-info
     # may have written a newer token meanwhile; that one stays valid for its own
@@ -938,12 +939,18 @@ cfip_mark_install_start_locked() {
     if ! jq -c --arg hash "$token_hash" 'if .tokenHash==$hash then .used=true else . end' "$CFIP_MARK_RUNTIME_DIR/token.json" |
         cfip_atomic_write "$CFIP_MARK_RUNTIME_DIR/token.json" object; then
         # The validated token could not be consumed. Never spawn a worker that
-        # would install against a request whose authorisation was not recorded.
+        # would install against a request whose authorisation was not recorded,
+        # and release the claim so the operator can retry this authorisation.
+        rm -f "$CFIP_MARK_RUNTIME_DIR/claim.$token_hash"
         jq -cn '{success:false,errorCode:"token_write_failed",accepted:false,retryable:true}'
         return 0
     fi
+    # A storage failure leaves no task and no consumed token, so release the
+    # claim as well: the operator may retry the same authorisation instead of
+    # being told an installation is already running.
     if ! jq -c '.' "$CFIP_MARK_RUNTIME_DIR/request.json" |
         cfip_atomic_write "$CFIP_MARK_RUNTIME_DIR/task.json" object; then
+        rm -f "$CFIP_MARK_RUNTIME_DIR/claim.$token_hash"
         jq -cn '{success:false,errorCode:"task_write_failed",accepted:false}'; return 0
     fi
     if [ "${CFIP_MARK_NO_SPAWN:-0}" != 1 ]; then
