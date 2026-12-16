@@ -43,6 +43,13 @@ check valid-token-snapshot mark.ipk "$(jq -r '.confirmed.filename' <<<"$out" 2>/
 token_fields_ok=false
 jq -e --arg fp fp-one '.pathFingerprint==$fp and .architecture=="x86_64" and .format=="ipk" and .version=="3.1.0-r1" and .sha256=="abc" and .filename=="mark.ipk" and .sourceBase=="base"' "$D/runtime/token.json" >/dev/null && token_fields_ok=true
 check token-binds-real-package-fields true "$token_fields_ok"
+# rpcd appends its own ubus_rpc_session to the argument object; that transport
+# field must not turn a valid confirmation into invalid_request, while any other
+# extra key still has to be rejected.
+out="$(printf '{"confirmed":true,"confirmationToken":"%s","ubus_rpc_session":"0123456789abcdef"}' "$token" | cfip_mark_validate_confirmation 2>&1 || true)"
+check rpcd-session-key-tolerated 64 "$(jq -r '.requestHash|length' <<<"$out" 2>/dev/null || printf 0)"
+out="$(printf '{"confirmed":true,"confirmationToken":"%s","ubus_rpc_session":"0123456789abcdef","url":"https://evil.invalid"}' "$token" | cfip_mark_validate_confirmation 2>&1 || true)"
+check rpcd-session-plus-extra-rejected invalid_request "$out"
 CFIP_DP_FINGERPRINT=fp-two
 out="$(printf '{"confirmed":true,"confirmationToken":"%s"}' "$token" | cfip_mark_validate_confirmation 2>&1 || true)"
 check changed-path-rejected confirmation_expired "$out"

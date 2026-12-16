@@ -820,7 +820,9 @@ cfip_mark_cancel() {
 cfip_mark_validate_confirmation() {
     local input token token_file token_json now request_hash
     input="$(head -c 16385)"
-    if [ "${#input}" -gt 16384 ] || ! jq -e 'type=="object" and (.confirmed==true) and (.confirmationToken|type=="string") and ((.confirmationToken|length)==48) and ((keys|sort)==["confirmationToken","confirmed"])' >/dev/null 2>&1 <<<"$input"; then
+    # rpcd appends ubus_rpc_session to the call arguments, so ignore exactly that
+    # transport field. Any other extra key is still a rejected request.
+    if [ "${#input}" -gt 16384 ] || ! jq -e 'type=="object" and (.confirmed==true) and (.confirmationToken|type=="string") and ((.confirmationToken|length)==48) and (((keys - ["ubus_rpc_session"])|sort)==["confirmationToken","confirmed"])' >/dev/null 2>&1 <<<"$input"; then
         printf 'invalid_request'; return 1
     fi
     token="$(jq -r '.confirmationToken' <<<"$input")"

@@ -40,7 +40,7 @@ async function mark(label, page, extra = {}) {
       bodyHasHashFailure: /hash did not match|哈希与已验证元数据不匹配/.test(document.body.innerText),
       bodyHasInstalled: /Component installed|组件已安装/.test(document.body.innerText),
       bodyHasRecheckFailed: /direct conditions not yet passed|直连条件尚未通过/.test(document.body.innerText),
-      bodyHasPathPassed: /Direct-path conditions (?:have )?passed|直连条件已通过/.test(document.body.innerText),
+      bodyHasPathPassed: /Direct conditions passed|直连条件已通过/.test(document.body.innerText),
       installButtons: [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null && /compatible component|installation information/i.test(b.innerText)).map(b => ({ text: b.innerText, disabled: b.disabled })),
       confirmButtons: [...document.querySelectorAll('.cfi-mark-confirm-install')].map(b => ({ text: b.innerText, disabled: b.disabled })),
       taskStatus: document.querySelector('.cfi-mark-phase')?.textContent?.trim() || null
@@ -117,10 +117,19 @@ async function openConfirm(page) {
   if (await info.count() && await info.isVisible().catch(() => false)) {
     await info.click();
   }
-  const install = page.locator('.cfi-mark-install-button').first();
-  await install.waitFor({ state: 'visible', timeout: 120000 });
-  await install.click();
-  await page.locator('.cfi-mark-confirm-install').waitFor({ state: 'visible', timeout: 60000 });
+  // The affordance lives inside the information modal once the fetch succeeded,
+  // so prefer the modal instance: a page-level match is covered by the overlay
+  // and can never be clicked.
+  const confirm = page.locator('#modal_overlay .cfi-mark-confirm-install');
+  // A successful verified lookup opens the confirmation modal by itself; the
+  // page-level install button is only needed when it did not.
+  if ((await confirm.count()) === 0 || !(await confirm.first().isVisible().catch(() => false))) {
+    const scoped = page.locator('#modal_overlay .cfi-mark-install-button');
+    const install = (await scoped.count()) > 0 ? scoped.first() : page.locator('.cfi-mark-install-button').first();
+    await install.waitFor({ state: 'visible', timeout: 120000 });
+    await install.click();
+  }
+  await confirm.first().waitFor({ state: 'visible', timeout: 60000 });
 }
 
 async function pollTask(page, label, expected, timeoutMs = 180000) {
@@ -155,6 +164,31 @@ async function main() {
   page.setDefaultTimeout(90000);
   results.phase = process.env.CFIP_PHASE || 'hash';
   page.on('console', msg => { if (msg.type() === 'error') results.errors.push({ kind: 'console', text: msg.text().replace(/[0-9a-f]{48}/gi, '[TOKEN_REDACTED]') }); });
+  page.on('pageerror', error => results.errors.push({ kind: 'pageerror', text: String(error && error.stack || error).replace(/[0-9a-f]{48}/gi, '[TOKEN_REDACTED]') }));
+  page.on('request', request => {
+    // LuCI batches ubus calls, so the install payload is one element of an
+    // array body. Record only cf_ip calls, streaming to disk so an interrupted
+    // run still leaves the exact rejected payload behind.
+    if (!request.url().includes('/ubus') || request.method() !== 'POST') return;
+    let frames = [];
+    try {
+      const parsed = JSON.parse(request.postData() || 'null');
+      frames = Array.isArray(parsed) ? parsed : [parsed];
+    } catch (e) { return; }
+    for (const frame of frames) {
+      const params = frame && Array.isArray(frame.params) ? frame.params : null;
+      if (!params || params[1] !== 'cf_ip') continue;
+      const args = (params[3] && typeof params[3] === 'object') ? Object.assign({}, params[3]) : {};
+      for (const key of Object.keys(args)) {
+        const value = args[key];
+        args[key] = typeof value === 'string' && /^[0-9a-f]{20,}$/i.test(value)
+          ? `[hex len=${value.length}]` : value;
+      }
+      const entry = { at: new Date().toISOString(), rpc: params[2], argKeys: Object.keys(args).sort(), args };
+      results.rpcTranscript.push(entry);
+      try { fs.appendFileSync(path.join(RAW, 'ubus-requests.ndjson'), `${JSON.stringify(entry)}\n`); } catch (e) {}
+    }
+  });
   page.on('response', response => {
     if (response.url().includes('/ubus/')) {
       results.rpcTranscript.push({ at: new Date().toISOString(), status: response.status(), url: response.url().replace(/[0-9a-f]{32}/g, '[SESSION_REDACTED]') });

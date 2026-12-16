@@ -873,7 +873,12 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		 * previously made the "check candidate range" button unreachable on a
 		 * first installation. */
 		var showScope = showScopeAction() && !showCandidate && !active && !pathSettled;
-		var showInfo = infoState !== 'idle' || !!infoError;
+		/* A proven path settles the optional-component question for this scope.
+		 * Right after a successful installation the package lookup that opened
+		 * the card is still in memory; keeping it would leave "component
+		 * needed" on screen although the task installed it and the recheck
+		 * already passed. */
+		var showInfo = (infoState !== 'idle' || !!infoError) && !(path && path.proven === true);
 		if (!showTask && !showCandidate && !showScope && !showInfo && !installUncertain)
 			return null;
 

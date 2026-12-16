@@ -282,6 +282,42 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
     markCapability: { ...eligibleCapability, packageAvailability: 'unavailable', installEligible: false } } });
   assert.doesNotMatch(h.text(), /Install compatible component/);
 
+  /* The install card must not outlive the installation it described: after the
+   * worker completes and the recheck proves the path, the package lookup that
+   * opened the card is stale and the card has to disappear. */
+  const installedCapability = {
+    ...eligibleCapability, component: 'installed', installEligible: false,
+    packageAvailability: 'unknown', reasonCode: 'path_proven_after_install'
+  };
+  h = await harness({
+    status: { measurementPathCurrent: markPath, markCapability: eligibleCapability },
+    rpcHandlers: {
+      'mark-info': () => ({ success: true, ...eligibleCapability, confirmationToken: 'b'.repeat(48) }),
+      'mark-install': () => ({ success: true, accepted: true, taskId: 'task-2', phase: 'queued' }),
+      'mark-task-status': () => ({
+        success: true,
+        task: { taskId: 'task-2', phase: 'complete', state: 'done', installed: true, pathProven: true },
+        markCapability: installedCapability
+      })
+    }
+  });
+  const postInstallGate = h.deferStatus();
+  await h.click(h.button(/Install compatible component/));
+  const confirmGood = find(h.modals[0], n => n.tag === 'button' && /Confirm installation/.test(text(n)));
+  await h.click(confirmGood);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  postInstallGate.resolve({
+    measurementPathCurrent: { mode: 'mark', proven: true, reason: 'path_proven_after_install', ipType: 'ipv4', bypassEnabled: true, socketMark: { value: 100, mask: 4294967295 } },
+    markPath: { state: 'ready', proven: true, reasonCode: 'path_proven_after_install' },
+    markCapability: installedCapability
+  });
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.doesNotMatch(h.text(), /Direct-path compatibility component needed/,
+    'a finished installation must clear the stale component-needed card');
+  assert.equal(h.button(/Install compatible component|Get installation information/), null,
+    'an installed component offers no further install affordance');
+  h.destroy();
+
   console.log('PASS phase3 settings current/history, scope honesty, stale responses and Mark install gating');
   destroyAllHarnesses();
 })().catch(error => { console.error(error); destroyAllHarnesses(); process.exit(1); });
