@@ -6,7 +6,7 @@
 
 | 仓库 | 分支 | 最终 SHA | 说明 |
 |---|---|---|---|
-| luci-app-cloudflare-ip | `trae/agent-cfi-phase3-convergence` | `51c12fc08f01684cc4e11b2d2ab1331d3141f91d` | 含 P1 修复 `0648813` 与本轮证据/工具修正 |
+| luci-app-cloudflare-ip | `trae/agent-cfi-phase3-convergence` | `8aa16f8ad73ed725b267b337f6802c71d857953e` | 含 P1 修复 `0648813`、证据 `51c12fc` 与本报告/四矩阵元数据；其后仅有一次本节 SHA 回填提交，分支顶端以 `git log -1` 为准 |
 | yun-openwrt-packages | `trae/agent-feed-mark-exec-intake` | `3cff13c67c66beb7a443537e056f0d370aa0c696` | 锁文件指向 `0648813` |
 
 ## 1. 结论摘要
