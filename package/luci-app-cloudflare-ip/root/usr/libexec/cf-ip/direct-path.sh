@@ -1144,6 +1144,19 @@ cfip_dp_load_evidence() {
     fi
     CFIP_DP_MODE="$mode"; CFIP_DP_REASON="$reason"; CFIP_DP_PROVEN="$proven"
     CFIP_DP_MARK="${value:-}"; CFIP_DP_MASK="${mask:-}"
+    # A Mark-mode success depends on the packaged executor that applied the
+    # mark. The record says the component was installed when it was taken; if
+    # those packaged clients are gone now, the stored success is history, not a
+    # proven present path.
+    if [[ "$CFIP_DP_PROVEN" == true && "$CFIP_DP_MODE" == mark ]] &&
+       [[ "$(jq -r '.component.state // empty' <<<"$rec" 2>/dev/null)" == installed ]] &&
+       [[ ! -e "${CFIP_MARK_CURL_BIN:-${CFIP_LIB_DIR:-/usr/libexec/cf-ip}/cfip-mark-curl}" ]] &&
+       [[ ! -e "${CFIP_MARK_CFST_BIN:-${CFIP_LIB_DIR:-/usr/libexec/cf-ip}/cfst-mark}" ]]; then
+        CFIP_DP_PROVEN=false
+        reason=mark_static_applicable_component_absent
+        CFIP_DP_REASON="$reason"
+        CFIP_DP_EVIDENCE="stored_component_gone"
+    fi
     CFIP_DP_SCOPE_COMPLETE="$scope_complete"
     # The record's own scope stays attached so a diagnostic can be shown even
     # when the shared selector rejects it; the caller may override with the

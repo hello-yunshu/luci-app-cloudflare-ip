@@ -87,6 +87,28 @@ check changed-evidence stored_config_changed "$CFIP_DP_EVIDENCE"
 check changed-reason config_changed "$CFIP_DP_REASON"
 check changed-keeps-scope-id scope-abc123 "$CFIP_DP_SCOPE_ID"
 
+# A Mark record that says the component was installed must lose its success
+# claim once the packaged executor is gone: a stored "ready" is history, not a
+# proven present path.
+jq -n --arg ipType "$(cfip_dp_ip_type)" --argjson budget "${CFIP_CANDIDATE_BUDGET:-0}" \
+    '{schemaVersion:1,state:"ready",reasonCode:"path_proven_for_checked_scope",proven:true,
+        checkedAt:1,scopeComplete:true,totalCount:2,checkedCount:2,
+        addresses:["104.16.1.1","104.16.1.2"],
+        config:{ipType:$ipType,budget:$budget,bypassEnabled:true},
+        path:{mode:"mark",reason:"socket_mark_exempt",fingerprint:"fp-live"},
+        markApplicability:"candidate_verified",mark:{value:100,mask:4294967295},
+        component:{state:"installed",installedVersion:"3.1.0-r1"},
+        proxy:{detected:true,analysis:{}}}' >"$file"
+CFIP_MARK_CURL_BIN="$tmp/absent-curl" CFIP_MARK_CFST_BIN="$tmp/absent-cfst" \
+    cfip_dp_load_evidence >/dev/null
+check component-gone-proven false "$CFIP_DP_PROVEN"
+check component-gone-reason mark_static_applicable_component_absent "$CFIP_DP_REASON"
+check component-gone-evidence stored_component_gone "$CFIP_DP_EVIDENCE"
+: >"$tmp/present-cfst"
+CFIP_MARK_CURL_BIN="$tmp/absent-curl" CFIP_MARK_CFST_BIN="$tmp/present-cfst" \
+    cfip_dp_load_evidence >/dev/null
+check component-present-proven true "$CFIP_DP_PROVEN"
+
 # A record that cannot be read is not treated as a successful check.
 mv "$file" "$file.bak"; printf '{"schemaVersion":9}' >"$file"
 CFIP_CANDIDATE_BUDGET=128
@@ -113,5 +135,5 @@ check reconcile-keeps-history 3.1.0-r1 "$(jq -r '.component.installedVersion' <<
 check reconcile-installed-unchanged ready "$(jq -r '.state' <<<"$(cfip_reconcile_mark_path "$ready_record" "$installed_capability")")"
 check reconcile-null null "$(cfip_reconcile_mark_path null "$absent_capability")"
 
-printf 'PASS=%d FAIL=%d\n' "$((34-fail))" "$fail"
+printf 'PASS=%d FAIL=%d\n' "$((38-fail))" "$fail"
 [[ "$fail" -eq 0 ]]
