@@ -28,6 +28,11 @@ CFIP_MARK_AUTO_BIN="${CFIP_MARK_AUTO_BIN:-/usr/bin/cf-ip-auto}"
 # after direct-path.sh/observe.sh, so it must never assign the measurement
 # variable: doing so silently replaced the packaged client with a bare `curl`.
 CFIP_MARK_DOWNLOAD_CURL_BIN="${CFIP_MARK_DOWNLOAD_CURL_BIN:-curl}"
+# Package-manager paths are constants in production. They are overridable only
+# so a host test can exercise the real parser without writing to /etc.
+CFIP_OPKG_CONF="${CFIP_OPKG_CONF:-/etc/opkg.conf}"
+CFIP_OPKG_CONF_DIR="${CFIP_OPKG_CONF_DIR:-/etc/opkg}"
+CFIP_OPKG_KEYS_DIR="${CFIP_OPKG_KEYS_DIR:-/etc/opkg/keys}"
 
 cfip_mark_now() { date +%s; }
 
@@ -150,7 +155,7 @@ cfip_mark_feed_configured() {
     case "$CFIP_MARK_FORMAT" in
         ipk)
             grep -RqsE "^[[:space:]]*src/gz[[:space:]]+[^[:space:]]+[[:space:]]+${CFIP_MARK_FEED_BASE}/?[[:space:]]*$" \
-                /etc/opkg.conf /etc/opkg/*.conf /etc/opkg/customfeeds.conf 2>/dev/null
+                "$CFIP_OPKG_CONF" "$CFIP_OPKG_CONF_DIR"/*.conf "$CFIP_OPKG_CONF_DIR/customfeeds.conf" 2>/dev/null
             ;;
         apk)
             grep -RqsF "$CFIP_MARK_FEED_BASE/packages.adb" /etc/apk/repositories /etc/apk/repositories.d 2>/dev/null
@@ -199,18 +204,25 @@ cfip_mark_apk_install_repositories() {
 }
 
 cfip_mark_trust_anchor_ok() {
-    local file expected actual signature_values
+    local file expected actual signature_values signature_count
     cfip_mark_feed_configured || return 3
     if [ "$CFIP_MARK_FORMAT" = ipk ]; then
-        # OpenWrt commonly writes a bare option, but `option check_signature 1`
-        # is equivalent. Explicit 0/off/false/no must not be accepted.
+        # OpenWrt commonly writes a bare `option check_signature`, which means
+        # "verify feed signatures"; `option check_signature 1` is equivalent.
+        # Presence is what matters, so count the option instead of requiring a
+        # value: the stock /etc/opkg.conf ships the bare form, and treating that
+        # as missing made every real installation fail the trust anchor check.
+        # Explicit 0/off/false/no is still rejected below.
+        signature_count="$(awk '$1=="option" && $2=="check_signature" {n++} END {print n+0}' \
+            "$CFIP_OPKG_CONF" "$CFIP_OPKG_CONF_DIR"/*.conf 2>/dev/null)" || return 2
+        case "$signature_count" in ''|*[!0-9]*) return 2 ;; esac
+        [ "$signature_count" -ge 1 ] || return 2
         signature_values="$(awk '$1=="option" && $2=="check_signature" {print tolower($3)}' \
-            /etc/opkg.conf /etc/opkg/*.conf 2>/dev/null)" || return 2
-        [ -n "$signature_values" ] || return 2
+            "$CFIP_OPKG_CONF" "$CFIP_OPKG_CONF_DIR"/*.conf 2>/dev/null)" || return 2
         while IFS= read -r value; do
             case "$value" in ''|1|on|true|yes) ;; *) return 2 ;; esac
         done <<<"$signature_values"
-        [ -r "/etc/opkg/keys/$CFIP_MARK_KEY_ID" ] || return 2
+        [ -r "$CFIP_OPKG_KEYS_DIR/$CFIP_MARK_KEY_ID" ] || return 2
         file="$CFIP_MARK_KEY_DIR/yun-openwrt-feed-usign.pub"
         expected="$CFIP_MARK_IPK_KEY_SHA256"
         [ -r "$file" ] || return 1
