@@ -2,3 +2,5 @@ f9f3937cf7258d47ad64a43ae69793705557fcf937bf76f4c53e3fbfa712ba6c  /workspace/dl/
 7e6fa9b7ffd05a7c4064c76295343b369d8e4be71f7adf6ad5f4f3c8f345284c  /workspace/dl/sdk/openwrt-sdk-24.10.8-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64/bin/packages/aarch64_cortex-a53/base/cloudflare-ip-mark-exec_3.1.0-r1_aarch64_cortex-a53.ipk
 8ea6061be4b9e70a515ddb1fb44a170a65126e971ba6b21abc2ab1fea4eacacd  /workspace/dl/sdk/openwrt-sdk-25.12.6-x86-64_gcc-14.3.0_musl.Linux-x86_64/bin/packages/x86_64/base/luci-app-cloudflare-ip-3.1.0-r1.apk
 8ea6061be4b9e70a515ddb1fb44a170a65126e971ba6b21abc2ab1fea4eacacd  /workspace/dl/sdk/openwrt-sdk-25.12.6-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64/bin/packages/aarch64_cortex-a53/base/luci-app-cloudflare-ip-3.1.0-r1.apk
+b90c59d40cd3cdac128360a3c0f22f0df85b241059e092b365b534cc5a4160db  /workspace/dl/sdk/openwrt-sdk-25.12.6-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64/bin/packages/aarch64_cortex-a53/base/cloudflare-ip-mark-exec-3.1.0-r1.apk
+174a0c3ba63110c47cb7f839b20334bc07a3c44ced107230a79422463f3d6bed  /workspace/dl/sdk/openwrt-sdk-25.12.6-x86-64_gcc-14.3.0_musl.Linux-x86_64/bin/packages/x86_64/base/cloudflare-ip-mark-exec-3.1.0-r1.apk
