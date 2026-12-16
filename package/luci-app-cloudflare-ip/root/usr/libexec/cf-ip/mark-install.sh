@@ -400,6 +400,7 @@ cfip_mark_parse_ipk_index() {
                 else if ($i ~ /^Version: /) {version=substr($i,10)}
                 else if ($i ~ /^Architecture: /) {architecture=substr($i,15)}
                 else if ($i ~ /^Filename: /) {filename=substr($i,11)}
+                else if ($i ~ /^SHA256sum: /) {sha=substr($i,12)}
                 else if ($i ~ /^SHA256: /) {sha=substr($i,9)}
                 else if ($i ~ /^Size: /) {size=substr($i,7)}
                 else if ($i ~ /^Provides: /) {provides=substr($i,11)}
@@ -495,12 +496,16 @@ cfip_mark_info() {
             reason="source_unavailable"
         elif ! cfip_mark_http_fetch "$CFIP_MARK_FEED_BASE/Packages.sig" "$sig" 1048576; then
             reason="source_unavailable"
-        elif ! usign -V -m "$compressed" -p "$CFIP_MARK_KEY_DIR/yun-openwrt-feed-usign.pub" -x "$sig" -q >/dev/null 2>&1; then
-            reason="source_signature_invalid"
         elif ! gzip -dc "$compressed" 2>/dev/null | head -c $((CFIP_MARK_MAX_INDEX_BYTES+1)) >"$work/Packages"; then
             reason="index_invalid"
         elif [ "$(wc -c <"$work/Packages" 2>/dev/null || printf 99999999)" -gt "$CFIP_MARK_MAX_INDEX_BYTES" ]; then
             reason="index_too_large"
+        # opkg verifies Packages.sig against the decompressed index, and the
+        # published OpenWrt feeds sign exactly that object: a real 24.10.8
+        # device accepts the plain-index signature and rejects a gz-signed one.
+        # Verifying the .gz here would reject every correctly signed feed.
+        elif ! usign -V -m "$work/Packages" -p "$CFIP_MARK_KEY_DIR/yun-openwrt-feed-usign.pub" -x "$sig" -q >/dev/null 2>&1; then
+            reason="source_signature_invalid"
         else
             candidates="$(cfip_mark_parse_ipk_index "$work/Packages")" || candidate_rc=$?
             if [ "$candidate_rc" -ne 0 ]; then

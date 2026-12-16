@@ -84,12 +84,21 @@ async function login(page) {
   const user = page.locator('input[name="luci_username"]');
   if (await user.count()) {
     await user.fill('root');
-    await page.locator('input[name="luci_password"]').fill(PASSWORD);
+    const password = page.locator('input[name="luci_password"]');
+    await password.fill(PASSWORD);
     const submit = page.locator('button.login-submit, button[type="submit"], input[type="submit"]').first();
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }),
-      submit.first().click()
-    ]);
+    try {
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }),
+        submit.click()
+      ]);
+    } catch (error) {
+      // Some themes hide the submit button and only post the form on Enter.
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }),
+        password.press('Enter')
+      ]).catch(() => {});
+    }
   }
   if (await page.locator('input[name="luci_password"]').count()) throw new Error('login failed');
 }
@@ -101,8 +110,15 @@ async function gotoSettings(page) {
 }
 
 async function openConfirm(page) {
+  // A verified-but-unproven scope first offers the non-measuring
+  // "Get installation information" affordance (no class), which resolves
+  // package availability and then exposes the install button.
+  const info = page.getByText(/Get installation information|获取安装信息/).first();
+  if (await info.count() && await info.isVisible().catch(() => false)) {
+    await info.click();
+  }
   const install = page.locator('.cfi-mark-install-button').first();
-  await install.waitFor({ state: 'visible', timeout: 30000 });
+  await install.waitFor({ state: 'visible', timeout: 120000 });
   await install.click();
   await page.locator('.cfi-mark-confirm-install').waitFor({ state: 'visible', timeout: 60000 });
 }
