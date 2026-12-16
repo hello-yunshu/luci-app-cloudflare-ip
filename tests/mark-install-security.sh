@@ -35,8 +35,11 @@ last="${token: -1}"; case "$last" in 0) replacement=1 ;; *) replacement=0 ;; esa
 tampered="${token%?}$replacement"
 out="$(printf '{"confirmed":true,"confirmationToken":"%s"}' "$tampered" | cfip_mark_validate_confirmation 2>&1 || true)"
 check tampered-token-rejected confirmation_expired "$out"
+# A successful validation returns one snapshot: the request hash plus the
+# package identity the task will be built from (single read, no re-open race).
 out="$(printf '{"confirmed":true,"confirmationToken":"%s"}' "$token" | cfip_mark_validate_confirmation 2>&1 || true)"
-check valid-token-accepted 64 "${#out}"
+check valid-token-accepted 64 "$(jq -r '.requestHash|length' <<<"$out" 2>/dev/null || printf 0)"
+check valid-token-snapshot mark.ipk "$(jq -r '.confirmed.filename' <<<"$out" 2>/dev/null || printf '')"
 token_fields_ok=false
 jq -e --arg fp fp-one '.pathFingerprint==$fp and .architecture=="x86_64" and .format=="ipk" and .version=="3.1.0-r1" and .sha256=="abc" and .filename=="mark.ipk" and .sourceBase=="base"' "$D/runtime/token.json" >/dev/null && token_fields_ok=true
 check token-binds-real-package-fields true "$token_fields_ok"
@@ -59,7 +62,10 @@ check pending-not-eligible false "$out"
 CFIP_DP_MARK_ANALYSIS_JSON='{"applicability":"candidate_verified","value":255,"mask":255,"checkedCount":2,"totalCount":2,"scopeComplete":true}'
 out="$(cfip_mark_capability_json | jq -r '.installEligible')"
 check no-info-not-eligible false "$out"
-jq -n '{checkedAt:(now|floor),packageAvailability:"available",trusted:true,compatible:true,pathFingerprint:"fp-one",package:{name:"cloudflare-ip-mark-exec",version:"3.1.0-r1",format:"ipk",sha256:"abc"},manualInstructions:{}}' >"$D/runtime/info.json"
+# Package information belongs to the checked range; declare the same one the
+# capability surface uses.
+CFIP_MARK_SCOPE_ID=scope-one CFIP_MARK_SCOPE_CHECKED_AT="$(date +%s)" CFIP_MARK_SCOPE_STALE=false
+jq -n --arg sid "$CFIP_MARK_SCOPE_ID" '{checkedAt:(now|floor),packageAvailability:"available",trusted:true,compatible:true,pathFingerprint:"fp-one",scopeId:$sid,package:{name:"cloudflare-ip-mark-exec",version:"3.1.0-r1",format:"ipk",sha256:"abc"},manualInstructions:{}}' >"$D/runtime/info.json"
 out="$(cfip_mark_capability_json | jq -r '.installEligible')"
 check eligible-with-info true "$out"
 FAKE_INSTALLED_VERSION=3.1.0-r1
@@ -191,14 +197,128 @@ check reboot-marked-failed worker_lost_reboot "$(cfip_mark_task_read | jq -r '.e
 # validated, and a consumed token cannot be replayed.
 rm -f "$D/runtime/task.json" "$D/runtime/request.json"
 CFIP_DP_FINGERPRINT=fp-one CFIP_DP_MODE=unsupported CFIP_DP_PROVEN=false
+# The confirmation is bound to the checked range, so this fixture declares one.
+CFIP_MARK_SCOPE_ID=scope-one CFIP_MARK_SCOPE_CHECKED_AT="$(date +%s)" CFIP_MARK_SCOPE_STALE=false
 CFIP_DP_MARK_ANALYSIS_JSON='{"applicability":"candidate_verified","value":255,"mask":255,"checkedCount":2,"totalCount":2,"scopeComplete":true}'
-token="$(cfip_mark_write_token '{"package":{"name":"cloudflare-ip-mark-exec","version":"3.1.0-r1","architecture":"x86_64","sha256":"abc","format":"ipk","filename":"mark.ipk","sourceBase":"base"},"pathFingerprint":"fp-one"}')"
+token="$(cfip_mark_write_token '{"package":{"name":"cloudflare-ip-mark-exec","version":"3.1.0-r1","architecture":"x86_64","sha256":"abc","format":"ipk","filename":"mark.ipk","sourceBase":"base"},"pathFingerprint":"fp-one","scopeId":"scope-one","scopeCheckedAt":1}')"
 CFIP_MARK_NO_SPAWN=1 first="$(printf '{"confirmed":true,"confirmationToken":"%s"}' "$token" | cfip_mark_install_start)"
 check token-install-accepted true "$(jq -r '.accepted' <<<"$first")"
 check token-snapshot-bound mark.ipk "$(jq -r '.confirmed.filename' "$D/runtime/request.json")"
 check token-marked-used true "$(jq -r '.used' "$D/runtime/token.json")"
 replay="$(printf '{"confirmed":true,"confirmationToken":"%s"}' "$token" | cfip_mark_install_start)"
 check token-replay-rejected true "$(jq -r '.success==false' <<<"$replay")"
+
+# ---- D: confirmation, cancellation, concurrency and worker recovery ----
+export CFIP_LOG_FILE="$D/log" CFIP_MARK_SCOPE_ID=scope-one
+
+# Two confirmations of the same token race: exactly one may create a task, and
+# the loser must be told the install is already running rather than queued.
+RAC="$D/rac"
+mkdir -p "$RAC"
+token_race="$(CFIP_MARK_RUNTIME_DIR="$RAC" cfip_mark_write_token '{"package":{"name":"cloudflare-ip-mark-exec","version":"3.1.0-r1","architecture":"x86_64","sha256":"abc","format":"ipk","filename":"mark.ipk","sourceBase":"base"},"pathFingerprint":"fp-one","scopeId":"scope-one","scopeCheckedAt":1}')"
+for i in 1 2; do
+    ( export CFIP_MARK_RUNTIME_DIR="$RAC" CFIP_MARK_NO_SPAWN=1
+      printf '{"confirmed":true,"confirmationToken":"%s"}' "$token_race" | cfip_mark_install_start >"$RAC/out$i.json" 2>&1 ) &
+done
+wait
+check concurrent-confirm-single-accept 1 \
+    "$(cat "$RAC"/out1.json "$RAC"/out2.json | grep -c '"accepted":true' || true)"
+check concurrent-confirm-loser-running 1 \
+    "$(cat "$RAC"/out1.json "$RAC"/out2.json | grep -c 'install_already_running' || true)"
+
+# A queued task can be canceled, and a late phase update from its worker must
+# not revive it.
+RC="$D/rc"
+mkdir -p "$RC"
+jq -n --argjson now "$(date +%s)" \
+    '{taskId:"cancel-me",phase:"queued",state:"running",startedAt:$now,updatedAt:$now}' \
+    >"$RC/task.json"
+out="$(CFIP_MARK_RUNTIME_DIR="$RC" cfip_mark_cancel)"
+check cancel-queued-accepted true "$(jq -r '.success' <<<"$out")"
+check cancel-queued-state canceled "$(jq -r '.phase' "$RC/task.json")"
+check cancel-queued-requested true "$(jq -r '.cancelRequested' "$RC/task.json")"
+late_rc=0
+CFIP_MARK_RUNTIME_DIR="$RC" CFIP_MARK_TASK_ID=cancel-me cfip_mark_set_phase installing || late_rc=$?
+check cancel-not-revived 1 "$late_rc"
+check cancel-stays-canceled canceled "$(jq -r '.phase' "$RC/task.json")"
+
+# Once the package transaction is under way cancellation is refused, and the
+# task keeps the phase it had: a page must never read "canceled" while the same
+# task keeps installing.
+jq -c '.phase="installing" | .state="running" | .cancelRequested=false' "$RC/task.json" >"$RC/task.tmp" &&
+    mv "$RC/task.tmp" "$RC/task.json"
+out="$(CFIP_MARK_RUNTIME_DIR="$RC" cfip_mark_cancel)"
+check cancel-installing-refused cancellation_unavailable "$(jq -r '.errorCode' <<<"$out")"
+check cancel-installing-keeps-phase installing "$(jq -r '.phase' "$RC/task.json")"
+
+# A worker from an older task may only write its own generation.
+jq -n --argjson now "$(date +%s)" \
+    '{taskId:"newer-task",phase:"downloading",state:"running",startedAt:$now,updatedAt:$now}' \
+    >"$RC/task.json"
+stale_rc=0
+CFIP_MARK_RUNTIME_DIR="$RC" CFIP_MARK_TASK_ID=older-task cfip_mark_set_phase installing || stale_rc=$?
+check stale-worker-write-refused 1 "$stale_rc"
+check newer-task-untouched newer-task "$(jq -r '.taskId' "$RC/task.json")"
+check newer-task-phase downloading "$(jq -r '.phase' "$RC/task.json")"
+
+# The worker process itself exits without touching a task that replaced it.
+SUP="$D/sup"
+mkdir -p "$SUP"
+jq -n --argjson now "$(date +%s)" '{taskId:"old-request"}' >"$SUP/request.json"
+jq -n --argjson now "$(date +%s)" \
+    '{taskId:"replacement",phase:"installing",state:"running",startedAt:$now}' >"$SUP/task.json"
+sup_rc=0
+CFIP_MARK_RUNTIME_DIR="$SUP" cfip_mark_install_worker old-request || sup_rc=$?
+check superseded-worker-exits 0 "$sup_rc"
+check superseded-worker-no-write replacement "$(jq -r '.taskId' "$SUP/task.json")"
+check superseded-worker-phase installing "$(jq -r '.phase' "$SUP/task.json")"
+
+# A recycled pid is not our worker: the stored start time must match, otherwise
+# the task is recovered as lost instead of staying active forever.
+PIDD="$D/pid"
+mkdir -p "$PIDD"
+ticks="$(cfip_mark_proc_start_ticks $$)"
+jq -n --argjson now "$(date +%s)" --argjson pid "$$" --arg boot "$(cfip_mark_boot_id)" \
+    --arg ticks "$ticks" \
+    '{taskId:"live-worker",phase:"installing",state:"running",startedAt:($now-60),
+      worker:{pid:$pid,bootId:$boot,alive:true,startTicks:($ticks|tonumber)}}' >"$PIDD/task.json"
+CFIP_MARK_RUNTIME_DIR="$PIDD" cfip_mark_task_read >/dev/null
+check matching-start-ticks-kept running "$(jq -r '.state' "$PIDD/task.json")"
+jq -c '.worker.startTicks=1' "$PIDD/task.json" >"$PIDD/task.tmp" && mv "$PIDD/task.tmp" "$PIDD/task.json"
+CFIP_MARK_RUNTIME_DIR="$PIDD" cfip_mark_task_read >/dev/null
+check recycled-pid-marked-failed failed "$(jq -r '.state' "$PIDD/task.json")"
+check recycled-pid-error worker_lost "$(jq -r '.errorCode' "$PIDD/task.json")"
+
+# A component that appeared during the download is refreshed, not installed a
+# second time: the worker must complete with alreadyInstalled and must not call
+# the package manager at all.
+AI="$D/already"
+mkdir -p "$AI" "$D/fakebin" "$D/ipkbuild/control"
+printf '#!/bin/sh\ntouch %s\n' "$D/opkg-called" >"$D/fakebin/opkg"
+chmod +x "$D/fakebin/opkg"
+printf 'Package: cloudflare-ip-mark-exec\nVersion: 3.1.0-r1\nArchitecture: x86_64\n' >"$D/ipkbuild/control/control"
+( cd "$D/ipkbuild" && tar -czf control.tar.gz ./control && tar -czf mark.ipk ./control.tar.gz )
+sha_ai="$(sha256sum "$D/ipkbuild/mark.ipk" | awk '{print $1}')"
+cfip_mark_http_fetch() { cp "$FIXTURE_IPK" "$2"; }
+acquire_lock() { return 0; }
+release_lock() { return 0; }
+cfip_dp_resolve() { return 1; }
+cfip_write_mark_path_state() { printf '%s|%s\n' "$1" "$2" >"$D/mark-path-state"; return 0; }
+cfip_mark_platform
+jq -n --arg sha "$sha_ai" --arg base "$CFIP_MARK_FEED_BASE" \
+    '{taskId:"already-task",phase:"queued",state:"running",tokenHash:"x",
+      confirmed:{version:"3.1.0-r1",sha256:$sha,filename:"mark.ipk",sourceBase:$base,
+      pathFingerprint:"fp-one",architecture:"x86_64",format:"ipk",scopeId:"scope-one"}}' >"$AI/request.json"
+ai_rc=0
+PATH="$D/fakebin:$PATH" FIXTURE_IPK="$D/ipkbuild/mark.ipk" CFIP_MARK_RUNTIME_DIR="$AI" \
+    CFIP_MARK_SCOPE_ID=scope-one FAKE_INSTALLED_VERSION=3.1.0-r1 \
+    cfip_mark_install_worker already-task || ai_rc=$?
+check already-installed-worker-completes 0 "$ai_rc"
+check already-installed-phase complete "$(jq -r '.phase' "$AI/task.json")"
+check already-installed-flag true "$(jq -r '.alreadyInstalled' "$AI/task.json")"
+check already-installed-version 3.1.0-r1 "$(jq -r '.installedVersion' "$AI/task.json")"
+check already-installed-no-package-manager absent "$([[ -e "$D/opkg-called" ]] && echo present || echo absent)"
+check already-installed-diagnostic unsupported "$(cut -d'|' -f1 "$D/mark-path-state")"
 
 printf 'PASS=%d FAIL=%d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

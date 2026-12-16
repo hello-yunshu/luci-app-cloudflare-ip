@@ -1042,6 +1042,8 @@ cfip_dp_json_from_globals() {
         --argjson markAnalysis "${CFIP_DP_MARK_ANALYSIS_JSON:-{\}}" \
         --arg markValue "${CFIP_DP_MARK:-}" --arg maskValue "${CFIP_DP_MASK:-}" \
         --argjson mark "$CFIP_DP_MARK_DETECTED" --arg fingerprint "$CFIP_DP_FINGERPRINT" \
+        --arg evidenceAt "${CFIP_DP_CHECKED_AT:-}" --arg evidence "${CFIP_DP_EVIDENCE:-live}" \
+        --arg scopeId "${CFIP_DP_SCOPE_ID:-}" \
         --argjson now "$(date +%s)" --arg ipType "$(cfip_dp_ip_type)" --arg bypass "${CFIP_BYPASS_PROXY:-1}" '
         {schemaVersion:1,mode:$mode,reason:(if $reason=="" then null else $reason end),
          proven:$proven,detectedMechanism:(if $mark then "mark" elif $mode=="identity" then "identity" else null end),
@@ -1051,7 +1053,88 @@ cfip_dp_json_from_globals() {
          socketMark:(if $markValue=="" then null else {value:($markValue|tonumber),mask:(if $maskValue=="" then null else ($maskValue|tonumber) end)} end),
          markAnalysis:$markAnalysis,
          families:$families,fingerprint:(if $fingerprint=="" then null else $fingerprint end),
-         ipType:$ipType,bypassEnabled:($bypass!="0"),checkedAt:$now}'
+         evidence:$evidence,
+         evidenceAt:(if $evidenceAt=="" then null else ($evidenceAt|tonumber) end),
+         scopeId:(if $scopeId=="" then null else $scopeId end),
+         ipType:$ipType,bypassEnabled:($bypass!="0"),
+         checkedAt:(if $evidenceAt=="" then $now else ($evidenceAt|tonumber) end)}'
+}
+
+# Rebuild the read-only direct-path view from the stored diagnostic instead of
+# re-reading nftables and querying every candidate route. A plain status read
+# must be cheap: page loads and polling may not touch the ruleset, the routing
+# table or the network at all.
+#
+# The record describes the moment it was taken. The serialized view therefore
+# carries evidence:"stored" plus its own checkedAt, and proven here means
+# "proven when this scope was checked", never "proven right now".
+cfip_dp_load_evidence() {
+    local file="${CFIP_STATUS_DIR:-/etc/cf_ip}/mark-path.json" rec state mode reason proven=false
+    local app value mask fingerprint checked scope_complete config_matches
+    CFIP_DP_MODE=""; CFIP_DP_REASON=""; CFIP_DP_PROVEN=false; CFIP_DP_UID=""; CFIP_DP_GID=""
+    CFIP_DP_MARK=""; CFIP_DP_MASK=""; CFIP_DP_FAMILIES_JSON="{}"; CFIP_DP_MARK_DETECTED=false
+    CFIP_DP_FINGERPRINT=""; CFIP_DP_IDENTITY_KIND=""; CFIP_DP_IDENTITY_DETAIL=""
+    CFIP_DP_SCOPE_COMPLETE=false; CFIP_DP_SCOPE_KNOWN=false; CFIP_DP_SCOPE_JSON="[]"
+    CFIP_DP_CHECKED_AT=""; CFIP_DP_EVIDENCE="stored"; CFIP_DP_SCOPE_ID=""
+    CFIP_DP_MARK_ANALYSIS_JSON='{"applicability":"unknown","reasonCode":"not_evaluated","candidates":[],"checkedCount":0,"totalCount":0,"scopeComplete":false}'
+    if [[ "${CFIP_BYPASS_PROXY:-1}" == 0 ]]; then
+        CFIP_DP_MODE=disabled; CFIP_DP_REASON=bypass_disabled
+        CFIP_DP_MARK_ANALYSIS_JSON='{"applicability":"not_needed","reasonCode":"bypass_disabled","candidates":[],"checkedCount":0,"totalCount":0,"scopeComplete":false}'
+        return 0
+    fi
+    [[ -s "$file" ]] || return 1
+    rec="$(jq -c 'if (type=="object") and (.schemaVersion==1) then . else empty end' "$file" 2>/dev/null)" || return 1
+    [[ -n "$rec" ]] || return 1
+    state="$(jq -r '.state // "unknown"' <<<"$rec")"
+    mode="$(jq -r '.path.mode // empty' <<<"$rec")"
+    reason="$(jq -r '.reasonCode // empty' <<<"$rec")"
+    app="$(jq -r '.markApplicability // "unknown"' <<<"$rec")"
+    value="$(jq -r '.mark.value // empty' <<<"$rec")"
+    mask="$(jq -r '.mark.mask // empty' <<<"$rec")"
+    fingerprint="$(jq -r '.path.fingerprint // empty' <<<"$rec")"
+    checked="$(jq -r '.checkedAt // 0' <<<"$rec")"
+    scope_complete="$(jq -r 'if .scopeComplete==true then "true" else "false" end' <<<"$rec")"
+    # A record taken against another applied configuration is not evidence for
+    # the current basis. Keep the diagnosis, drop every success claim.
+    config_matches="$(jq -r --arg ipType "$(cfip_dp_ip_type)" --argjson budget "${CFIP_CANDIDATE_BUDGET:-0}" '
+        ((.config.ipType // "") == $ipType) and ((.config.budget // -1) == $budget) and
+        ((.config.bypassEnabled // true) == true)' <<<"$rec")"
+    CFIP_DP_CHECKED_AT="$checked"
+    CFIP_DP_FINGERPRINT="$fingerprint"
+    case "$state" in
+        not_needed|ready) proven=true ;;
+        *) proven=false ;;
+    esac
+    case "$state" in
+        not_needed) [[ -n "$mode" ]] || mode=native ;;
+        ready) [[ -n "$mode" ]] || mode=mark ;;
+        needs_component) mode=mark; [[ -n "$reason" ]] || reason=socket_mark_not_enforceable ;;
+        unsupported) mode=unsupported ;;
+        scope_unavailable) mode=""; reason="${reason:-candidate_source_unavailable}" ;;
+        *) mode="" ;;
+    esac
+    if [[ "$config_matches" != true ]]; then
+        proven=false
+        reason="${reason:-config_changed}"
+        app=unknown
+        CFIP_DP_EVIDENCE="stored_config_changed"
+    fi
+    CFIP_DP_MODE="$mode"; CFIP_DP_REASON="$reason"; CFIP_DP_PROVEN="$proven"
+    CFIP_DP_MARK="${value:-}"; CFIP_DP_MASK="${mask:-}"
+    CFIP_DP_SCOPE_COMPLETE="$scope_complete"
+    # The record's own scope stays attached so a diagnostic can be shown even
+    # when the shared selector rejects it; the caller may override with the
+    # selected scope (they agree whenever the record is the selected source).
+    CFIP_DP_SCOPE_JSON="$(jq -c 'if (.addresses|type)=="array" then .addresses else [] end' <<<"$rec" 2>/dev/null || printf '[]')"
+    CFIP_DP_SCOPE_KNOWN="$scope_complete"
+    CFIP_DP_MARK_ANALYSIS_JSON="$(jq -c --arg app "$app" --arg reason "$reason" \
+        --arg value "${value:-}" --arg mask "${mask:-}" --argjson complete "$scope_complete" '
+        {applicability:$app,reasonCode:(if $reason=="" then null else $reason end),
+         value:(if $value=="" then null else ($value|tonumber? // null) end),
+         mask:(if $mask=="" then null else ($mask|tonumber? // null) end),
+         candidates:[],checkedCount:0,totalCount:0,scopeComplete:$complete}' <<<"{}" 2>/dev/null)" || \
+        CFIP_DP_MARK_ANALYSIS_JSON='{"applicability":"unknown","reasonCode":"analysis_failed","candidates":[],"checkedCount":0,"totalCount":0,"scopeComplete":false}'
+    return 0
 }
 
 # Publish the resolver result: JSON on stdout, cached state on disk unless the

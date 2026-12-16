@@ -979,14 +979,10 @@ run_v2() {
     else
         export CFIP_RILL_REQUIRE_DP=false
     fi
-    # Rill feedback sampling is a protected network measurement: it may only run
-    # once this run's startup pass actually proved a direct path. Otherwise it
-    # is deferred, never turned into a failure of the scope check.
-    if [[ "${CFIP_DP_PROVEN:-false}" == true ]]; then
-        cfip_rill_process_pending_feedback || cfip_log "pending Rill feedback processing deferred"
-    else
-        cfip_log "pending Rill feedback deferred: no proven direct path before the candidate scope exists"
-    fi
+    # Delayed feedback is a protected network measurement, so it is not run
+    # here: the startup pass has no candidate scope yet and its proven flag says
+    # nothing about the real pool or about the individual feedback targets.
+    # It runs after the authoritative pass below.
     CFIP_PHASE=preflight; CFIP_LAST_RESULT=running
     if [[ "$reuse_allowed" == true ]] && cfip_reuse_try_current; then
         cfip_check_probe_guard || return 1
@@ -1063,6 +1059,28 @@ run_v2() {
         CFIP_MEASUREMENT_SCOPE_CHECKED=true
     else
         CFIP_MEASUREMENT_SCOPE_CHECKED=false
+    fi
+    # Delayed Rill feedback now runs at the stage where the real pool and the
+    # authoritative path are known, instead of being starved by the scope-less
+    # startup pass. Each due item still resolves and re-checks its own target
+    # scope (candidate-rill.sh) and censors or defers when that target is not
+    # proven, so this run's proof is never lent to another destination. The
+    # main measurement context is saved and restored: a feedback item must not
+    # overwrite this run's path, candidates, Mark, UID/GID, fingerprint or
+    # exported guard.
+    if [[ "${CFIP_DP_PROVEN:-false}" == true ]]; then
+        local _rill_env
+        _rill_env="$(declare -p CFIP_DP_MODE CFIP_DP_REASON CFIP_DP_PROVEN CFIP_DP_FINGERPRINT \
+            CFIP_DP_UID CFIP_DP_GID CFIP_DP_MARK CFIP_DP_MASK CFIP_DP_FAMILIES_JSON \
+            CFIP_DP_MARK_ANALYSIS_JSON CFIP_DP_MARK_DETECTED CFIP_DP_SCOPE_JSON \
+            CFIP_MEASUREMENT_PATH_MODE CFIP_MEASUREMENT_PATH_REASON CFIP_MEASUREMENT_PATH_FINGERPRINT \
+            CFIP_MEASUREMENT_CANDIDATES_FILE CFIP_MEASUREMENT_CANDIDATE_IPS \
+            CFIP_MEASUREMENT_SCOPE_COMPLETE CFIP_MEASUREMENT_POOL_COMPLETE \
+            CFIP_MEASUREMENT_TOTAL_COUNT CFIP_MEASUREMENT_SCOPE_CHECKED CFIP_PROBE_GUARD 2>/dev/null || true)"
+        cfip_rill_process_pending_feedback || cfip_log "pending Rill feedback processing deferred"
+        [ -z "$_rill_env" ] || eval "$_rill_env"
+    else
+        cfip_log "pending Rill feedback deferred: this pool has no proven direct path; each due item keeps its own target check for a later run"
     fi
     # Bypass on means the run promises a direct measurement path. A refused,
     # deferred or unreadable inventory is not proof of a direct path, so it must
@@ -1405,17 +1423,17 @@ cmd_status(){
     CFIP_IP_TYPE="$(uci_get cf_ip.main.ip_type ipv4)"
     CFIP_CANDIDATE_BUDGET="$(uci_get cf_ip.main.candidate_budget "${CFIP_CANDIDATE_BUDGET:-128}")"
     [[ "$CFIP_CANDIDATE_BUDGET" =~ ^[0-9]+$ ]] || CFIP_CANDIDATE_BUDGET=0
-    # Evaluate the current condition against the last authoritative candidate
-    # scope, not against the most recently selected addresses alone: a
-    # destination-scoped rule that excludes the selected IPs may still catch
-    # the rest of the pool CFST measures.
-    local scope_fragment='{"measurementScope":[],"measurementScopeTotal":null,"measurementScopeCheckedCount":0,"measurementScopeComplete":false,"measurementScopePoolComplete":false,"measurementScopeLimitedHistory":true,"measurementScopeConfigMatches":false,"candidateScope":{"schemaVersion":1,"source":"selected_best_ips","totalCount":null,"checkedCount":0,"scopeComplete":false,"historyOnly":true,"authoritativeIps":[]}}'
-    if [[ -s "$CFIP_STATUS_FILE" ]]; then
-        scope_fragment="$(cfip_status_candidate_scope_fragment "$CFIP_STATUS_FILE" "$CFIP_IP_TYPE" "${CFIP_CANDIDATE_BUDGET:-128}" 2>/dev/null || printf '{}')"
-        scope_ips="$(jq -r 'if .measurementScopeComplete==true then (.candidateScope.authoritativeIps // []) else [] end | map(tostring) | join(",")' <<<"$scope_fragment" 2>/dev/null || true)"
-    fi
-    if [[ -n "$scope_ips" ]]; then
-        export CFIP_MEASUREMENT_CANDIDATE_IPS="$scope_ips"
+    # One diagnostic-scope contract for status, mark-info, the confirmation
+    # token and the pre-transaction recheck: an explicit diagnostic record wins
+    # over older run history, and a rejected record never silently falls back to
+    # history. Selected addresses are evidence only; they never authorise a
+    # measurement.
+    local scope_fragment
+    scope_fragment="$(cfip_scope_select "$CFIP_STATUS_FILE" "$CFIP_STATUS_DIR/mark-path.json" \
+        "$CFIP_IP_TYPE" "${CFIP_CANDIDATE_BUDGET:-128}" "$CFIP_BYPASS_PROXY" 2>/dev/null || printf '{}')"
+    jq -e 'type=="object"' <<<"$scope_fragment" >/dev/null 2>&1 || scope_fragment='{}'
+    if [[ "$(jq -r '.measurementScopeComplete // false' <<<"$scope_fragment")" == true ]]; then
+        export CFIP_MEASUREMENT_CANDIDATE_IPS="$(jq -r '(.candidateScope.authoritativeIps // []) | map(tostring) | join(",")' <<<"$scope_fragment")"
         export CFIP_MEASUREMENT_SCOPE_COMPLETE=true
         export CFIP_MEASUREMENT_POOL_COMPLETE=true
         export CFIP_MEASUREMENT_TOTAL_COUNT="$(jq -r '.measurementScopeTotal' <<<"$scope_fragment")"
@@ -1423,28 +1441,50 @@ cmd_status(){
         unset CFIP_MEASUREMENT_CANDIDATE_IPS
         export CFIP_MEASUREMENT_SCOPE_COMPLETE=false
     fi
-    # A resolved scope check (or a run stopped for the missing component) may be
-    # the only current evidence: no optimisation ever completed, so status.json
-    # has no pool. Evaluate the read-only path against that checked scope and
-    # expose it separately. It is a diagnostic, never a measurement result.
+    # Lightweight read. A plain status query must not snapshot nftables, query
+    # one route per candidate or contact a software source: the path view is
+    # rebuilt from the stored diagnostic and labelled as such
+    # (evidence:"stored", its own checkedAt). The authoritative resolver runs
+    # only in --path-check and in an actual run.
+    cfip_dp_load_evidence || true
+    # The scope helper reports "no scope" with both `[]` on stdout and a
+    # non-zero status, so appending a fallback would produce "[][]"; validate the
+    # captured value instead. An invalid scope here used to make the whole
+    # capability object fail to build, which silently removed the optional
+    # component panel from the UI on a real device.
+    CFIP_DP_SCOPE_JSON="$(cfip_dp_scope_json 2>/dev/null || true)"
+    jq -e 'type=="array"' <<<"$CFIP_DP_SCOPE_JSON" >/dev/null 2>&1 || CFIP_DP_SCOPE_JSON='[]'
+    if [[ "$CFIP_DP_SCOPE_JSON" == "[]" ]]; then
+        CFIP_DP_SCOPE_KNOWN=false; CFIP_DP_SCOPE_COMPLETE=false
+    else
+        CFIP_DP_SCOPE_KNOWN=true
+        CFIP_DP_SCOPE_COMPLETE="$(cfip_dp_scope_complete "$CFIP_DP_SCOPE_JSON" true)"
+    fi
+    CFIP_DP_SCOPE_ID="$(jq -r '.measurementScopeId // empty' <<<"$scope_fragment" 2>/dev/null || true)"
+    CFIP_DP_CHECKED_AT="$(jq -r 'if (.measurementScopeCheckedAt|type)=="number" then .measurementScopeCheckedAt else empty end' <<<"$scope_fragment" 2>/dev/null || true)"
+    # The capability surface reports the same scope identity the token and the
+    # worker will require; an absent or expired range can never be eligible.
+    if [[ -n "$CFIP_DP_SCOPE_ID" ]]; then
+        CFIP_MARK_SCOPE_ID="$CFIP_DP_SCOPE_ID"
+        CFIP_MARK_SCOPE_CHECKED_AT="$(jq -r 'if (.measurementScopeCheckedAt|type)=="number" then .measurementScopeCheckedAt else 0 end' <<<"$scope_fragment" 2>/dev/null || printf 0)"
+        CFIP_MARK_SCOPE_STALE="$(jq -r 'if .measurementScopeStale==true then "true" else "false" end' <<<"$scope_fragment" 2>/dev/null || printf true)"
+    else
+        CFIP_MARK_SCOPE_ID=""; CFIP_MARK_SCOPE_CHECKED_AT=0; CFIP_MARK_SCOPE_STALE=true
+    fi
+    CFIP_DP_MARK_ANALYSIS_JSON="$(jq -c \
+        --argjson checked "$(jq -r '.measurementScopeCheckedCount // 0' <<<"$scope_fragment")" \
+        --argjson total "$(jq -r 'if (.measurementScopeTotal|type)=="number" then .measurementScopeTotal else (.measurementScopeCheckedCount // 0) end' <<<"$scope_fragment")" \
+        --argjson complete "$(jq -r '.measurementScopeComplete // false' <<<"$scope_fragment")" \
+        --arg reason "$(jq -r '.measurementScopeReason // empty' <<<"$scope_fragment")" '
+        . + {checkedCount:$checked,totalCount:$total,scopeComplete:$complete}
+        | .reasonCode = (if ($complete and (.applicability=="candidate_verified")) then null
+                         else (if (.reasonCode // null)!=null then .reasonCode
+                               elif $reason=="" then null else $reason end) end)' \
+        <<<"${CFIP_DP_MARK_ANALYSIS_JSON:-{\}}" 2>/dev/null || printf '{}')"
     mark_path="null"
     if [[ -s "$CFIP_STATUS_DIR/mark-path.json" ]]; then
         mark_path="$(jq -c '.' "$CFIP_STATUS_DIR/mark-path.json" 2>/dev/null || printf null)"
-        if [[ -z "$scope_ips" ]]; then
-            mark_path_scope="$(jq -c --arg ipType "$CFIP_IP_TYPE" --argjson budget "$CFIP_CANDIDATE_BUDGET" \
-                'select(.scopeComplete==true and .config.ipType==$ipType and .config.budget==$budget and ((.addresses|length)>=1))' \
-                "$CFIP_STATUS_DIR/mark-path.json" 2>/dev/null || printf '')"
-            if [[ -n "$mark_path_scope" ]]; then
-                export CFIP_MEASUREMENT_CANDIDATE_IPS="$(jq -r '(.addresses // []) | map(tostring) | join(",")' <<<"$mark_path_scope")"
-                export CFIP_MEASUREMENT_SCOPE_COMPLETE=true
-                export CFIP_MEASUREMENT_POOL_COMPLETE=true
-                export CFIP_MEASUREMENT_TOTAL_COUNT="$(jq -r '(.addresses|length)' <<<"$mark_path_scope")"
-            fi
-        fi
     fi
-    # Read-only resolve: a status query must never create or rewrite runtime
-    # files, and it reports the conditions as they are right now.
-    CFIP_DP_NO_WRITE=1 cfip_dp_resolve >/dev/null || true
     # The persisted record belongs to a previous run. Keep it as historical
     # evidence only; it never satisfies the current-condition check.
     last_run_direct="$(cfip_dp_last_run_json 2>/dev/null || printf null)"

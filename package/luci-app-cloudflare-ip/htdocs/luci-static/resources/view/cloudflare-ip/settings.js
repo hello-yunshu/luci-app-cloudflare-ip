@@ -597,6 +597,18 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 	function scopeRows() {
 		var scope = candidateScope(status, capability);
 		var rows = [[ _('Checked candidate scope'), scope.label ]];
+		var scopeInfo = capability && capability.checkedScope;
+		var source = status && status.measurementScopeSource;
+		if (source)
+			rows.push([ _('Range source'), source === 'path_check'
+				? _('Explicit candidate range check')
+				: _('Last completed optimisation run') ]);
+		if (scopeInfo && scopeInfo.checkedAt)
+			rows.push([ _('Range checked at'), formatTime(scopeInfo.checkedAt) ]);
+		if (scopeInfo && scopeInfo.scopeId)
+			rows.push([ _('Range identifier'), String(scopeInfo.scopeId).slice(0, 16) ]);
+		if (scopeInfo && scopeInfo.stale === true)
+			rows.push([ _('Range freshness'), _('Expired. Check the candidate range again before installing the optional component.') ]);
 		rows.push([ _('Current configuration'), _('UCI applied basis: bypass_proxy=%s, ip_type=%s. The status check is evidence for this basis only.')
 			.format(appliedAtCheck.bypass, appliedAtCheck.ipType) ]);
 		rows.push([ _('Future candidates'), _('The next run may probe a different candidate set. Recheck after Apply and before relying on whole-run readiness; this record does not prove every future candidate.') ]);
@@ -634,11 +646,18 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			return { title: _('Proxy bypass is disabled'), desc: _('Measurements may be affected by a transparent proxy'), tone: 'is-off', icon: '\u2013' };
 		if (path.proven === true) {
 			var scope = candidateScope(status, capability);
+			/* The path view is rebuilt from the stored diagnostic, so "proven"
+			 * describes the check that was actually run, not the current ruleset.
+			 * Say so instead of claiming a live confirmation. */
+			var checkedText = path.checkedAt ? formatTime(path.checkedAt) : _('an earlier check');
 			return {
-				title: scope.limited ? _('Checked path ready; full candidate range pending') : _('Direct measurement conditions passed'),
+				title: scope.limited ? _('Checked path ready; full candidate range pending')
+					: _('Direct conditions passed at the last check'),
 				desc: scope.limited
 					? _('Only the recorded scope and applied configuration were checked; future candidates need confirmation')
-					: _('The checked network scope can attempt a direct measurement; the next candidate set is still confirmed before running'),
+					: path.evidence === 'stored'
+						? _('Checked %s against the stored scope. Recheck to confirm the current rules and routes.').format(checkedText)
+						: _('The checked network scope can attempt a direct measurement; the next candidate set is still confirmed before running'),
 				tone: scope.limited ? 'is-pending' : 'is-ready', icon: scope.limited ? '!' : '\u2713'
 			};
 		}
@@ -743,6 +762,46 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		return !!capability && capability.applicability === 'candidate_verified';
 	}
 
+	function scopeStale() {
+		return !!(capability && capability.checkedScope && capability.checkedScope.stale === true);
+	}
+
+	function scopeCheckedAt() {
+		var at = capability && capability.checkedScope ? Number(capability.checkedScope.checkedAt) : NaN;
+		return isFinite(at) && at > 0 ? at : null;
+	}
+
+	/* "Never checked" and "checked but expired" are different states: only the
+	 * second one may be described as checking *again*. */
+	function scopeNeverChecked() {
+		return scopeCheckedAt() === null &&
+			(!capability || !capability.checkedScope || !capability.checkedScope.scopeId);
+	}
+
+	/* A checked range is the only thing that can authorise the optional
+	 * component, so "no range", "range expired" and "range rejected" all keep
+	 * the non-measuring check reachable. Unsupported or unneeded conditions never
+	 * ask for a check. */
+	function needsScopeCheck() {
+		if (!capability)
+			return false;
+		var applicability = capability.applicability;
+		if (applicability === 'not_needed' || applicability === 'unsupported')
+			return false;
+		/* pending_scope is authoritative on its own: a contradictory
+		 * "complete" checked scope must not hide the check action. */
+		if (applicability === 'pending_scope')
+			return true;
+		var scope = capability.checkedScope;
+		if (scope && scope.scopeComplete === true && scope.stale !== true)
+			return false;
+		return true;
+	}
+
+	function showScopeAction() {
+		return !(task && taskActive(task)) && needsScopeCheck();
+	}
+
 	function rawEligible() {
 		return isCandidate() && capability.installEligible === true &&
 			capability.component === 'absent' && capability.platformSupported !== false &&
@@ -808,11 +867,14 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			return null;
 		var failedTask = task && [ 'failed', 'canceled', 'recheck_failed' ].indexOf(task.phase) >= 0;
 		var showTask = !!task && (active || failedTask || task.phase === 'rechecking');
-		var showCandidate = isCandidate() && path && path.proven !== true;
+		var showCandidate = isCandidate() && path && path.proven !== true && !scopeStale();
+		/* A missing or expired checked range is its own state. Rendering it as
+		 * "component needed" would be wrong, and returning early here is what
+		 * previously made the "check candidate range" button unreachable on a
+		 * first installation. */
+		var showScope = showScopeAction() && !showCandidate && !active && !pathSettled;
 		var showInfo = infoState !== 'idle' || !!infoError;
-		if (!showTask && !showCandidate && !showInfo && !installUncertain)
-			return null;
-		if (!showTask && !showCandidate && !installUncertain)
+		if (!showTask && !showCandidate && !showScope && !showInfo && !installUncertain)
 			return null;
 
 		var title = '';
@@ -846,6 +908,20 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		else if (task && task.phase === 'canceled') {
 			title = _('Component installation canceled');
 			desc = _('The backend task was canceled before the package transaction completed. Check the package state before retrying.');
+		}
+		else if (showScope) {
+			var checkedAt = scopeCheckedAt();
+			var neverChecked = scopeNeverChecked();
+			title = neverChecked ? _('Candidate range not checked yet')
+				: (scopeStale() ? _('Last candidate range check is out of date')
+					: _('Waiting for candidate scope confirmation'));
+			desc = neverChecked
+				? _('Establish the candidate range first: the check reads the enabled candidate sources and inspects this router\'s rules and routes only. It does not run a speed test and installs nothing.')
+				: (scopeStale()
+					? _('The candidate range was last checked at %s. Check it again before installing the optional component.')
+						.format(checkedAt ? formatTime(checkedAt) : _('an unknown time'))
+					: _('Checking the candidate range reads the enabled candidate sources and inspects this router\'s rules and routes only. It does not run a speed test and installs nothing.'));
+			tone = (neverChecked || !scopeStale()) ? 'is-idle' : 'is-pending';
 		}
 		else if (infoState === 'loading') {
 			title = _('Getting installation information');
@@ -895,10 +971,12 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 				infoState === 'loading' ? _('Getting installation information…') : ''
 			));
 		}
-		else if (capability && capability.applicability === 'pending_scope' && !active) {
-			/* No checked scope exists yet, so installation cannot be authorised.
-			 * Offer the non-measuring check instead of asking for SSH. */
-			actions.push(actionButton(scopeChecking ? _('Checking candidate range…') : _('Check candidate range'),
+		else if (showScope) {
+			/* No usable checked range exists yet, so installation cannot be
+			 * authorised. Offer the non-measuring check instead of asking for
+			 * SSH or a full speed test. */
+			actions.push(actionButton(scopeChecking ? _('Checking candidate range…')
+					: (!scopeNeverChecked() && scopeStale() ? _('Check candidate range again') : _('Check candidate range')),
 				'cbi-button-action cfi-mark-scope-button', checkCandidateScope,
 				anyPending || locked() || scopeChecking || installUncertain,
 				scopeChecking ? _('Checking candidate range…') : ''));
@@ -958,7 +1036,8 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		var markPrimary = bypassOn() && !checking && !error &&
 			!(path && path.proven === true) &&
 			((status && status.markPath && status.markPath.state === 'needs_component') ||
-				(capability && capability.applicability === 'candidate_verified'));
+				(capability && capability.applicability === 'candidate_verified') ||
+				showScopeAction());
 		if (!markPrimary)
 			children.push(E('div', { 'class': 'cfi-direct-path-state ' + state.tone }, [
 				E('span', { 'class': 'cfi-direct-path-icon', 'aria-hidden': 'true' }, state.icon),
@@ -1117,7 +1196,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		infoSequence += 1;
 		/* A terminal task must never publish an older status response. Read a
 		 * fresh path after the worker has finished; preserve all UCI drafts. */
-		return recheck(null, { preservePending: true, fromTask: true, allowTaskCompletion: true }).then(function() {
+		return refreshStatus(null, { preservePending: true, fromTask: true, allowTaskCompletion: true }).then(function() {
 			if (destroyed || generation !== pollGeneration)
 				return;
 			taskCompleting = false;
@@ -1387,7 +1466,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 					task = Object.assign({}, task, { phase: 'canceled', state: 'canceled' });
 				stopPolling();
 				render();
-				return recheck(null, { preservePending: true });
+				return refreshStatus(null, { preservePending: true });
 			})
 			.catch(function(failure) {
 				cancelSubmitting = false;
@@ -1397,29 +1476,80 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			});
 	}
 
+	/* One authoritative check action. `mark-path-check` establishes or
+	 * re-validates the candidate range and inspects the live rules and routes; it
+	 * never runs a speed test. It reports success in the payload, not only by
+	 * rejecting the promise. */
+	function runAuthoritativeCheck() {
+		return markRpcWithTimeout(function() {
+			return markRpc().pathCheck();
+		}, 180000, 'mark_path_check_timeout').then(function(result) {
+			if (!result || result.success !== true)
+				throw markError((result && (result.errorCode || result.error)) || 'mark_path_check_failed');
+			return result;
+		});
+	}
+
 	function checkCandidateScope() {
 		if (scopeChecking || checking || (task && taskActive(task)))
 			return Promise.resolve();
 		scopeChecking = true;
 		scopeError = null;
 		render();
-		return markRpcWithTimeout(function() {
-			return markRpc().pathCheck();
-		}, 180000, 'mark_path_check_timeout').catch(function(err) {
+		var checkFailure = null;
+		return runAuthoritativeCheck().catch(function(err) {
+			checkFailure = err;
 			scopeError = (err && (err.code || err.errorCode)) || 'mark_path_check_failed';
-		}).finally(function() {
+		}).then(function() {
 			scopeChecking = false;
-			return recheck();
-		}).catch(function() { render(); });
+			/* The check already refreshed the persisted evidence, so only the
+			 * cheap status read is needed here; repeating the expensive scan
+			 * immediately would double the cost of one operator action. */
+			return refreshStatus(null, { keepError: !checkFailure });
+		}).then(function() {
+			if (checkFailure) {
+				error = checkFailure;
+				notifyFailure(_('Candidate range check failed'), checkFailure);
+				render();
+			}
+		});
 	}
 
+	/* Explicit recheck: authoritative, then a cheap status read. */
 	function recheck(ev, options) {
+		options = options || {};
+		if (checking || scopeChecking || (task && taskActive(task)) ||
+			(taskCompleting && !options.allowTaskCompletion))
+			return Promise.resolve();
+		checking = true;
+		error = null;
+		if (ev && ev.currentTarget)
+			ev.currentTarget.disabled = true;
+		render();
+		var checkFailure = null;
+		return runAuthoritativeCheck().catch(function(err) {
+			checkFailure = err;
+			scopeError = (err && (err.code || err.errorCode)) || 'mark_path_check_failed';
+			notifyFailure(_('Candidate range check failed'), err);
+		}).then(function() {
+			checking = false;
+			return refreshStatus(null, { preservePending: options.preservePending, keepError: !checkFailure });
+		}).then(function() {
+			if (checkFailure) {
+				error = checkFailure;
+				render();
+			}
+		});
+	}
+
+	/* Cheap read of the current status and task snapshot. Used by polling, task
+	 * completion and cancellation, all of which must not resolve the network. */
+	function refreshStatus(ev, options) {
 		options = options || {};
 		if (checking || (task && taskActive(task)) || (taskCompleting && !options.allowTaskCompletion))
 			return Promise.resolve();
 		var sequence = ++requestSequence;
 		checking = true;
-		error = null;
 		if (ev && ev.currentTarget)
 			ev.currentTarget.disabled = true;
 		render();
@@ -1474,6 +1604,8 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			applyCapability(result.markCapability);
 			if (result.measurementPathLastRun && typeof result.measurementPathLastRun === 'object')
 				lastRun = result.measurementPathLastRun;
+			if (!options.keepError)
+				error = null;
 		}).catch(function(failure) {
 			if (sequence === requestSequence)
 				error = failure;

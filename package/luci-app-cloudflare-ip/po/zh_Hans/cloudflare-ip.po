@@ -3845,9 +3845,6 @@ msgstr "等待测量路径检查"
 msgid "Waiting for configuration"
 msgstr "等待配置"
 
-msgid "Direct measurement conditions passed"
-msgstr "直连条件已通过"
-
 msgid "Measurement diagnostics"
 msgstr "诊断详情"
 
@@ -4390,3 +4387,57 @@ msgstr "候选范围检查失败：%s"
 
 msgid "Size unknown"
 msgstr "大小未知"
+
+msgid "Candidate range check failed"
+msgstr "候选范围检查失败"
+
+msgid "Check candidate range again"
+msgstr "重新检查候选范围"
+
+msgid "Checked %s against the stored scope. Recheck to confirm the current rules and routes."
+msgstr "已按保存的范围于 %s 检查。请重新检查以确认当前规则与路由。"
+
+msgid "Checking the candidate range reads the enabled candidate sources and inspects this router's rules and routes only. It does not run a speed test and installs nothing."
+msgstr "检查候选范围只会读取已启用的候选来源，并检查本路由器的规则与路由；不会执行测速，也不会安装任何内容。"
+
+msgid "Direct conditions passed at the last check"
+msgstr "上次检查时直连条件通过"
+
+msgid "Expired. Check the candidate range again before installing the optional component."
+msgstr "已过期。安装可选组件前请重新检查候选范围。"
+
+msgid "Explicit candidate range check"
+msgstr "显式候选范围检查"
+
+msgid "Last candidate range check is out of date"
+msgstr "上次候选范围检查已过期"
+
+msgid "Last completed optimisation run"
+msgstr "最近一次完成的优选运行"
+
+msgid "Range checked at"
+msgstr "范围检查时间"
+
+msgid "Range freshness"
+msgstr "范围时效"
+
+msgid "Range identifier"
+msgstr "范围标识"
+
+msgid "Range source"
+msgstr "范围来源"
+
+msgid "The candidate range was last checked at %s. Check it again before installing the optional component."
+msgstr "候选范围上次检查于 %s。安装可选组件前请重新检查。"
+
+msgid "an earlier check"
+msgstr "较早的一次检查"
+
+msgid "an unknown time"
+msgstr "未知时间"
+
+msgid "Candidate range not checked yet"
+msgstr "尚未检查候选范围"
+
+msgid "Establish the candidate range first: the check reads the enabled candidate sources and inspects this router's rules and routes only. It does not run a speed test and installs nothing."
+msgstr "请先建立候选范围：该检查只读取已启用的候选来源，并查看本机规则与路由；不进行测速，也不安装任何东西。"

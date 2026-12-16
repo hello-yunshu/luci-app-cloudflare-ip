@@ -138,11 +138,14 @@ check run-status-no-speedtest false "$(jq -r '.speedtestCompleted' "$CFIP_STATUS
 # 5. Read-side: the checked scope authorises installation information, and the
 #    status surface exposes the diagnostic without pretending a measurement ran.
 mkdir -p "$CFIP_MARK_RUNTIME_DIR"
-jq -c '. + {pathFingerprint:$fp,trusted:true,compatible:true,packageAvailability:"available",
+# Package information is bound to the checked range it was fetched for.
+scope_id="$(cfip_scope_select "$CFIP_STATUS_FILE" "$CFIP_STATUS_DIR/mark-path.json" ipv4 128 1 | jq -r '.measurementScopeId')"
+[ -n "$scope_id" ] || { echo "FAIL scope-identity expected a selected scope"; fail=$((fail+1)); }
+jq -c '. + {pathFingerprint:$fp,scopeId:$sid,trusted:true,compatible:true,packageAvailability:"available",
     package:{name:"cloudflare-ip-mark-exec",version:"3.1.0-r1",format:"ipk",architecture:"x86_64",
     filename:"cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",sha256:("a"*64),sizeBytes:2900000,
     sourceBase:"https://hello-yunshu.github.io/yun-openwrt-packages/24.10.8/x86_64"}}' \
-    --arg fp "$CFIP_DP_FINGERPRINT" <<<'{"checkedAt":0}' >"$tmp/info.base"
+    --arg fp "$CFIP_DP_FINGERPRINT" --arg sid "$scope_id" <<<'{"checkedAt":0}' >"$tmp/info.base"
 jq --argjson now "$(date +%s)" '.checkedAt=$now' "$tmp/info.base" >"$CFIP_MARK_RUNTIME_DIR/info.json"
 status_out="$(cmd_status 2>/dev/null)"
 check status-mark-path-state needs_component "$(jq -r '.markPath.state' <<<"$status_out")"

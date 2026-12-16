@@ -3816,9 +3816,6 @@ msgstr "Waiting for a measurement path check"
 msgid "Waiting for configuration"
 msgstr "Waiting for configuration"
 
-msgid "Direct measurement conditions passed"
-msgstr "Direct measurement conditions passed"
-
 msgid "Measurement diagnostics"
 msgstr "Measurement diagnostics"
 
@@ -4361,3 +4358,57 @@ msgstr "Candidate range check failed: %s"
 
 msgid "Size unknown"
 msgstr "Size unknown"
+
+msgid "Candidate range check failed"
+msgstr "Candidate range check failed"
+
+msgid "Check candidate range again"
+msgstr "Check candidate range again"
+
+msgid "Checked %s against the stored scope. Recheck to confirm the current rules and routes."
+msgstr "Checked %s against the stored scope. Recheck to confirm the current rules and routes."
+
+msgid "Checking the candidate range reads the enabled candidate sources and inspects this router's rules and routes only. It does not run a speed test and installs nothing."
+msgstr "Checking the candidate range reads the enabled candidate sources and inspects this router's rules and routes only. It does not run a speed test and installs nothing."
+
+msgid "Direct conditions passed at the last check"
+msgstr "Direct conditions passed at the last check"
+
+msgid "Expired. Check the candidate range again before installing the optional component."
+msgstr "Expired. Check the candidate range again before installing the optional component."
+
+msgid "Explicit candidate range check"
+msgstr "Explicit candidate range check"
+
+msgid "Last candidate range check is out of date"
+msgstr "Last candidate range check is out of date"
+
+msgid "Last completed optimisation run"
+msgstr "Last completed optimisation run"
+
+msgid "Range checked at"
+msgstr "Range checked at"
+
+msgid "Range freshness"
+msgstr "Range freshness"
+
+msgid "Range identifier"
+msgstr "Range identifier"
+
+msgid "Range source"
+msgstr "Range source"
+
+msgid "The candidate range was last checked at %s. Check it again before installing the optional component."
+msgstr "The candidate range was last checked at %s. Check it again before installing the optional component."
+
+msgid "an earlier check"
+msgstr "an earlier check"
+
+msgid "an unknown time"
+msgstr "an unknown time"
+
+msgid "Candidate range not checked yet"
+msgstr "Candidate range not checked yet"
+
+msgid "Establish the candidate range first: the check reads the enabled candidate sources and inspects this router's rules and routes only. It does not run a speed test and installs nothing."
+msgstr "Establish the candidate range first: the check reads the enabled candidate sources and inspects this router's rules and routes only. It does not run a speed test and installs nothing."

@@ -82,4 +82,26 @@ test "$(jq -r '.delayedRejected // 0' "$CFIP_RILL_QUALIFICATION_FILE")" = "$((be
 test ! -s "$CFIP_RUNTIME_REQUESTS"
 grep -Fq 'Rill delayed feedback suppressed: measurement_path_intervention' "$CFIP_LOG_FILE"
 
-echo 'Delayed feedback restart, expiry and path-intervention suppression contract passed'
+# C: where the engine calls delayed feedback. It needs this run's destination
+# scope, so it must run after the authoritative path capture and never during
+# the scope-less startup pass, and the main measurement context must be saved
+# and restored around it.
+ENTRY="$ROOT/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2"
+run_start="$(grep -n '^run_v2()' "$ENTRY" | cut -d: -f1)"
+test -n "$run_start"
+capture="$(awk -v s="$run_start" 'NR>s && /cfip_dp_capture authoritative/ {print NR; exit}' "$ENTRY")"
+feedback="$(awk -v s="$run_start" 'NR>s && /^[[:space:]]*cfip_rill_process_pending_feedback/ {print NR; exit}' "$ENTRY")"
+test -n "$capture"; test -n "$feedback"
+test "$feedback" -gt "$capture"
+test "$(grep -c 'cfip_rill_process_pending_feedback' "$ENTRY")" = 1
+scope_checked="$(awk -v s="$run_start" 'NR>s && /CFIP_MEASUREMENT_SCOPE_CHECKED=/ {print NR; exit}' "$ENTRY")"
+test -n "$scope_checked"; test "$feedback" -gt "$scope_checked"
+# Only a proven direct path may spend time on delayed feedback, so the call sits
+# inside that branch.
+guard="$(awk -v f="$feedback" 'NR<f && /CFIP_DP_PROVEN:-false\}" == true/ {l=NR} END{print l+0}' "$ENTRY")"
+test "$guard" -gt 0; test "$((feedback-guard))" -le 12
+restore="$(awk -v f="$feedback" 'NR>f && NR<f+8 && /eval "\$_rill_env"/ {print NR; exit}' "$ENTRY")"
+test -n "$restore"
+test "$(awk -v a="$scope_checked" -v b="$feedback" 'NR>a && NR<b && /declare -p CFIP_DP_MODE/ {print "saved"; exit}' "$ENTRY")" = saved
+
+echo 'Delayed feedback restart, expiry, path-intervention suppression and run-stage timing contract passed'

@@ -50,6 +50,7 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
   const rpcCalls = [];
   const modals = [];
   let statusGate = null;
+  let pathGate = null;
   let changesValue = changes;
   const uciCalls = [];
   const bypass = { type: 'checkbox', checked: control.bypass !== undefined ? control.bypass : true, disabled: false };
@@ -75,7 +76,7 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
     technicalDetails: error => new Node('details', {}, String(error && error.message || error)),
     callStatus: () => {
       statusCalls.push('status');
-      return statusGate ? new Promise((resolve, reject) => { statusGate.resolve = resolve; statusGate.reject = reject; }) : Promise.resolve(status);
+      return statusGate ? statusGate.promise : Promise.resolve(status);
     },
     createHandleSave() {}, createHandleSaveApply() {}
   };
@@ -87,13 +88,19 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
     TypedSection: 'service', Flag: 'flag', ListValue: 'list', Value: 'value', DynamicList: 'dynamic', DummyValue: 'dummy'
   };
   const rpcMethods = [];
+  /* The operator's explicit check is authoritative and normally succeeds; the
+   * status read that follows it stays cheap. */
+  const defaultHandlers = {
+    'mark-path-check': () => pathGate ? pathGate.promise : { success: true, action: 'path-check' }
+  };
+  const handlers = Object.assign({}, defaultHandlers, rpcHandlers);
   const rpc = {
     declare: options => {
       rpcMethods.push(options.method);
       return (...args) => {
         rpcCalls.push({ method: options.method, args });
-        if (rpcHandlers[options.method])
-          return Promise.resolve(rpcHandlers[options.method](args, { uci, changesValue }));
+        if (handlers[options.method])
+          return Promise.resolve(handlers[options.method](args, { uci, changesValue }));
         const error = new Error('unexpected RPC ' + options.method + ' ' + JSON.stringify(args));
         error.code = 'RPC_FIXTURE_NOT_CONFIGURED';
         return Promise.reject(error);
@@ -125,8 +132,21 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
     destroy,
     findNode: re => find(pathNode, n => re.test(text(n))),
     setChanges: value => { changesValue = value; },
-    deferStatus: () => { statusGate = {}; return statusGate; },
-    resolveStatus: value => { const gate = statusGate; statusGate = null; gate.resolve(value); },
+    /* Hold both the authoritative check and the following cheap status read so
+     * a staged change can land while they are in flight. */
+    deferStatus: () => {
+      statusGate = {};
+      statusGate.promise = new Promise((resolve, reject) => { statusGate.resolve = resolve; statusGate.reject = reject; });
+      pathGate = {};
+      pathGate.promise = new Promise((resolve, reject) => { pathGate.resolve = resolve; pathGate.reject = reject; });
+      return statusGate;
+    },
+    resolveStatus: value => {
+      const gate = statusGate;
+      if (pathGate)
+        pathGate.resolve({ success: true, action: 'path-check' });
+      gate.resolve(value);
+    },
     recheck: async () => { const button = recheckButton(); assert.ok(button, 'recheck button exists'); await button.listeners.click({ currentTarget: button }); },
     text: () => text(pathNode)
   };
@@ -140,11 +160,11 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
   };
   let h = await harness({ status: currentUnproven });
   assert.match(h.text(), /No trustworthy direct path yet/, 'current object must win over legacy proven path');
-  assert.doesNotMatch(h.text(), /Direct measurement conditions passed/);
+  assert.doesNotMatch(h.text(), /Direct conditions passed at the last check/);
   assert.match(h.text(), /Last measurement run/, 'historical evidence remains separately labelled');
 
   h = await harness({ status: { measurementPathCurrent: null, measurementPath: { mode: 'identity', proven: true }, measurementPathLastRun: { proven: true } } });
-  assert.doesNotMatch(h.text(), /Direct measurement conditions passed/, 'null new field must not fall back to legacy success');
+  assert.doesNotMatch(h.text(), /Direct conditions passed at the last check/, 'null new field must not fall back to legacy success');
 
   for (const changes of [
     { cf_ip: [['set', '@service[0]', 'bypass_proxy', '0']] },
@@ -193,10 +213,42 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
   assert.ok(h.button(/Install compatible component/), 'eligible missing component offers install');
   assert.equal(h.rpcCalls.some(call => call.method === 'mark-info'), false, 'page load must not query package source');
 
+  /* A first installation has no checked range: the non-measuring check must be
+   * reachable from the rendered page, not only implemented in the backend. */
+  const pendingScopeCapability = { ...eligibleCapability, applicability: 'pending_scope', installEligible: false, packageAvailability: 'unknown' };
   h = await harness({ status: { measurementPathCurrent: { ...markPath, reason: 'candidate_scope_pending' },
-    markCapability: { ...eligibleCapability, applicability: 'pending_scope', installEligible: false, packageAvailability: 'unknown' } } });
+    markCapability: pendingScopeCapability } });
   assert.doesNotMatch(h.text(), /Install compatible component|Get installation information/);
   assert.match(h.text(), /Waiting for candidate scope confirmation/);
+  assert.ok(h.button(/Check candidate range/), 'pending scope must expose the candidate range check button');
+  assert.doesNotMatch(h.text(), /Direct-path compatibility component needed/, 'pending scope is not "component needed"');
+  await h.click(h.button(/Check candidate range/));
+  assert.ok(h.rpcCalls.some(call => call.method === 'mark-path-check'), 'the check uses the authoritative path-check RPC');
+  assert.equal(h.rpcCalls.some(call => call.method === 'mark-info'), false, 'the check never queries the package source');
+  h.destroy();
+
+  /* No component is needed: no scope or install action may appear. */
+  h = await harness({ status: { measurementPathCurrent: { mode: 'native', proven: true, ipType: 'ipv4', bypassEnabled: true },
+    markCapability: { ...eligibleCapability, applicability: 'not_needed', installEligible: false, packageAvailability: 'unknown' } } });
+  assert.equal(h.button(/Check candidate range|Install compatible component|Get installation information/), null,
+    'a native path must not ask for a scope check or a component');
+  h.destroy();
+
+  /* Unknown/unsupported rules: diagnose, never offer an install. */
+  h = await harness({ status: { measurementPathCurrent: { ...markPath, reason: 'local_output_interception_unresolved' },
+    markCapability: { ...eligibleCapability, applicability: 'unsupported', installEligible: false, packageAvailability: 'unavailable' } } });
+  assert.doesNotMatch(h.text(), /Install compatible component|Check candidate range/);
+  assert.match(h.text(), /No trustworthy direct path yet/);
+  h.destroy();
+
+  /* An expired checked range asks for a fresh check, not for an install. */
+  h = await harness({ status: { measurementPathCurrent: markPath,
+    markCapability: { ...eligibleCapability, installEligible: false,
+      checkedScope: { checkedCount: 2, totalCount: 2, scopeComplete: true, stale: true, checkedAt: 1700000000, scopeId: 'scope-old' } } } });
+  assert.match(h.text(), /Last candidate range check is out of date/);
+  assert.ok(h.button(/Check candidate range again/), 'expired range offers a fresh check');
+  assert.equal(h.button(/Install compatible component/), null, 'expired range cannot authorise installation');
+  h.destroy();
 
   h = await harness({ changes: { cf_ip: [['set', 'main', 'cron_interval', '1h']] },
     status: { measurementPathCurrent: markPath, markCapability: eligibleCapability } });

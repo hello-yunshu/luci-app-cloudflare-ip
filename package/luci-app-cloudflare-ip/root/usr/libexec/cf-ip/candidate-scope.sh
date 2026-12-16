@@ -115,6 +115,7 @@ cfip_status_candidate_scope_fragment() {
          measurementScopePoolComplete:($complete and (.measurementScopePoolComplete != false)),
          measurementScopeLimitedHistory:($complete|not),
          measurementScopeConfigMatches:$configMatches,
+         measurementScopeCheckedAt:(.measurementScopeCheckedAt // .last_run // .ts // .updatedAt // null),
          candidateScope:(if $complete then $prior + {
              checkedCount:($ips|length),totalCount:($ips|length),
              authoritativeIps:$ips,config:{ipType:$ipType,budget:$budget},
@@ -138,4 +139,169 @@ cfip_status_candidate_scope_fragment() {
                          else "legacy_incomplete_scope" end)
            } end)}
     ' "$file"
+}
+
+# One diagnostic-scope contract shared by status, mark-info, the confirmation
+# token and the pre-transaction recheck.
+#
+# Selection order is deliberate: an explicit diagnostic record (mark-path.json,
+# written by --path-check or a run that stopped for the missing component) wins
+# over the last completed run's scope, and a rejected explicit record never
+# silently falls back to older history. Otherwise status.json's validated
+# current-run evidence is used. Best-IPs selections never become a complete
+# scope.
+#
+# The selected range is evidence for installing the optional component and for
+# describing the current condition. It never authorises measurement, learning
+# or publishing; those still re-check the live pool.
+CFIP_SCOPE_FRESHNESS_TTL="${CFIP_SCOPE_FRESHNESS_TTL:-86400}"
+CFIP_SCOPE_MAX_COUNT="${CFIP_SCOPE_MAX_COUNT:-512}"
+
+cfip_scope_select() {
+    local status_file="${1:-}" mark_file="${2:-}" ip_type="${3:-ipv4}" budget="${4:-128}" bypass="${5:-1}"
+    local now ttl rec="" state="" reason="" checked="0" scope_complete=false
+    local explicit=false config_matches=true valid=true count=0 unique=0
+    local source="" complete=false stale=false scope_key="" scope_id="" hist='{}'
+    local ip status_json='null'
+    local -a kept=()
+
+    now="$(date +%s)"
+    ttl="$CFIP_SCOPE_FRESHNESS_TTL"
+    [[ "$ttl" =~ ^[0-9]+$ ]] || ttl=86400
+    [[ "$budget" =~ ^[0-9]+$ ]] || budget=128
+    [[ "$ip_type" == ipv4 || "$ip_type" == ipv6 ]] || ip_type=both
+    [[ "$bypass" =~ ^[0-9]+$ ]] || bypass=1
+
+    if [[ -n "$mark_file" && -s "$mark_file" ]]; then
+        rec="$(jq -c 'if (type=="object") and (.schemaVersion==1) then
+            {state:(.state//"unknown"),reasonCode:(.reasonCode//""),checkedAt:(.checkedAt//0),
+             scopeComplete:(.scopeComplete==true),
+             addresses:(if (.addresses|type)=="array" then .addresses else [] end),
+             config:(.config//{})} else empty end' "$mark_file" 2>/dev/null)" || rec=""
+        # An unreadable or superseded diagnostic record still counts as an
+        # explicit record: the last check may have been run precisely because
+        # the older run history was rejected, so silently answering with that
+        # history would re-authorise a range nobody checked.
+        explicit=true
+        [[ -n "$rec" ]] || rec='{"state":"scope_unavailable","reasonCode":"path_check_record_invalid","checkedAt":0,"scopeComplete":false,"addresses":[],"config":{}}'
+    fi
+
+    if [[ "$explicit" == true ]]; then
+        state="$(jq -r '.state' <<<"$rec")"
+        # The record's own reason explains the diagnosis (why the component is
+        # needed, why the source was unavailable). It is only a scope-validity
+        # reason when the record could not produce a range at all; otherwise it
+        # must not mask scope_time_unknown / config_changed / shape problems.
+        if [[ "$state" == scope_unavailable ]]; then reason="$(jq -r '.reasonCode' <<<"$rec")"; fi
+        checked="$(jq -r '.checkedAt' <<<"$rec")"
+        scope_complete="$(jq -r 'if .scopeComplete then "true" else "false" end' <<<"$rec")"
+        config_matches="$(jq -r --arg t "$ip_type" --argjson b "$budget" --argjson bp "$bypass" '
+            ((.config.ipType//"")==$t) and ((.config.budget//-1)==$b) and (((.config.bypassEnabled//true))==($bp!=0))' <<<"$rec")"
+        while IFS= read -r ip; do
+            [[ -n "$ip" ]] || continue
+            case "$ip_type" in
+                ipv4) cfip_is_ipv4 "$ip" || valid=false ;;
+                ipv6) cfip_is_ipv6 "$ip" >/dev/null 2>&1 || valid=false ;;
+                *) cfip_is_ipv4 "$ip" || cfip_is_ipv6 "$ip" >/dev/null 2>&1 || valid=false ;;
+            esac
+            kept+=("$ip")
+        done < <(jq -r '.addresses[]? | tostring' <<<"$rec")
+        count="${#kept[@]}"
+        unique="$(printf '%s\n' "${kept[@]}" | sed '/^$/d' | sort -u | wc -l | tr -d ' ')"
+        if [[ "$bypass" == 0 ]]; then
+            complete=false; reason=bypass_disabled
+        elif [[ "$state" == scope_unavailable ]]; then
+            # An explicit record that could not produce a range is reported as
+            # such; its configuration basis is irrelevant because there is no
+            # range to compare, and a config change must not mask the reason.
+            complete=false; [[ -n "$reason" ]] || reason=candidate_source_unavailable
+        elif [[ "$config_matches" != true ]]; then
+            complete=false; reason=config_changed
+        elif [[ "$scope_complete" != true ]]; then
+            complete=false; [[ -n "$reason" ]] || reason=scope_incomplete
+        elif (( count < 1 )) || (( count > CFIP_SCOPE_MAX_COUNT )) || (( count > budget )); then
+            complete=false; reason=scope_shape_invalid
+        elif [[ "$unique" != "$count" ]] || [[ "$valid" != true ]]; then
+            complete=false; reason=scope_address_invalid
+        else
+            complete=true; source=path_check
+        fi
+        if [[ -n "$checked" && "$checked" =~ ^[0-9]+$ ]] && (( checked > 0 )); then
+            (( now - checked > ttl )) && stale=true
+        else
+            checked=0
+            complete=false
+            [[ -n "$reason" ]] || reason=scope_time_unknown
+        fi
+    elif [[ -n "$status_file" && -s "$status_file" ]]; then
+        hist="$(cfip_status_candidate_scope_fragment "$status_file" "$ip_type" "$budget" 2>/dev/null)" || hist='{}'
+        if [[ "$(jq -r '.measurementScopeComplete // false' <<<"$hist" 2>/dev/null)" == true ]]; then
+            complete=true; source=run_pool
+            checked="$(jq -r '.measurementScopeCheckedAt // 0' <<<"$hist" 2>/dev/null)" || checked=0
+            [[ "$checked" =~ ^[0-9]+$ ]] || checked=0
+            while IFS= read -r ip; do
+                [[ -n "$ip" ]] || continue
+                kept+=("$ip")
+            done < <(jq -r '.candidateScope.authoritativeIps[]? | tostring' <<<"$hist" 2>/dev/null)
+            count="${#kept[@]}"
+            (( count < 1 )) && complete=false
+            if [[ "$checked" =~ ^[0-9]+$ ]] && (( checked > 0 )); then
+                (( now - checked > ttl )) && stale=true
+            else
+                # A complete range with no time cannot be shown as fresh; the
+                # operator checks again before installing anything.
+                checked=0
+                stale=true
+                [[ -n "$reason" ]] || reason=scope_time_unknown
+            fi
+        else
+            reason="$(jq -r '.candidateScope.reasonCode // "candidate_scope_pending"' <<<"$hist" 2>/dev/null)" || reason=candidate_scope_pending
+            while IFS= read -r ip; do
+                [[ -n "$ip" ]] || continue
+                kept+=("$ip")
+            done < <(jq -r '.measurementScope[]? | tostring' <<<"$hist" 2>/dev/null)
+            count="${#kept[@]}"
+        fi
+    else
+        reason=candidate_scope_pending
+    fi
+
+    if [[ "$complete" == true ]]; then
+        scope_key="$(printf '%s|%s|%s|%s|%s' "$source" "$checked" "$ip_type" "$budget" \
+            "$(printf '%s\n' "${kept[@]}" | sed '/^$/d' | sort -u | tr '\n' ',')")"
+        scope_id="$(printf '%s' "$scope_key" | sha256sum | awk '{print $1}')"
+    elif [[ -z "$reason" ]]; then
+        reason=candidate_scope_pending
+    fi
+
+    jq -cn --arg source "$source" --argjson complete "$complete" --argjson stale "$stale" \
+        --argjson checked "$checked" --arg reason "$reason" --argjson explicit "$explicit" \
+        --argjson configMatches "$config_matches" --arg ipType "$ip_type" --argjson budget "$budget" \
+        --argjson total "$count" --arg scopeId "$scope_id" --argjson now "$now" \
+        --argjson scope "$(printf '%s\n' "${kept[@]}" | jq -Rsc 'split("\n") | map(select(length>0))')" '
+        {measurementScope:$scope,
+         measurementScopeTotal:(if $complete then $total else null end),
+         measurementScopeCheckedCount:(if $complete then $total else 0 end),
+         measurementScopeComplete:$complete,
+         measurementScopePoolComplete:$complete,
+         measurementScopeLimitedHistory:($complete|not),
+         measurementScopeConfigMatches:$configMatches,
+         measurementScopeSource:(if $source=="" then null else $source end),
+         measurementScopeCheckedAt:(if $checked>0 then $checked else null end),
+         measurementScopeAgeSeconds:(if $checked>0 then ($now-$checked) else null end),
+         measurementScopeStale:$stale,
+         measurementScopeId:(if $scopeId=="" then null else $scopeId end),
+         measurementScopeExplicitDiagnostic:$explicit,
+         measurementScopeReason:$reason,
+         candidateScope:{schemaVersion:1,
+           source:(if $source=="" then "none" else $source end),
+           totalCount:(if $complete then $total else null end),
+           checkedCount:(if $complete then $total else 0 end),
+           poolComplete:$complete,scopeComplete:$complete,historyOnly:($complete|not),
+           authoritativeIps:(if $complete then $scope else [] end),
+           config:{ipType:$ipType,budget:$budget},configMatches:$configMatches,
+           checkedAt:(if $checked>0 then $checked else null end),
+           stale:$stale,
+           scopeId:(if $scopeId=="" then null else $scopeId end),
+           reasonCode:$reason}}'
 }

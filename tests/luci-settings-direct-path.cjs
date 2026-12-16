@@ -44,7 +44,7 @@ assert.match(settings, /cfi-direct-path-status/);
 assert.match(settings, /utils\.callStatus\(\)/);
 assert.match(settings, /uci\.changes/);
 assert.ok(hasKey(settings, 'Check again'));
-assert.ok(hasKey(settings, 'Direct measurement conditions passed'));
+assert.ok(hasKey(settings, 'Direct conditions passed at the last check'));
 assert.ok(hasKey(settings, 'No trustworthy direct path yet'));
 assert.ok(hasKey(settings, 'Proxy bypass is disabled'));
 assert.ok(hasKey(settings, 'Settings not applied'));
