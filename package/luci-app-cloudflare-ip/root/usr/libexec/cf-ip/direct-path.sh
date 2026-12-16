@@ -567,7 +567,16 @@ cfip_dp_route_family() {
         # Use a non-whitespace separator: tab is IFS whitespace, so Bash read
         # would collapse the empty table field and shift src into table.
         IFS='|' read -r reply_target route_dev route_via route_table route_src < <(awk '
-            { if (NR==1) reply=$1
+            # `ip route get` prefixes the route type when it is not a unicast
+            # route, e.g. `local 1.2.3.4 dev lo table 100`. A tproxy policy
+            # table answers exactly like that, so the destination is the
+            # second token there; keeping the keyword as the reply target made
+            # every marked probe look like a mismatched answer.
+            { if (NR==1) {
+                  reply=$1
+                  if ($1=="local"||$1=="broadcast"||$1=="multicast"||$1=="anycast"||
+                      $1=="unreachable"||$1=="prohibit"||$1=="blackhole"||$1=="throw"||$1=="nat") reply=$2
+              }
               for (i=1; i<NF; i++) {
                   if ($i=="dev" && dev=="") dev=$(i+1)
                   else if ($i=="via" && via=="") via=$(i+1)

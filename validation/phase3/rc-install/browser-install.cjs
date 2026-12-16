@@ -128,7 +128,12 @@ async function pollTask(page, label, expected, timeoutMs = 180000) {
 }
 
 async function main() {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({
+    headless: true,
+    // Allows an authorised host browser (for example the cloud image Chrome)
+    // when Playwright's bundled build is not installed on this machine.
+    executablePath: process.env.CFIP_CHROME || undefined
+  });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, ignoreHTTPSErrors: false });
   const page = await context.newPage();
   page.setDefaultTimeout(90000);

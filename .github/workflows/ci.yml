@@ -108,6 +108,7 @@ jobs:
           bash tests/measurement-proxy-guard.sh
           bash tests/measurement-direct-path.sh
           bash tests/measurement-direct-path-nft.sh
+          bash tests/mark-route-local-reply.sh
           python3 tests/measurement-path-status.py
           bash tests/rill-observation-path-censor.sh
           bash tests/hosts-real-uci.sh
