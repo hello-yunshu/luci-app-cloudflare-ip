@@ -1,0 +1,84 @@
+{
+	"schemaVersion": 1,
+	"checkedAt": 1797452692,
+	"packageAvailability": "available",
+	"trusted": true,
+	"compatible": true,
+	"scopeId": "d84f46ff7c50073e03b3b085262991630fbb6b14322a1a55d6be6c4f09c440f4",
+	"scopeCheckedAt": 1797452291,
+	"package": {
+		"name": "cloudflare-ip-mark-exec",
+		"version": "3.1.0-r1",
+		"format": "ipk",
+		"architecture": "x86_64",
+		"release": "24.10.8",
+		"filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+		"sha256": "04d362aeb20d1940c5864c7ad94717fd768b1dedd8fdce305fea585e283f40e2",
+		"sizeBytes": 3017511,
+		"source": "yun-signed-feed",
+		"sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64"
+	},
+	"pathFingerprint": "0839fbc4afc85a518e7c44ffcfbb73265d752bdb97d47d897d3e8b1b5dc27747",
+	"manualInstructions": {
+		"package": "cloudflare-ip-mark-exec",
+		"feedBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+		"format": "ipk"
+	},
+	"success": true,
+	"confirmationToken": "0b2e5fa2cf1577504bce36bdf8b4059654c736062c0b83d8",
+	"installEligible": true,
+	"errorCode": null,
+	"markCapability": {
+		"schemaVersion": 1,
+		"applicability": "candidate_verified",
+		"component": "installed",
+		"componentDetail": {
+			"state": "installed",
+			"installedVersion": "3.1.0-r1",
+			"executorAbi": "1",
+			"cfstVersion": "v2.3.5-cfi-mark"
+		},
+		"packageAvailability": "available",
+		"reasonCode": "candidate_firewall_and_route_verified",
+		"checkedScope": {
+			"checkedCount": 1,
+			"totalCount": 1,
+			"scopeComplete": true,
+			"addresses": [
+				"45.67.89.10"
+			],
+			"scopeId": "d84f46ff7c50073e03b3b085262991630fbb6b14322a1a55d6be6c4f09c440f4",
+			"stale": false,
+			"checkedAt": 1797452291
+		},
+		"installedVersion": "3.1.0-r1",
+		"compatibleVersion": "3.1.0-r1",
+		"packageFormat": "ipk",
+		"architecture": "x86_64",
+		"openwrtRelease": "24.10.8",
+		"platformSupported": true,
+		"installEligible": true,
+		"package": {
+			"name": "cloudflare-ip-mark-exec",
+			"version": "3.1.0-r1",
+			"format": "ipk",
+			"architecture": "x86_64",
+			"release": "24.10.8",
+			"filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+			"sha256": "04d362aeb20d1940c5864c7ad94717fd768b1dedd8fdce305fea585e283f40e2",
+			"sizeBytes": 3017511,
+			"source": "yun-signed-feed",
+			"sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64"
+		},
+		"manualInstructions": {
+			"package": "cloudflare-ip-mark-exec",
+			"feedBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+			"format": "ipk"
+		},
+		"mark": {
+			"value": 100,
+			"mask": 4294967295
+		},
+		"checkedAt": 1797452291
+	}
+}

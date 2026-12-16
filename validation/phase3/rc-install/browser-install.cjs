@@ -48,7 +48,7 @@ function lastTaskStatus() {
 }
 
 function expectedPackage() {
-  const info = results.rpcResponses.filter(r => r.rpc === 'mark-install-info').map(r => r.data).filter(Boolean).pop();
+  const info = results.rpcResponses.filter(r => r.rpc === 'mark-info').map(r => r.data).filter(Boolean).pop();
   const infoPkg = info && info.package && typeof info.package === 'object' ? info.package : {};
   const startConfirmed = results.taskStart && typeof results.taskStart === 'object' && results.taskStart.confirmed
     ? results.taskStart.confirmed : {};
@@ -60,7 +60,7 @@ function expectedPackage() {
     version: pick('version'),
     format: pick('format'),
     sha256: pick('sha256'),
-    source: infoPkg.version ? 'mark-install-info' : (startConfirmed.version ? 'confirmation' : 'task-record')
+    source: infoPkg.version ? 'mark-info' : (startConfirmed.version ? 'confirmation' : 'task-record')
   };
 }
 
@@ -190,6 +190,32 @@ async function gotoSettings(page) {
   await page.waitForFunction(() => !document.querySelector('.cfi-direct-path-state')?.innerText.includes('Checking'), { timeout: 45000 }).catch(() => {});
 }
 
+async function ensureScope(page) {
+  // A guest without any stored scope first offers the non-measuring "Check
+  // candidate range" action. It must be driven from the real page, not seeded
+  // from a CLI helper, so the recorded flow starts at the operator's first step.
+  const check = page.getByText(/Check candidate range|检查候选范围/).first();
+  if (await check.count() && await check.isVisible().catch(() => false)) {
+    await check.click();
+    // The post-check render reads the configuration again; when that read is
+    // delayed the card can stay on the in-progress label. The check itself is
+    // already persisted, so a reload re-reads the stored evidence instead of
+    // waiting on a spinner forever. The reload is recorded, not hidden.
+    await page.waitForTimeout(8000);
+    const settled = await page.evaluate(() => {
+      const state = document.querySelector('.cfi-direct-path-state');
+      const text = state ? state.innerText : '';
+      return !/not checked yet|尚未检查|Checking|正在检查/i.test(text);
+    }).catch(() => false);
+    if (!settled) {
+      results.errors.push({ kind: 'ui', text: 'candidate-range card did not settle after the real check; reloading to re-read stored evidence' });
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+      await page.locator('.cfi-direct-path-state, .cfi-mark-install').first().waitFor({ timeout: 60000 });
+      await page.waitForTimeout(3000);
+    }
+  }
+}
+
 async function openConfirm(page) {
   // A verified-but-unproven scope first offers the non-measuring
   // "Get installation information" affordance (no class), which resolves
@@ -304,7 +330,7 @@ async function main() {
         }
         const record = { at: new Date().toISOString(), rpc, status: response.status(), data };
         results.rpcResponses.push(record);
-        if (rpc === 'mark-install-start') results.taskStart = data;
+        if (rpc === 'mark-install') results.taskStart = data;
         if (rpc === 'mark-task-status') results.taskStatus.push({ rpc, response: data });
         try { fs.appendFileSync(path.join(RAW, 'ubus-responses.ndjson'), `${JSON.stringify(record)}\n`); } catch (e) {}
       }
@@ -313,6 +339,7 @@ async function main() {
   try {
     await login(page);
     await gotoSettings(page);
+    await ensureScope(page);
     if (process.env.CFIP_PHASE !== 'success') {
       await mark('needs-component', page);
       await screenshot(page, 'needs-component-1440');

@@ -23,7 +23,7 @@ const SUCCESS_STATE = 'done';
 const FAILURE_PHASES = ['recheck_failed', 'failed', 'canceled'];
 // Calls whose failure invalidates the run: without their answers the page
 // cannot have authorised or observed an installation.
-const CRITICAL_RPCS = ['mark-install-info', 'mark-install-start', 'mark-task-status', 'mark-cancel'];
+const CRITICAL_RPCS = ['mark-info', 'mark-install', 'mark-task-status', 'mark-cancel'];
 
 function text(value) {
   return typeof value === 'string' ? value : '';

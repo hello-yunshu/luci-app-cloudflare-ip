@@ -1,0 +1,22 @@
+Package: cloudflare-ip-mark-exec
+Version: 3.1.0-r1
+Depends: libc, libcurl4
+Provides: cfip-mark-exec-abi-1
+Source: feeds/base/cloudflare-ip-mark
+SourceName: cloudflare-ip-mark-exec
+License: GPL-3.0-only
+LicenseFiles: LICENSE
+Section: net
+SourceDateEpoch: 1784877710
+URL: https://github.com/hello-yunshu/luci-app-cloudflare-ip
+Maintainer: yunshu
+Architecture: x86_64
+Installed-Size: 7454720
+Description:  Optional executables used only when luci-app-cloudflare-ip proves that an
+ existing output exemption matches a literal packet mark. Contains a patched
+ CloudflareSpeedTest v2.3.5 and a restricted HTTPS measurement adapter.
+ Installation alone does not enable Mark mode or modify firewall rules.
+Filename: cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk
+Size: 3017511
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+

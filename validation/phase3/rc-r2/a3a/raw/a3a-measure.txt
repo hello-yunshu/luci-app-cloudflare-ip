@@ -1,0 +1,12 @@
+capture_rc=0
+mode=mark mark=100 mask=4294967295 proven=true reason=socket_mark_exempt
+fingerprint=18aee7a6188c77cdbb025220fe2da6c8ecdf13884a04fa9c6176d07e4acae1a9
+analysis={"applicability":"candidate_verified","reasonCode":"candidate_firewall_and_route_verified","value":100,"mask":4294967295,"candidates":[{"value":100,"mask":4294967295,"applicability":"verified","reasonCode":null,"checkedCount":1,"totalCount":1}],"checkedCount":1,"totalCount":1,"familyCounts":{"ip4":1},"scopeComplete":true,"countUnit":"address-family-queries"}
+--- check before
+check_before_rc=0
+--- executor
+{"schemaVersion":1,"kind":"cfst-mark","path":"mark","binary":"/usr/libexec/cf-ip/cfst-mark","installed":true,"version":"v2.3.5-cfi-mark","requiredVersion":"v2.3.5-cfi-mark","compatible":true}
+--- cfst run
+cfst_rc=0
+cfst_record={"schemaVersion":1,"rc":0,"reasonCode":"","partialCsvPresent":true,"accepted":true,"candidateCount":1,"executor":{"schemaVersion":1,"kind":"cfst-mark","path":"mark","binary":"/usr/libexec/cf-ip/cfst-mark","installed":true,"version":"v2.3.5-cfi-mark","requiredVersion":"v2.3.5-cfi-mark","compatible":true}}
+--- csv
