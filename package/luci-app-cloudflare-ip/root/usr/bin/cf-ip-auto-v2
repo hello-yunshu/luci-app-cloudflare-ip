@@ -884,7 +884,7 @@ cmd_path_check(){
     acquire_lock || { cfip_json_error "$(cf_ip_writer_lock_message)"; return 1; }
     CFIP_CLEANUP_DONE=false
     trap 'run_cleanup "$?"' EXIT
-    local result state reason scope_count="" install_eligible=false work
+    local result state reason scope_count="" install_eligible=false work mark_path_json sources_json
     CFIP_RUN_ENTERED=false; CFIP_RUN_STATUS_CAPTURED=false; CFIP_TERMINAL_STATUS_PUBLISHED=true
     CFIP_RUN_ID="$(cfip_generate_run_id)" || { cfip_json_error "failed to allocate run identity"; return 1; }
     [[ -n "$CFIP_RUN_ID" ]] || { cfip_json_error "failed to allocate run identity"; return 1; }
@@ -914,9 +914,11 @@ cmd_path_check(){
         result=unsupported
     fi
     install_eligible="$(cfip_mark_capability_json 2>/dev/null | jq -r '.installEligible // false' 2>/dev/null || printf false)"
+    mark_path_json="$(cat "$CFIP_STATUS_DIR/mark-path.json" 2>/dev/null || printf null)"
+    sources_json="$(cat "$CFIP_SOURCE_STATUS_FILE" 2>/dev/null || printf '[]')"
     jq -cn --arg result "$result" --arg reason "$reason" --argjson scopeCount "$scope_count" \
-        --argjson eligible "$install_eligible" --argjson markPath "$(cat "$CFIP_STATUS_DIR/mark-path.json" 2>/dev/null || printf null)" \
-        --argjson directPath "$(cfip_dp_json_from_globals)" --argjson sources "$(cat "$CFIP_SOURCE_STATUS_FILE" 2>/dev/null || printf '[]')" '
+        --argjson eligible "$install_eligible" --argjson markPath "$mark_path_json" \
+        --argjson directPath "$(cfip_dp_json_from_globals)" --argjson sources "$sources_json" '
         {success:true,action:"path-check",result:$result,reason:(if $reason=="" then null else $reason end),
          measured:false,scopeCount:$scopeCount,installEligible:$eligible,
          markPath:(if ($markPath|type)=="object" then $markPath else null end),
