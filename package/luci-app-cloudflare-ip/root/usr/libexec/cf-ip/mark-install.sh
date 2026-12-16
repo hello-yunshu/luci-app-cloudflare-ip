@@ -40,7 +40,7 @@ cfip_mark_now() { date +%s; }
 # This is read-only and never starts CFST. Older status records without an
 # explicit completeness marker stay limited and therefore cannot unlock install.
 cfip_mark_context() {
-    local fragment='{}'
+    local resolve="${1:-authoritative}" fragment='{}'
     load_config aux >/dev/null 2>&1 || return 1
     CFIP_BYPASS_PROXY="$(uci_get cf_ip.main.bypass_proxy 1)"
     # The only scope selector. Status, mark-info, the confirmation token and the
@@ -69,7 +69,16 @@ cfip_mark_context() {
     # The stored range is only the destination scope for this live, read-only
     # path check. Measured, learned or published data still comes from an
     # actual run.
-    CFIP_DP_NO_WRITE=1 cfip_dp_resolve >/dev/null 2>&1 || true
+    #
+    # `stored` is the polling/readback mode: it rebuilds the direct-path view
+    # from the persisted diagnostic, so an ordinary page load or task poll never
+    # parses the ruleset, queries candidate routes or asks a package index. The
+    # authoritative resolve stays on the confirmation and installation paths.
+    if [ "$resolve" = stored ]; then
+        cfip_dp_load_evidence >/dev/null 2>&1 || true
+    else
+        CFIP_DP_NO_WRITE=1 cfip_dp_resolve >/dev/null 2>&1 || true
+    fi
     return 0
 }
 
@@ -764,7 +773,11 @@ cfip_mark_task_status() {
         jq -cn --argjson task "$task" '{success:true,task:$task,markCapability:null}'
         return 0
     fi
-    cfip_mark_context >/dev/null 2>&1 || true
+    # Terminal (or absent) task: report from the persisted diagnostic and the
+    # shared scope selector only. Confirmation and installation re-run the
+    # authoritative checks on their own paths, so polling never parses the full
+    # ruleset or the routing table.
+    cfip_mark_context stored >/dev/null 2>&1 || true
     capability="$(cfip_mark_capability_json)"
     jq -cn --argjson task "$task" --argjson capability "$capability" '{success:true,task:$task,markCapability:$capability}'
 }
@@ -898,10 +911,17 @@ cfip_mark_install_start_locked() {
     # Consume only the token that was actually validated. A concurrent mark-info
     # may have written a newer token meanwhile; that one stays valid for its own
     # request instead of being silently burned by this one.
-    jq -c --arg hash "$token_hash" 'if .tokenHash==$hash then .used=true else . end' "$CFIP_MARK_RUNTIME_DIR/token.json" |
-        cfip_atomic_write "$CFIP_MARK_RUNTIME_DIR/token.json" object || true
-    cp "$CFIP_MARK_RUNTIME_DIR/request.json" "$CFIP_MARK_RUNTIME_DIR/task.json" ||
-        { jq -cn '{success:false,errorCode:"task_write_failed",accepted:false}'; return 0; }
+    if ! jq -c --arg hash "$token_hash" 'if .tokenHash==$hash then .used=true else . end' "$CFIP_MARK_RUNTIME_DIR/token.json" |
+        cfip_atomic_write "$CFIP_MARK_RUNTIME_DIR/token.json" object; then
+        # The validated token could not be consumed. Never spawn a worker that
+        # would install against a request whose authorisation was not recorded.
+        jq -cn '{success:false,errorCode:"token_write_failed",accepted:false,retryable:true}'
+        return 0
+    fi
+    if ! jq -c '.' "$CFIP_MARK_RUNTIME_DIR/request.json" |
+        cfip_atomic_write "$CFIP_MARK_RUNTIME_DIR/task.json" object; then
+        jq -cn '{success:false,errorCode:"task_write_failed",accepted:false}'; return 0
+    fi
     if [ "${CFIP_MARK_NO_SPAWN:-0}" != 1 ]; then
         setsid "$CFIP_MARK_AUTO_BIN" --mark-install-worker "$task_id" </dev/null >>"$CFIP_MARK_RUNTIME_DIR/worker.log" 2>&1 &
     fi
@@ -916,7 +936,7 @@ cfip_mark_worker_fail() {
 
 cfip_mark_install_worker() {
     local task_id="$1" request token_file version filename sha source_base work pkg rc=0 installed_version current_id
-    local size available_kb tmp_available_kb required_kb manifest path_ok=false manager_log work="" start_ticks
+    local size available_kb tmp_available_kb required_kb manifest path_ok=false manager_log work="" start_ticks init_ok=0
     cfip_mark_safe_runtime || return 1
     # Every state write from here on is guarded by this generation: a late write
     # from an old worker can never overwrite a newer task.
@@ -924,36 +944,49 @@ cfip_mark_install_worker() {
     request="$CFIP_MARK_RUNTIME_DIR/request.json"
     [ -s "$request" ] || { cfip_mark_worker_fail invalid_request; return 1; }
     [ "$(jq -r '.taskId // empty' "$request")" = "$task_id" ] || { cfip_mark_worker_fail invalid_request; return 1; }
+    # Worker initialisation is one atomic, lock-protected step: the supersede
+    # decision, the cancel flag carried over from the start window and the
+    # publication of the worker identity happen together. An older worker can
+    # therefore never overwrite a newer task, and a poll never observes a torn
+    # record. No cfip_mark_set_phase call may run while this lock is held (that
+    # helper releases it), so failures are reported after unlocking.
+    cfip_mark_state_lock || { cfip_mark_worker_fail task_state_busy 0 true; return 0; }
+    init_ok=0
     if [ -s "$CFIP_MARK_RUNTIME_DIR/task.json" ]; then
         current_id="$(jq -r '.taskId // empty' "$CFIP_MARK_RUNTIME_DIR/task.json" 2>/dev/null || true)"
         if [ -n "$current_id" ] && [ "$current_id" != "$task_id" ]; then
+            cfip_mark_state_unlock
             cfip_log "mark installer: task $task_id was superseded by $current_id; worker exits without touching it"
             return 0
         fi
+        if [ "$(jq -r --arg id "$task_id" '.taskId==$id and .cancelRequested==true' "$CFIP_MARK_RUNTIME_DIR/task.json" 2>/dev/null)" = "true" ]; then
+            jq -c '.cancelRequested=true' "$request" >"$request.cancel" && mv "$request.cancel" "$request"
+        fi
     fi
-    # The start RPC returns before the worker is scheduled. A cancel request in
-    # that window belongs to this task and must survive the initial request copy.
-    if [ -s "$CFIP_MARK_RUNTIME_DIR/task.json" ] &&
-       [ "$(jq -r --arg id "$task_id" '.taskId==$id and .cancelRequested==true' "$CFIP_MARK_RUNTIME_DIR/task.json" 2>/dev/null)" = "true" ]; then
-        jq -c '.cancelRequested=true' "$request" >"$request.cancel" && mv "$request.cancel" "$request"
-    fi
-    cp "$request" "$CFIP_MARK_RUNTIME_DIR/task.json"
     # Publish a reliably identifiable worker identity (PID, the boot it belongs
     # to and its kernel start time), so a later status read can tell "still
     # working" from "gone" without trusting a recycled PID.
     start_ticks="$(cfip_mark_proc_start_ticks "$$" 2>/dev/null || true)"
-    jq -c --argjson pid "$$" --arg boot "$(cfip_mark_boot_id)" --arg ticks "${start_ticks:-}" --argjson now "$(cfip_mark_now)" \
-        '.worker=((.worker // {}) + {pid:$pid,bootId:$boot,alive:true})
-         | if $ticks=="" then . else .worker.startTicks=($ticks|tonumber) end
-         | .updatedAt=$now' \
-        "$CFIP_MARK_RUNTIME_DIR/task.json" >"$CFIP_MARK_RUNTIME_DIR/task.worker" &&
-        mv "$CFIP_MARK_RUNTIME_DIR/task.worker" "$CFIP_MARK_RUNTIME_DIR/task.json" ||
-        cfip_log "mark installer: failed to record the worker identity"
+    if jq -c --arg id "$task_id" --argjson pid "$$" --arg boot "$(cfip_mark_boot_id)" \
+        --arg ticks "${start_ticks:-}" --argjson now "$(cfip_mark_now)" '
+        select(.taskId==$id) |
+        .worker=((.worker // {}) + {pid:$pid,bootId:$boot,alive:true})
+        | if $ticks=="" then . else .worker.startTicks=($ticks|tonumber) end
+        | .updatedAt=$now' "$request" >"$request.worker" 2>/dev/null &&
+       cfip_atomic_write "$CFIP_MARK_RUNTIME_DIR/task.json" object <"$request.worker"; then
+        init_ok=1
+    fi
+    rm -f "$request.worker"
+    cfip_mark_state_unlock
+    if [ "$init_ok" != 1 ]; then
+        cfip_mark_worker_fail task_write_failed 0 true
+        return 0
+    fi
     # The worker is a fresh CLI process. Recompute platform/feed instead of
     # relying on shell variables inherited from the RPC invocation.
     cfip_mark_platform >/dev/null 2>&1 || { cfip_mark_worker_fail platform_unsupported; return 0; }
     trap '' HUP INT TERM
-    cfip_mark_set_phase waiting_lock
+    cfip_mark_set_phase waiting_lock || { cfip_mark_worker_fail task_state_write_failed 0 true; return 0; }
     if ! acquire_lock; then
         cfip_mark_worker_fail busy 0 true
         return 0
@@ -1014,7 +1047,7 @@ cfip_mark_install_worker() {
         cfip_mark_worker_fail insufficient_space 0 false
         return 0
     fi
-    cfip_mark_set_phase downloading
+    cfip_mark_set_phase downloading || { cfip_mark_worker_fail task_state_write_failed 0 true; return 0; }
     pkg="$work/package.${CFIP_MARK_FORMAT}"
     if [ "$CFIP_MARK_FORMAT" = ipk ]; then
         if ! cfip_mark_http_fetch "$source_base/$filename" "$pkg"; then
@@ -1040,7 +1073,7 @@ cfip_mark_install_worker() {
     fi
     [ "$(wc -c <"$pkg" 2>/dev/null || printf 99999999)" -le "$CFIP_MARK_MAX_PACKAGE_BYTES" ] || {
         cfip_mark_worker_fail package_too_large; return 0; }
-    cfip_mark_set_phase verifying
+    cfip_mark_set_phase verifying || { cfip_mark_worker_fail task_state_write_failed 0 true; return 0; }
     if [ "$CFIP_MARK_FORMAT" = apk ]; then
         apk verify --keys-dir "$work/keys" "$pkg" >/dev/null 2>&1 || { cfip_mark_worker_fail package_signature_invalid; return 0; }
     fi
@@ -1111,7 +1144,14 @@ cfip_mark_install_worker() {
         fi
         return 0
     fi
-    cfip_mark_set_phase installing
+    # The current task must own a successful "installing" transition before the
+    # package manager runs. A lock, generation or write failure here means the
+    # record is not ours any more, so the transaction must not start.
+    if ! cfip_mark_set_phase installing; then
+        cfip_log "mark installer: could not record the installing phase for $task_id; the package manager was not run"
+        cfip_mark_worker_fail task_state_write_failed 0 true
+        return 0
+    fi
     manager_log="$CFIP_MARK_RUNTIME_DIR/package-manager.log"
     unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
     if [ "$CFIP_MARK_FORMAT" = ipk ]; then
@@ -1125,7 +1165,8 @@ cfip_mark_install_worker() {
     fi
     installed_version="$(cfip_mark_installed_version 2>/dev/null)" || installed_version=""
     [ "$installed_version" = "$version" ] || { cfip_mark_worker_fail installed_version_mismatch "$rc" true; return 0; }
-    cfip_mark_set_phase rechecking "" "$(jq -cn --arg v "$installed_version" '{installed:true,installedVersion:$v}')"
+    cfip_mark_set_phase rechecking "" "$(jq -cn --arg v "$installed_version" '{installed:true,installedVersion:$v}')" ||
+        { cfip_log "mark installer: task $task_id is no longer current; post-install recheck skipped"; return 0; }
     # Reuse the authoritative resolver with the same complete scope. This is a
     # path/executor check only; it never publishes a measurement result.
     cfip_dp_resolve >/dev/null 2>&1 || true

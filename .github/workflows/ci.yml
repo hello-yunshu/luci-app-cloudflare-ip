@@ -135,6 +135,7 @@ jobs:
           bash tests/v2-executor-contract.sh
           bash tests/mark-install-security.sh
           bash tests/mark-scope-selection.sh
+          bash tests/mark-path-evidence.sh
           bash tests/mark-client-separation.sh
           bash tests/mark-trust-anchor-opkg.sh
           bash tests/path-check-needs-component.sh

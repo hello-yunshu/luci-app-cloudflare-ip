@@ -320,5 +320,43 @@ check already-installed-version 3.1.0-r1 "$(jq -r '.installedVersion' "$AI/task.
 check already-installed-no-package-manager absent "$([[ -e "$D/opkg-called" ]] && echo present || echo absent)"
 check already-installed-diagnostic unsupported "$(cut -d'|' -f1 "$D/mark-path-state")"
 
+# --- B3: transaction boundaries ---------------------------------------------
+# A token that cannot be consumed must not spawn a worker, and a failed
+# "installing" transition must keep the package manager from running at all.
+TX="$D/tx"; mkdir -p "$TX/runtime"
+(
+  set +e
+  export CFIP_MARK_RUNTIME_DIR="$TX/runtime" CFIP_MARK_NO_SPAWN=1
+  unset CFIP_MARK_SCOPE_ID
+  # Isolate the consume guard: validation itself is stubbed to a valid snapshot,
+  # so the only possible failure is the token state write.
+  cfip_mark_validate_confirmation(){ printf '%s' '{"requestHash":"deadbeef","confirmed":{"version":"3.1.0-r1","sha256":"abc","filename":"mark.ipk","sourceBase":"base","pathFingerprint":"fp-one","architecture":"x86_64","format":"ipk","scopeId":"scope-one"}}'; }
+  printf '%s' '{"schemaVersion":1,"tokenHash":"deadbeef","used":false}' >"$CFIP_MARK_RUNTIME_DIR/token.json"
+  eval "$(declare -f cfip_atomic_write | sed 's/^cfip_atomic_write ()/cfip_atomic_write_real ()/')"
+  cfip_atomic_write(){ case "$1" in *token.json) return 1 ;; esac; cfip_atomic_write_real "$@"; }
+  cfip_mark_install_start_locked >"$TX/out.json" 2>/dev/null
+  cfip_atomic_write(){ cfip_atomic_write_real "$@"; }
+) || true
+check token-write-failure-blocks-spawn token_write_failed "$(jq -r '.errorCode // empty' "$TX/out.json" 2>/dev/null)"
+check token-write-failure-no-task absent "$([[ -s "$TX/runtime/task.json" ]] && echo present || echo absent)"
+
+IF="$D/instfail"; mkdir -p "$IF" "$D/fakebin2"
+printf '#!/bin/sh\ntouch %s\n' "$D/opkg-called2" >"$D/fakebin2/opkg"; chmod +x "$D/fakebin2/opkg"
+jq -n --arg sha "$sha_ai" --arg base "$CFIP_MARK_FEED_BASE" \
+    '{taskId:"instfail-task",phase:"queued",state:"running",tokenHash:"x",
+      confirmed:{version:"3.1.0-r1",sha256:$sha,filename:"mark.ipk",sourceBase:$base,
+      pathFingerprint:"fp-one",architecture:"x86_64",format:"ipk",scopeId:"scope-one"}}' >"$IF/request.json"
+(
+  set +e
+  eval "$(declare -f cfip_mark_set_phase | sed 's/^cfip_mark_set_phase ()/cfip_mark_set_phase_real ()/')"
+  cfip_mark_set_phase(){ [ "$1" = installing ] && return 1; cfip_mark_set_phase_real "$@"; }
+  PATH="$D/fakebin2:$PATH" FIXTURE_IPK="$D/ipkbuild/mark.ipk" CFIP_MARK_RUNTIME_DIR="$IF" \
+      CFIP_MARK_SCOPE_ID=scope-one FAKE_INSTALLED_VERSION= \
+      cfip_mark_install_worker instfail-task >/dev/null 2>&1
+) || true
+check installing-write-failure-no-package-manager absent "$([[ -e "$D/opkg-called2" ]] && echo present || echo absent)"
+check installing-write-failure-phase failed "$(jq -r '.phase' "$IF/task.json" 2>/dev/null)"
+check installing-write-failure-code task_state_write_failed "$(jq -r '.errorCode' "$IF/task.json" 2>/dev/null)"
+
 printf 'PASS=%d FAIL=%d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

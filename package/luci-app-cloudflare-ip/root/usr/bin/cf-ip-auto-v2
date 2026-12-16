@@ -795,7 +795,10 @@ cfip_startup_path_deferrable() {
 cfip_write_mark_path_state() {
     local state="$1" reason="$2" extra="${3:-}" scope_json="${CFIP_DP_SCOPE_JSON:-[]}" total checked
     local file="$CFIP_STATUS_DIR/mark-path.json" scope_complete=false analysis applicability value mask
+    local families_json="${CFIP_DP_FAMILIES_JSON:-}"
     [ -n "$extra" ] || extra='{}'
+    [[ -n "$families_json" ]] || families_json='{}'
+    jq -e 'type=="object"' <<<"$families_json" >/dev/null 2>&1 || families_json='{}'
     total="$(jq 'length' <<<"$scope_json" 2>/dev/null || printf 0)"
     [[ "$total" =~ ^[0-9]+$ ]] || total=0
     checked=0
@@ -814,14 +817,26 @@ cfip_write_mark_path_state() {
         --argjson total "$total" --argjson checked "$checked" --arg applicability "$applicability" \
         --arg value "$value" --arg mask "$mask" --arg fingerprint "${CFIP_DP_FINGERPRINT:-}" \
         --arg pathMode "${CFIP_DP_MODE:-unknown}" --arg pathReason "${CFIP_DP_REASON:-}" \
+        --arg uid "${CFIP_DP_UID:-}" --arg gid "${CFIP_DP_GID:-}" \
+        --arg idKind "${CFIP_DP_IDENTITY_KIND:-}" --arg idDetail "${CFIP_DP_IDENTITY_DETAIL:-}" \
+        --argjson families "$families_json" --argjson proxied "${CFIP_DP_MARK_DETECTED:-false}" \
+        --arg scopeId "${CFIP_DP_SCOPE_ID:-}" --arg analysisRaw "$analysis" \
         --argjson component "$(cfip_mark_component_json "$(cfip_mark_installed_version 2>/dev/null || true)" 2>/dev/null || printf null)" \
         --argjson extra "$extra" '
         {schemaVersion:1,state:$state,reasonCode:$reason,checkedAt:(now|floor),
+         proven:($state=="ready" or $state=="not_needed"),
          scopeComplete:$complete,totalCount:$total,checkedCount:$checked,addresses:$scope,
          config:{ipType:$ipType,budget:$budget,bypassEnabled:($bypass!=0)},
          path:{mode:$pathMode,reason:$pathReason,fingerprint:(if $fingerprint=="" then null else $fingerprint end)},
          markApplicability:$applicability,
          mark:(if $value=="" then null else {value:($value|tonumber),mask:(if $mask=="" then null else ($mask|tonumber) end)} end),
+         identity:{uid:(if $uid=="" then null else ($uid|tonumber? // $uid) end),
+                   gid:(if $gid=="" then null else ($gid|tonumber? // $gid) end),
+                   kind:(if $idKind=="" then null else $idKind end),
+                   detail:(if $idDetail=="" then null else $idDetail end)},
+         families:$families,
+         proxy:{detected:$proxied,analysis:($analysisRaw|fromjson? // {})},
+         scopeId:(if $scopeId=="" then null else $scopeId end),
          component:(if ($component|type)=="object" then $component else null end),
          measured:false,learningCommitted:false,published:false} + $extra' |
         cfip_atomic_write "$file" object
@@ -927,6 +942,45 @@ cmd_path_check(){
     return 0
 }
 
+# Process due delayed Rill feedback at most once per run, from a stage that every
+# reachable policy passes through: the full pool, a Reuse hit and a bypass-off
+# run. Each due item resolves and re-checks its own destination scope inside
+# candidate-rill.sh, so this run's proof is never lent to another address. The
+# main measurement context is saved and restored around the call: a feedback item
+# must not overwrite this run's path, candidates, Mark, identity, fingerprint or
+# exported guard.
+CFIP_RILL_FEEDBACK_STAGE_DONE=0
+cfip_rill_feedback_stage() {
+    local stage="${1:-run}" _rill_env
+    [[ "${CFIP_RILL_FEEDBACK_STAGE_DONE:-0}" == 1 ]] && return 0
+    CFIP_RILL_FEEDBACK_STAGE_DONE=1
+    # Initialise every field that is restored, so a variable created *by* a
+    # feedback item cannot leak into this run when it did not exist before.
+    : "${CFIP_DP_MODE:=}" "${CFIP_DP_REASON:=}" "${CFIP_DP_PROVEN:=false}" \
+      "${CFIP_DP_FINGERPRINT:=}" "${CFIP_DP_UID:=}" "${CFIP_DP_GID:=}" "${CFIP_DP_MARK:=}" \
+      "${CFIP_DP_MASK:=}" "${CFIP_DP_FAMILIES_JSON:=}" "${CFIP_DP_MARK_ANALYSIS_JSON:=}" \
+      "${CFIP_DP_MARK_DETECTED:=false}" "${CFIP_DP_SCOPE_JSON:=}" "${CFIP_DP_SCOPE_ID:=}" \
+      "${CFIP_DP_SCOPE_COMPLETE:=false}" "${CFIP_DP_SCOPE_KNOWN:=false}" "${CFIP_DP_CHECKED_AT:=}" \
+      "${CFIP_MEASUREMENT_PATH_MODE:=}" "${CFIP_MEASUREMENT_PATH_REASON:=}" \
+      "${CFIP_MEASUREMENT_PATH_FINGERPRINT:=}" "${CFIP_MEASUREMENT_CANDIDATES_FILE:=}" \
+      "${CFIP_MEASUREMENT_CANDIDATE_IPS:=}" "${CFIP_MEASUREMENT_SCOPE_COMPLETE:=}" \
+      "${CFIP_MEASUREMENT_POOL_COMPLETE:=}" "${CFIP_MEASUREMENT_TOTAL_COUNT:=}" \
+      "${CFIP_MEASUREMENT_SCOPE_CHECKED:=}" "${CFIP_PROBE_GUARD:=}"
+    _rill_env="$(declare -p CFIP_DP_MODE CFIP_DP_REASON CFIP_DP_PROVEN CFIP_DP_FINGERPRINT \
+        CFIP_DP_UID CFIP_DP_GID CFIP_DP_MARK CFIP_DP_MASK CFIP_DP_FAMILIES_JSON \
+        CFIP_DP_MARK_ANALYSIS_JSON CFIP_DP_MARK_DETECTED CFIP_DP_SCOPE_JSON \
+        CFIP_DP_SCOPE_ID CFIP_DP_SCOPE_COMPLETE CFIP_DP_SCOPE_KNOWN CFIP_DP_CHECKED_AT \
+        CFIP_MEASUREMENT_PATH_MODE CFIP_MEASUREMENT_PATH_REASON CFIP_MEASUREMENT_PATH_FINGERPRINT \
+        CFIP_MEASUREMENT_CANDIDATES_FILE CFIP_MEASUREMENT_CANDIDATE_IPS \
+        CFIP_MEASUREMENT_SCOPE_COMPLETE CFIP_MEASUREMENT_POOL_COMPLETE \
+        CFIP_MEASUREMENT_TOTAL_COUNT CFIP_MEASUREMENT_SCOPE_CHECKED CFIP_PROBE_GUARD 2>/dev/null || true)"
+    cfip_rill_process_pending_feedback || cfip_log "pending Rill feedback processing deferred (${stage})"
+    # `declare -p` output must be replayed with -g: a bare declare inside this
+    # function would create function-local copies and silently lose the restore.
+    [ -z "$_rill_env" ] || eval "$(printf '%s\n' "$_rill_env" | sed 's/^declare /declare -g /')"
+    return 0
+}
+
 run_v2() {
     local reuse_allowed=true
     CFIP_RUN_ENTERED=false; CFIP_RUN_STATUS_CAPTURED=false; CFIP_ERROR=""
@@ -1014,6 +1068,9 @@ run_v2() {
         cfip_publish_result "$CFIP_SELECTED_FILE" || { reuse_result=warning; reuse_notice="${reuse_notice:+$reuse_notice; }LAN result publisher update failed"; cfip_log "LAN result publisher update failed after validated reuse"; }
         CFIP_OPERATIONAL_FINAL_EVENT=reuse-success; CFIP_OPERATIONAL_FINAL_REASON=validated_current_ip
         remember_history
+        # A Reuse hit returns before the full-pool stage; due delayed feedback
+        # must still be processed on this run (each item keeps its own check).
+        cfip_rill_feedback_stage reuse-hit
         write_status false done "$reuse_result" "$reuse_notice"
         release_lock
         trap - EXIT INT TERM
@@ -1060,28 +1117,12 @@ run_v2() {
     else
         CFIP_MEASUREMENT_SCOPE_CHECKED=false
     fi
-    # Delayed Rill feedback now runs at the stage where the real pool and the
-    # authoritative path are known, instead of being starved by the scope-less
-    # startup pass. Each due item still resolves and re-checks its own target
-    # scope (candidate-rill.sh) and censors or defers when that target is not
-    # proven, so this run's proof is never lent to another destination. The
-    # main measurement context is saved and restored: a feedback item must not
-    # overwrite this run's path, candidates, Mark, UID/GID, fingerprint or
-    # exported guard.
-    if [[ "${CFIP_DP_PROVEN:-false}" == true ]]; then
-        local _rill_env
-        _rill_env="$(declare -p CFIP_DP_MODE CFIP_DP_REASON CFIP_DP_PROVEN CFIP_DP_FINGERPRINT \
-            CFIP_DP_UID CFIP_DP_GID CFIP_DP_MARK CFIP_DP_MASK CFIP_DP_FAMILIES_JSON \
-            CFIP_DP_MARK_ANALYSIS_JSON CFIP_DP_MARK_DETECTED CFIP_DP_SCOPE_JSON \
-            CFIP_MEASUREMENT_PATH_MODE CFIP_MEASUREMENT_PATH_REASON CFIP_MEASUREMENT_PATH_FINGERPRINT \
-            CFIP_MEASUREMENT_CANDIDATES_FILE CFIP_MEASUREMENT_CANDIDATE_IPS \
-            CFIP_MEASUREMENT_SCOPE_COMPLETE CFIP_MEASUREMENT_POOL_COMPLETE \
-            CFIP_MEASUREMENT_TOTAL_COUNT CFIP_MEASUREMENT_SCOPE_CHECKED CFIP_PROBE_GUARD 2>/dev/null || true)"
-        cfip_rill_process_pending_feedback || cfip_log "pending Rill feedback processing deferred"
-        [ -z "$_rill_env" ] || eval "$_rill_env"
-    else
-        cfip_log "pending Rill feedback deferred: this pool has no proven direct path; each due item keeps its own target check for a later run"
-    fi
+    # Delayed Rill feedback runs once per run at this reachable stage: the real
+    # pool and the authoritative path are known here, and a bypass-off run also
+    # passes through it. Each due item re-checks its own target scope and is
+    # censored or deferred when that target is not proven, so this pool's proof
+    # is never lent to another destination.
+    cfip_rill_feedback_stage full-path
     # Bypass on means the run promises a direct measurement path. A refused,
     # deferred or unreadable inventory is not proof of a direct path, so it must
     # stop the run before any result, history, learning or Hosts mapping is

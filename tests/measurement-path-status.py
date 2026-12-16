@@ -59,6 +59,15 @@ check('cfip_dp_load_evidence' in SOURCE,
       'cmd_status does not rebuild the path view from stored evidence')
 check('cfip_scope_select' in SOURCE,
       'cmd_status does not use the shared diagnostic-scope selector')
+# Terminal install-task polling must stay lightweight as well: it reads the
+# stored diagnostic through the shared selector instead of resolving the live
+# ruleset/routes for every poll.
+MARK_INSTALL = (ROOT / 'package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/mark-install.sh').read_text()
+TASK_STATUS = MARK_INSTALL.split('cfip_mark_task_status() {', 1)[1].split('\ncfip_mark_cancel() {', 1)[0]
+check('cfip_mark_context stored' in TASK_STATUS,
+      'mark-task-status terminal polling does not use the stored readback')
+check('cfip_dp_resolve' not in TASK_STATUS,
+      'mark-task-status terminal polling still runs the authoritative resolver')
 
 NATIVE_JSON = json.dumps({
     "nftables": [

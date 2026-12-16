@@ -1101,6 +1101,18 @@ cfip_dp_load_evidence() {
         ((.config.bypassEnabled // true) == true)' <<<"$rec")"
     CFIP_DP_CHECKED_AT="$checked"
     CFIP_DP_FINGERPRINT="$fingerprint"
+    # Restore the rest of the authoritative diagnostic that was captured with
+    # this record: the identity role, the independent IPv4/IPv6 outcome, the
+    # proxy-detection evidence and the actual scope identity. They are only
+    # displayed with the record's own checkedAt; `proven` still comes from the
+    # state and the configuration match below, never from these fields.
+    CFIP_DP_UID="$(jq -r '.identity.uid // empty | tostring' <<<"$rec" 2>/dev/null || true)"
+    CFIP_DP_GID="$(jq -r '.identity.gid // empty | tostring' <<<"$rec" 2>/dev/null || true)"
+    CFIP_DP_IDENTITY_KIND="$(jq -r '.identity.kind // empty' <<<"$rec" 2>/dev/null || true)"
+    CFIP_DP_IDENTITY_DETAIL="$(jq -r '.identity.detail // empty' <<<"$rec" 2>/dev/null || true)"
+    CFIP_DP_FAMILIES_JSON="$(jq -c 'if (.families|type)=="object" then .families else {} end' <<<"$rec" 2>/dev/null || printf '{}')"
+    CFIP_DP_MARK_DETECTED="$(jq -r 'if .proxy.detected==true then "true" else "false" end' <<<"$rec" 2>/dev/null || printf false)"
+    CFIP_DP_SCOPE_ID="$(jq -r '.scopeId // empty' <<<"$rec" 2>/dev/null || true)"
     case "$state" in
         not_needed|ready) proven=true ;;
         *) proven=false ;;
@@ -1115,7 +1127,9 @@ cfip_dp_load_evidence() {
     esac
     if [[ "$config_matches" != true ]]; then
         proven=false
-        reason="${reason:-config_changed}"
+        # The stored reason describes another configuration; it must not read as
+        # a present success. The record is kept for display only.
+        reason=config_changed
         app=unknown
         CFIP_DP_EVIDENCE="stored_config_changed"
     fi
@@ -1128,11 +1142,16 @@ cfip_dp_load_evidence() {
     CFIP_DP_SCOPE_JSON="$(jq -c 'if (.addresses|type)=="array" then .addresses else [] end' <<<"$rec" 2>/dev/null || printf '[]')"
     CFIP_DP_SCOPE_KNOWN="$scope_complete"
     CFIP_DP_MARK_ANALYSIS_JSON="$(jq -c --arg app "$app" --arg reason "$reason" \
-        --arg value "${value:-}" --arg mask "${mask:-}" --argjson complete "$scope_complete" '
+        --arg value "${value:-}" --arg mask "${mask:-}" --argjson complete "$scope_complete" \
+        --argjson stored "$(jq -c 'if (.proxy.analysis|type)=="object" then .proxy.analysis else {} end' <<<"$rec" 2>/dev/null || printf '{}')" \
+        --argjson detected "${CFIP_DP_MARK_DETECTED:-false}" '
         {applicability:$app,reasonCode:(if $reason=="" then null else $reason end),
          value:(if $value=="" then null else ($value|tonumber? // null) end),
          mask:(if $mask=="" then null else ($mask|tonumber? // null) end),
-         candidates:[],checkedCount:0,totalCount:0,scopeComplete:$complete}' <<<"{}" 2>/dev/null)" || \
+         detected:$detected,
+         candidates:($stored.candidates // []),
+         checkedCount:($stored.checkedCount // 0),
+         totalCount:($stored.totalCount // 0),scopeComplete:$complete}' <<<"{}" 2>/dev/null)" || \
         CFIP_DP_MARK_ANALYSIS_JSON='{"applicability":"unknown","reasonCode":"analysis_failed","candidates":[],"checkedCount":0,"totalCount":0,"scopeComplete":false}'
     return 0
 }
