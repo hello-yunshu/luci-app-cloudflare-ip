@@ -114,13 +114,19 @@ async function openConfirm(page) {
   // "Get installation information" affordance (no class), which resolves
   // package availability and then exposes the install button.
   const info = page.getByText(/Get installation information|获取安装信息/).first();
+  const confirm = page.locator('#modal_overlay .cfi-mark-confirm-install');
   if (await info.count() && await info.isVisible().catch(() => false)) {
     await info.click();
+    // The trusted lookup is asynchronous: it either opens the confirmation
+    // modal by itself or exposes the install button, so wait for either.
+    await Promise.race([
+      confirm.first().waitFor({ state: 'visible', timeout: 120000 }).catch(() => {}),
+      page.locator('.cfi-mark-install-button').first().waitFor({ state: 'visible', timeout: 120000 }).catch(() => {})
+    ]);
   }
   // The affordance lives inside the information modal once the fetch succeeded,
   // so prefer the modal instance: a page-level match is covered by the overlay
   // and can never be clicked.
-  const confirm = page.locator('#modal_overlay .cfi-mark-confirm-install');
   // A successful verified lookup opens the confirmation modal by itself; the
   // page-level install button is only needed when it did not.
   if ((await confirm.count()) === 0 || !(await confirm.first().isVisible().catch(() => false))) {

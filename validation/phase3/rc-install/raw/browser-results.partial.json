@@ -3,7 +3,7 @@
   "testOnly": true,
   "warning": "TEST_ONLY temporary signed feed and VM helper trust overrides; not the production Yun source and not release approval.",
   "base": "http://127.0.0.1:8082",
-  "startedAt": "2026-12-16T14:30:17.392Z",
+  "startedAt": "2026-12-16T15:03:22.488Z",
   "viewports": {
     "desktop": [
       1440,
@@ -17,10 +17,10 @@
   "steps": [
     {
       "label": "post-hash-retry-needs-component",
-      "at": "2026-12-16T14:30:55.206Z",
+      "at": "2026-12-16T15:04:00.262Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Direct-path compatibility component needed\nThe current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Direct-path compatibility component needed\nThe current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path.\nGet installation information",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": true,
@@ -30,7 +30,7 @@
       "bodyHasPathPassed": false,
       "installButtons": [
         {
-          "text": "Install compatible component",
+          "text": "Get installation information",
           "disabled": false
         }
       ],
@@ -39,10 +39,10 @@
     },
     {
       "label": "confirm-modal-good-index",
-      "at": "2026-12-16T14:31:12.208Z",
+      "at": "2026-12-16T15:04:17.260Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Direct-path compatibility component needed\nThe current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Direct-path compatibility component needed\nThe current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": true,
@@ -50,12 +50,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": false
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Confirm installation",
@@ -66,10 +61,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:12.405Z",
+      "at": "2026-12-16T15:04:17.450Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -77,12 +72,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Checking settings…",
@@ -93,10 +83,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:13.410Z",
+      "at": "2026-12-16T15:04:18.459Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -104,12 +94,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -120,10 +105,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:14.416Z",
+      "at": "2026-12-16T15:04:19.464Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -131,12 +116,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -147,10 +127,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:15.420Z",
+      "at": "2026-12-16T15:04:20.470Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -158,12 +138,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -174,10 +149,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:16.424Z",
+      "at": "2026-12-16T15:04:21.474Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -185,12 +160,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -201,10 +171,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:17.428Z",
+      "at": "2026-12-16T15:04:22.478Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -212,12 +182,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -228,10 +193,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:18.434Z",
+      "at": "2026-12-16T15:04:23.481Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -239,12 +204,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -255,10 +215,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:19.439Z",
+      "at": "2026-12-16T15:04:24.485Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -266,12 +226,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -282,10 +237,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:20.444Z",
+      "at": "2026-12-16T15:04:25.488Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -293,12 +248,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -309,10 +259,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:21.447Z",
+      "at": "2026-12-16T15:04:26.492Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -320,12 +270,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -336,10 +281,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:22.452Z",
+      "at": "2026-12-16T15:04:27.496Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -347,12 +292,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -363,10 +303,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:23.456Z",
+      "at": "2026-12-16T15:04:28.501Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -374,12 +314,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -390,10 +325,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:24.460Z",
+      "at": "2026-12-16T15:04:29.504Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -401,12 +336,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -417,10 +347,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:25.464Z",
+      "at": "2026-12-16T15:04:30.509Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -428,12 +358,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -444,10 +369,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:26.468Z",
+      "at": "2026-12-16T15:04:31.513Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -455,12 +380,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -471,10 +391,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:27.472Z",
+      "at": "2026-12-16T15:04:32.519Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -482,12 +402,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -498,10 +413,10 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:28.477Z",
+      "at": "2026-12-16T15:04:33.522Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
-      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nOn-demand installation · 2.9 MB",
       "modalText": "",
       "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
       "bodyHasNeedsComponent": false,
@@ -509,12 +424,7 @@
       "bodyHasInstalled": false,
       "bodyHasRecheckFailed": false,
       "bodyHasPathPassed": false,
-      "installButtons": [
-        {
-          "text": "Install compatible component",
-          "disabled": true
-        }
-      ],
+      "installButtons": [],
       "confirmButtons": [
         {
           "text": "Submitting…",
@@ -525,7 +435,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:29.482Z",
+      "at": "2026-12-16T15:04:34.527Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting to install compatible component\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting to install compatible component\nCancel before package transaction",
@@ -547,7 +457,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:30.490Z",
+      "at": "2026-12-16T15:04:35.530Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting to install compatible component\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting to install compatible component\nCancel before package transaction",
@@ -569,7 +479,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:31.494Z",
+      "at": "2026-12-16T15:04:36.535Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting to install compatible component\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting to install compatible component\nCancel before package transaction",
@@ -591,7 +501,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:32.502Z",
+      "at": "2026-12-16T15:04:37.539Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -613,7 +523,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:33.508Z",
+      "at": "2026-12-16T15:04:38.542Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -635,7 +545,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:34.512Z",
+      "at": "2026-12-16T15:04:39.546Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -657,7 +567,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:35.517Z",
+      "at": "2026-12-16T15:04:40.551Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -679,7 +589,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:36.521Z",
+      "at": "2026-12-16T15:04:41.554Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -701,7 +611,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:37.525Z",
+      "at": "2026-12-16T15:04:42.559Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -723,7 +633,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:38.530Z",
+      "at": "2026-12-16T15:04:43.564Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -745,7 +655,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:39.534Z",
+      "at": "2026-12-16T15:04:44.569Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -767,7 +677,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:40.539Z",
+      "at": "2026-12-16T15:04:45.572Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -789,7 +699,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:41.544Z",
+      "at": "2026-12-16T15:04:46.576Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -811,7 +721,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:42.549Z",
+      "at": "2026-12-16T15:04:47.579Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -833,7 +743,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:43.552Z",
+      "at": "2026-12-16T15:04:48.584Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -855,7 +765,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:44.556Z",
+      "at": "2026-12-16T15:04:49.589Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -877,7 +787,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:45.560Z",
+      "at": "2026-12-16T15:04:50.593Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -899,7 +809,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:46.564Z",
+      "at": "2026-12-16T15:04:51.596Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -921,7 +831,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:47.568Z",
+      "at": "2026-12-16T15:04:52.600Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
@@ -943,7 +853,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:48.573Z",
+      "at": "2026-12-16T15:04:53.603Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -965,7 +875,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:49.759Z",
+      "at": "2026-12-16T15:04:54.755Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -987,7 +897,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:50.764Z",
+      "at": "2026-12-16T15:04:55.759Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1009,7 +919,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:51.769Z",
+      "at": "2026-12-16T15:04:56.764Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1031,7 +941,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:52.774Z",
+      "at": "2026-12-16T15:04:57.768Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1053,7 +963,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:53.777Z",
+      "at": "2026-12-16T15:04:58.773Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1075,7 +985,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:54.781Z",
+      "at": "2026-12-16T15:04:59.777Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1097,7 +1007,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:55.787Z",
+      "at": "2026-12-16T15:05:00.783Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1119,7 +1029,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:56.792Z",
+      "at": "2026-12-16T15:05:01.786Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1141,7 +1051,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:57.795Z",
+      "at": "2026-12-16T15:05:02.791Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1163,7 +1073,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:58.799Z",
+      "at": "2026-12-16T15:05:03.794Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1185,7 +1095,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:31:59.802Z",
+      "at": "2026-12-16T15:05:04.800Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1207,7 +1117,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:00.814Z",
+      "at": "2026-12-16T15:05:05.804Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1229,7 +1139,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:01.819Z",
+      "at": "2026-12-16T15:05:06.808Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1251,7 +1161,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:02.823Z",
+      "at": "2026-12-16T15:05:07.811Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1273,7 +1183,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:03.828Z",
+      "at": "2026-12-16T15:05:08.817Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Verifying installation package\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nVerifying installation package",
@@ -1295,7 +1205,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:04.833Z",
+      "at": "2026-12-16T15:05:09.820Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Installing compatible component\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nInstalling compatible component",
@@ -1317,7 +1227,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:05.837Z",
+      "at": "2026-12-16T15:05:10.823Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Installing compatible component\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nInstalling compatible component",
@@ -1339,7 +1249,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:06.842Z",
+      "at": "2026-12-16T15:05:11.833Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Installing compatible component\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nInstalling compatible component",
@@ -1361,7 +1271,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:07.847Z",
+      "at": "2026-12-16T15:05:12.836Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1383,7 +1293,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:08.853Z",
+      "at": "2026-12-16T15:05:13.840Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1405,7 +1315,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:09.862Z",
+      "at": "2026-12-16T15:05:14.844Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1427,7 +1337,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:10.869Z",
+      "at": "2026-12-16T15:05:15.847Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1449,7 +1359,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:11.872Z",
+      "at": "2026-12-16T15:05:16.850Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1471,7 +1381,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:12.878Z",
+      "at": "2026-12-16T15:05:17.852Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1493,7 +1403,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:13.883Z",
+      "at": "2026-12-16T15:05:18.862Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1515,7 +1425,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:14.888Z",
+      "at": "2026-12-16T15:05:19.866Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1537,7 +1447,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:15.892Z",
+      "at": "2026-12-16T15:05:20.871Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1559,7 +1469,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:16.897Z",
+      "at": "2026-12-16T15:05:21.875Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1581,7 +1491,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:17.901Z",
+      "at": "2026-12-16T15:05:22.877Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1603,7 +1513,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:18.905Z",
+      "at": "2026-12-16T15:05:23.880Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1625,7 +1535,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:19.912Z",
+      "at": "2026-12-16T15:05:24.884Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1647,7 +1557,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:20.917Z",
+      "at": "2026-12-16T15:05:25.887Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1669,7 +1579,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:21.925Z",
+      "at": "2026-12-16T15:05:26.891Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1691,7 +1601,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:22.930Z",
+      "at": "2026-12-16T15:05:27.896Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1713,7 +1623,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:23.935Z",
+      "at": "2026-12-16T15:05:28.899Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1735,7 +1645,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:24.940Z",
+      "at": "2026-12-16T15:05:29.901Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1757,7 +1667,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:25.944Z",
+      "at": "2026-12-16T15:05:30.904Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1779,7 +1689,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:26.950Z",
+      "at": "2026-12-16T15:05:31.911Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1801,7 +1711,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:27.954Z",
+      "at": "2026-12-16T15:05:32.915Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1823,7 +1733,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:28.964Z",
+      "at": "2026-12-16T15:05:33.918Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1845,7 +1755,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:29.969Z",
+      "at": "2026-12-16T15:05:34.922Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1867,7 +1777,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:30.973Z",
+      "at": "2026-12-16T15:05:35.925Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1889,7 +1799,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:31.976Z",
+      "at": "2026-12-16T15:05:36.929Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1911,7 +1821,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:32.983Z",
+      "at": "2026-12-16T15:05:37.931Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "Component installed, rechecking direct conditions\nThe package is installed. CFI is checking the actual execution and current path; direct success is not shown yet.\nComponent installed, rechecking direct conditions",
@@ -1933,7 +1843,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:33.987Z",
+      "at": "2026-12-16T15:05:38.935Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "",
@@ -1955,7 +1865,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:34.991Z",
+      "at": "2026-12-16T15:05:39.936Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "",
@@ -1977,7 +1887,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:35.995Z",
+      "at": "2026-12-16T15:05:40.939Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "",
@@ -1999,7 +1909,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:36.999Z",
+      "at": "2026-12-16T15:05:41.942Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "",
@@ -2021,7 +1931,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:38.004Z",
+      "at": "2026-12-16T15:05:42.945Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "",
@@ -2043,29 +1953,7 @@
     },
     {
       "label": "good-index-install",
-      "at": "2026-12-16T14:32:39.008Z",
-      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
-      "title": "OpenWrt - LuCI",
-      "markText": "",
-      "modalText": "",
-      "alertText": "No password set!\n\nThere is no password set on this router. Please configure a root password to protect the web interface.\n\nGo to password configuration...",
-      "bodyHasNeedsComponent": false,
-      "bodyHasHashFailure": false,
-      "bodyHasInstalled": false,
-      "bodyHasRecheckFailed": false,
-      "bodyHasPathPassed": false,
-      "installButtons": [],
-      "confirmButtons": [
-        {
-          "text": "",
-          "disabled": true
-        }
-      ],
-      "taskStatus": null
-    },
-    {
-      "label": "good-index-install",
-      "at": "2026-12-16T14:32:40.013Z",
+      "at": "2026-12-16T15:05:43.947Z",
       "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
       "title": "OpenWrt - LuCI",
       "markText": "",
@@ -2090,8 +1978,8 @@
     {
       "name": "confirm-good-index-1440",
       "path": "validation/phase3/screenshots/rc/install/confirm-good-index-1440.png",
-      "bytes": 236075,
-      "sha256": "0f77b3f44b75fbb49a3efe3311531deae45703af7347f5f7b50ca8b37841bf76",
+      "bytes": 234673,
+      "sha256": "5ae684512df3951deda5f7cd6e81eedfddd1feb8f32c64896b98314fa2e6ed48",
       "width": 1440,
       "height": 1000,
       "viewport": {
@@ -2099,13 +1987,13 @@
         "height": 1000
       },
       "testOnlyBanner": true,
-      "at": "2026-12-16T14:31:12.360Z"
+      "at": "2026-12-16T15:04:17.408Z"
     },
     {
       "name": "installing-good-1440",
       "path": "validation/phase3/screenshots/rc/install/installing-good-1440.png",
-      "bytes": 221668,
-      "sha256": "3c85526aa6392037921340d15873ec2ac42f73ae50b5bab34067ba510f5ad4a4",
+      "bytes": 228856,
+      "sha256": "b7005f74d7313b5715565d1df172323fc4e0aab0561edc0b5c88ba0960d648bf",
       "width": 1440,
       "height": 1000,
       "viewport": {
@@ -2113,13 +2001,13 @@
         "height": 1000
       },
       "testOnlyBanner": true,
-      "at": "2026-12-16T14:31:48.752Z"
+      "at": "2026-12-16T15:04:53.750Z"
     },
     {
       "name": "post-install-path-passed-1440",
       "path": "validation/phase3/screenshots/rc/install/post-install-path-passed-1440.png",
-      "bytes": 231309,
-      "sha256": "7617d9f628f9ad26027732aa1a38689ccf1723df39e9cdc5e707695c0633fad7",
+      "bytes": 231448,
+      "sha256": "7d3ae12573743bacf5204bb2db0eccb5706c138d3a5852048ba7c4815a7e040f",
       "width": 1440,
       "height": 1000,
       "viewport": {
@@ -2127,13 +2015,13 @@
         "height": 1000
       },
       "testOnlyBanner": true,
-      "at": "2026-12-16T14:32:40.160Z"
+      "at": "2026-12-16T15:05:44.078Z"
     },
     {
       "name": "post-install-path-passed-375",
       "path": "validation/phase3/screenshots/rc/install/post-install-path-passed-375.png",
-      "bytes": 199218,
-      "sha256": "c441dda84a4237b4d271ecc4cfe5bd24c8aaaec941473ef9758fddd61a36e59b",
+      "bytes": 204840,
+      "sha256": "98242765ddb43fec9c4b39f0d4f73269d7d27690f112b5fe6c604030a026f305",
       "width": 375,
       "height": 812,
       "viewport": {
@@ -2141,89 +2029,89 @@
         "height": 812
       },
       "testOnlyBanner": true,
-      "at": "2026-12-16T14:32:40.287Z"
+      "at": "2026-12-16T15:05:44.209Z"
     }
   ],
   "rpcTranscript": [
     {
-      "at": "2026-12-16T14:30:18.216Z",
+      "at": "2026-12-16T15:03:23.373Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431418187"
+      "url": "http://127.0.0.1:8082/ubus/?1797433403344"
     },
     {
-      "at": "2026-12-16T14:30:18.245Z",
+      "at": "2026-12-16T15:03:23.405Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431418234"
+      "url": "http://127.0.0.1:8082/ubus/?1797433403394"
     },
     {
-      "at": "2026-12-16T14:30:18.311Z",
+      "at": "2026-12-16T15:03:23.464Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431418305"
+      "url": "http://127.0.0.1:8082/ubus/?1797433403458"
     },
     {
-      "at": "2026-12-16T14:30:48.928Z",
+      "at": "2026-12-16T15:03:54.062Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431448901"
+      "url": "http://127.0.0.1:8082/ubus/?1797433434035"
     },
     {
-      "at": "2026-12-16T14:30:48.946Z",
+      "at": "2026-12-16T15:03:54.074Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431448931"
+      "url": "http://127.0.0.1:8082/ubus/?1797433434063"
     },
     {
-      "at": "2026-12-16T14:30:49.111Z",
+      "at": "2026-12-16T15:03:54.200Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431449104"
+      "url": "http://127.0.0.1:8082/ubus/?1797433434194"
     },
     {
-      "at": "2026-12-16T14:30:49.296Z",
+      "at": "2026-12-16T15:03:54.398Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431449290"
+      "url": "http://127.0.0.1:8082/ubus/?1797433434381"
     },
     {
-      "at": "2026-12-16T14:30:49.309Z",
+      "at": "2026-12-16T15:03:54.413Z",
       "rpc": "status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:30:49.313Z",
+      "at": "2026-12-16T15:03:54.419Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431449305"
+      "url": "http://127.0.0.1:8082/ubus/?1797433434411"
     },
     {
-      "at": "2026-12-16T14:30:55.120Z",
+      "at": "2026-12-16T15:04:00.107Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431455113"
+      "url": "http://127.0.0.1:8082/ubus/?1797433440102"
     },
     {
-      "at": "2026-12-16T14:30:55.278Z",
+      "at": "2026-12-16T15:04:00.315Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431455270"
+      "url": "http://127.0.0.1:8082/ubus/?1797433440307"
     },
     {
-      "at": "2026-12-16T14:30:55.294Z",
+      "at": "2026-12-16T15:04:00.329Z",
       "rpc": "mark-info",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:30:55.296Z",
+      "at": "2026-12-16T15:04:00.333Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431455290"
+      "url": "http://127.0.0.1:8082/ubus/?1797433440326"
     },
     {
-      "at": "2026-12-16T14:31:12.011Z",
+      "at": "2026-12-16T15:04:17.046Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431472005"
+      "url": "http://127.0.0.1:8082/ubus/?1797433457039"
     },
     {
-      "at": "2026-12-16T14:31:12.416Z",
+      "at": "2026-12-16T15:04:17.465Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431472406"
+      "url": "http://127.0.0.1:8082/ubus/?1797433457456"
     },
     {
-      "at": "2026-12-16T14:31:12.440Z",
+      "at": "2026-12-16T15:04:17.492Z",
       "rpc": "mark-install",
       "argKeys": [
         "confirmationToken",
@@ -2235,289 +2123,289 @@
       }
     },
     {
-      "at": "2026-12-16T14:31:12.442Z",
+      "at": "2026-12-16T15:04:17.496Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431472436"
+      "url": "http://127.0.0.1:8082/ubus/?1797433457490"
     },
     {
-      "at": "2026-12-16T14:31:28.605Z",
+      "at": "2026-12-16T15:04:33.726Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:31:28.612Z",
+      "at": "2026-12-16T15:04:33.731Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431488603"
+      "url": "http://127.0.0.1:8082/ubus/?1797433473724"
     },
     {
-      "at": "2026-12-16T14:31:31.235Z",
+      "at": "2026-12-16T15:04:36.367Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:31:31.241Z",
+      "at": "2026-12-16T15:04:36.373Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431491230"
+      "url": "http://127.0.0.1:8082/ubus/?1797433476365"
     },
     {
-      "at": "2026-12-16T14:31:33.872Z",
+      "at": "2026-12-16T15:04:39.035Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:31:33.875Z",
+      "at": "2026-12-16T15:04:39.043Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431493864"
+      "url": "http://127.0.0.1:8082/ubus/?1797433479031"
     },
     {
-      "at": "2026-12-16T14:31:36.615Z",
+      "at": "2026-12-16T15:04:41.741Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:31:36.622Z",
+      "at": "2026-12-16T15:04:41.745Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431496613"
+      "url": "http://127.0.0.1:8082/ubus/?1797433481739"
     },
     {
-      "at": "2026-12-16T14:31:39.231Z",
+      "at": "2026-12-16T15:04:44.409Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:31:39.240Z",
+      "at": "2026-12-16T15:04:44.414Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431499227"
+      "url": "http://127.0.0.1:8082/ubus/?1797433484404"
     },
     {
-      "at": "2026-12-16T14:31:41.850Z",
+      "at": "2026-12-16T15:04:47.046Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:31:41.855Z",
+      "at": "2026-12-16T15:04:47.050Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431501848"
+      "url": "http://127.0.0.1:8082/ubus/?1797433487043"
     },
     {
-      "at": "2026-12-16T14:31:44.518Z",
+      "at": "2026-12-16T15:04:49.679Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:31:44.524Z",
+      "at": "2026-12-16T15:04:49.684Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431504515"
+      "url": "http://127.0.0.1:8082/ubus/?1797433489676"
     },
     {
-      "at": "2026-12-16T14:31:47.162Z",
+      "at": "2026-12-16T15:04:52.359Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:31:47.169Z",
+      "at": "2026-12-16T15:04:52.363Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431507160"
+      "url": "http://127.0.0.1:8082/ubus/?1797433492356"
     },
     {
-      "at": "2026-12-16T14:31:49.931Z",
+      "at": "2026-12-16T15:04:55.004Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:31:49.935Z",
+      "at": "2026-12-16T15:04:55.010Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431509927"
+      "url": "http://127.0.0.1:8082/ubus/?1797433495000"
     },
     {
-      "at": "2026-12-16T14:31:52.629Z",
+      "at": "2026-12-16T15:04:57.578Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:31:52.635Z",
+      "at": "2026-12-16T15:04:57.584Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431512627"
+      "url": "http://127.0.0.1:8082/ubus/?1797433497575"
     },
     {
-      "at": "2026-12-16T14:31:55.263Z",
+      "at": "2026-12-16T15:05:00.245Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:31:55.270Z",
+      "at": "2026-12-16T15:05:00.250Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431515260"
+      "url": "http://127.0.0.1:8082/ubus/?1797433500243"
     },
     {
-      "at": "2026-12-16T14:31:57.869Z",
+      "at": "2026-12-16T15:05:02.935Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:31:57.884Z",
+      "at": "2026-12-16T15:05:02.941Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431517867"
+      "url": "http://127.0.0.1:8082/ubus/?1797433502932"
     },
     {
-      "at": "2026-12-16T14:32:00.572Z",
+      "at": "2026-12-16T15:05:05.550Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:32:00.580Z",
+      "at": "2026-12-16T15:05:05.555Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431520561"
+      "url": "http://127.0.0.1:8082/ubus/?1797433505545"
     },
     {
-      "at": "2026-12-16T14:32:03.229Z",
+      "at": "2026-12-16T15:05:08.226Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:32:03.233Z",
+      "at": "2026-12-16T15:05:08.231Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431523224"
+      "url": "http://127.0.0.1:8082/ubus/?1797433508223"
     },
     {
-      "at": "2026-12-16T14:32:05.950Z",
+      "at": "2026-12-16T15:05:11.019Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:32:05.955Z",
+      "at": "2026-12-16T15:05:11.027Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431525947"
+      "url": "http://127.0.0.1:8082/ubus/?1797433511017"
     },
     {
-      "at": "2026-12-16T14:32:08.668Z",
+      "at": "2026-12-16T15:05:13.668Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:32:08.673Z",
+      "at": "2026-12-16T15:05:13.678Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431528665"
+      "url": "http://127.0.0.1:8082/ubus/?1797433513666"
     },
     {
-      "at": "2026-12-16T14:32:11.293Z",
+      "at": "2026-12-16T15:05:16.287Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:32:11.297Z",
+      "at": "2026-12-16T15:05:16.292Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431531288"
+      "url": "http://127.0.0.1:8082/ubus/?1797433516285"
     },
     {
-      "at": "2026-12-16T14:32:13.948Z",
+      "at": "2026-12-16T15:05:18.928Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:32:13.953Z",
+      "at": "2026-12-16T15:05:18.935Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431533946"
+      "url": "http://127.0.0.1:8082/ubus/?1797433518926"
     },
     {
-      "at": "2026-12-16T14:32:16.586Z",
+      "at": "2026-12-16T15:05:21.528Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:32:16.591Z",
+      "at": "2026-12-16T15:05:21.532Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431536583"
+      "url": "http://127.0.0.1:8082/ubus/?1797433521526"
     },
     {
-      "at": "2026-12-16T14:32:19.217Z",
+      "at": "2026-12-16T15:05:24.123Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:32:19.223Z",
+      "at": "2026-12-16T15:05:24.130Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431539214"
+      "url": "http://127.0.0.1:8082/ubus/?1797433524121"
     },
     {
-      "at": "2026-12-16T14:32:21.839Z",
+      "at": "2026-12-16T15:05:26.706Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:32:21.844Z",
+      "at": "2026-12-16T15:05:26.710Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431541835"
+      "url": "http://127.0.0.1:8082/ubus/?1797433526703"
     },
     {
-      "at": "2026-12-16T14:32:24.452Z",
+      "at": "2026-12-16T15:05:29.304Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:32:24.456Z",
+      "at": "2026-12-16T15:05:29.309Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431544449"
+      "url": "http://127.0.0.1:8082/ubus/?1797433529302"
     },
     {
-      "at": "2026-12-16T14:32:27.121Z",
+      "at": "2026-12-16T15:05:31.905Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:32:27.125Z",
+      "at": "2026-12-16T15:05:31.919Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431547118"
+      "url": "http://127.0.0.1:8082/ubus/?1797433531899"
     },
     {
-      "at": "2026-12-16T14:32:29.883Z",
+      "at": "2026-12-16T15:05:34.609Z",
       "rpc": "mark-task-status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:32:29.889Z",
+      "at": "2026-12-16T15:05:34.613Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431549880"
+      "url": "http://127.0.0.1:8082/ubus/?1797433534604"
     },
     {
-      "at": "2026-12-16T14:32:33.746Z",
+      "at": "2026-12-16T15:05:38.232Z",
       "rpc": "status",
       "argKeys": [],
       "args": {}
     },
     {
-      "at": "2026-12-16T14:32:33.748Z",
+      "at": "2026-12-16T15:05:38.239Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431553740"
+      "url": "http://127.0.0.1:8082/ubus/?1797433538223"
     },
     {
-      "at": "2026-12-16T14:32:39.148Z",
+      "at": "2026-12-16T15:05:43.531Z",
       "status": 200,
-      "url": "http://127.0.0.1:8082/ubus/?1797431559134"
+      "url": "http://127.0.0.1:8082/ubus/?1797433543526"
     }
   ],
   "errors": [
@@ -2527,7 +2415,7 @@
     },
     {
       "kind": "pageerror",
-      "text": "RPCError: RPC call to uci/get failed with error -32002: Access denied\n  at ClassConstructor.handleCallReply (http://127.0.0.1:8082/luci-static/resources/rpc.js?v=26.205.85413~cac97ed-1797431155:11:3)\n    at ClassConstructor.raise (http://127.0.0.1:8082/luci-static/resources/luci.js?v=26.205.85413~cac97ed-1797431155:147:3)\n    at ClassConstructor.handleCallReply (http://127.0.0.1:8082/luci-static/resources/rpc.js?v=26.205.85413~cac97ed-1797431155:11:3)"
+      "text": "RPCError: RPC call to uci/get failed with error -32002: Access denied\n  at ClassConstructor.handleCallReply (http://127.0.0.1:8082/luci-static/resources/rpc.js?v=26.205.85413~cac97ed-1797432882:11:3)\n    at ClassConstructor.raise (http://127.0.0.1:8082/luci-static/resources/luci.js?v=26.205.85413~cac97ed-1797432882:147:3)\n    at ClassConstructor.handleCallReply (http://127.0.0.1:8082/luci-static/resources/rpc.js?v=26.205.85413~cac97ed-1797432882:11:3)"
     }
   ],
   "phase": "success",
@@ -2540,5 +2428,5 @@
     "markText": "",
     "taskStatus": null
   },
-  "finishedAt": "2026-12-16T14:32:40.393Z"
+  "finishedAt": "2026-12-16T15:05:44.309Z"
 }
