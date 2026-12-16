@@ -6,7 +6,7 @@
 
 | 仓库 | 分支 | 最终 SHA | 说明 |
 |---|---|---|---|
-| luci-app-cloudflare-ip | `trae/agent-cfi-phase3-convergence` | `8aa16f8ad73ed725b267b337f6802c71d857953e` | 含 P1 修复 `0648813`、证据 `51c12fc` 与本报告/四矩阵元数据；其后仅有一次本节 SHA 回填提交，分支顶端以 `git log -1` 为准 |
+| luci-app-cloudflare-ip | `trae/agent-cfi-phase3-convergence` | `8aa16f8ad73ed725b267b337f6802c71d857953e` | 含 P1 修复 `0648813`、证据 `51c12fc` 与本报告/四矩阵元数据；其后仅有文档性提交（SHA 回填与 A3 复测补充），分支顶端以 `git log -1` 为准 |
 | yun-openwrt-packages | `trae/agent-feed-mark-exec-intake` | `3cff13c67c66beb7a443537e056f0d370aa0c696` | 锁文件指向 `0648813` |
 
 ## 1. 结论摘要
@@ -17,7 +17,7 @@
 | B2 安装任务终态覆盖 | PASS（终态禁转、state 单源、已装分支前移） |
 | B3 浏览器验收假通过 | PASS（判定模块 16 用例；本轮两次真实运行均按要求判定） |
 | B4 403 / -32002 追踪 | PASS（定位为测试脚本重启 rpcd 导致会话失效；未放宽 ACL） |
-| A3a 正式候选包真实安装运行 | PASS（HomeProxy + sing-box 真实运行、CFST/HTTPS 实测） |
+| A3a 正式候选包真实安装运行 | PASS（执行器级：HomeProxy + sing-box 真实路径、CFST/HTTPS 实测；调度任务级 NOT_RUN，见 §4/§12） |
 | A3b 隔离测试签名源 LuCI 闭环 | PASS_TEST_TRUST（真实签名索引 + 真实浏览器闭环 + 两个反例） |
 | A3c 生产源安装验证 | NOT_RUN（按要求，生产源未发布） |
 | 下游 24.10.8 IPK x86_64 | PASS（构建/签名/全新安装/真实升级/复检/运行） |
@@ -71,19 +71,20 @@ x86_64 Mark 的哈希与本轮前 CI 记录完全一致，说明同一源码在�
 - 定位：该次运行发生在测试脚本对 guest 执行 `rpcd restart` 之后，浏览器仍持有旧会话 cookie，rpcd 已无此会话；随后页面 `render()` 的 `uci get cf_ip.main` 被拒。
 - 处理：不放宽 ACL；新登录会话下 `uci get cf_ip`、`cf_ip.status` 均正常（`a3b/raw/rpc-pc.json`、`rpc-mi.json`）；后续两次运行（hash、success）不再出现。
 
-## 4. A3a 正式候选包真实安装运行 — PASS
+## 4. A3a 正式候选包真实安装运行 — PASS（执行器级；调度任务级 NOT_RUN）
 
 环境见 `a3a/raw/environment.txt`。镜像干净，安装未修改候选主包与同 SHA 的正式 Mark。
 
 - 代理：HomeProxy `redirect_tproxy` + `routing_mode=global`，上游 guest 内真实 sing-box SOCKS（`127.0.0.1:11082`，direct `routing_mark=100`）；生效配置 `sing-box-c.json` SHA-256 `e2b379a67cdfc5884fd0974bc615320d7aa5d2e091d4acf9b33d8ec376f76c8c`。
-- 控制流量确实过代理：普通 HTTPS 到 `192.168.1.2:443` 后，上游 sing-box 日志出现 `192.168.1.2:443`（2 条）；带 `SO_MARK=100` 的同一请求后，上游日志中新连接计数为 0。
-- nft 计数：拦截链 `20→21` 包；`meta mark 0x64 return` `72→75` 包（`a3a-proxy-proof.txt`）。
+- 控制流量确实过代理（本轮重新实测，`a3a-proxy-proof-rerun.txt`）：普通 HTTPS 到 `192.168.1.2:443` 后，上游 sing-box 日志新增 `192.168.1.2:443` 连接 2 条（inbound+outbound）；带 `SO_MARK=100` 的同一请求后，上游日志新增连接 0 条。
+- nft 计数（同一次复测）：拦截链 `85→86` 包；`meta mark 0x64 return` `516→519` 包。
 - 路径模式：`mode=mark`，`reason=socket_mark_exempt`，`proven=true`，`mark=100`，`mask=4294967295`，`candidate_verified`，范围 1/1。
 - 前后 fingerprint 一致：`18aee7a6188c77cdbb025220fe2da6c8ecdf13884a04fa9c6176d07e4acae1a9`（check before=0，after=0）。
-- 主动测速：
-  - CFST（`cfst-mark` v2.3.5-cfi-mark）：1 候选，发送 2 / 收到 2，丢包 0.00%，平均 2.08–2.46 ms（`-dn 0`，不主张下载速率）。
-  - HTTPS（`cfip-mark-curl`）：`200`，`remote_ip=192.168.1.2`，connect 1.8 ms，TLS 48–56 ms；受控端点记录到对应请求。
-- 任务关联：`cfst_executor.kind=cfst-mark`、`cfst_last_run{rc=0,accepted=true,candidateCount=1}`，运行目录 `run-rc2-a3a-measure`。
+- 主动测速（执行器级，`a3a-measure-rerun.txt`）：
+  - CFST（`cfst-mark` v2.3.5-cfi-mark）：1 候选，发送 2 / 收到 2，丢包 0.00%，平均 2.24 ms（前一次运行 2.08–2.46 ms；`-dn 0`，不主张下载速率）。
+  - HTTPS（`cfip-mark-curl`）：`200`，`remote_ip=192.168.1.2`，connect 1.95 ms，TLS 51 ms；受控端点记录到对应请求。
+- 执行器返回：`cfst_record{rc=0,accepted=true,candidateCount=1}`，`executor.kind=cfst-mark`，运行目录 `run-rc2-a3a-measure`。该值来自 `run_cfst` 的返回值，**不是**持久化 status 的 `cfst_last_run`。
+- 任务级状态（如实记录）：该 guest 的 `status` 为 `speedtestCompleted=false`、`cfst_last_run=null`，`/etc/cf_ip/run-history.ndjson` 为空；本轮**没有**产生 completed 的 speedtest 调度任务记录。原因是候选池只接受公网地址，受控端点 `192.168.1.2` 属私网在源解析阶段被拒，唯一公网候选 `45.67.89.10` 在隔离 guest 内无路由（`Network unreachable`）；因此测量由打包执行器（与调度任务共用 `run_cfst`/`probe-exec` 代码路径）驱动。结论：执行器级 PASS，调度任务级 NOT_RUN（见 §12）。
 - 未触发失败分支；`/etc/cf_ip` 历史与 Hosts 未被改写。
 
 ## 5. A3b 隔离测试签名源 — PASS_TEST_TRUST
@@ -98,7 +99,7 @@ x86_64 Mark 的哈希与本轮前 CI 记录完全一致，说明同一源码在�
   3. 确认 → 下载 → 验签 → 安装 → 复检；
   4. 判定 `install_verified`，task `5f9ba2fc3e3970daa57dc734`，安装 `3.1.0-r1`，`pathProven=true`；
   5. 两次整页刷新后仍显示 “Direct conditions passed at the last check”。
-- 安装后主动测速：CFST 2/2、丢包 0%、平均 2.46 ms；HTTPS `200`、`remote_ip=192.168.1.2`，上游代理日志中新连接计数 0。
+- 安装后主动测速（执行器级，`a3b/raw/a3b-measure.txt`）：Mark 路径 `mode=mark/proven=true/mark=100`，fingerprint 前后一致 `36229cf3…`；CFST 2/2、丢包 0%、平均 8.15 ms；HTTPS `200`、`remote_ip=192.168.1.2`、connect 12.8 ms、TLS 85.9 ms。该 guest 的 HomeProxy 日志级别为 `warn`，未做上游日志对照，代理路径对照证据以 A3a 为准。
 - 反例：
   - 错误签名 → `mark-info` `errorCode=source_signature_invalid`，`installEligible=false`；
   - 哈希不符（索引哈希置零、签名有效）→ 安装任务 `phase=failed`、`errorCode=package_hash_mismatch`、`installed=false`，系统中无该包；浏览器相位判定 `hash_variant_rejected`。
@@ -181,17 +182,18 @@ ERROR: unable to select packages:
 3. aarch64_cortex-a53 两版：仅交叉构建；无 ARM 设备/QEMU 系统模拟，真实安装未做。
 4. 25.12.6 Mark APK：x86_64 与 aarch64_cortex-a53 均已交叉构建成功（哈希见 §2），仅缺真实安装。
 5. 3.1.0 之前的更旧版本升级：线上源无更旧版本。
+6. A3a/A3b 的 speedtest 调度任务级未完成：受控端点为私网（候选策略拒绝）、唯一公网候选不可达，本轮测量由打包执行器驱动，未写 `cfst_last_run`/completed 任务记录。已如实记录，未按任务级 PASS 计。
 
 ## 13. 发布资格结论
 
 - 判定：**有条件具备 3.1.0 RC 发布资格**，不具备无条件发布资格。
-- 支持发布的证据：三个 P1 缺陷已修复并带反例回归；24.10.8 x86_64 上候选主包与同 SHA 的 Mark 真实安装、真实升级、真实 HomeProxy/sing-box 路径证明与 CFST/HTTPS 主动测速全部通过；隔离测试信任根下真实签名源 + 真实 LuCI 安装闭环通过（PASS_TEST_TRUST）；两仓锁文件指向同一候选提交。
-- 阻止“无条件发布”的缺口：A3c 生产源验证（按要求 NOT_RUN）；25.12.6 APK 真实安装与预检未跑（ImageBuilder apk world 解析失败）；aarch64_cortex-a53 两版仅交叉构建，无运行时验证；3.1.0 之前仅有 3.0.0-r2 一个可升级旧版本。
+- 支持发布的证据：三个 P1 缺陷已修复并带反例回归；24.10.8 x86_64 上候选主包与同 SHA 的 Mark 真实安装、真实升级、真实 HomeProxy/sing-box 路径证明与 CFST/HTTPS 主动测速（执行器级）通过；隔离测试信任根下真实签名源 + 真实 LuCI 安装闭环通过（PASS_TEST_TRUST）；两仓锁文件指向同一候选提交。
+- 阻止“无条件发布”的缺口：A3c 生产源验证（按要求 NOT_RUN）；25.12.6 APK 真实安装与预检未跑（ImageBuilder apk world 解析失败）；aarch64_cortex-a53 两版仅交叉构建，无运行时验证；speedtest 调度任务级未完成（执行器级已测，见 §12 第 6 项）；3.1.0 之前仅有 3.0.0-r2 一个可升级旧版本。
 - 建议：先在 24.10.8 x86_64 范围按 RC 候选发布预演（不改生产源）；25.12.6 与 ARM 的真实安装、A3c 生产源验证补齐后再转入正式发布。
 
 ## 14. 证据索引
 
-- `validation/phase3/rc-r2/a3a/raw/`：环境、测量输出、代理对照、nft 前后、RPC 快照、升级记录、制品哈希。
-- `validation/phase3/rc-r2/a3b/raw/`：路径检查、mark-info（好/坏签名/坏哈希）、任务终态、刷新、feed 哈希、TEST_ONLY diff、浏览器 partial 结果。
+- `validation/phase3/rc-r2/a3a/raw/`：环境、测量输出（`a3a-measure-rerun.txt`、`a3a-proxy-proof-rerun.txt` 为本轮复测原始输出）、代理对照、nft 前后、RPC 快照、升级记录、制品哈希。
+- `validation/phase3/rc-r2/a3b/raw/`：路径检查、mark-info（好/坏签名/坏哈希）、任务终态、刷新、feed 哈希、TEST_ONLY diff、浏览器 partial 结果、安装后测量 `a3b-measure.txt`。
 - `validation/phase3/rc-r2/a3b/screenshots/`：桌面与窄屏关键截图。
 - `validation/phase3/rc-r2/downstream/`：矩阵制品哈希、控制/APK 元数据、交叉构建记录。
