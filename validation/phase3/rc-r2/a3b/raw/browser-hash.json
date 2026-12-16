@@ -1001,7 +1001,7 @@
           "format": "ipk"
         },
         "success": true,
-        "confirmationToken": "e38ccbc1c2086aeb5efcf92f7361481ab46fb9938cde1657",
+        "confirmationToken": "[hex len=48]",
         "installEligible": true,
         "errorCode": null,
         "markCapability": {

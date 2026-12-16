@@ -1239,7 +1239,7 @@
           "format": "ipk"
         },
         "success": true,
-        "confirmationToken": "9210f1f4a2cdeab7c5a63462c0a1bbafcd7fd0c7c6fdf8ae",
+        "confirmationToken": "[hex len=48]",
         "installEligible": true,
         "errorCode": null,
         "markCapability": {

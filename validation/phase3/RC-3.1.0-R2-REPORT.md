@@ -1,207 +1,207 @@
-# CFI 3.1.0 RC 纯云端定向收尾（R2）报告
+# CFI 3.1.0 RC 纯云端定向收尾 R2 报告
 
 日期：2026-12-17（Asia/Shanghai）。执行依据：`CFI-3.1.0-RC-cloud-closure-R2.md`。
 
-## 0. 最终 SHA（已推送远端分支）
+## 0. SHA 与范围
 
-| 仓库 | 分支 | 最终 SHA | 说明 |
+| 仓库 | 审计基准 | 本续跑起点 | 当前结论 |
 |---|---|---|---|
-| luci-app-cloudflare-ip | `trae/agent-cfi-phase3-convergence` | `8aa16f8ad73ed725b267b337f6802c71d857953e` | 含 P1 修复 `0648813`、证据 `51c12fc` 与本报告/四矩阵元数据；其后仅有验证与文档性提交（A3 复测、25.12.6 安装记录、SHA 回填），分支顶端以 `git log -1` 为准 |
-| yun-openwrt-packages | `trae/agent-feed-mark-exec-intake` | `3cff13c67c66beb7a443537e056f0d370aa0c696` | 锁文件指向 `0648813` |
+| `luci-app-cloudflare-ip` | `f1c49d8febba66767fea3ae2ddd99b9a9a837d5d` | `a25fe354956c1ed1e062ce89e2a63da86c783b79` | 代码候选固定为 `06488134b41c8119611041dbfef7e35760a01a10`；其后仅有测试、证据和报告提交，最终证据提交在首轮提交后回填 |
+| `yun-openwrt-packages` | `093caa5de08c28b9f6249451f5d9054c3e7a34dc` | `3cff13c67c66beb7a443537e056f0d370aa0c696` | `46746cbd614e896213ca4e0f4ef6f2c3cf3112c7`，已推送；主包与 Mark 均锁 `0648813`，并修复 APK 索引验收假通过 |
 
-## 1. 结论摘要
+代码候选 `0648813` 包含 B1–B4 修复。本轮新增真实运行、签名与 qualification 证据，没有改变产品代码，因此无需重建候选。未合并 `main`、未打 tag、未发布版本或生产源、未使用生产私钥、未修改生产信任根或扩大 RPC 权限。
 
-| 项目 | 结论 |
+## 1. 总结
+
+| 项目 | 状态 |
 |---|---|
-| B1 诊断缓存误判 | PASS（修复 + 单变量反例 + 回归全绿） |
-| B2 安装任务终态覆盖 | PASS（终态禁转、state 单源、已装分支前移） |
-| B3 浏览器验收假通过 | PASS（判定模块 16 用例；本轮两次真实运行均按要求判定） |
-| B4 403 / -32002 追踪 | PASS（定位为测试脚本重启 rpcd 导致会话失效；未放宽 ACL） |
-| A3a 正式候选包真实安装运行 | PASS（执行器级：HomeProxy + sing-box 真实路径、CFST/HTTPS 实测；调度任务级 NOT_RUN，见 §4/§12） |
-| A3b 隔离测试签名源 LuCI 闭环 | PASS_TEST_TRUST（真实签名索引 + 真实浏览器闭环 + 两个反例） |
-| A3c 生产源安装验证 | NOT_RUN（按要求，生产源未发布） |
-| 下游 24.10.8 IPK x86_64 | PASS（构建/签名/全新安装/真实升级/复检/运行） |
-| 下游 25.12.6 APK x86_64 | PASS（构建/元数据 + 真实安装/预检/卸载/重装，见 §7.1） |
-| 下游 aarch64_cortex-a53（两版） | 主包 + Mark 交叉构建与元数据通过；真实 ARM 安装 NOT_RUN（无 ARM 设备/模拟，仅交叉构建） |
-| Rill/Reuse/不可证明路径回归 | PASS |
-| 锁文件 | 已更新至最终候选 SHA |
+| B1 诊断缓存误判/范围一致性 | PASS：修复与单变量回归通过 |
+| B2 安装任务终态覆盖/并发 | PASS：终态禁转、幂等、所有权及真实并发回归通过 |
+| B3 浏览器验收假通过 | PASS：判定模块 16 用例通过；真实失败运行均非零退出，最终成功运行才记通过 |
+| B4 403 / `uci/get -32002` | PASS：定位为测试脚本重启 rpcd 后旧会话失效，未放宽 ACL |
+| A3a 正式包 + HomeProxy/sing-box | PASS：真实安装、代理对照、LuCI 全任务 CFST+HTTPS、持久化终态均完成 |
+| A3b 隔离测试签名源 | PASS_TEST_TRUST：真实 LuCI 安装闭环、反例、刷新及全任务主动测速完成 |
+| A3c 生产源 | NOT_RUN：按规格固定，等待正式发布授权 |
+| 24.10.8 IPK x86_64 | PASS：构建、签名、全新安装、真实升级、复检和运行 |
+| 25.12.6 APK x86_64 | PASS：构建、包级/索引签名、签名源真实安装和预检；无合法旧 APK，升级 NOT_RUN |
+| 24.10.8 / 25.12.6 aarch64_cortex-a53 | cross-build only：交叉构建、元数据、依赖与签名校验通过；未做 ARM 真实安装 |
+| Rill Full/Reuse/绕过关闭/不可证明路径 | PASS：只回归既有路径 |
+| qualification 静态检查 | PASS：锁、版本、支持矩阵和 102 个必需行检查通过 |
+| 完整 feed 装配/发布资格 | PENDING：其余五种支持架构制品缺失，`assemble_feed.py` 按设计失败关闭 |
 
-未合并 `main`、未打 tag、未发布正式版、未使用生产私钥、未改动生产信任根。
+## 2. B1–B4 修复与断言
 
-## 2. 环境与制品
+### B1 — PASS
 
-- guest：OpenWrt 24.10.8 r29233-443ec4032a，kernel 6.6.144，nftables 1.1.1，sing-box 1.12.22，HomeProxy 0.261216.68823，rill-runtime-manager 1.0.0-r4，QEMU TCG x86_64（无 KVM）。
-- 宿主受控端点：HTTPS（测试 CA，SAN `IP:192.168.1.2`/`DNS:cfip-probe.test`），逐请求 NDJSON；隔离包源同一 CA、端口 8443。
-- 软件源：OpenWrt 官方 24.10.8 / 25.12.6 产物（清华镜像），SDK 四个（24.10.8 x86_64、25.12.6 x86_64、24.10.8 mediatek/filogic、25.12.6 mediatek/filogic）。
+根因包括 `jq //` 吞掉 `false`、缓存缺少严格 schema/时间/范围校验，以及读写 scope 规范化不一致。修复位于 `direct-path.sh`、`candidate-scope.sh`、`cf-ip-auto-v2` 和设置页：严格区分缺失/null/false/类型错误，拒绝未来时间、过期、配置不符、缺组件和不完整 scope；新失败不会回退旧成功，子集/Reuse 不覆盖完整池。
 
-| 制品 | 版本 | SHA-256 |
-|---|---|---|
-| `luci-app-cloudflare-ip_3.1.0-r1_all.ipk` | 3.1.0-r1 | `f9f3937cf7258d47ad64a43ae69793705557fcf937bf76f4c53e3fbfa712ba6c` |
-| `cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk` | 3.1.0-r1 | `04d362aeb20d1940c5864c7ad94717fd768b1dedd8fdce305fea585e283f40e2` |
-| `cloudflare-ip-mark-exec_3.1.0-r1_aarch64_cortex-a53.ipk` | 3.1.0-r1 | `7e6fa9b7ffd05a7c4064c76295343b369d8e4be71f7adf6ad5f4f3c8f345284c` |
-| `luci-app-cloudflare-ip-3.1.0-r1.apk`（x86_64 与 aarch64 逐字节相同，noarch 确定性构建） | 3.1.0-r1 | `8ea6061be4b9e70a515ddb1fb44a170a65126e971ba6b21abc2ab1fea4eacacd` |
-| `cloudflare-ip-mark-exec-3.1.0-r1.apk`（x86_64） | 3.1.0-r1 | `174a0c3ba63110c47cb7f839b20334bc07a3c44ced107230a79422463f3d6bed` |
-| `cloudflare-ip-mark-exec-3.1.0-r1.apk`（aarch64_cortex-a53） | 3.1.0-r1 | `b90c59d40cd3cdac128360a3c0f22f0df85b241059e092b365b534cc5a4160db` |
-| `luci-app-homeproxy_0.261216.68823_all.ipk` | 0.261216.68823 | `eba1ff41db75c07a67f25d2f9e8ed332f3dbf0f7739da578da9d52a6facf65b1` |
+回归：`mark-path-evidence.sh`、`mark-scope-selection.sh`、`measurement-path-status.py`、`v2-candidate-scope-path-counterexample.sh`、`measurement-direct-path.sh`、`phase3-ui-settings.cjs`、`i18n-contract.py` 均 rc=0。普通 status/终态轮询保持轻量只读。
 
-x86_64 Mark 的哈希与本轮前 CI 记录完全一致，说明同一源码在独立 SDK 中可复现。
+### B2 — PASS
 
-## 3. B1–B4
+`mark-install.sh` 在同一锁内核对 taskId/generation/phase，`canceled/failed/complete/done/recheck_failed` 终态禁止互转，同终态幂等回读，`state` 由 `phase` 唯一派生。下载期间已由其他任务安装时，先回读真实版本和当前路径，再一次性写最终状态。
 
-### B1 诊断缓存误判 — PASS
+`mark-install-security.sh`、`mark-client-separation.sh`、`path-check-needs-component.sh` 均 rc=0；覆盖迟到 worker、取消后新任务、令牌重放、同终态重试、写/锁失败、拒绝路径包管理器零调用和真实并发时序。
 
-- 根因：`jq '… // true'` 吞掉 `false`；evidence 读取缺少 schema/时间/范围完整性/模式字段分级校验；scope 不完整时仍写 scopeId/checkedAt。
-- 修复：`cfip_config_basis_matches`（严格布尔）+ 未来时间拒绝；`cfip_dp_load_evidence` 分级拒绝 `config_changed → record_invalid → stored_time_invalid → stored_stale → stored_scope_incomplete → stored_incomplete → success`；仅 scope 完整才覆盖 scope 元数据；UI 7 条 reason 文案与 po/pot。
-- 验证：`mark-path-evidence.sh`、`mark-scope-selection.sh`、`measurement-path-status.py`、`v2-candidate-scope-path-counterexample.sh`、`measurement-direct-path.sh`、`phase3-ui-settings.cjs`、`i18n-contract.py` 均 rc=0。
+### B3/B4 — PASS
 
-### B2 安装任务终态覆盖 — PASS
+`install-verdict.cjs` 与 16 个判定用例覆盖复检失败、伪成功文案、缺哈希证据、错任务和错版本。真实浏览器成功相位为 `install_verified`，哈希反例为 `hash_variant_rejected`；旧会话 403/-32002 在重新登录后消失，ACL 未变。
 
-- 修复：终态禁止互转、同终态幂等回读、`state` 由 `phase` 唯一派生（含 `recheck_failed`）；已装分支前移到 applicability/fingerprint 之前，单次终态写。
-- 验证：`mark-install-security.sh`（token 单次消费、重放、取消后新任务、拒绝路径零包管理器调用、真实并发时序）、`mark-client-separation.sh`、`path-check-needs-component.sh` 均 rc=0。
+新增的全任务测速脚本 `browser-speedtest.cjs` 不只等待终态：必须出现新 runId、`phase=done`、`last_result=success`、`speedtestCompleted=true`、受控候选进入 `best_ips`、`cfst_last_run.rc=0/accepted=true`、`executor.kind=cfst-mark`、最终 Mark path proven，否则非零退出。A3b 的 `family_unusable` 和后续 `NoEligibleCandidate` 两次失败都实际返回 rc=1，原始日志已归档。
 
-### B3 浏览器验收假通过 — PASS
+## 3. 环境、候选与签名制品
 
-- 修复：新增纯判定 `install-verdict.cjs` 与 16 用例 `tests/browser-install-verdict.cjs`（已入 CI）；`browser-install.cjs` 删除硬写 `hashFailureObserved`，捕获真实 taskId/版本/pathProven/RPC 回包，run 级隔离。
-- 本轮实测：成功相位 `{"status":"PASS","code":"install_verified"}`；哈希相位 `{"status":"PASS","code":"hash_variant_rejected"}`，未出现“等待即通过”。
-- 本轮工具修正（同属 B3 范围）：RPC 名按实际接口改为 `mark-info` / `mark-install`（旧名会导致证据缺失而误判 NOT_RUN）；新增在真实页面点击“范围检查”，并在卡片未落定时记录 `kind:"ui"` 事件后重载读取已持久化证据。
+- QEMU TCG x86_64；OpenWrt 24.10.8（kernel 6.6.144）与 25.12.6（kernel 6.12.112，apk-tools 3.0.5）。
+- HomeProxy 0.261216.68823、sing-box 1.12.22；真实 fw4/nftables、ubus/rpcd/UCI/LuCI。
+- 代理对照使用宿主逐请求 NDJSON HTTPS 端点。最终全任务测速改用隔离 guest 内真实 `uhttpd` TLS 服务：仅在 guest loopback 配置受控公网地址 `45.67.89.10`，测试证书 SHA-256 `02c042d5305485fbd675e203fab590f7266ad3a2ed81be37a53ac8d599bb8b17`。这是受控本地 TCP/TLS 测量，不宣称互联网吞吐；CFST `-dn 0`。
+- 临时 APK/usign 私钥仅在临时工作目录和隔离 guest 中使用，未入库；仓库只保留公钥与验证输出。
 
-### B4 403 / -32002 — PASS
+| 制品 | SHA-256 |
+|---|---|
+| 正式主包 IPK `luci-app-cloudflare-ip_3.1.0-r1_all.ipk` | `f9f3937cf7258d47ad64a43ae69793705557fcf937bf76f4c53e3fbfa712ba6c` |
+| 正式 Mark IPK x86_64 | `04d362aeb20d1940c5864c7ad94717fd768b1dedd8fdce305fea585e283f40e2` |
+| 正式 Mark IPK aarch64_cortex-a53 | `7e6fa9b7ffd05a7c4064c76295343b369d8e4be71f7adf6ad5f4f3c8f345284c` |
+| 测试签名主包 APK（noarch，两架构相同） | `b2323c7578abc19b86639d07a430b55b41733ab4b3485c47dfb08a2f162b8741` |
+| 测试签名 Mark APK x86_64 | `74b36fcad345536d43a8922e1d625089b6bc9f9d4e30b223c576ff2de012d037` |
+| 测试签名 Mark APK aarch64_cortex-a53 | `fc528614d243869dc39527eee011041981a262a9e6c401e086c6732b6c40dbe2` |
+| 测试签名 rill-runtime-manager APK x86_64 | `07863c2699f183e8a8c2dcaee758b3addac3bf9e0444be214c622f83029e6fac` |
+| x86_64 `packages.adb` | `613384673f1a8877e84c20a3c9b565a25d08c062ae9b57f7faa6ca2be046138a` |
+| aarch64 `packages.adb` | `2ef1349e716f7a7962ebfefc34e5f527494cc53a7156776233bded216ae353ff` |
 
-- 现象：A3b 首次成功相位运行出现 `403` 与 `uci/get -32002 Access denied`，卡片停在 “Checking candidate range…”。
-- 定位：该次运行发生在测试脚本对 guest 执行 `rpcd restart` 之后，浏览器仍持有旧会话 cookie，rpcd 已无此会话；随后页面 `render()` 的 `uci get cf_ip.main` 被拒。
-- 处理：不放宽 ACL；新登录会话下 `uci get cf_ip`、`cf_ip.status` 均正常（`a3b/raw/rpc-pc.json`、`rpc-mi.json`）；后续两次运行（hash、success）不再出现。
+APK 测试公钥 SHA-256：`c0e68e81fdb18c766c032a0e14629f61af13a9a0e2f126e7a7b002b23de643c3`。IPK 测试 key id `f7a73897605689e4`，错误 key id `d9ad1a6fa92a6bbe`。
 
-## 4. A3a 正式候选包真实安装运行 — PASS（执行器级；调度任务级 NOT_RUN）
+## 4. A3a 正式候选包 — PASS
 
-环境见 `a3a/raw/environment.txt`。镜像干净，安装未修改候选主包与同 SHA 的正式 Mark。
+环境、正式包安装与代理原始证据见 `a3a/raw/`。主包和 Mark 均为 3.1.0-r1，来自上述正式 IPK，不是 TEST_ONLY 件。
 
-- 代理：HomeProxy `redirect_tproxy` + `routing_mode=global`，上游 guest 内真实 sing-box SOCKS（`127.0.0.1:11082`，direct `routing_mark=100`）；生效配置 `sing-box-c.json` SHA-256 `e2b379a67cdfc5884fd0974bc615320d7aa5d2e091d4acf9b33d8ec376f76c8c`。
-- 控制流量确实过代理（本轮重新实测，`a3a-proxy-proof-rerun.txt`）：普通 HTTPS 到 `192.168.1.2:443` 后，上游 sing-box 日志新增 `192.168.1.2:443` 连接 2 条（inbound+outbound）；带 `SO_MARK=100` 的同一请求后，上游日志新增连接 0 条。
-- nft 计数（同一次复测）：拦截链 `85→86` 包；`meta mark 0x64 return` `516→519` 包。
-- 路径模式：`mode=mark`，`reason=socket_mark_exempt`，`proven=true`，`mark=100`，`mask=4294967295`，`candidate_verified`，范围 1/1。
-- 前后 fingerprint 一致：`18aee7a6188c77cdbb025220fe2da6c8ecdf13884a04fa9c6176d07e4acae1a9`（check before=0，after=0）。
-- 主动测速（执行器级，`a3a-measure-rerun.txt`）：
-  - CFST（`cfst-mark` v2.3.5-cfi-mark）：1 候选，发送 2 / 收到 2，丢包 0.00%，平均 2.24 ms（前一次运行 2.08–2.46 ms；`-dn 0`，不主张下载速率）。
-  - HTTPS（`cfip-mark-curl`）：`200`，`remote_ip=192.168.1.2`，connect 1.95 ms，TLS 51 ms；受控端点记录到对应请求。
-- 执行器返回：`cfst_record{rc=0,accepted=true,candidateCount=1}`，`executor.kind=cfst-mark`，运行目录 `run-rc2-a3a-measure`。该值来自 `run_cfst` 的返回值，**不是**持久化 status 的 `cfst_last_run`。
-- 任务级状态（如实记录）：该 guest 的 `status` 为 `speedtestCompleted=false`、`cfst_last_run=null`，`/etc/cf_ip/run-history.ndjson` 为空；本轮**没有**产生 completed 的 speedtest 调度任务记录。原因是候选池只接受公网地址，受控端点 `192.168.1.2` 属私网在源解析阶段被拒，唯一公网候选 `45.67.89.10` 在隔离 guest 内无路由（`Network unreachable`）；因此测量由打包执行器（与调度任务共用 `run_cfst`/`probe-exec` 代码路径）驱动。结论：执行器级 PASS，调度任务级 NOT_RUN（见 §12）。
-- 未触发失败分支；`/etc/cf_ip` 历史与 Hosts 未被改写。
+1. **真实代理对照**：HomeProxy `redirect_tproxy/global`，真实 sing-box SOCKS `127.0.0.1:11082`，上游 direct `routing_mark=100`。普通 HTTPS 到受控端点后，上游新增 inbound+outbound 连接；`SO_MARK=100` 后新增 0 条。对应 nft 拦截计数增加，Mark return 计数增加（`a3a-proxy-proof-rerun.txt`）。
+2. **真实 LuCI 全任务**：浏览器登录 Overview 并点击 Run Speed Test，runId `1797462388-14956-14197`。最终 `phase=done`、`last_result=success`、`speedtestCompleted=true`、输入/候选/合格均为 1，`best_ips=[45.67.89.10]`。
+3. **CFST 与 HTTPS**：持久化 `cfst_last_run` 为 `rc=0/accepted=true/candidateCount=1`，executor 为 `cfst-mark v2.3.5-cfi-mark`。CFST 发送/接收 2/2、丢包 0%、平均 2.92 ms；HTTPS 200，`remoteIp=expectedIp=45.67.89.10`，connect 1.255 ms、TLS 87.093 ms、总耗时 138.556 ms。发布前 outcome 再次 HTTPS 200。
+4. **路径与前后指纹**：范围检查、last-run 和最终 current 三处 fingerprint 均为 `9a4b3be49cf52513fc5079d019a8c1861c3df96a658ef42c7f168ed84bc7771c`，`mode=mark/proven=true/mark=100/scopeComplete=true`。
+5. **事务与 Hosts**：`transaction.success=true`、`snapshotSaved=true`、`hostsApplyState=no_targets`、`recoveryState=not_required`。`/etc/hosts` 前后 SHA-256 均为 `c1a978d90673437b35fa9494e0a54294062c152bb653d490b718052ab88447fd`。
+
+最终 JSON、任务 input/probed/selected/outcome/transaction、桌面与窄屏截图分别在 `a3a/raw/` 和 `a3a/screenshots/`。早期 `a3a-measure-rerun.txt` 仅作执行器级补充，不再用它替代任务级结论。
 
 ## 5. A3b 隔离测试签名源 — PASS_TEST_TRUST
 
-- 全新快照：无 CFI 历史、无 Mark（`phase=idle`，`opkg list-installed` 无 Mark）。
-- 临时信任根：usign `52980810cccc901a`（`test.pub` SHA-256 `807644…`），HTTPS 源 `https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64`，系统 CA 追加测试 CA，`/etc/opkg/keys/52980810cccc901a` 同一公钥。私钥仅存宿主临时目录，未入库。
-- TEST_ONLY 主包白名单 diff：仅 `mark-install.sh`（源地址、key id、key sha256、`CFIP_MARK_TEST_ONLY=1`）与 `yun-openwrt-feed-usign.pub` 两文件不同，其余逐文件 SHA-256 一致。
-- 真实签名：`opkg update` 对隔离源 `Signature check passed`。
-- 真实 LuCI 闭环（1440×1000 / 375×812）：
-  1. 页面“范围检查” → `needs_component`，`markApplicability=candidate_verified`（`value=100`，`mask=4294967295`，范围 1/1）；
-  2. `mark-info` → `available`，sha256 与制件一致；
-  3. 确认 → 下载 → 验签 → 安装 → 复检；
-  4. 判定 `install_verified`，task `5f9ba2fc3e3970daa57dc734`，安装 `3.1.0-r1`，`pathProven=true`；
-  5. 两次整页刷新后仍显示 “Direct conditions passed at the last check”。
-- 安装后主动测速（执行器级，`a3b/raw/a3b-measure.txt`）：Mark 路径 `mode=mark/proven=true/mark=100`，fingerprint 前后一致 `36229cf3…`；CFST 2/2、丢包 0%、平均 8.15 ms；HTTPS `200`、`remote_ip=192.168.1.2`、connect 12.8 ms、TLS 85.9 ms。该 guest 的 HomeProxy 日志级别为 `warn`，未做上游日志对照，代理路径对照证据以 A3a 为准。
-- 反例：
-  - 错误签名 → `mark-info` `errorCode=source_signature_invalid`，`installEligible=false`；
-  - 哈希不符（索引哈希置零、签名有效）→ 安装任务 `phase=failed`、`errorCode=package_hash_mismatch`、`installed=false`，系统中无该包；浏览器相位判定 `hash_variant_rejected`。
-- 截图见 `a3b/screenshots/`；48 位 token 在证据中以 `[hex len=48]` 脱敏。
+全新 24.10.8 guest 无历史、无 Mark；临时 usign 源使用 HTTPS、系统包管理器和测试 CA。TEST_ONLY 主包自动 diff 仅允许测试源地址、公钥/key id/哈希、测试 CA/标识变化，白名单 diff 与摘要已保存。
 
-## 6. A3c — NOT_RUN
+- 真实 LuCI 依次完成范围检查、确认、下载、验签、安装、复检和刷新恢复；task `5f9ba2fc3e3970daa57dc734`，安装 3.1.0-r1，`pathProven=true`。
+- 错误签名在 `mark-info` 阶段以 `source_signature_invalid` 拒绝；索引签名正确但包哈希置零时，任务 `failed/package_hash_mismatch/installed=false`，随后恢复正确包并成功。
+- 最终范围检查 `public-path-check-final.json` 后，再次从 LuCI 发起全任务，runId `1797462771-10352-10849`，`done/success/speedtestCompleted=true`，受控候选入选。
+- CFST 2/2、丢包 0%、平均 1.97 ms，持久化 `cfst_last_run.rc=0/accepted=true`、executor `cfst-mark`；HTTPS 200，`remoteIp=expectedIp=45.67.89.10`，connect 1.512 ms、TLS 95.978 ms、总耗时 139.920 ms。
+- stored/last-run/current fingerprint 均为 `f2b257ce377befaae8cb9843f447e45b4e2c863a862ceefa2e6100a6b7144926`；事务 `success=true/snapshotSaved=true/hostsApplyState=no_targets/recoveryState=not_required`。
 
-生产源未发布、生产私钥不可得。发布后需在全新 guest 执行：生产索引签名校验 → `mark-info` → 令牌 → 下载/验签/安装 → 复检 → 刷新恢复 → 主动测速 → 卸载回滚。
+测试 fixture 调试没有改产品代码：初次 `family_unusable` 来自 guest 缺默认路由，启动阶段固定 `1.1.1.1` 路由预检先于真实候选池；单独 path-check 使用真实 scope，因而结果不同。补默认路由后 CFST 已运行，但 QEMU `guestfwd` 出现“首条 HTTPS 200、第二条超时”的虚拟转发问题，故最终改用 guest 内真实 uhttpd，多请求稳定，未放宽产品超时或浏览器断言。
 
-## 7. 下游矩阵
+本项只记 **PASS_TEST_TRUST**，不代表生产 Yun 源或生产信任根通过。截图、RPC、反例、任务 JSON 与测速结果见 `a3b/`。
 
-| # | 系统 | 架构 | 结论 | 证据 |
-|---|---|---|---|---|
-| 1 | 24.10.8 IPK | x86_64 | PASS（构建/签名/全新安装/升级/复检/运行） | §4、§8、`downstream/` |
-| 2 | 24.10.8 IPK | aarch64_cortex-a53 | 交叉构建 PASS（主包 + Mark，`aarch64_cortex-a53`）；元数据/依赖 PASS；真实安装 NOT_RUN（无 ARM 设备或可运行 ARM guest；本轮未做 QEMU ARM 系统模拟） | `downstream/filogic-24.10.8-control.txt`、`artifacts-SHA256.txt` |
-| 3 | 25.12.6 APK | x86_64 | PASS（构建/元数据 + 真实安装/预检/卸载/重装；主包、Mark 同装） | `downstream/25.12.6-x86_64-install.txt`、`25.12.6-x86_64-status.json`、`25.12.6-x86_64-mark-info.json`、§7.1 |
-| 4 | 25.12.6 APK | aarch64_cortex-a53 | 交叉构建 PASS（主包 + Mark，`aarch64_cortex-a53`）；元数据/依赖 PASS；真实安装 NOT_RUN（同上 + 无 ARM 运行环境） | `downstream/filogic-25.12.6-apk-info.txt`、`filogic-25.12.6-mark-apk-info.txt` |
+## 6. A3c 生产源 — NOT_RUN
 
-主包依赖（两代格式一致）：`bash, ca-bundle, ca-certificates, curl, flock, jq, libc, luci-base, rill-runtime-manager, tar`，**无** `cloudflare-ip-mark-exec` 硬依赖；Mark 侧 `Provides: cfip-mark-exec-abi-1`、`Depends: libc, libcurl4`。
+生产源未发布，不索取生产私钥。发布后新 guest 步骤固定为：生产索引验签 → `mark-info` → 一次性确认令牌 → 下载/验签/安装 → 当前范围复检 → 刷新恢复 → 主动测速 → 卸载回滚。
 
-### 7.1 25.12.6 真实安装的补齐路径
+## 7. 四项矩阵与签名验证
 
-ImageBuilder 25.12.6 的 apk 世界解析仍然失败：
-
-```
-ERROR: unable to select packages:
-  openwrt:section (no such package):
-    required by: world[openwrt:section]
-```
-
-已确认源索引可下载（`targets/x86/64/packages/packages.adb`、`packages/x86_64/{base,luci,packages,routing}/packages.adb` 均 HTTP 200），`src/gz` 与纯 URL 两种 `repositories.conf` 写法均失败，属该版本 ImageBuilder 与索引 section 虚拟包不匹配，不是候选包缺陷。本轮改用官方 `openwrt-25.12.6-x86-64-generic-ext4-combined.img` 在 QEMU TCG 中做真实安装与预检：
-
-- guest：OpenWrt 25.12.6，kernel 6.12.112，apk-tools 3.0.5，镜像干净（无 CFI/Mark/Rill 历史）。
-- 依赖：官方 `x86_64/{base,packages}` 的 21 个 APK（bash/curl/libcurl4/jq-full/flock/tar/ca-certificates/xz/liblzma/… 及其依赖），`rill-runtime-manager 1.0.0-r4` 用 25.12.6 x86_64 SDK 现场构建（`3c756e14…`）。
-- 安装：官方依赖与 CFI 三包分两次事务；因 apk v3 对仓库索引签名、对单个本地 APK 不做包级签名，本地文件安装使用 `--allow-untrusted`（生产安装走签名索引，属 A3c 范围）。
-- 结果：`stage1_rc=0`、`stage2_rc=0`；`luci-app-cloudflare-ip 3.1.0-r1`、`cloudflare-ip-mark-exec 3.1.0-r1`、`rill-runtime-manager 1.0.0-r4` 均 `[installed]`，且与制品 SHA-256 一致（`174a0c3b…`、`8ea6061b…`）。
-- 预检：`ubus list` 暴露 `cf_ip` 及 `mark-info/mark-install/mark-task-status/mark-path-check` 等 17 个方法；`cf_ip status` 返回 `schemaVersion 2`、`script_version 3.1.0`、`package_version 3.1.0-r1`；`mark-info` 返回 `component=installed`、`installedVersion=3.1.0-r1`、`executorAbi=1`、`applicability=pending_scope`；`cfst-mark -v` = `v2.3.5-cfi-mark`；`cf-ip-auto --version` 返回 `runtime_api_version 3`。
-- 回滚：`apk del luci-app-cloudflare-ip` 后 `/usr/bin/cf-ip-auto` 不存在、重启服务脚本清理正常；再次安装 `reinstall_rc=0`。
-- 仍未覆盖：aarch64_cortex-a53 的真实 ARM 运行；以及 25.12.6 的签名索引安装（需生产/测试签名源，A3c）。
-
-## 8. 升级验证（24.10.8 x86_64）
-
-- 旧版本取自生产已发布源：`luci-app-cloudflare-ip_3.0.0-r2_all.ipk`，`SHA256 aae62e57be15ecd05838b7c29ce27b4ee90ee056f393d6c3cc5eb422fc1a6a17`（与线上索引一致）。
-- `opkg install --force-downgrade` 安装 3.0.0-r2 → 记录配置 → `opkg install` 候选 3.1.0-r1。
-- 结果：`upgrade_rc=0`，版本 `3.1.0-r1`；`uci export cf_ip` 前后逐字节一致；`/etc/cf_ip` 保留；`rpcd`/`uhttpd` 恢复，LuCI 登录与设置页 200；Mark 路径复检 `proven=true`，fingerprint 不变；HTTPS 主动测速 `200`。
-- 限制：线上源只提供 3.0.0-r2 一个旧版本，未覆盖更早版本升级。
-
-## 9. Rill 回归
-
-| 测试 | 结果 | 耗时（本轮，宿主 CPU 被并发构建占用） |
+| 系统/架构 | 已完成 | 未执行 |
 |---|---|---|
-| `rill-context-requalification-lifecycle.sh`（Full/Reuse/不可证明路径） | rc=0 | 416 s |
+| 24.10.8 IPK x86_64 | 构建、索引签名正/反例、全新安装、3.0.0-r2→3.1.0-r1 真实升级、复检、A3a 运行 | 无规格内缺口 |
+| 25.12.6 APK x86_64 | 构建、24 包签名索引、包级签名、错误公钥拒绝、签名源真实安装与预检 | 无合法旧 APK，升级 NOT_RUN；卸载/重装不冒称升级 |
+| 24.10.8 IPK aarch64_cortex-a53 | 主包+Mark 交叉构建、元数据/依赖、索引签名正/反例 | ARM 真实安装 NOT_RUN，标 cross-build only |
+| 25.12.6 APK aarch64_cortex-a53 | 主包+Mark 交叉构建、元数据/依赖、包级签名、错误公钥与中间字节翻转反例、签名索引 2 包加载 | ARM 真实安装 NOT_RUN，标 cross-build only |
+
+IPK 验证以未压缩 `Packages` 为准：x86_64 与 ARM 均 `positive_rc=0`、`wrong_key_rc=1`，每个索引两个包哈希一致（`verify-ipk.log`）。
+
+APK 包级 `apk verify` 正例均 OK，错误公钥 rc=1；ARM 中间字节翻转得到 `file integrity error`。正确索引分别加载 x86_64 24 包、ARM 2 包；错误公钥均加载 0 包。关键反例是 `apk update` 在错误公钥下仍可能 `index_bad_rc=0`，所以 yun 工作流新增“输出必须包含精确完整包数”的断言，不再只看退出码。
+
+### 25.12.6 x86_64 签名源真实安装
+
+早期本地 APK 安装曾需要 `--allow-untrusted`，该证据已被本轮签名源安装超越，不再作为最终签名结论。最终在干净 25.12.6 guest 禁用官方 distfeeds 干扰，仅使用隔离测试源：
+
+- 错误信任根：`UNTRUSTED signature`，最终隔离重试 `wrong_update_rc=1`。
+- 正确测试公钥：`good_update_rc=0`，`OK: 206 distinct packages available`（182 基线 + 24 测试源）。
+- 未使用 `--allow-untrusted`，系统 `apk add luci-app-cloudflare-ip cloudflare-ip-mark-exec` 返回 `install_rc=0`。
+- 主包、Mark、Rill 均 `[installed]`；`cf_ip` RPC/status、`mark-info`、`executorAbi=1`、`cfst-mark v2.3.5-cfi-mark` 预检通过。
+
+`guest-signed-install.log` 保留早期官方源网络失败和 cache 目录失败；最终有效段从 `isolated wrong trust root retry` 开始。测试传输为隔离 HTTP，签名信任结论不依赖传输加密；A3b 的 24.10.8 LuCI 源则使用 HTTPS。
+
+主包依赖不含 Mark 硬依赖；Mark 仍提供 `cfip-mark-exec-abi-1`。
+
+## 8. 真实升级
+
+24.10.8 x86_64 使用生产已发布的合法旧包 `luci-app-cloudflare-ip 3.0.0-r2`（SHA-256 `aae62e57be15ecd05838b7c29ce27b4ee90ee056f393d6c3cc5eb422fc1a6a17`），经 `opkg` 升级至 3.1.0-r1，`upgrade_rc=0`；`uci export cf_ip` 前后逐字节一致，`/etc/cf_ip` 保留，rpcd/uhttpd/LuCI 恢复，Mark 复检和 HTTPS 通过。
+
+25.12.6 没有合法旧 APK 可供升级，故该项 NOT_RUN；真实卸载/重装只证明回滚和再次安装，不计升级。更旧的 24.10 版本也没有可用来源，未伪造版本。
+
+## 9. Rill 与 RPC 实测
+
+既有回归结果：
+
+| 测试 | 结果 | 本轮耗时 |
+|---|---|---|
+| `rill-context-requalification-lifecycle.sh`（Full/Reuse/不可证明路径及上下文） | rc=0 | 416 s |
 | `reuse-fresh-lifecycle.sh` | rc=0 | 7 s |
 | `reuse-loss-semantics.sh` | rc=0 | 4 s |
 | `path-check-needs-component.sh` | rc=0 | 8 s |
-| `measurement-direct-path.sh` | rc=0 | 35 s |
+| `measurement-direct-path.sh`（含绕过关闭/不可证明分支） | rc=0 | 35 s |
 
-仅回归既有行为，未新增视觉审计或无关重构。
+真实 LuCI 安装成功相位共 10 次 `cf_ip` 调用：`status` 2 次（3.03/2.84 s）、`mark-info` 1 次（3.71 s）、`mark-install` 1 次（3.24 s）、`mark-task-status` 6 次（0.75–2.80 s），墙钟约 26 s。只有一个 taskId、一次下载、一次安装和一次复检，轮询未重复触发重操作。
 
-## 10. RPC 调用次数、耗时与重操作
+命令行样本各 20 次：宿主构建争用时 status 63 s、mark-task-status 56 s；空闲时分别 48 s、47 s（约 2.4/2.35 s 每次）。`mark-path-check` 单次 8–9 s，是每轮一次重操作；普通 status 和 mark-task-status 不解析全量规则、不逐候选查路由、不访问远端索引。刷新保留未保存设置，复检失败不诱导重装。
 
-环境：OpenWrt 24.10.8，QEMU TCG 2 vCPU。两次采样：一次在宿主同时跑 3 个交叉构建时（上限），一次在宿主空闲时（load average 1.5）；两次数值接近，说明主要成本来自 guest 内每次调用的进程启动与 jq/bash 解析，而不是宿主争用。
+## 10. 锁文件、qualification 与 dry-run
 
-真实 LuCI 一次完整安装流程（成功相位）的 `cf_ip` 调用：
+yun 提交 `46746cb` 实际修改：
 
-| 方法 | 次数 | 观测耗时 |
-|---|---|---|
-| `status` | 2 | 3.03 s / 2.84 s |
-| `mark-info` | 1 | 3.71 s（含一次 HTTPS 索引获取） |
-| `mark-install` | 1 | 3.24 s |
-| `mark-task-status` | 6 | 0.75–2.80 s |
+- `metadata/source-lock.json`：Mark 从旧 `f1c49d8` 修正为 `06488134b41c8119611041dbfef7e35760a01a10`。
+- `src.lock`：补上原先缺失的 `cloudflare-ip-mark-exec` 行，与主包同指 `0648813`。
+- `.github/workflows/build.yml`：APK 索引验证增加完整包数断言，修复错误公钥下 `rc=0/0 packages` 的假通过。
 
-- 全流程 10 次 `cf_ip` 调用、墙钟约 26 s（含 1 次下载与 1 次复检）。
-- **每轮只处理一次**：只有一个 task id（`5f9ba2fc3e3970daa57dc734`）与一次安装；`mark-task-status` 轮询未重复触发安装或复检。
-- 命令行样本（20 次/项，含进程启动）：满载时 `status` 20 次 63 s、`mark-task-status` 20 次 56 s、`mark-path-check` 1 次 9 s；空闲时 `status` 20 次 48 s（≈2.4 s/次）、`mark-task-status` 20 次 47 s（≈2.35 s/次）、`mark-path-check` 1 次 8 s（约为轮询单次的 3 倍，属每轮一次的重操作）。
-- 重操作边界：轮询走已持久化的只读回读，不解析规则集、不查询候选路由、不访问远端索引；`mark-info` 每次仅 1 次索引获取，`mark-install` 仅 1 次包下载与校验（隔离源日志：8 次索引/签名请求、4 次包下载，覆盖全部 A3b 轮次与该轮重试）。
+本地 `python3 -m unittest tests.test_build_matrix tests.test_update_source_lock`：25 tests OK；工作流 YAML 解析 OK。以下真实命令均 rc=0，输出见 `downstream/qualification-checks.log`：
 
-## 11. 锁文件与 qualification
+```sh
+python3 scripts/validate_mainstream_support.py
+python3 scripts/build_matrix.py --show-pending
+python3 scripts/build_matrix.py --scope all-required --counts
+python3 scripts/verify_source_lock_versions.py
+```
 
-- `metadata/source-lock.json`、`src.lock` 的 `luci-app-cloudflare-ip` 均更新为 `06488134b41c8119611041dbfef7e35760a01a10`；主包与 Mark 同指该提交（Mark 位于同仓 `package/cloudflare-ip-mark`）。
-- 未执行任何发布动作（无 `publish`、无 tag、无 Pages 部署）。
-- 备注：`src.lock` 中 `rill-runtime-manager` 行（`326b896…`）与 `metadata/source-lock.json`（`4b1d9615…`）在本轮之前即不一致；本轮未改动该行以避免无关变更，建议后续单独核对。
+结果：`proposedBuildRows=106`、`lockedBuildRows=102`、`pendingSourceLocks=[]`、all-required=102，主包和 Mark 版本解析均 OK。四矩阵 8 份 build-evidence 均 `sourceRef=0648813`，见 `downstream/qualification/`。
 
-## 12. 剩余阻塞与未决
+对真实完整支持矩阵执行 `assemble_feed.py` 的 dry-run 返回 `full_scope_rc=1`，缺少 `aarch64_cortex-a72/aarch64_cortex-a76/aarch64_generic/arm_cortex-a7_neon-vfpv4/mipsel_24kc` 两版制品。该结果是失败关闭证据，不是 qualification PASS；未缩减正式元数据、未修改验证器、未触发发布。远端 GitHub Actions 的新提交结果不在本地测试中冒称通过。
 
-1. A3c：生产源/私钥不可得（按任务固定 NOT_RUN）。
-2. 25.12.6 ImageBuilder 仍不可用（`openwrt:section` 解析失败），已改用官方 generic-ext4 镜像完成真实安装；后续如需 ImageBuilder 产物需修工具链。
-3. aarch64_cortex-a53 两版：仅交叉构建；无 ARM 设备/QEMU 系统模拟，真实安装未做。
-4. 25.12.6 Mark APK：x86_64 与 aarch64_cortex-a53 均已交叉构建成功（哈希见 §2），仅缺真实安装。
-5. 3.1.0 之前的更旧版本升级：线上源无更旧版本。
-6. A3a/A3b 的 speedtest 调度任务级未完成：受控端点为私网（候选策略拒绝）、唯一公网候选不可达，本轮测量由打包执行器驱动，未写 `cfst_last_run`/completed 任务记录。已如实记录，未按任务级 PASS 计。
+## 11. 剩余项与发布资格
 
-## 13. 发布资格结论
+1. A3c：NOT_RUN，等待正式发布授权。
+2. 完整 feed：PENDING，缺其余五种主流架构制品；因此当前**不具备完整下游发布资格**。
+3. ARM 两版：cross-build only；规格只要求交叉构建、元数据、依赖与签名，未把缺少 ARM 实机冒充失败或通过。
+4. 25.12.6 真实升级：NOT_RUN，无合法旧 APK；ImageBuilder 的 `openwrt:section` 问题已由官方 generic-ext4 guest 真实安装路径绕过，未修无关工具链。
+5. 更旧 IPK 升级：来源只有 3.0.0-r2，未覆盖更早版本。
+6. 新 yun 提交需由远端 CI 自行运行；本报告只声明本地 25 项测试与静态 qualification 已通过。
 
-- 判定：**有条件具备 3.1.0 RC 发布资格**，不具备无条件发布资格。
-- 支持发布的证据：三个 P1 缺陷已修复并带反例回归；24.10.8 x86_64 上候选主包与同 SHA 的 Mark 真实安装、真实升级、真实 HomeProxy/sing-box 路径证明与 CFST/HTTPS 主动测速（执行器级）通过；25.12.6 x86_64 上主包 + Mark 真实安装、RPC/执行器预检、卸载与重装通过；隔离测试信任根下真实签名源 + 真实 LuCI 安装闭环通过（PASS_TEST_TRUST）；两仓锁文件指向同一候选提交。
-- 阻止“无条件发布”的缺口：A3c 生产源验证（按要求 NOT_RUN）；aarch64_cortex-a53 两版仅交叉构建，无运行时验证；25.12.6 的签名索引安装未做（本地 APK 安装依赖 `--allow-untrusted`，apk v3 只签索引）；speedtest 调度任务级未完成（执行器级已测，见 §12 第 6 项）；3.1.0 之前仅有 3.0.0-r2 一个可升级旧版本。
-- 建议：先在 24.10.8 x86_64 范围按 RC 候选发布预演（不改生产源）；25.12.6 与 ARM 的真实安装、A3c 生产源验证补齐后再转入正式发布。
+分别回答：
 
-## 14. 证据索引
+- **代码修复是否完成**：是，B1–B4 已修复并有能判失败的回归。
+- **云端定向 RC 是否通过**：是，A3a PASS、A3b PASS_TEST_TRUST、四矩阵规格内项目完成；A3c 按规格 NOT_RUN。
+- **下游是否具备发布资格**：四矩阵候选交付证据已齐，但完整支持矩阵 feed 仍 PENDING，不具备完整发布资格。
+- **还缺何种外部条件**：其余架构真实构建制品、合法旧 APK（若要补升级）、正式发布授权后的 A3c；均不通过虚报或放宽检查消除。
 
-- `validation/phase3/rc-r2/a3a/raw/`：环境、测量输出（`a3a-measure-rerun.txt`、`a3a-proxy-proof-rerun.txt` 为本轮复测原始输出）、代理对照、nft 前后、RPC 快照、升级记录、制品哈希。
-- `validation/phase3/rc-r2/a3b/raw/`：路径检查、mark-info（好/坏签名/坏哈希）、任务终态、刷新、feed 哈希、TEST_ONLY diff、浏览器 partial 结果、安装后测量 `a3b-measure.txt`。
-- `validation/phase3/rc-r2/a3b/screenshots/`：桌面与窄屏关键截图。
-- `validation/phase3/rc-r2/downstream/`：矩阵制品哈希、控制/APK 元数据、交叉构建记录、25.12.6 x86_64 真实安装记录（`25.12.6-x86_64-install.txt`）、status 与 mark-info 快照。
+## 12. 复现与证据索引
+
+全任务浏览器脚本：`validation/phase3/rc-r2/browser-speedtest.cjs`。在对应隔离 guest 上使用真实密码运行，示例：
+
+```sh
+NODE_PATH=/workspace/rc-r2/ui/node_modules \
+CFIP_UI_BASE=http://127.0.0.1:8082 \
+CFIP_LUCI_PASSWORD='<isolated-guest-password>' \
+CFIP_SSH_PORT=2224 CFIP_CANDIDATE=45.67.89.10 \
+CFIP_SPEEDTEST_OUT=/workspace/rc-r2/a3b/reproduced \
+node validation/phase3/rc-r2/browser-speedtest.cjs
+```
+
+- `a3a/raw/`、`a3a/screenshots/`：正式包环境、代理对照、run `1797462388-14956-14197` 全任务证据。
+- `a3b/raw/`、`a3b/screenshots/`：TEST_ONLY 安装与反例、run `1797462771-10352-10849` 全任务证据；失败测速日志另存以证明脚本会失败。
+- `downstream/verify-ipk.log`、`verify-x86-apk.log`、`verify-aarch64-apk.log`：签名正反例、包数与最终哈希。
+- `downstream/guest-signed-install.log`：25.12.6 真实签名源安装；以最终 retry 成功段为准。
+- `downstream/artifacts-SHA256.txt`：原始构建与测试签名制品哈希，路径区分二者。
+- `downstream/qualification-checks.log`、`qualification-full-scope.log`、`qualification/`：静态通过、完整装配失败关闭及 8 份构建证据。
+- `ui-speedtest-SHA256SUMS.txt`：最终桌面/窄屏截图哈希。

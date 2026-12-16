@@ -1,0 +1,40 @@
+NAME="OpenWrt"
+VERSION="24.10.8"
+ID="openwrt"
+ID_LIKE="lede openwrt"
+PRETTY_NAME="OpenWrt 24.10.8"
+VERSION_ID="24.10.8"
+HOME_URL="https://openwrt.org/"
+BUG_URL="https://bugs.openwrt.org/"
+SUPPORT_URL="https://forum.openwrt.org/"
+BUILD_ID="r29233-443ec4032a"
+OPENWRT_BOARD="x86/64"
+OPENWRT_ARCH="x86_64"
+OPENWRT_TAINTS=""
+OPENWRT_DEVICE_MANUFACTURER="OpenWrt"
+OPENWRT_DEVICE_MANUFACTURER_URL="https://openwrt.org/"
+OPENWRT_DEVICE_PRODUCT="Generic"
+OPENWRT_DEVICE_REVISION="v0"
+OPENWRT_RELEASE="OpenWrt 24.10.8 r29233-443ec4032a"
+OPENWRT_BUILD_DATE="1784877710"
+cloudflare-ip-mark-exec - 3.1.0-r1
+luci-app-cloudflare-ip - 3.1.0-r1
+luci-app-homeproxy - 0.261216.68823
+sing-box - 1.12.22-r1
+sing-box version 1.12.22
+
+Environment: go1.23.12 linux/amd64
+Tags: with_clash_api,with_gvisor,with_quic,with_tailscale,with_utls,with_wireguard
+CGO: enabled
+running
+homeproxy.infra.self_mark='100'
+homeproxy.infra.tproxy_mark='101'
+homeproxy.config.main_node='cfiptest'
+homeproxy.config.main_udp_node='same'
+homeproxy.config.routing_mode='global'
+homeproxy.config.proxy_mode='redirect_tproxy'
+homeproxy.control.lan_proxy_mode='disabled'
+homeproxy.cfiptest.type='socks'
+homeproxy.cfiptest.address='127.0.0.1'
+homeproxy.cfiptest.port='11082'
+02c042d5305485fbd675e203fab590f7266ad3a2ed81be37a53ac8d599bb8b17  /tmp/cfip-rc2-uhttpd.crt

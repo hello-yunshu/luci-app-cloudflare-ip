@@ -25,7 +25,7 @@
 		"format": "ipk"
 	},
 	"success": true,
-	"confirmationToken": "0b2e5fa2cf1577504bce36bdf8b4059654c736062c0b83d8",
+	"confirmationToken": "[hex len=48]",
 	"installEligible": true,
 	"errorCode": null,
 	"markCapability": {
