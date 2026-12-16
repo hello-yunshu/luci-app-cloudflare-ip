@@ -458,6 +458,16 @@ cfip_mark_write_token() {
     printf '%s' "$token"
 }
 
+cfip_mark_claim_token() {
+    local hash="$1" claim
+    case "$hash" in ''|*[!0-9a-f]*) return 1 ;; esac
+    claim="$CFIP_MARK_RUNTIME_DIR/claim.$hash"
+    # noclobber `>` is an exclusive create: exactly one confirmation can claim a
+    # given token hash, even when two privileged calls are not serialised.
+    ( set -C; : >"$claim" ) 2>/dev/null || return 1
+    return 0
+}
+
 cfip_mark_info() {
     local platform_ok=true reason="" format arch version="" filename="" sha="" size="" provides="" depends=""
     local work compressed sig candidates candidate_rc=0 info token applicability apk_info
@@ -900,6 +910,13 @@ cfip_mark_install_start_locked() {
     fi
     if [ "$(jq -r '.applicability // "unknown"' <<<"${CFIP_DP_MARK_ANALYSIS_JSON:-null}" 2>/dev/null)" != candidate_verified ]; then
         jq -cn '{success:false,errorCode:"path_not_candidate_verified",accepted:false,retryable:false}'; return 0
+    fi
+    # One confirmation authorises at most one task. The claim is an exclusive
+    # create keyed by the validated token hash, so two privileged calls that
+    # arrive at the same instant cannot both consume the same authorisation even
+    # if they are not serialised by the start gate.
+    if ! cfip_mark_claim_token "$token_hash"; then
+        jq -cn '{success:false,errorCode:"install_already_running",accepted:false,running:true}'; return 0
     fi
     jq -e '(.version|type)=="string" and (.version|length)>0 and (.architecture|type)=="string" and
            (.format|type)=="string" and (.pathFingerprint|type)=="string" and

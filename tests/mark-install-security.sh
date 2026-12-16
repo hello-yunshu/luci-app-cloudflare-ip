@@ -233,6 +233,42 @@ check concurrent-confirm-single-accept 1 \
 check concurrent-confirm-loser-running 1 \
     "$(cat "$RAC"/out1.json "$RAC"/out2.json | grep -c 'install_already_running' || true)"
 
+# The authorisation barrier must not depend on the start gate being held: one
+# token hash has exactly one owner, and a caller that lost the claim never
+# creates a task even though its token still looks unused.
+claim_hash="$(printf '%s' "$token_race" | sha256sum | awk '{print $1}')"
+CLAIM="$D/claim"
+mkdir -p "$CLAIM"
+for i in 1 2; do
+    ( export CFIP_MARK_RUNTIME_DIR="$CLAIM"
+      cfip_mark_claim_token "$claim_hash" && : >"$CLAIM/won$i" ) &
+done
+wait
+check claim-token-exclusive 1 "$(ls "$CLAIM" | grep -c '^won' || true)"
+check claim-token-rejects-non-hex 1 \
+    "$(CFIP_MARK_RUNTIME_DIR="$CLAIM" cfip_mark_claim_token 'not-a-hash' >/dev/null 2>&1; echo $?)"
+LOST="$D/lost"
+mkdir -p "$LOST"
+token_lost="$(CFIP_MARK_RUNTIME_DIR="$LOST" cfip_mark_write_token '{"package":{"name":"cloudflare-ip-mark-exec","version":"3.1.0-r1","architecture":"x86_64","sha256":"abc","format":"ipk","filename":"mark.ipk","sourceBase":"base"},"pathFingerprint":"fp-one","scopeId":"scope-one","scopeCheckedAt":1}')"
+CFIP_MARK_RUNTIME_DIR="$LOST" cfip_mark_claim_token "$(printf '%s' "$token_lost" | sha256sum | awk '{print $1}')"
+out="$(export CFIP_MARK_RUNTIME_DIR="$LOST" CFIP_MARK_NO_SPAWN=1
+    printf '{"confirmed":true,"confirmationToken":"%s"}' "$token_lost" | cfip_mark_install_start)"
+check claim-loser-running install_already_running "$(jq -r '.errorCode' <<<"$out")"
+check claim-loser-no-task false "$([ -s "$LOST/task.json" ] && echo true || echo false)"
+check claim-loser-token-unused false "$(jq -r '.used // false' "$LOST/token.json" 2>/dev/null || echo false)"
+# Same guarantee with the start gate skipped on purpose: the claim alone keeps
+# two simultaneous authorised starts to a single task.
+LOCKR="$D/locked-race"
+mkdir -p "$LOCKR"
+token_locked="$(CFIP_MARK_RUNTIME_DIR="$LOCKR" cfip_mark_write_token '{"package":{"name":"cloudflare-ip-mark-exec","version":"3.1.0-r1","architecture":"x86_64","sha256":"abc","format":"ipk","filename":"mark.ipk","sourceBase":"base"},"pathFingerprint":"fp-one","scopeId":"scope-one","scopeCheckedAt":1}')"
+for i in 1 2; do
+    ( export CFIP_MARK_RUNTIME_DIR="$LOCKR" CFIP_MARK_NO_SPAWN=1
+      printf '{"confirmed":true,"confirmationToken":"%s"}' "$token_locked" | cfip_mark_install_start_locked >"$LOCKR/o$i.json" 2>&1 ) &
+done
+wait
+check locked-race-single-task 1 "$(cat "$LOCKR"/o1.json "$LOCKR"/o2.json | grep -c '"accepted":true' || true)"
+check locked-race-loser-rejected 1 "$(cat "$LOCKR"/o1.json "$LOCKR"/o2.json | grep -c 'install_already_running' || true)"
+
 # A queued task can be canceled, and a late phase update from its worker must
 # not revive it.
 RC="$D/rc"
