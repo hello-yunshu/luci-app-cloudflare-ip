@@ -97,5 +97,21 @@ rm -f "$file"
 rc=0; cfip_dp_load_evidence >/dev/null || rc=$?
 check missing-rc 1 "$rc"
 
-printf 'PASS=%d FAIL=%d\n' "$((28-fail))" "$fail"
+# A stored "ready" record must not outlive the executor it describes: once the
+# Mark component is gone, the published diagnostic reports the component need
+# instead of a proven path. Replay the reconciler from the CLI entry point.
+eval "$(awk '/^cfip_reconcile_mark_path\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' \
+    "$root/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2")"
+ready_record='{"state":"ready","reasonCode":"path_proven_for_checked_scope","proven":true,"component":{"state":"installed","installedVersion":"3.1.0-r1"}}'
+absent_capability='{"component":"absent","componentDetail":{"state":"absent"}}'
+installed_capability='{"component":"installed","componentDetail":{"state":"installed"}}'
+reconciled="$(cfip_reconcile_mark_path "$ready_record" "$absent_capability")"
+check reconcile-component-gone needs_component "$(jq -r '.state' <<<"$reconciled")"
+check reconcile-not-proven false "$(jq -r '.proven' <<<"$reconciled")"
+check reconcile-reason mark_static_applicable_component_absent "$(jq -r '.reasonCode' <<<"$reconciled")"
+check reconcile-keeps-history 3.1.0-r1 "$(jq -r '.component.installedVersion' <<<"$reconciled")"
+check reconcile-installed-unchanged ready "$(jq -r '.state' <<<"$(cfip_reconcile_mark_path "$ready_record" "$installed_capability")")"
+check reconcile-null null "$(cfip_reconcile_mark_path null "$absent_capability")"
+
+printf 'PASS=%d FAIL=%d\n' "$((34-fail))" "$fail"
 [[ "$fail" -eq 0 ]]

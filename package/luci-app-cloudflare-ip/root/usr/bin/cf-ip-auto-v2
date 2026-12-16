@@ -842,6 +842,23 @@ cfip_write_mark_path_state() {
         cfip_atomic_write "$file" object
 }
 
+# A stored record is evidence for the moment it was taken. When the Mark
+# component that record describes is no longer installed, the published
+# diagnostic must not keep claiming a proven direct path: the executor the path
+# depends on is gone. The record itself is kept; only the live claim is dropped.
+cfip_reconcile_mark_path() {
+    local record="$1" capability="$2"
+    [[ -n "$record" && "$record" != null ]] || { printf 'null'; return 0; }
+    if [[ "$(jq -r '.state // empty' <<<"$record" 2>/dev/null)" == ready ]] &&
+       [[ "$(jq -r 'if (.component|type)=="object" then (.component.state // "") else (.component // "") end' \
+            <<<"$capability" 2>/dev/null)" != installed ]]; then
+        jq -c '.state="needs_component" | .reasonCode="mark_static_applicable_component_absent"
+               | .proven=false | .componentGone=true' <<<"$record" 2>/dev/null || printf '%s' "$record"
+        return 0
+    fi
+    printf '%s' "$record"
+}
+
 # Terminal diagnostic for "this network only needs the optional Mark
 # component". Returns 0 only when the state was written and published, so the
 # caller must not fall through to the generic path failure.
@@ -1534,6 +1551,7 @@ cmd_status(){
     # evidence only; it never satisfies the current-condition check.
     last_run_direct="$(cfip_dp_last_run_json 2>/dev/null || printf null)"
     mark_capability="$(cfip_mark_capability_json 2>/dev/null || printf null)"
+    mark_path="$(cfip_reconcile_mark_path "$mark_path" "$mark_capability")"
     mark_task="$(cfip_mark_task_read 2>/dev/null || printf null)"
     local current_executor=null
     case "${CFIP_DP_MODE:-}" in
