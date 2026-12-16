@@ -6,7 +6,7 @@
 
 | 仓库 | 审计基准 | 本续跑起点 | 当前结论 |
 |---|---|---|---|
-| `luci-app-cloudflare-ip` | `f1c49d8febba66767fea3ae2ddd99b9a9a837d5d` | `a25fe354956c1ed1e062ce89e2a63da86c783b79` | 代码候选固定为 `06488134b41c8119611041dbfef7e35760a01a10`；其后仅有测试、证据和报告提交，最终证据提交在首轮提交后回填 |
+| `luci-app-cloudflare-ip` | `f1c49d8febba66767fea3ae2ddd99b9a9a837d5d` | `a25fe354956c1ed1e062ce89e2a63da86c783b79` | 代码候选固定为 `06488134b41c8119611041dbfef7e35760a01a10`；最终证据提交 `f88f4b75019fcbbd6ca0d23d85a0c9e8809dfbd4` 已推送，其后仅回填本 SHA |
 | `yun-openwrt-packages` | `093caa5de08c28b9f6249451f5d9054c3e7a34dc` | `3cff13c67c66beb7a443537e056f0d370aa0c696` | `46746cbd614e896213ca4e0f4ef6f2c3cf3112c7`，已推送；主包与 Mark 均锁 `0648813`，并修复 APK 索引验收假通过 |
 
 代码候选 `0648813` 包含 B1–B4 修复。本轮新增真实运行、签名与 qualification 证据，没有改变产品代码，因此无需重建候选。未合并 `main`、未打 tag、未发布版本或生产源、未使用生产私钥、未修改生产信任根或扩大 RPC 权限。
