@@ -875,9 +875,10 @@ cfip_dp_mark_candidates() {
 cfip_dp_mark_enforcement_ready() {
     local value="$1" mask="$2" curl_bin cfst_bin
     [[ -n "${CFIP_PROBE_EXEC:-}" && -x "${CFIP_PROBE_EXEC}" ]] || return 1
-    curl_bin="${CFIP_MARK_CURL_BIN:-${CFIP_LIB_DIR:+$CFIP_LIB_DIR/cfip-mark-curl}}"
-    cfst_bin="${CFIP_MARK_CFST_BIN:-${CFIP_LIB_DIR:+$CFIP_LIB_DIR/cfst-mark}}"
-    [[ -n "$curl_bin" && -x "$curl_bin" && -n "$cfst_bin" && -x "$cfst_bin" ]] || return 1
+    # Resolve both packaged clients through the shared resolvers: the system
+    # download curl is not a Mark client and must never satisfy this check.
+    curl_bin="$(cfip_mark_curl_bin 2>/dev/null)" || return 1
+    cfst_bin="$(cfip_mark_cfst_bin 2>/dev/null)" || return 1
     [[ "$mask" =~ ^[0-9]+$ ]] || return 1
     CFIP_DP_MODE=mark CFIP_DP_MARK="$value" CFIP_DP_MASK="$mask" \
         "$CFIP_PROBE_EXEC" "$curl_bin" --cfip-preflight >/dev/null 2>&1 || return 1
@@ -1269,7 +1270,11 @@ cfip_dp_resolve() {
                 export CFIP_DP_ROUTE_MARK="$chosen_mark"
             elif [[ "$mark_bypass" == true ]]; then
                 mode=unsupported
-                if [[ "$mark_seen" == true && -n "${CFIP_MARK_CURL_BIN:-}" && -x "$CFIP_MARK_CURL_BIN" ]]; then
+                # Distinguish "component present but its own preflight failed"
+                # from "no usable Mark measurement client" using the same
+                # resolver the preflight uses; a bare `curl` on PATH is not a
+                # Mark client and must not be reported as a proven executor.
+                if [[ "$mark_seen" == true ]] && cfip_mark_curl_bin >/dev/null 2>&1; then
                     reason=mark_execution_not_proven
                 else
                     reason=socket_mark_not_enforceable
@@ -1360,8 +1365,17 @@ cfip_dp_resolve() {
     # authoritative route checks, in a subshell, so its exact-mark queries
     # cannot overwrite the winner's route evidence/fingerprint.
     local mark_analysis
-    mark_analysis="$(cfip_dp_mark_analysis_json "$compiled" "$scope_json" "$scope_known" "${fams[*]}" 2>/dev/null)" ||
-        mark_analysis='{"applicability":"unknown","reasonCode":"analysis_failed","value":null,"mask":null,"candidates":[],"checkedCount":0,"totalCount":0,"scopeComplete":false}'
+    if [[ "$proven" == true && "$scope_known" == true && ( "$mode" == native || "$mode" == identity ) ]]; then
+        # Native/Identity already proved a direct path for the complete checked
+        # scope without a socket mark. Running the independent Mark scan here
+        # would repeat per-family route queries for the whole pool and probe an
+        # optional component this network does not need.
+        mark_analysis="$(jq -cn --argjson total "$(jq 'length' <<<"$scope_json" 2>/dev/null || printf 0)" \
+            '{applicability:"not_needed",reasonCode:"direct_path_without_socket_mark",value:null,mask:null,candidates:[],checkedCount:0,totalCount:$total,scopeComplete:true}')"
+    else
+        mark_analysis="$(cfip_dp_mark_analysis_json "$compiled" "$scope_json" "$scope_known" "${fams[*]}" 2>/dev/null)" ||
+            mark_analysis='{"applicability":"unknown","reasonCode":"analysis_failed","value":null,"mask":null,"candidates":[],"checkedCount":0,"totalCount":0,"scopeComplete":false}'
+    fi
     CFIP_DP_MARK_ANALYSIS_JSON="$mark_analysis"
     # Preserve the final route context after the independent analysis.
     if [[ "$mode" == mark && -n "$CFIP_DP_MARK" ]]; then

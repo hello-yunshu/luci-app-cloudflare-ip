@@ -112,8 +112,7 @@ cfip_https_executor_ready() {
     probe_exec="${CFIP_PROBE_EXEC:-${CFIP_LIB_DIR:-/usr/libexec/cf-ip}/probe-exec}"
     [[ -n "$probe_exec" && -x "$probe_exec" ]] || return 1
     if [[ "$mode" == mark ]]; then
-        curl_bin="${CFIP_MARK_CURL_BIN:-${CFIP_LIB_DIR:-/usr/libexec/cf-ip}/cfip-mark-curl}"
-        [[ -x "$curl_bin" ]] || return 1
+        curl_bin="$(cfip_mark_curl_bin 2>/dev/null)" || return 1
         CFIP_DP_MODE=mark CFIP_DP_MARK="${CFIP_DP_MARK:-}" CFIP_DP_MASK="${CFIP_DP_MASK:-}" \
             "$probe_exec" "$curl_bin" --cfip-preflight >/dev/null 2>&1 || return 1
     else
@@ -140,8 +139,9 @@ cfip_probe_one() {
     # proxy variables are dropped for this command only.
     local helper="${CFIP_PROBE_EXEC:-$(dirname "${BASH_SOURCE[0]}")/probe-exec}" curl_bin
     if [[ "${CFIP_DP_MODE:-}" == mark ]]; then
-        curl_bin="${CFIP_MARK_CURL_BIN:-$(dirname "${BASH_SOURCE[0]}")/cfip-mark-curl}"
-        [[ -x "$curl_bin" ]] || rc=125
+        # Only the packaged Mark client may perform a Mark measurement. There is
+        # no fallback to the ordinary curl: that would measure a different path.
+        curl_bin="$(cfip_mark_curl_bin 2>/dev/null)" || { curl_bin=""; rc=125; }
     else
         curl_bin="$(command -v curl 2>/dev/null || true)"
         [[ -n "$curl_bin" && -x "$curl_bin" ]] || rc=125

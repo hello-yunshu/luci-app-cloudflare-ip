@@ -4349,3 +4349,15 @@ msgstr "Waiting to install compatible component"
 
 msgid "Yun signed software source"
 msgstr "Yun signed software source"
+
+msgid "Check candidate range"
+msgstr "Check candidate range"
+
+msgid "Checking candidate range…"
+msgstr "Checking candidate range…"
+
+msgid "Candidate range check failed: %s"
+msgstr "Candidate range check failed: %s"
+
+msgid "Size unknown"
+msgstr "Size unknown"

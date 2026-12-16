@@ -134,6 +134,8 @@ jobs:
           bash tests/v2-candidate-scope-path-counterexample.sh
           bash tests/v2-executor-contract.sh
           bash tests/mark-install-security.sh
+          bash tests/mark-client-separation.sh
+          bash tests/path-check-needs-component.sh
           bash tests/v2-cfst-exact-input.sh
           bash tests/v2-measurement-deadline.sh
           bash tests/status-running-timeout.sh

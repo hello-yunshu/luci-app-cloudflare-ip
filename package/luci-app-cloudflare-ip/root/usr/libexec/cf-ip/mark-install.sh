@@ -22,7 +22,12 @@ CFIP_MARK_FEED_ROOT="https://hello-yunshu.github.io/yun-openwrt-packages"
 CFIP_MARK_RUNTIME_DIR="${CFIP_MARK_RUNTIME_DIR:-${CFIP_RUNTIME_DIR:-/tmp/cf_ip}/mark-install}"
 CFIP_MARK_KEY_DIR="${CFIP_MARK_KEY_DIR:-/usr/share/cf-ip}"
 CFIP_MARK_AUTO_BIN="${CFIP_MARK_AUTO_BIN:-/usr/bin/cf-ip-auto}"
-CFIP_MARK_CURL_BIN="${CFIP_MARK_CURL_BIN:-curl}"
+# Two different clients, two different variables. Downloads of the signed index
+# and of the package itself use the ordinary system curl; measurements use the
+# packaged Mark client resolved by cfip_mark_curl_bin(). This module is sourced
+# after direct-path.sh/observe.sh, so it must never assign the measurement
+# variable: doing so silently replaced the packaged client with a bare `curl`.
+CFIP_MARK_DOWNLOAD_CURL_BIN="${CFIP_MARK_DOWNLOAD_CURL_BIN:-curl}"
 
 cfip_mark_now() { date +%s; }
 
@@ -30,7 +35,7 @@ cfip_mark_now() { date +%s; }
 # This is read-only and never starts CFST. Older status records without an
 # explicit completeness marker stay limited and therefore cannot unlock install.
 cfip_mark_context() {
-    local fragment="{}" scope_ips="" total=""
+    local fragment="{}" scope_ips="" total="" checked_path=""
     load_config aux >/dev/null 2>&1 || return 1
     CFIP_BYPASS_PROXY="$(uci_get cf_ip.main.bypass_proxy 1)"
     if [ -s "$CFIP_STATUS_FILE" ] && jq -e 'type=="object"' "$CFIP_STATUS_FILE" >/dev/null 2>&1; then
@@ -41,6 +46,29 @@ cfip_mark_context() {
             "${CFIP_IP_TYPE:-ipv4}" "${CFIP_CANDIDATE_BUDGET:-128}" 2>/dev/null)" || fragment="{}"
     fi
     scope_ips="$(jq -r 'if .measurementScopeComplete==true then (.candidateScope.authoritativeIps // []) else [] end | map(tostring) | join(",")' <<<"$fragment" 2>/dev/null)" || scope_ips=""
+    # A scope check (or a run that stopped for the missing component) persists
+    # the complete checked range before any optimisation has completed. It is
+    # valid evidence for installing the component, never for measuring: the
+    # package worker re-resolves the live path before touching the package
+    # manager, so a changed configuration or ruleset still aborts.
+    if [ -z "$scope_ips" ] && [ -s "${CFIP_STATUS_DIR:-/etc/cf_ip}/mark-path.json" ]; then
+        checked_path="$(jq -c --arg ipType "${CFIP_IP_TYPE:-ipv4}" --argjson budget "${CFIP_CANDIDATE_BUDGET:-128}" '
+            select(.scopeComplete==true and .config.ipType==$ipType and .config.budget==$budget and
+                   ((.addresses|length)>=1) and ((.config.bypassEnabled//true)==true)) |
+            {measurementScope:.addresses,measurementScopeTotal:(.addresses|length),
+             measurementScopeComplete:true,measurementScopeCheckedCount:(.addresses|length),
+             measurementScopePoolComplete:true,measurementScopeLimitedHistory:false,
+             measurementScopeConfigMatches:true,
+             candidateScope:{schemaVersion:1,source:"path_check",totalCount:(.addresses|length),
+               checkedCount:(.addresses|length),poolComplete:true,scopeComplete:true,
+               historyOnly:false,authoritativeIps:.addresses,
+               config:{ipType:$ipType,budget:$budget},configMatches:true,reasonCode:null}}' \
+            "${CFIP_STATUS_DIR:-/etc/cf_ip}/mark-path.json" 2>/dev/null)" || checked_path=""
+        if [ -n "$checked_path" ]; then
+            fragment="$checked_path"
+            scope_ips="$(jq -r '(.candidateScope.authoritativeIps // []) | map(tostring) | join(",")' <<<"$checked_path" 2>/dev/null)" || scope_ips=""
+        fi
+    fi
     total="$(jq -r '.measurementScopeTotal // empty' <<<"$fragment" 2>/dev/null)" || total=""
     unset CFIP_MEASUREMENT_CANDIDATE_IPS CFIP_MEASUREMENT_CANDIDATES CFIP_MEASUREMENT_CANDIDATES_FILE
     export CFIP_MEASUREMENT_SCOPE_COMPLETE=false
@@ -223,9 +251,14 @@ cfip_mark_component_json() {
     local version="$1" state="absent" abi="" cfst="" manifest="$CFIP_LIB_DIR/mark-exec-compat.json"
     local curl_bin="$CFIP_LIB_DIR/cfip-mark-curl" cfst_bin="$CFIP_LIB_DIR/cfst-mark"
     local managed=false
-    [ -e "$curl_bin" ] || [ -e "$cfst_bin" ] && managed=true
+    # Detect a half-removed component from the packaged paths, but decide
+    # usability only through the shared client resolvers so an inherited
+    # ordinary curl can never make a broken component look installed.
+    if [ -e "${CFIP_MARK_CURL_BIN:-$curl_bin}" ] || [ -e "${CFIP_MARK_CFST_BIN:-$cfst_bin}" ]; then
+        managed=true
+    fi
     if [ -n "$version" ]; then
-        if [ ! -x "$curl_bin" ] || [ ! -x "$cfst_bin" ] || [ ! -r "$manifest" ]; then
+        if ! cfip_mark_curl_bin >/dev/null 2>&1 || ! cfip_mark_cfst_bin >/dev/null 2>&1 || [ ! -r "$manifest" ]; then
             state="incomplete"
         else
             abi="$(jq -r '.executorAbi // empty' "$manifest" 2>/dev/null)" || abi=""
@@ -325,10 +358,11 @@ cfip_mark_capability_json() {
 }
 
 cfip_mark_http_fetch() {
-    local url="$1" output="$2" max_bytes="${3:-$CFIP_MARK_MAX_INDEX_BYTES}"
+    local url="$1" output="$2" max_bytes="${3:-$CFIP_MARK_MAX_INDEX_BYTES}" curl_bin
     [ -n "$url" ] && [ -n "$output" ] || return 2
+    curl_bin="$(cfip_mark_download_curl_bin)" || return 2
     unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
-    "$CFIP_MARK_CURL_BIN" --fail --silent --show-error --no-location \
+    "$curl_bin" --fail --silent --show-error --no-location \
         --proto '=https' --connect-timeout 10 --max-time 90 \
         --max-filesize "$max_bytes" --output "$output" "$url" >/dev/null 2>&1
 }
@@ -505,13 +539,84 @@ cfip_mark_info() {
     return 0
 }
 
+cfip_mark_boot_id() { cat /proc/sys/kernel/random/boot_id 2>/dev/null || printf ''; }
+
+# Is a native package transaction still running? A killed worker can leave its
+# opkg/apk child alive; that must never be reported as an interrupted install
+# and must never be killed by this helper.
+cfip_mark_package_transaction_running() {
+    local file name
+    for file in /proc/[0-9]*/comm; do
+        [ -r "$file" ] || continue
+        read -r name <"$file" 2>/dev/null || continue
+        case "$name" in opkg|apk|apk.static) return 0 ;; esac
+    done
+    return 1
+}
+
+# Read the install task, recovering a task whose worker disappeared. Only state
+# is changed: the actual package and executors are read back, no retry, lock
+# cleanup or package-manager kill is performed.
 cfip_mark_task_read() {
-    local file="$CFIP_MARK_RUNTIME_DIR/task.json"
+    local file="$CFIP_MARK_RUNTIME_DIR/task.json" task
     if [ -s "$file" ] && jq -e 'type=="object" and (.taskId|type)=="string"' "$file" >/dev/null 2>&1; then
-        jq -c 'del(.tokenHash)' "$file"
+        task="$(jq -c 'del(.tokenHash)' "$file")"
     else
         printf 'null'
+        return 0
     fi
+    if [ "${CFIP_MARK_RECOVERING:-0}" != 1 ]; then
+        CFIP_MARK_RECOVERING=1 cfip_mark_recover_task "$task" >/dev/null 2>&1 || true
+        task="$(jq -c 'del(.tokenHash)' "$file" 2>/dev/null || printf '%s' "$task")"
+    fi
+    printf '%s' "$task"
+}
+
+cfip_mark_recover_task() {
+    local task="$1" phase pid start boot now age installed
+    phase="$(jq -r '.phase // empty' <<<"$task")"
+    cfip_mark_active "$phase" || return 0
+    if [ "${CFIP_MARK_NO_RECOVER:-0}" = 1 ]; then return 0; fi
+    pid="$(jq -r '.worker.pid // empty' <<<"$task" 2>/dev/null)"
+    start="$(jq -r '.startedAt // 0' <<<"$task" 2>/dev/null)"
+    boot="$(jq -r '.worker.bootId // empty' <<<"$task" 2>/dev/null)"
+    case "$start" in ''|*[!0-9]*) start=0 ;; esac
+    now="$(cfip_mark_now)"; age=$((now-start))
+    if [ -n "$boot" ] && [ "$boot" != "$(cfip_mark_boot_id)" ]; then
+        cfip_mark_recover_finish worker_lost_reboot; return 0
+    fi
+    case "$pid" in ''|*[!0-9]*) pid="" ;; esac
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then return 0; fi
+    if [ -z "$pid" ]; then
+        # Without a recorded start time there is no evidence to date the task,
+        # so it is not guessed to be dead (an older-format record keeps its
+        # active state and is still bounded by the package transaction check).
+        [ "$start" -gt 0 ] || return 0
+        # A worker that has not published its pid yet is still starting up.
+        [ "$age" -lt 30 ] && return 0
+    fi
+    # An orphaned package transaction is "unknown", not "interrupted".
+    if cfip_mark_package_transaction_running; then
+        jq -c --argjson now "$now" '.worker=((.worker // {})+{alive:false,transactionObserved:true}) | .updatedAt=$now' \
+            <<<"$task" | cfip_atomic_write "$CFIP_MARK_RUNTIME_DIR/task.json" object || true
+        return 0
+    fi
+    cfip_mark_recover_finish worker_lost
+}
+
+cfip_mark_recover_finish() {
+    local reason="$1" task installed=""
+    task="$(CFIP_MARK_NO_RECOVER=1 cfip_mark_task_read)"
+    [ "$task" != null ] || return 0
+    installed="$(cfip_mark_installed_version 2>/dev/null || true)"
+    jq -c --arg reason "$reason" --arg version "$installed" --argjson now "$(cfip_mark_now)" '
+        .phase="failed" | .state="failed" | .errorCode=$reason | .retryable=true
+        | .recoveredAt=$now | .finishedAt=$now
+        | .installed=($version!="")
+        | .installedVersion=(if $version=="" then null else $version end)
+        | .worker=((.worker // {}) + {alive:false})' <<<"$task" |
+        cfip_atomic_write "$CFIP_MARK_RUNTIME_DIR/task.json" object || return 1
+    return 0
 }
 
 cfip_mark_task_write() {
@@ -593,7 +698,32 @@ cfip_mark_validate_confirmation() {
 }
 
 cfip_mark_install_start() {
-    local validation token_hash task_id request now existing start_gate
+    local start_gate start_pid=""
+    cfip_mark_safe_runtime || { jq -cn '{success:false,errorCode:"runtime_unsafe"}'; return 0; }
+    start_gate="$CFIP_MARK_RUNTIME_DIR/start.lock"
+    if ! mkdir "$start_gate" 2>/dev/null; then
+        start_pid="$(cat "$start_gate/pid" 2>/dev/null || true)"
+        case "$start_pid" in ''|*[!0-9]*) start_pid=0 ;; esac
+        if [ "$start_pid" -gt 1 ] && ! kill -0 "$start_pid" 2>/dev/null; then
+            rm -f "$start_gate/pid"; rmdir "$start_gate" 2>/dev/null || true
+        fi
+        if [ -d "$start_gate" ] || ! mkdir "$start_gate" 2>/dev/null; then
+            jq -cn '{success:false,errorCode:"install_already_running",accepted:false,running:true}'; return 0
+        fi
+    fi
+    printf '%s\n' "$$" >"$start_gate/pid"
+    # Token validation, token consumption, the active-task decision and task
+    # creation happen as one mutually exclusive step: a concurrent mark-info or
+    # a second confirmation can neither replace the token that was validated nor
+    # observe a half-created task.
+    cfip_mark_install_start_locked
+    local rc=$?
+    rm -f "$start_gate/pid"; rmdir "$start_gate" 2>/dev/null || true
+    return "$rc"
+}
+
+cfip_mark_install_start_locked() {
+    local validation token_hash task_id now existing confirmed
     cfip_mark_platform >/dev/null 2>&1 || { jq -cn '{success:false,errorCode:"platform_unsupported"}'; return 0; }
     validation="$(cfip_mark_validate_confirmation)" || {
         jq -cn --arg errorCode "${validation:-invalid_request}" '{success:false,errorCode:$errorCode,accepted:false}'; return 0; }
@@ -608,32 +738,30 @@ cfip_mark_install_start() {
     if [ "$(jq -r '.applicability // "unknown"' <<<"${CFIP_DP_MARK_ANALYSIS_JSON:-null}" 2>/dev/null)" != candidate_verified ]; then
         jq -cn '{success:false,errorCode:"path_not_candidate_verified",accepted:false,retryable:false}'; return 0
     fi
-    start_gate="$CFIP_MARK_RUNTIME_DIR/start.lock"
-    if ! mkdir "$start_gate" 2>/dev/null; then
-        start_pid="$(cat "$start_gate/pid" 2>/dev/null || true)"
-        case "$start_pid" in ''|*[!0-9]*) start_pid=0 ;; esac
-        if [ "$start_pid" -gt 1 ] && ! kill -0 "$start_pid" 2>/dev/null; then
-            rm -f "$start_gate/pid"; rmdir "$start_gate" 2>/dev/null || true
-        fi
-        if [ -d "$start_gate" ] || ! mkdir "$start_gate" 2>/dev/null; then
-            jq -cn '{success:false,errorCode:"install_already_running",accepted:false,running:true}'; return 0
-        fi
-    fi
-    printf '%s\n' "$$" >"$start_gate/pid"
+    # Snapshot the confirmed package identity exactly once, from the file that
+    # was just validated. Reading it again after marking it used would let a
+    # concurrent request swap the package behind this task.
+    confirmed="$(jq -c '{version,sha256,filename,sourceBase,pathFingerprint,architecture,format}' "$CFIP_MARK_RUNTIME_DIR/token.json")" ||
+        { jq -cn '{success:false,errorCode:"confirmation_expired",accepted:false}'; return 0; }
+    jq -e '(.version|type)=="string" and (.version|length)>0 and (.architecture|type)=="string" and
+           (.format|type)=="string" and (.pathFingerprint|type)=="string"' <<<"$confirmed" >/dev/null 2>&1 ||
+        { jq -cn '{success:false,errorCode:"confirmation_expired",accepted:false}'; return 0; }
     task_id="$(head -c 32 /dev/urandom | sha256sum | awk '{print substr($1,1,24)}')"
     now="$(cfip_mark_now)"
     jq -cn --arg id "$task_id" --arg hash "$token_hash" --argjson now "$now" \
-        --argjson confirmed "$(jq -c '{version,sha256,filename,sourceBase,pathFingerprint,architecture,format}' "$CFIP_MARK_RUNTIME_DIR/token.json")" '{
+        --argjson confirmed "$confirmed" --arg boot "$(cfip_mark_boot_id)" '{
         schemaVersion:1,taskId:$id,tokenHash:$hash,phase:"queued",state:"running",
         startedAt:$now,updatedAt:$now,finishedAt:null,installed:false,pathProven:false,
-        errorCode:null,cancelRequested:false,confirmed:$confirmed}' >"$CFIP_MARK_RUNTIME_DIR/request.json"
+        errorCode:null,cancelRequested:false,worker:{pid:null,bootId:$boot,alive:false},
+        confirmed:$confirmed}' >"$CFIP_MARK_RUNTIME_DIR/request.json" ||
+        { jq -cn '{success:false,errorCode:"task_write_failed",accepted:false}'; return 0; }
     chmod 600 "$CFIP_MARK_RUNTIME_DIR/request.json" 2>/dev/null || true
     jq -c '.used=true' "$CFIP_MARK_RUNTIME_DIR/token.json" | cfip_atomic_write "$CFIP_MARK_RUNTIME_DIR/token.json" object || true
-    cp "$CFIP_MARK_RUNTIME_DIR/request.json" "$CFIP_MARK_RUNTIME_DIR/task.json"
+    cp "$CFIP_MARK_RUNTIME_DIR/request.json" "$CFIP_MARK_RUNTIME_DIR/task.json" ||
+        { jq -cn '{success:false,errorCode:"task_write_failed",accepted:false}'; return 0; }
     if [ "${CFIP_MARK_NO_SPAWN:-0}" != 1 ]; then
         setsid "$CFIP_MARK_AUTO_BIN" --mark-install-worker "$task_id" </dev/null >>"$CFIP_MARK_RUNTIME_DIR/worker.log" 2>&1 &
     fi
-    rm -f "$start_gate/pid"; rmdir "$start_gate" 2>/dev/null || true
     jq -cn --arg id "$task_id" '{success:true,accepted:true,running:true,taskId:$id,phase:"queued"}'
 }
 
@@ -659,6 +787,14 @@ cfip_mark_install_worker() {
         jq -c '.cancelRequested=true' "$request" >"$request.cancel" && mv "$request.cancel" "$request"
     fi
     cp "$request" "$CFIP_MARK_RUNTIME_DIR/task.json"
+    # Publish a reliably identifiable worker identity (PID plus the boot it
+    # belongs to), so a later status read can tell "still working" from "gone"
+    # without trusting a recycled PID.
+    jq -c --argjson pid "$$" --arg boot "$(cfip_mark_boot_id)" --argjson now "$(cfip_mark_now)" \
+        '.worker=((.worker // {}) + {pid:$pid,bootId:$boot,alive:true}) | .updatedAt=$now' \
+        "$CFIP_MARK_RUNTIME_DIR/task.json" >"$CFIP_MARK_RUNTIME_DIR/task.worker" &&
+        mv "$CFIP_MARK_RUNTIME_DIR/task.worker" "$CFIP_MARK_RUNTIME_DIR/task.json" ||
+        cfip_log "mark installer: failed to record the worker identity"
     # The worker is a fresh CLI process. Recompute platform/feed instead of
     # relying on shell variables inherited from the RPC invocation.
     cfip_mark_platform >/dev/null 2>&1 || { cfip_mark_worker_fail platform_unsupported; return 0; }
@@ -777,14 +913,29 @@ cfip_mark_install_worker() {
         apk adbdump "$pkg" >"$work/adb-metadata" 2>/dev/null ||
             { cfip_mark_worker_fail package_metadata_invalid; return 0; }
         awk -v pkg="$CFIP_MARK_PACKAGE" -v ver="$version" -v arch="$CFIP_MARK_ARCH" '
-            /^  name: / { if ($2 != pkg) bad=1 }
-            /^  version: / { if ($2 != ver) bad=1 }
-            /^  arch: / { if ($2 != arch) bad=1 }
-            END { exit(bad ? 1 : 0) }
+            /^  name: / { names++; if ($2 != pkg) bad=1 }
+            /^  version: / { versions++; if ($2 != ver) bad=1 }
+            /^  arch: / { arches++; if ($2 != arch) bad=1 }
+            END { if (names!=1 || versions!=1 || arches!=1) bad=1; exit(bad ? 1 : 0) }
         ' "$work/adb-metadata" || { cfip_mark_worker_fail package_identity_mismatch; return 0; }
     fi
     if [ "$(jq -r '.cancelRequested // false' "$CFIP_MARK_RUNTIME_DIR/task.json")" = true ]; then
         cfip_mark_set_phase canceled canceled; return 0
+    fi
+    # Eligibility can change while a package downloads. Re-check the committed
+    # configuration, the live path and the confirmed fingerprint before any root
+    # package transaction, and stop with a diagnosis instead of installing into
+    # a context the user already changed.
+    if ! cfip_mark_pending_config; then
+        cfip_mark_worker_fail configuration_pending 0 false; return 0
+    fi
+    cfip_mark_context >/dev/null 2>&1 || { cfip_mark_worker_fail path_evidence_unavailable; return 0; }
+    if [ "$(jq -r '.applicability // "unknown"' <<<"${CFIP_DP_MARK_ANALYSIS_JSON:-null}" 2>/dev/null)" != candidate_verified ]; then
+        cfip_mark_worker_fail path_changed 0 false; return 0
+    fi
+    if [ -n "$(jq -r '.confirmed.pathFingerprint // empty' "$request")" ] &&
+       [ "$(jq -r '.confirmed.pathFingerprint' "$request")" != "${CFIP_DP_FINGERPRINT:-}" ]; then
+        cfip_mark_worker_fail path_changed 0 false; return 0
     fi
     cfip_mark_set_phase installing
     manager_log="$CFIP_MARK_RUNTIME_DIR/package-manager.log"

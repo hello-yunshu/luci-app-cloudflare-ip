@@ -11,7 +11,7 @@
 		},
 		"write": {
 			"ubus": {
-				"cf_ip": [ "run", "clear-log", "refresh-env", "self-update", "download-cfst", "mark-install", "mark-cancel", "source-refresh", "adaptive-status", "rill-self-check", "rill-diagnostics", "start", "stop", "restart", "hosts-sync", "hosts-enable", "hosts-configure", "rill-reset" ],
+				"cf_ip": [ "run", "clear-log", "refresh-env", "self-update", "download-cfst", "mark-install", "mark-cancel", "mark-path-check", "source-refresh", "adaptive-status", "rill-self-check", "rill-diagnostics", "start", "stop", "restart", "hosts-sync", "hosts-enable", "hosts-configure", "rill-reset" ],
 				"rill-runtime-manager": [ "refresh", "install", "repair", "update", "uninstall" ],
 				"luci": [ "setInitAction" ]
 			},

@@ -4377,3 +4377,15 @@ msgstr ""
 
 msgid "Yun signed software source"
 msgstr ""
+
+msgid "Check candidate range"
+msgstr ""
+
+msgid "Checking candidate range…"
+msgstr ""
+
+msgid "Candidate range check failed: %s"
+msgstr ""
+
+msgid "Size unknown"
+msgstr ""

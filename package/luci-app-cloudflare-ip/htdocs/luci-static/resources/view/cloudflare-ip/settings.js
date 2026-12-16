@@ -26,7 +26,11 @@ function markRpc() {
 				object: 'cf_ip', method: 'mark-install', params: [ 'confirmed', 'confirmationToken' ], expect: { '': {} }
 			}),
 			task: rpc.declare({ object: 'cf_ip', method: 'mark-task-status', expect: { '': {} } }),
-			cancel: rpc.declare({ object: 'cf_ip', method: 'mark-cancel', expect: { '': {} } })
+			cancel: rpc.declare({ object: 'cf_ip', method: 'mark-cancel', expect: { '': {} } }),
+			/* Establishes the candidate scope and resolves the direct path
+			 * without measuring. This is how a first installation obtains the
+			 * checked scope the install gate requires. */
+			pathCheck: rpc.declare({ object: 'cf_ip', method: 'mark-path-check', expect: { '': {} } })
 		};
 	}
 	return markRpcCalls;
@@ -480,6 +484,8 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 	var task = extractStatusTask(status);
 	var markInfo = null;
 	var infoState = 'idle';
+	var scopeChecking = false;
+	var scopeError = null;
 	var infoError = null;
 	var infoSequence = 0;
 	var installSequence = 0;
@@ -793,6 +799,13 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		var active = task && taskActive(task);
 		if (!bypassOn() || (error && !active) || checking)
 			return null;
+		/* A proven Native/Identity path means the optional component is not
+		 * needed for this scope: an older install failure or a stale package
+		 * lookup must not take over the current status. */
+		var pathSettled = path && path.proven === true &&
+			(path.mode === 'native' || path.mode === 'identity');
+		if (pathSettled && !active)
+			return null;
 		var failedTask = task && [ 'failed', 'canceled', 'recheck_failed' ].indexOf(task.phase) >= 0;
 		var showTask = !!task && (active || failedTask || task.phase === 'rechecking');
 		var showCandidate = isCandidate() && path && path.proven !== true;
@@ -882,6 +895,14 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 				infoState === 'loading' ? _('Getting installation information…') : ''
 			));
 		}
+		else if (capability && capability.applicability === 'pending_scope' && !active) {
+			/* No checked scope exists yet, so installation cannot be authorised.
+			 * Offer the non-measuring check instead of asking for SSH. */
+			actions.push(actionButton(scopeChecking ? _('Checking candidate range…') : _('Check candidate range'),
+				'cbi-button-action cfi-mark-scope-button', checkCandidateScope,
+				anyPending || locked() || scopeChecking || installUncertain,
+				scopeChecking ? _('Checking candidate range…') : ''));
+		}
 		else if (isCandidate() && !active && [ 'absent', 'unknown' ].indexOf(capability.component) >= 0 &&
 			(!capability.packageAvailability || capability.packageAvailability === 'unknown') &&
 			!infoError && infoState !== 'loading') {
@@ -912,12 +933,14 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			actions.push(actionButton(_('Read installation task status'), '', function() { restoreTask(true); }, polling));
 
 		var size = formatPackageSize(packageMetadata().sizeBytes || capability.package && capability.package.sizeBytes);
-		if (size && rawEligible() && !active)
-			actions.push(E('span', { 'class': 'cfi-mark-size' }, _('On-demand installation · %s').format(size)));
+		if (rawEligible() && !active)
+			actions.push(E('span', { 'class': 'cfi-mark-size' }, _('On-demand installation · %s').format(size || _('Size unknown'))));
 
 		var children = [ heading, statusLine ];
 		if (actions.length)
 			children.push(E('div', { 'class': 'cfi-mark-actions' }, actions));
+		if (scopeError)
+			children.push(E('p', { 'class': 'cfi-direct-path-note' }, _('Candidate range check failed: %s').format(scopeError)));
 		if (showManual && showManualInstructions)
 			children.push(manualInstructionsNode());
 		if (infoError && sourceErrorCode && sourceErrorCode !== 'no_matching_package')
@@ -929,13 +952,21 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		var state = headline();
 		var children = [];
 		var recheckButton = null;
-		children.push(E('div', { 'class': 'cfi-direct-path-state ' + state.tone }, [
-			E('span', { 'class': 'cfi-direct-path-icon', 'aria-hidden': 'true' }, state.icon),
-			E('div', { 'class': 'cfi-direct-path-heading' }, [
-				E('div', { 'class': 'cfi-direct-path-title' }, state.title),
-				E('div', { 'class': 'cfi-direct-path-desc' }, state.desc)
-			])
-		]));
+		/* One primary status only. When the checked scope needs the optional
+		 * component, that card is the status; the generic "no trustworthy path"
+		 * heading is not repeated above it. */
+		var markPrimary = bypassOn() && !checking && !error &&
+			!(path && path.proven === true) &&
+			((status && status.markPath && status.markPath.state === 'needs_component') ||
+				(capability && capability.applicability === 'candidate_verified'));
+		if (!markPrimary)
+			children.push(E('div', { 'class': 'cfi-direct-path-state ' + state.tone }, [
+				E('span', { 'class': 'cfi-direct-path-icon', 'aria-hidden': 'true' }, state.icon),
+				E('div', { 'class': 'cfi-direct-path-heading' }, [
+					E('div', { 'class': 'cfi-direct-path-title' }, state.title),
+					E('div', { 'class': 'cfi-direct-path-desc' }, state.desc)
+				])
+			]));
 
 		var facts = (!checking && bypassOn() && path && path.mode && !error) ? factRows() : [];
 		if (facts.length) {
@@ -943,6 +974,12 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 				children.push(E('p', { 'class': 'cfi-direct-path-note' }, _('Values below describe the saved configuration, not unsaved changes.')));
 			children.push(keyValue(facts, 'cfi-direct-path-fact'));
 		}
+
+		/* The installation action follows the four summary facts and precedes
+		 * the collapsed diagnostics. */
+		var markArea = buildMarkArea();
+		if (markArea)
+			children.push(markArea);
 
 		var details = (!checking && bypassOn() &&
 			((path && (path.mode || path.state === 'suspected')) || (lastRun && lastRun.mode))) ? detailRows() : [];
@@ -958,10 +995,6 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			detailsNode.addEventListener('toggle', function() { diagnosticsOpen = !!detailsNode.open; });
 			children.push(detailsNode);
 		}
-
-		var markArea = buildMarkArea();
-		if (markArea)
-			children.push(markArea);
 
 		if (bypassOn() && !checking) {
 			recheckButton = E('button', {
@@ -1362,6 +1395,22 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 				render();
 				restoreTask(true);
 			});
+	}
+
+	function checkCandidateScope() {
+		if (scopeChecking || checking || (task && taskActive(task)))
+			return Promise.resolve();
+		scopeChecking = true;
+		scopeError = null;
+		render();
+		return markRpcWithTimeout(function() {
+			return markRpc().pathCheck();
+		}, 180000, 'mark_path_check_timeout').catch(function(err) {
+			scopeError = (err && (err.code || err.errorCode)) || 'mark_path_check_failed';
+		}).finally(function() {
+			scopeChecking = false;
+			return recheck();
+		}).catch(function() { render(); });
 	}
 
 	function recheck(ev, options) {

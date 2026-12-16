@@ -4378,3 +4378,15 @@ msgstr "等待安装兼容组件"
 
 msgid "Yun signed software source"
 msgstr "Yun 签名软件源"
+
+msgid "Check candidate range"
+msgstr "检查候选范围"
+
+msgid "Checking candidate range…"
+msgstr "正在检查候选范围…"
+
+msgid "Candidate range check failed: %s"
+msgstr "候选范围检查失败：%s"
+
+msgid "Size unknown"
+msgstr "大小未知"

@@ -235,6 +235,7 @@ case "$1" in
 	"mark-install": { "confirmed": "confirmed", "confirmationToken": "confirmationToken" },
 	"mark-task-status": {},
 	"mark-cancel": {},
+	"mark-path-check": {},
 	"source-status": {},
 	"source-registry": {},
 	"source-refresh": {},
@@ -279,6 +280,9 @@ EOF
 				;;
 			mark-cancel)
 				command_result --mark-cancel
+				;;
+			mark-path-check)
+				command_result --path-check
 				;;
 			hosts-sync)
 				command_result --hosts-sync

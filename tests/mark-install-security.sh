@@ -146,6 +146,59 @@ wrong_abi_rc=0
 ( eval "$abi_func"; cfip_mark_apk_abi_ok 'cfip-mark-exec-abi-2=3.1.0-r1' ) || wrong_abi_rc=$?
 check apk-wrong-abi-rejected 1 "$wrong_abi_rc"
 check apk-local-identity-uses-adbdump 1 "$(grep -c 'apk adbdump "\$pkg"' package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/mark-install.sh || true)"
+check apk-identity-requires-all-fields 1 "$(grep -c 'names!=1 || versions!=1 || arches!=1' package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/mark-install.sh || true)"
+# Eligibility is re-checked after the download, before any root transaction.
+check post-download-eligibility-recheck 1 "$(grep -c 'Eligibility can change while a package downloads' package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/mark-install.sh || true)"
+check token-validated-under-start-gate 2 "$(grep -c 'cfip_mark_install_start_locked' package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/mark-install.sh || true)"
+
+# A task whose worker disappeared must not stay active forever, and a live
+# worker must keep it active. Recovery reads the installed package back and
+# never claims a retry succeeded.
+jq -n --argjson now "$(date +%s)" --argjson dead "999999" \
+    '{taskId:"lost",phase:"downloading",state:"running",startedAt:($now-600),worker:{pid:$dead,bootId:"same-boot",alive:true}}' \
+    >"$D/runtime/task.json"
+cfip_mark_boot_id() { printf 'same-boot'; }
+cfip_mark_package_transaction_running() { return 1; }
+FAKE_INSTALLED_VERSION=""
+recovered="$(cfip_mark_task_read)"
+check worker-lost-marked-failed failed "$(jq -r '.state' <<<"$recovered")"
+check worker-lost-error worker_lost "$(jq -r '.errorCode' <<<"$recovered")"
+check worker-lost-retryable true "$(jq -r '.retryable' <<<"$recovered")"
+check worker-lost-repeat-safe failed "$(cfip_mark_task_read | jq -r '.state')"
+
+jq -n --argjson now "$(date +%s)" --argjson live "$$" \
+    '{taskId:"live",phase:"installing",state:"running",startedAt:($now-600),worker:{pid:$live,bootId:"same-boot",alive:true}}' \
+    >"$D/runtime/task.json"
+check live-worker-kept-running running "$(cfip_mark_task_read | jq -r '.state')"
+
+# An orphaned package transaction is "unknown", not "interrupted": the task
+# stays active and is annotated instead of being retried.
+jq -n --argjson now "$(date +%s)" \
+    '{taskId:"orphan",phase:"installing",state:"running",startedAt:($now-600),worker:{pid:null,bootId:"same-boot",alive:false}}' \
+    >"$D/runtime/task.json"
+cfip_mark_package_transaction_running() { return 0; }
+check orphan-transaction-not-interrupted running "$(cfip_mark_task_read | jq -r '.state')"
+check orphan-transaction-annotated true "$(jq -r '.worker.transactionObserved' "$D/runtime/task.json")"
+cfip_mark_package_transaction_running() { return 1; }
+
+# Reboot evidence: the same task cannot survive into a different boot.
+jq -n --argjson now "$(date +%s)" --argjson live "$$" \
+    '{taskId:"reboot",phase:"installing",state:"running",startedAt:($now-60),worker:{pid:$live,bootId:"previous-boot",alive:true}}' \
+    >"$D/runtime/task.json"
+check reboot-marked-failed worker_lost_reboot "$(cfip_mark_task_read | jq -r '.errorCode')"
+
+# Confirmation token: one task per token, bound to the snapshot that was
+# validated, and a consumed token cannot be replayed.
+rm -f "$D/runtime/task.json" "$D/runtime/request.json"
+CFIP_DP_FINGERPRINT=fp-one CFIP_DP_MODE=unsupported CFIP_DP_PROVEN=false
+CFIP_DP_MARK_ANALYSIS_JSON='{"applicability":"candidate_verified","value":255,"mask":255,"checkedCount":2,"totalCount":2,"scopeComplete":true}'
+token="$(cfip_mark_write_token '{"package":{"name":"cloudflare-ip-mark-exec","version":"3.1.0-r1","architecture":"x86_64","sha256":"abc","format":"ipk","filename":"mark.ipk","sourceBase":"base"},"pathFingerprint":"fp-one"}')"
+CFIP_MARK_NO_SPAWN=1 first="$(printf '{"confirmed":true,"confirmationToken":"%s"}' "$token" | cfip_mark_install_start)"
+check token-install-accepted true "$(jq -r '.accepted' <<<"$first")"
+check token-snapshot-bound mark.ipk "$(jq -r '.confirmed.filename' "$D/runtime/request.json")"
+check token-marked-used true "$(jq -r '.used' "$D/runtime/token.json")"
+replay="$(printf '{"confirmed":true,"confirmationToken":"%s"}' "$token" | cfip_mark_install_start)"
+check token-replay-rejected true "$(jq -r '.success==false' <<<"$replay")"
 
 printf 'PASS=%d FAIL=%d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
