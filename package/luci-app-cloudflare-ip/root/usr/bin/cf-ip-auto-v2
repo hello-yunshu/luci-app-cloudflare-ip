@@ -984,6 +984,10 @@ cfip_rill_feedback_stage() {
 run_v2() {
     local reuse_allowed=true
     CFIP_RUN_ENTERED=false; CFIP_RUN_STATUS_CAPTURED=false; CFIP_ERROR=""
+    # The delayed feedback stage runs at most once per run, so the guard has to
+    # be cleared when a run starts. Leaving it set would starve every later run
+    # in the same process (the timer job calls run_v2 repeatedly).
+    CFIP_RILL_FEEDBACK_STAGE_DONE=0
     CFIP_TERMINAL_STATUS_PUBLISHED=false
     CFIP_SPEEDTEST_COMPLETED=false
     CFIP_MEASUREMENT_SCOPE_CHECKED=false
