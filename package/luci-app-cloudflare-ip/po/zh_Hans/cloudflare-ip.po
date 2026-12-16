@@ -4441,3 +4441,24 @@ msgstr "尚未检查候选范围"
 
 msgid "Establish the candidate range first: the check reads the enabled candidate sources and inspects this router's rules and routes only. It does not run a speed test and installs nothing."
 msgstr "请先建立候选范围：该检查只读取已启用的候选来源，并查看本机规则与路由；不进行测速，也不安装任何东西。"
+
+msgid "That check was taken against another applied configuration. Check the candidate range again for the current settings."
+msgstr "该检查基于另一套已应用的配置，请按当前设置重新检查候选范围。"
+
+msgid "That check did not cover the whole candidate range, so it cannot prove the current path. Check again."
+msgstr "该检查未覆盖完整候选范围，无法证明当前直连路径，请重新检查。"
+
+msgid "That check has no usable time, so its freshness cannot be established. Check again."
+msgstr "该检查没有可用的时间，无法确认其时效性，请重新检查。"
+
+msgid "That check is dated in the future, so it cannot describe the current condition. Check again."
+msgstr "该检查的时间晚于当前时钟，无法描述当前状态，请重新检查。"
+
+msgid "That check is older than the freshness limit. Its result is history only; check again before relying on it."
+msgstr "该检查已超过时效上限，其结果仅作历史记录；依赖前请重新检查。"
+
+msgid "That check did not record the identity, mark or fingerprint its result depends on. Check again."
+msgstr "该检查未记录其结果所依赖的身份、标记或指纹，请重新检查。"
+
+msgid "The stored check result is damaged or has the wrong shape, so it is not evidence. Check again."
+msgstr "存储的检查结果已损坏或格式不正确，不能作为证据，请重新检查。"

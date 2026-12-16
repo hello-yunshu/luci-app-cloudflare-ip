@@ -1080,6 +1080,7 @@ cfip_dp_json_from_globals() {
 cfip_dp_load_evidence() {
     local file="${CFIP_STATUS_DIR:-/etc/cf_ip}/mark-path.json" rec state mode reason proven=false
     local app value mask fingerprint checked scope_complete config_matches
+    local address_count record_ok now ttl clock_skew mode_basis_ok
     CFIP_DP_MODE=""; CFIP_DP_REASON=""; CFIP_DP_PROVEN=false; CFIP_DP_UID=""; CFIP_DP_GID=""
     CFIP_DP_MARK=""; CFIP_DP_MASK=""; CFIP_DP_FAMILIES_JSON="{}"; CFIP_DP_MARK_DETECTED=false
     CFIP_DP_FINGERPRINT=""; CFIP_DP_IDENTITY_KIND=""; CFIP_DP_IDENTITY_DETAIL=""
@@ -1101,13 +1102,46 @@ cfip_dp_load_evidence() {
     value="$(jq -r '.mark.value // empty' <<<"$rec")"
     mask="$(jq -r '.mark.mask // empty' <<<"$rec")"
     fingerprint="$(jq -r '.path.fingerprint // empty' <<<"$rec")"
-    checked="$(jq -r '.checkedAt // 0' <<<"$rec")"
+    checked="$(jq -r 'if (.checkedAt|type)=="number" then (.checkedAt|floor) else 0 end' <<<"$rec" 2>/dev/null || printf 0)"
     scope_complete="$(jq -r 'if .scopeComplete==true then "true" else "false" end' <<<"$rec")"
+    address_count="$(jq -r 'if (.addresses|type)=="array" then (.addresses|length) else -1 end' <<<"$rec" 2>/dev/null || printf -- -1)"
     # A record taken against another applied configuration is not evidence for
-    # the current basis. Keep the diagnosis, drop every success claim.
-    config_matches="$(jq -r --arg ipType "$(cfip_dp_ip_type)" --argjson budget "${CFIP_CANDIDATE_BUDGET:-0}" '
-        ((.config.ipType // "") == $ipType) and ((.config.budget // -1) == $budget) and
-        ((.config.bypassEnabled // true) == true)' <<<"$rec")"
+    # the current basis. Keep the diagnosis, drop every success claim. The same
+    # strict comparison is used where the record was written, so an explicit
+    # false (proxy bypass off) can never be read back as enabled.
+    config_matches=true
+    cfip_config_basis_matches "$rec" "$(cfip_dp_ip_type)" "${CFIP_CANDIDATE_BUDGET:-0}" "${CFIP_BYPASS_PROXY:-1}" ||
+        config_matches=false
+    # A success claim needs a well-formed record, a believable check time, the
+    # complete checked scope and the fields its own mode depends on. Missing,
+    # null and mistyped values are all failures: the success was reported from
+    # jq's `//`, which treats false as absent.
+    record_ok="$(jq -r '
+        ((.state|type)=="string") and ((.path|type)=="object") and
+        ((.path.mode|type)=="string") and ((.checkedAt|type)=="number") and
+        ((.scopeComplete|type)=="boolean") and ((.addresses|type)=="array") and
+        ((.config|type)=="object")
+    ' <<<"$rec" 2>/dev/null || printf false)"
+    now="$(date +%s)"
+    ttl="${CFIP_SCOPE_FRESHNESS_TTL:-86400}"; [[ "$ttl" =~ ^[0-9]+$ ]] || ttl=86400
+    clock_skew="${CFIP_SCOPE_CLOCK_SKEW:-300}"; [[ "$clock_skew" =~ ^[0-9]+$ ]] || clock_skew=300
+    # Mode-specific prerequisites: Native depends only on the ruleset basis, an
+    # Identity exemption needs the socket ids, and Mark needs the verified value
+    # and the packaged executor. A Native record must never be required to carry
+    # Mark-only fields.
+    mode_basis_ok=true
+    case "$mode" in
+        native) ;;
+        identity)
+            jq -e '((.identity|type)=="object") and
+                   (((.identity.uid|type)=="number") or ((.identity.gid|type)=="number"))' \
+                <<<"$rec" >/dev/null 2>&1 || mode_basis_ok=false ;;
+        mark)
+            jq -e '((.mark|type)=="object") and ((.mark.value|type)=="number") and
+                   ((.path.fingerprint|type)=="string") and ((.path.fingerprint|length)>0)' \
+                <<<"$rec" >/dev/null 2>&1 || mode_basis_ok=false ;;
+        *) mode_basis_ok=false ;;
+    esac
     CFIP_DP_CHECKED_AT="$checked"
     CFIP_DP_FINGERPRINT="$fingerprint"
     # Restore the rest of the authoritative diagnostic that was captured with
@@ -1141,6 +1175,27 @@ cfip_dp_load_evidence() {
         reason=config_changed
         app=unknown
         CFIP_DP_EVIDENCE="stored_config_changed"
+    elif [[ "$record_ok" != true ]]; then
+        proven=false; reason=record_invalid; app=unknown
+        CFIP_DP_EVIDENCE="stored_record_invalid"
+    elif (( checked <= 0 )); then
+        proven=false; reason=scope_time_unknown
+        CFIP_DP_EVIDENCE="stored_time_invalid"
+    elif (( checked > now + clock_skew )); then
+        # A check time after the current clock cannot describe this condition.
+        proven=false; reason=scope_time_invalid
+        CFIP_DP_EVIDENCE="stored_time_invalid"
+    elif (( now - checked > ttl )); then
+        # The record is real history, but it is no longer evidence that the
+        # current rules and routes still allow the direct path.
+        proven=false; reason=evidence_stale
+        CFIP_DP_EVIDENCE="stored_stale"
+    elif [[ "$scope_complete" != true ]] || (( address_count < 1 )); then
+        proven=false; reason=scope_incomplete
+        CFIP_DP_EVIDENCE="stored_scope_incomplete"
+    elif [[ -z "$fingerprint" || "$mode_basis_ok" != true ]]; then
+        proven=false; reason=evidence_incomplete
+        CFIP_DP_EVIDENCE="stored_incomplete"
     fi
     CFIP_DP_MODE="$mode"; CFIP_DP_REASON="$reason"; CFIP_DP_PROVEN="$proven"
     CFIP_DP_MARK="${value:-}"; CFIP_DP_MASK="${mask:-}"

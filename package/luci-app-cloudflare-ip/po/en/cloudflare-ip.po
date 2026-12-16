@@ -4412,3 +4412,24 @@ msgstr "Candidate range not checked yet"
 
 msgid "Establish the candidate range first: the check reads the enabled candidate sources and inspects this router's rules and routes only. It does not run a speed test and installs nothing."
 msgstr "Establish the candidate range first: the check reads the enabled candidate sources and inspects this router's rules and routes only. It does not run a speed test and installs nothing."
+
+msgid "That check was taken against another applied configuration. Check the candidate range again for the current settings."
+msgstr "That check was taken against another applied configuration. Check the candidate range again for the current settings."
+
+msgid "That check did not cover the whole candidate range, so it cannot prove the current path. Check again."
+msgstr "That check did not cover the whole candidate range, so it cannot prove the current path. Check again."
+
+msgid "That check has no usable time, so its freshness cannot be established. Check again."
+msgstr "That check has no usable time, so its freshness cannot be established. Check again."
+
+msgid "That check is dated in the future, so it cannot describe the current condition. Check again."
+msgstr "That check is dated in the future, so it cannot describe the current condition. Check again."
+
+msgid "That check is older than the freshness limit. Its result is history only; check again before relying on it."
+msgstr "That check is older than the freshness limit. Its result is history only; check again before relying on it."
+
+msgid "That check did not record the identity, mark or fingerprint its result depends on. Check again."
+msgstr "That check did not record the identity, mark or fingerprint its result depends on. Check again."
+
+msgid "The stored check result is damaged or has the wrong shape, so it is not evidence. Check again."
+msgstr "The stored check result is damaged or has the wrong shape, so it is not evidence. Check again."

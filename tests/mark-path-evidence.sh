@@ -16,6 +16,8 @@ mkdir -p "$CFIP_MARK_RUNTIME_DIR"
 # shellcheck source=/dev/null
 source "$lib/common.sh"
 # shellcheck source=/dev/null
+source "$lib/candidate-scope.sh"
+# shellcheck source=/dev/null
 source "$lib/direct-path.sh"
 # shellcheck source=/dev/null
 source "$lib/mark-install.sh"
@@ -91,8 +93,9 @@ check changed-keeps-scope-id scope-abc123 "$CFIP_DP_SCOPE_ID"
 # claim once the packaged executor is gone: a stored "ready" is history, not a
 # proven present path.
 jq -n --arg ipType "$(cfip_dp_ip_type)" --argjson budget "${CFIP_CANDIDATE_BUDGET:-0}" \
+    --argjson now "$(date +%s)" \
     '{schemaVersion:1,state:"ready",reasonCode:"path_proven_for_checked_scope",proven:true,
-        checkedAt:1,scopeComplete:true,totalCount:2,checkedCount:2,
+        checkedAt:$now,scopeComplete:true,totalCount:2,checkedCount:2,
         addresses:["104.16.1.1","104.16.1.2"],
         config:{ipType:$ipType,budget:$budget,bypassEnabled:true},
         path:{mode:"mark",reason:"socket_mark_exempt",fingerprint:"fp-live"},
@@ -118,6 +121,121 @@ mv "$file.bak" "$file"
 rm -f "$file"
 rc=0; cfip_dp_load_evidence >/dev/null || rc=$?
 check missing-rc 1 "$rc"
+
+# P1: the stored cache used to be reported as a current success. jq's `//`
+# turned an explicit "bypassEnabled": false into "true", a "ready" state was
+# trusted without its scope, and the record's age and basis were never checked.
+# Start from the reported sample and change exactly one field per step so a
+# later defect cannot be masked by an earlier one.
+CFIP_IP_TYPE=ipv4; CFIP_CANDIDATE_BUDGET=128; CFIP_BYPASS_PROXY=1
+sample() {
+    local bypass="$1" complete="$2" checked="$3" fingerprint="$4" mode="${5:-mark}"
+    jq -n --arg ipType ipv4 --argjson budget 128 --argjson bypass "$bypass" \
+        --argjson complete "$complete" --argjson checked "$checked" --arg fp "$fingerprint" \
+        --arg mode "$mode" '
+        {schemaVersion:1,state:"ready",reasonCode:"path_proven_for_checked_scope",proven:true,
+         checkedAt:$checked,scopeComplete:$complete,totalCount:2,checkedCount:2,
+         addresses:["104.16.1.1","104.16.1.2"],
+         config:{ipType:$ipType,budget:$budget,bypassEnabled:$bypass},
+         path:{mode:$mode,reason:"socket_mark_exempt",
+               fingerprint:(if $fp=="" then null else $fp end)},
+         markApplicability:"candidate_verified",mark:{value:100,mask:4294967295},
+         component:{state:"installed",installedVersion:"3.1.0-r1"},
+         proxy:{detected:true,analysis:{}}}' >"$file"
+}
+sample_now="$(date +%s)"
+CFIP_MARK_CFST_BIN="$tmp/present-cfst"
+export CFIP_MARK_CFST_BIN
+
+# 1. The reported sample exactly as captured.
+sample false false 1 ""
+cfip_dp_load_evidence >/dev/null
+check sample-proven false "$CFIP_DP_PROVEN"
+check sample-reason config_changed "$CFIP_DP_REASON"
+check sample-evidence stored_config_changed "$CFIP_DP_EVIDENCE"
+
+# 2. Only the bypass flag changes: the record now belongs to this basis, but it
+#    is a day-old check of an incomplete scope with no fingerprint.
+sample true false 1 ""
+cfip_dp_load_evidence >/dev/null
+check stale-proven false "$CFIP_DP_PROVEN"
+check stale-reason evidence_stale "$CFIP_DP_REASON"
+check stale-evidence stored_stale "$CFIP_DP_EVIDENCE"
+
+# 3. Only the check time changes.
+sample true false "$sample_now" ""
+cfip_dp_load_evidence >/dev/null
+check scoped-proven false "$CFIP_DP_PROVEN"
+check scoped-reason scope_incomplete "$CFIP_DP_REASON"
+check scoped-evidence stored_scope_incomplete "$CFIP_DP_EVIDENCE"
+check scoped-keeps-records 2 "$(jq -r 'length' <<<"$CFIP_DP_SCOPE_JSON")"
+
+# 4. Only the completeness flag changes: without the path fingerprint there is
+#    nothing to tie the claim to the ruleset it describes.
+sample true true "$sample_now" ""
+cfip_dp_load_evidence >/dev/null
+check no-fingerprint-proven false "$CFIP_DP_PROVEN"
+check no-fingerprint-reason evidence_incomplete "$CFIP_DP_REASON"
+
+# 5. A complete, fresh, fingerprinted record for this basis is a success.
+sample true true "$sample_now" fp-live
+cfip_dp_load_evidence >/dev/null
+check valid-proven true "$CFIP_DP_PROVEN"
+check valid-evidence stored "$CFIP_DP_EVIDENCE"
+check valid-mode mark "$CFIP_DP_MODE"
+
+# 6. A check time in the future cannot describe the current condition.
+sample true true "$((sample_now + 3600))" fp-live
+cfip_dp_load_evidence >/dev/null
+check future-proven false "$CFIP_DP_PROVEN"
+check future-reason scope_time_invalid "$CFIP_DP_REASON"
+check future-evidence stored_time_invalid "$CFIP_DP_EVIDENCE"
+
+# 7. A record whose fields have the wrong type is corrupt, not a success.
+sample true true "$sample_now" fp-live
+jq -c '.addresses="104.16.1.1"' "$file" >"$file.bad" && mv "$file.bad" "$file"
+cfip_dp_load_evidence >/dev/null
+check corrupt-proven false "$CFIP_DP_PROVEN"
+check corrupt-reason record_invalid "$CFIP_DP_REASON"
+check corrupt-evidence stored_record_invalid "$CFIP_DP_EVIDENCE"
+
+# 8. Per-mode prerequisites: Native never needs Mark-only fields, Identity must
+#    carry the socket ids it claims, and Mark must carry the verified value.
+sample true true "$sample_now" fp-live native
+cfip_dp_load_evidence >/dev/null
+check native-proven true "$CFIP_DP_PROVEN"
+check native-mode native "$CFIP_DP_MODE"
+sample true true "$sample_now" fp-live identity
+jq -c '.identity=null | .mark=null' "$file" >"$file.id" && mv "$file.id" "$file"
+cfip_dp_load_evidence >/dev/null
+check identity-no-ids-proven false "$CFIP_DP_PROVEN"
+check identity-no-ids-reason evidence_incomplete "$CFIP_DP_REASON"
+jq -c '.identity={uid:453,gid:65534,kind:"root-group-exemption",detail:"sing-box"}' "$file" >"$file.id2" && mv "$file.id2" "$file"
+cfip_dp_load_evidence >/dev/null
+check identity-proven true "$CFIP_DP_PROVEN"
+check identity-roundtrip 453 "$CFIP_DP_UID"
+sample true true "$sample_now" fp-live
+jq -c '.mark=null' "$file" >"$file.nm" && mv "$file.nm" "$file"
+cfip_dp_load_evidence >/dev/null
+check mark-no-value-proven false "$CFIP_DP_PROVEN"
+
+# 9. Dual stack keeps its own basis.
+jq -cn --argjson now "$sample_now" '
+    {schemaVersion:1,state:"not_needed",reasonCode:"path_proven_for_checked_scope",proven:true,
+     checkedAt:$now,scopeComplete:true,totalCount:2,checkedCount:2,
+     addresses:["104.16.1.1","240e::1"],
+     config:{ipType:"both",budget:128,bypassEnabled:true},
+     path:{mode:"native",reason:"direct_egress",fingerprint:"fp-dual"},
+     identity:null,mark:null,families:{ip4:{state:"direct"},ip6:{state:"direct"}},
+     proxy:{detected:false,analysis:{}}}' >"$file"
+CFIP_IP_TYPE=both
+cfip_dp_load_evidence >/dev/null
+check dual-proven true "$CFIP_DP_PROVEN"
+check dual-ip-type both "$(cfip_dp_ip_type)"
+CFIP_IP_TYPE=ipv4
+cfip_dp_load_evidence >/dev/null
+check dual-other-basis-proven false "$CFIP_DP_PROVEN"
+check dual-other-basis-reason config_changed "$CFIP_DP_REASON"
 
 # A stored "ready" record must not outlive the executor it describes: once the
 # Mark component is gone, the published diagnostic reports the component need

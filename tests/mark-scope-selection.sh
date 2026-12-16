@@ -192,6 +192,47 @@ out="$(sel "" "$tmp/mark-b.json" ipv4 128 0)"
 check bypass-disabled-complete false "$(jq -r '.measurementScopeComplete' <<<"$out")"
 check bypass-disabled-reason bypass_disabled "$(jq -r '.measurementScopeReason' <<<"$out")"
 
+# 11b. P1: a diagnostic record written with proxy bypass switched off must not
+#      be usable while bypass is enabled again. jq's `//` used to read the
+#      explicit false as "absent" and accept the record.
+jq -cn --argjson now "$now" '
+    {schemaVersion:1,state:"ready",reasonCode:"path_proven_for_checked_scope",
+     checkedAt:$now,scopeComplete:true,totalCount:2,checkedCount:2,
+     addresses:["104.17.1.1","104.17.2.2"],
+     config:{ipType:"ipv4",budget:128,bypassEnabled:false},
+     path:{mode:"mark",reason:"socket_mark_exempt",fingerprint:"fp-live"},
+     markApplicability:"candidate_verified",mark:{value:100,mask:4294967295}}' >"$tmp/mark-bypass-off.json"
+out="$(sel "" "$tmp/mark-bypass-off.json" ipv4 128 1)"
+check bypass-off-record-complete false "$(jq -r '.measurementScopeComplete' <<<"$out")"
+check bypass-off-record-reason config_changed "$(jq -r '.measurementScopeReason' <<<"$out")"
+# The same record is valid evidence for the configuration it was taken with.
+out="$(sel "" "$tmp/mark-bypass-off.json" ipv4 128 0)"
+check bypass-off-record-own-basis bypass_disabled "$(jq -r '.measurementScopeReason' <<<"$out")"
+# A mistyped flag is a mismatch, not a default.
+jq -c '.config.bypassEnabled="maybe"' "$tmp/mark-bypass-off.json" >"$tmp/mark-bypass-typed.json"
+out="$(sel "" "$tmp/mark-bypass-typed.json" ipv4 128 1)"
+check bypass-mistyped-complete false "$(jq -r '.measurementScopeComplete' <<<"$out")"
+check bypass-mistyped-reason config_changed "$(jq -r '.measurementScopeReason' <<<"$out")"
+
+# 11c. A check time after the current clock cannot describe this condition, and
+#      a rejected record never answers with older run history.
+mark_record "$tmp/mark-future.json" ready '["104.19.1.1"]' "$((now+3600))"
+out="$(sel "$tmp/status-a.json" "$tmp/mark-future.json" ipv4 128 1)"
+check future-time-complete false "$(jq -r '.measurementScopeComplete' <<<"$out")"
+check future-time-reason scope_time_invalid "$(jq -r '.measurementScopeReason' <<<"$out")"
+check future-time-no-history 0 "$(jq -r '.candidateScope.authoritativeIps|length' <<<"$out")"
+check future-time-not-stale false "$(jq -r '.measurementScopeStale' <<<"$out")"
+
+# 11d. Rewriting the explicit record keeps exactly the newest range and time:
+#      a later check of the same second must not be paired with older evidence.
+mark_record "$tmp/mark-rewrite.json" ready '["104.20.1.1"]' "$now"
+first_scope="$(sel "" "$tmp/mark-rewrite.json" ipv4 128 1 | jq -r '.measurementScopeId')"
+mark_record "$tmp/mark-rewrite.json" ready '["104.20.2.2"]' "$now"
+second="$(sel "" "$tmp/mark-rewrite.json" ipv4 128 1)"
+check rewrite-uses-new-range 104.20.2.2 "$(jq -r '.measurementScope[0]' <<<"$second")"
+check rewrite-scope-id-changes true "$([[ "$first_scope" != "$(jq -r '.measurementScopeId' <<<"$second")" ]] && echo true || echo false)"
+check rewrite-single-range 1 "$(jq -r '.measurementScope|length' <<<"$second")"
+
 # 12. One selector, three call sites: status, install context and the token all
 #     resolve the range through cfip_scope_select.
 auto="$root/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2"

@@ -4,16 +4,22 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { chromium } = require('playwright');
+const { decideInstallOutcome } = require('./install-verdict.cjs');
 
-const OUT = path.resolve(__dirname, '../screenshots/rc/install');
-const RAW = path.resolve(__dirname, 'raw');
+// Every run keeps its own artefacts so a later run cannot overwrite the
+// evidence of an earlier one, including fatal and partial results.
+const RUN_ID = String(process.env.CFIP_RUN_ID || new Date().toISOString().replace(/[:.]/g, '-'))
+  .replace(/[^A-Za-z0-9._-]/g, '_');
+const OUT = path.resolve(__dirname, '../screenshots/rc/install', RUN_ID);
+const RAW = path.resolve(__dirname, 'raw/runs', RUN_ID);
 const BASE = process.env.CFIP_UI_BASE || 'http://127.0.0.1:18280';
 const PASSWORD = process.env.CFIP_LUCI_PASSWORD;
 if (!PASSWORD) throw new Error('CFIP_LUCI_PASSWORD is required');
 fs.mkdirSync(OUT, { recursive: true });
 fs.mkdirSync(RAW, { recursive: true });
 const results = {
-  schemaVersion: 1,
+  schemaVersion: 2,
+  runId: RUN_ID,
   testOnly: true,
   warning: 'TEST_ONLY temporary signed feed and VM helper trust overrides; not the production Yun source and not release approval.',
   base: BASE,
@@ -22,8 +28,83 @@ const results = {
   steps: [],
   screenshots: [],
   rpcTranscript: [],
+  rpcResponses: [],
+  rpcErrors: [],
+  taskStart: null,
+  taskStatus: [],
   errors: []
 };
+// Request id -> rpc name, so a batch response can be attributed even though the
+// reply itself does not carry the method name.
+const PENDING_RPC = new Map();
+const PENDING_BODIES = [];
+
+async function flushRpc() {
+  await Promise.all(PENDING_BODIES.splice(0, PENDING_BODIES.length));
+}
+
+function lastTaskStatus() {
+  return results.taskStatus.length ? results.taskStatus[results.taskStatus.length - 1].response : null;
+}
+
+function expectedPackage() {
+  const info = results.rpcResponses.filter(r => r.rpc === 'mark-install-info').map(r => r.data).filter(Boolean).pop();
+  const infoPkg = info && info.package && typeof info.package === 'object' ? info.package : {};
+  const startConfirmed = results.taskStart && typeof results.taskStart === 'object' && results.taskStart.confirmed
+    ? results.taskStart.confirmed : {};
+  const status = lastTaskStatus();
+  const taskConfirmed = status && status.task && status.task.confirmed ? status.task.confirmed : {};
+  const pick = key => infoPkg[key] || startConfirmed[key] || taskConfirmed[key] || '';
+  return {
+    package: pick('name') || pick('package') || 'cloudflare-ip-mark-exec',
+    version: pick('version'),
+    format: pick('format'),
+    sha256: pick('sha256'),
+    source: infoPkg.version ? 'mark-install-info' : (startConfirmed.version ? 'confirmation' : 'task-record')
+  };
+}
+
+// The tampered-package run is a separate real run. Its evidence is read from
+// disk and must contain the task that actually failed on the hash mismatch;
+// nothing is assumed because a previous script said so.
+function readHashEvidence() {
+  const explicit = process.env.CFIP_HASH_EVIDENCE;
+  const candidates = [];
+  if (explicit) {
+    candidates.push(explicit);
+  } else {
+    const runs = path.resolve(__dirname, 'raw/runs');
+    if (fs.existsSync(runs)) {
+      for (const dir of fs.readdirSync(runs)) candidates.push(path.join(runs, dir, 'browser-results.partial.json'));
+    }
+  }
+  const files = candidates.filter(file => { try { return fs.existsSync(file); } catch (e) { return false; } })
+    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  let fallback = { present: false, file: candidates[0] || null };
+  for (const file of files) {
+    let document = null;
+    try { document = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { continue; }
+    if (!document || document.phase !== 'hash') continue;
+    const statuses = Array.isArray(document.taskStatus) ? document.taskStatus : [];
+    const startId = document.taskStart ? String(document.taskStart.taskId || '') : '';
+    for (let index = statuses.length - 1; index >= 0; index -= 1) {
+      const task = statuses[index] && statuses[index].response && statuses[index].response.task;
+      if (!task) continue;
+      if (startId && String(task.taskId || '') !== startId) continue;
+      return {
+        present: true,
+        file,
+        runId: document.runId || null,
+        phase: task.phase,
+        errorCode: task.errorCode || '',
+        installed: task.installed === true,
+        installedVersion: task.installedVersion || null
+      };
+    }
+    fallback = { present: false, file };
+  }
+  return fallback;
+}
 
 async function mark(label, page, extra = {}) {
   const state = await page.evaluate(() => {
@@ -190,15 +271,44 @@ async function main() {
         args[key] = typeof value === 'string' && /^[0-9a-f]{20,}$/i.test(value)
           ? `[hex len=${value.length}]` : value;
       }
-      const entry = { at: new Date().toISOString(), rpc: params[2], argKeys: Object.keys(args).sort(), args };
+      const entry = { at: new Date().toISOString(), id: frame.id, rpc: params[2], argKeys: Object.keys(args).sort(), args };
+      PENDING_RPC.set(String(frame.id), params[2]);
       results.rpcTranscript.push(entry);
       try { fs.appendFileSync(path.join(RAW, 'ubus-requests.ndjson'), `${JSON.stringify(entry)}\n`); } catch (e) {}
     }
   });
   page.on('response', response => {
-    if (response.url().includes('/ubus/')) {
-      results.rpcTranscript.push({ at: new Date().toISOString(), status: response.status(), url: response.url().replace(/[0-9a-f]{32}/g, '[SESSION_REDACTED]') });
-    }
+    if (!response.url().includes('/ubus/')) return;
+    results.rpcTranscript.push({ at: new Date().toISOString(), status: response.status(), url: response.url().replace(/[0-9a-f]{32}/g, '[SESSION_REDACTED]') });
+    // LuCI replies to a batch with one result per request id. The body is the
+    // only proof that the page observed a real terminal state, so it is read
+    // for every cf_ip call instead of trusting the rendered card.
+    PENDING_BODIES.push((async () => {
+      let payload = null;
+      try { payload = await response.json(); } catch (e) { return; }
+      const frames = Array.isArray(payload) ? payload : [payload];
+      for (const frame of frames) {
+        const rpc = PENDING_RPC.get(String(frame && frame.id));
+        if (!rpc) continue;
+        if (frame.error) {
+          results.rpcErrors.push({ at: new Date().toISOString(), rpc, status: response.status(), error: frame.error && (frame.error.message || frame.error.code || frame.error) });
+          continue;
+        }
+        const result = Array.isArray(frame.result) ? frame.result : null;
+        if (!result) continue;
+        const code = typeof result[0] === 'number' ? result[0] : -1;
+        const data = result[1] === undefined ? null : result[1];
+        if (code !== 0) {
+          results.rpcErrors.push({ at: new Date().toISOString(), rpc, status: response.status(), error: `ubus code ${code}` });
+          continue;
+        }
+        const record = { at: new Date().toISOString(), rpc, status: response.status(), data };
+        results.rpcResponses.push(record);
+        if (rpc === 'mark-install-start') results.taskStart = data;
+        if (rpc === 'mark-task-status') results.taskStatus.push({ rpc, response: data });
+        try { fs.appendFileSync(path.join(RAW, 'ubus-responses.ndjson'), `${JSON.stringify(record)}\n`); } catch (e) {}
+      }
+    })().catch(() => {}));
   });
   try {
     await login(page);
@@ -215,28 +325,42 @@ async function main() {
       await page.setViewportSize({ width: 1440, height: 1000 });
 
       await page.locator('.cfi-mark-confirm-install').click();
-      const failed = await pollTask(page, 'hash-failure', 'hash', 180000);
+      await pollTask(page, 'hash-failure', 'hash', 180000);
+      await flushRpc();
       await screenshot(page, 'hash-failed-1440');
       await page.setViewportSize({ width: 375, height: 812 });
       await screenshot(page, 'hash-failed-375');
       await page.setViewportSize({ width: 1440, height: 1000 });
-      results.hashFailureObserved = failed.bodyHasHashFailure;
-      if (!failed.bodyHasHashFailure) throw new Error('hash failure text not observed');
-
+      // The tampered package must be refused by the real task, with the real
+      // error code, and must install nothing. A page label alone is not proof.
+      results.verdict = decideInstallOutcome({
+        phase: 'hash',
+        expected: expectedPackage(),
+        taskStart: results.taskStart,
+        taskStatus: results.taskStatus,
+        ui: results.steps,
+        rpcErrors: results.rpcErrors
+      });
       fs.writeFileSync(path.join(RAW, 'browser-progress.json'), JSON.stringify(results, null, 2));
+      console.log('HASH_VERDICT', JSON.stringify(results.verdict));
+      if (results.verdict.status !== 'PASS') {
+        throw new Error(`hash variant verdict ${results.verdict.status}: ${results.verdict.reasons.join('; ')}`);
+      }
       console.log('PHASE1_DONE');
       return;
     }
 
-    // Success-only pass: hash evidence was captured in the preceding real run.
-    results.hashFailureObserved = true;
-    results.hashEvidence = 'browser-hash-results.json + 09-browser-hash-task-final.json';
+    // Success-only pass: the tampered-package run is a real, separate run whose
+    // evidence is read back from disk. It is never assumed.
+    results.hashEvidence = readHashEvidence();
+    results.verdict = { status: 'NOT_RUN', code: 'install_not_reached', reasons: ['installation was not attempted'] };
     await mark('post-hash-retry-needs-component', page);
     await openConfirm(page);
     await mark('confirm-modal-good-index', page);
     await screenshot(page, 'confirm-good-index-1440');
     await page.locator('.cfi-mark-confirm-install').click();
     const done = await pollTask(page, 'good-index-install', 'success', 240000);
+    await flushRpc();
     results.postInstallObserved = {
       recheckFailed: done.bodyHasRecheckFailed,
       pathPassed: done.bodyHasPathPassed,
@@ -244,12 +368,26 @@ async function main() {
       markText: done.markText,
       taskStatus: done.taskStatus
     };
-    if (!done.bodyHasRecheckFailed && !done.bodyHasPathPassed)
-      throw new Error('post-install terminal state not observed');
     await screenshot(page, done.bodyHasPathPassed ? 'post-install-path-passed-1440' : 'post-install-recheck-failed-1440');
     await page.setViewportSize({ width: 375, height: 812 });
     await screenshot(page, done.bodyHasPathPassed ? 'post-install-path-passed-375' : 'post-install-recheck-failed-375');
     await page.setViewportSize({ width: 1440, height: 1000 });
+    // The page text is one input, never the verdict: the task identity, the real
+    // contract terminal, the installed version, pathProven, the checked range and
+    // the package-manager readback all have to agree.
+    results.verdict = decideInstallOutcome({
+      phase: 'success',
+      expected: expectedPackage(),
+      taskStart: results.taskStart,
+      taskStatus: results.taskStatus,
+      ui: results.steps,
+      hashEvidence: results.hashEvidence,
+      rpcErrors: results.rpcErrors
+    });
+    console.log('INSTALL_VERDICT', JSON.stringify(results.verdict));
+    if (results.verdict.status !== 'PASS') {
+      throw new Error(`install verdict ${results.verdict.status}: ${results.verdict.reasons.join('; ')}`);
+    }
     console.log('PHASE2_DONE', JSON.stringify(results.postInstallObserved));
   } finally {
     await browser.close();
@@ -258,9 +396,13 @@ async function main() {
   }
 }
 
-main().catch(error => {
-  results.errors.push({ kind: 'fatal', text: String(error && error.stack || error) });
-  fs.writeFileSync(path.join(RAW, 'browser-results.fatal.json'), JSON.stringify(results, null, 2));
-  console.error(error);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch(error => {
+    results.errors.push({ kind: 'fatal', text: String(error && error.stack || error) });
+    fs.writeFileSync(path.join(RAW, 'browser-results.fatal.json'), JSON.stringify(results, null, 2));
+    console.error(error);
+    process.exit(1);
+  });
+}
+
+module.exports = { results, expectedPackage, readHashEvidence };

@@ -756,17 +756,28 @@ cfip_mark_set_phase() {
     current_phase="$(jq -r '.phase // ""' <<<"$task")"
     case "$current_phase" in
         canceled|failed|complete|done|recheck_failed)
-            case "$phase" in
-                canceled|failed|complete|done|recheck_failed) ;;
-                *) cfip_mark_state_unlock; return 1 ;;
-            esac
+            # A terminal phase is final. A late worker, a second failure report,
+            # a recovery or a user retry must never rewrite the error code, the
+            # finish time or the evidence of a finished task, and no terminal
+            # phase may turn into another one (canceled -> failed, complete ->
+            # failed, recheck_failed -> complete). An identical request is only
+            # an idempotent readback: it returns success without touching the
+            # record.
+            if [ "$phase" = "$current_phase" ]; then
+                cfip_mark_state_unlock
+                return 0
+            fi
+            cfip_mark_state_unlock
+            return 1
             ;;
     esac
     updated="$(jq -c --arg phase "$phase" --arg error "$error" --argjson now "$(cfip_mark_now)" --argjson extra "$extra" '
         .phase=$phase |
-        if $error!="" then .state="failed" elif ($phase=="complete" or $phase=="done") then .state="done"
-        elif $phase=="recheck_failed" then .state="recheck_failed"
-        elif $phase=="canceled" then .state="canceled" else .state="running" end |
+        .state=(if ($phase=="complete" or $phase=="done") then "done"
+                elif $phase=="recheck_failed" then "recheck_failed"
+                elif $phase=="canceled" then "canceled"
+                elif $phase=="failed" then "failed"
+                else "running" end) |
         .errorCode=(if $error=="" then null else $error end) |
         if ($phase=="complete" or $phase=="done" or $phase=="recheck_failed" or $phase=="canceled" or $error!="") then .finishedAt=$now else . end |
         .updatedAt=$now | . + $extra
@@ -967,7 +978,7 @@ cfip_mark_worker_fail() {
 
 cfip_mark_install_worker() {
     local task_id="$1" request token_file version filename sha source_base work pkg rc=0 installed_version current_id
-    local size available_kb tmp_available_kb required_kb manifest path_ok=false manager_log work="" start_ticks init_ok=0
+    local size available_kb tmp_available_kb required_kb manifest path_ok=false manager_log work="" start_ticks init_ok=0 context_ok=false
     cfip_mark_safe_runtime || return 1
     # Every state write from here on is guarded by this generation: a late write
     # from an old worker can never overwrite a newer task.
@@ -1147,7 +1158,30 @@ cfip_mark_install_worker() {
     if ! cfip_mark_pending_config; then
         cfip_mark_worker_fail configuration_pending 0 false; return 0
     fi
-    cfip_mark_context >/dev/null 2>&1 || { cfip_mark_worker_fail path_evidence_unavailable; return 0; }
+    cfip_mark_context >/dev/null 2>&1 && context_ok=true || context_ok=false
+    # Another actor (or an earlier interrupted task) may have installed the
+    # component while this package downloaded. The installed version is read
+    # back from the package manager, the live path is rechecked once and the
+    # task is finished with exactly one terminal write. Reading the component
+    # before the applicability/fingerprint/scope checks is deliberate: installing
+    # the Mark changes those very values, so the old order would report a
+    # "changed path" failure instead of the true "already installed" outcome.
+    installed_version="$(cfip_mark_installed_version 2>/dev/null)" || installed_version=""
+    if [ -n "$installed_version" ]; then
+        [ "$context_ok" = true ] && { cfip_dp_resolve >/dev/null 2>&1 || true; }
+        if [ "$context_ok" = true ] && [[ "${CFIP_DP_MODE:-}" = mark && "${CFIP_DP_PROVEN:-false}" = true ]]; then
+            cfip_write_mark_path_state ready path_proven_existing_component >/dev/null 2>&1 || true
+            cfip_mark_set_phase complete "" "$(jq -cn --arg v "$installed_version" \
+                '{installed:true,installedVersion:$v,alreadyInstalled:true,pathProven:true}')"
+        else
+            # Installed but not proven: report both facts, never a success.
+            cfip_write_mark_path_state unsupported "${CFIP_DP_REASON:-path_not_proven}" >/dev/null 2>&1 || true
+            cfip_mark_set_phase recheck_failed path_not_proven "$(jq -cn --arg v "$installed_version" \
+                '{installed:true,installedVersion:$v,alreadyInstalled:true,pathProven:false}')"
+        fi
+        return 0
+    fi
+    [ "$context_ok" = true ] || { cfip_mark_worker_fail path_evidence_unavailable; return 0; }
     if [ "$(jq -r '.applicability // "unknown"' <<<"${CFIP_DP_MARK_ANALYSIS_JSON:-null}" 2>/dev/null)" != candidate_verified ]; then
         cfip_mark_worker_fail path_changed 0 false; return 0
     fi
@@ -1159,21 +1193,6 @@ cfip_mark_install_worker() {
         # The checked range changed while the package downloaded; the
         # confirmation belongs to the old evidence.
         cfip_mark_worker_fail path_changed 0 false; return 0
-    fi
-    # Another actor (or an earlier interrupted task) may have installed the
-    # component during the download. Refreshing the status is the correct
-    # outcome, not a second package transaction.
-    installed_version="$(cfip_mark_installed_version 2>/dev/null)" || installed_version=""
-    if [ -n "$installed_version" ]; then
-        cfip_mark_set_phase complete "" "$(jq -cn --arg v "$installed_version" '{installed:true,installedVersion:$v,alreadyInstalled:true,pathProven:false}')"
-        cfip_dp_resolve >/dev/null 2>&1 || true
-        if [[ "${CFIP_DP_MODE:-}" = mark && "${CFIP_DP_PROVEN:-false}" = true ]]; then
-            cfip_mark_set_phase complete "" "$(jq -cn --arg v "$installed_version" '{installed:true,installedVersion:$v,alreadyInstalled:true,pathProven:true}')"
-            cfip_write_mark_path_state ready path_proven_existing_component >/dev/null 2>&1 || true
-        else
-            cfip_write_mark_path_state unsupported "${CFIP_DP_REASON:-path_not_proven}" >/dev/null 2>&1 || true
-        fi
-        return 0
     fi
     # The current task must own a successful "installing" transition before the
     # package manager runs. A lock, generation or write failure here means the

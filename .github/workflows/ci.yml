@@ -116,6 +116,7 @@ jobs:
           node tests/luci-hosts-bindings.cjs
           node tests/luci-settings-direct-path.cjs
           node tests/phase3-ui-settings.cjs
+          node tests/browser-install-verdict.cjs
           bash tests/phase3-ui-hosts-status.sh
           sh tests/publisher-lan-policy.sh
           bash tests/publisher-init-errors.sh

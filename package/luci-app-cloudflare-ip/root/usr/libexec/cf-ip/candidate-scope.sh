@@ -3,6 +3,31 @@
 # A stored array is not automatically a complete pool. Complete current-run
 # evidence must carry raw/valid counts and match the active IP type and budget.
 
+# One strict reading of the configuration basis, shared by the diagnostic-scope
+# selector and the stored direct-path readback. jq's `//` treats false as
+# absent, so `(.config.bypassEnabled // true)` turned an explicit
+# "bypassEnabled": false into "true" and a record taken with proxy bypass
+# switched off could still be reported as a current success. Every field is
+# therefore type-checked before it is compared, and a missing or mistyped field
+# is a mismatch rather than a default.
+cfip_config_basis_matches() {
+    local record="${1:-}" ip_type="${2:-ipv4}" budget="${3:-0}" bypass="${4:-1}"
+    [ -n "$record" ] || record='{}'
+    [[ "$record" == '{'* ]] || return 1
+    jq -e --arg t "$ip_type" --argjson b "$budget" --argjson bp "$bypass" '
+        def boolval:
+            if type=="boolean" then .
+            elif type=="string" then (if .=="true" or .=="1" then true
+                                     elif .=="false" or .=="0" then false else null end)
+            elif type=="number" then (.!=0)
+            else null end;
+        (.config | if type=="object" then . else {} end) as $c |
+        (($c.ipType|type)=="string" and $c.ipType==$t) and
+        (($c.budget|type)=="number" and $c.budget==$b) and
+        (($c.bypassEnabled|boolval) == ($bp!=0))
+    ' <<<"$record" >/dev/null 2>&1
+}
+
 cfip_candidate_scope_normalize() {
     local file="$1" ip_type="$2" budget="$3" mode="${4:-run_pool}"
     local ip canonical hex rows valid_count=0 invalid_count=0 raw_count=0 unique_count
@@ -156,6 +181,9 @@ cfip_status_candidate_scope_fragment() {
 # or publishing; those still re-check the live pool.
 CFIP_SCOPE_FRESHNESS_TTL="${CFIP_SCOPE_FRESHNESS_TTL:-86400}"
 CFIP_SCOPE_MAX_COUNT="${CFIP_SCOPE_MAX_COUNT:-512}"
+# A check time cannot be later than the clock that reads it. Allow only the
+# small skew two readings of the same clock can produce.
+CFIP_SCOPE_CLOCK_SKEW="${CFIP_SCOPE_CLOCK_SKEW:-300}"
 
 cfip_scope_select() {
     local status_file="${1:-}" mark_file="${2:-}" ip_type="${3:-ipv4}" budget="${4:-128}" bypass="${5:-1}"
@@ -195,8 +223,8 @@ cfip_scope_select() {
         if [[ "$state" == scope_unavailable ]]; then reason="$(jq -r '.reasonCode' <<<"$rec")"; fi
         checked="$(jq -r '.checkedAt' <<<"$rec")"
         scope_complete="$(jq -r 'if .scopeComplete then "true" else "false" end' <<<"$rec")"
-        config_matches="$(jq -r --arg t "$ip_type" --argjson b "$budget" --argjson bp "$bypass" '
-            ((.config.ipType//"")==$t) and ((.config.budget//-1)==$b) and (((.config.bypassEnabled//true))==($bp!=0))' <<<"$rec")"
+        config_matches=true
+        cfip_config_basis_matches "$rec" "$ip_type" "$budget" "$bypass" || config_matches=false
         while IFS= read -r ip; do
             [[ -n "$ip" ]] || continue
             case "$ip_type" in
@@ -227,7 +255,15 @@ cfip_scope_select() {
             complete=true; source=path_check
         fi
         if [[ -n "$checked" && "$checked" =~ ^[0-9]+$ ]] && (( checked > 0 )); then
-            (( now - checked > ttl )) && stale=true
+            if (( checked > now + CFIP_SCOPE_CLOCK_SKEW )); then
+                # A check cannot be taken later than the clock reading it. A
+                # future timestamp means the record or the clock is wrong, so it
+                # is never evidence for the current basis.
+                complete=false; stale=false
+                [[ -n "$reason" ]] || reason=scope_time_invalid
+            elif (( now - checked > ttl )); then
+                stale=true
+            fi
         else
             checked=0
             complete=false
@@ -246,7 +282,12 @@ cfip_scope_select() {
             count="${#kept[@]}"
             (( count < 1 )) && complete=false
             if [[ "$checked" =~ ^[0-9]+$ ]] && (( checked > 0 )); then
-                (( now - checked > ttl )) && stale=true
+                if (( checked > now + CFIP_SCOPE_CLOCK_SKEW )); then
+                    complete=false; stale=false
+                    [[ -n "$reason" ]] || reason=scope_time_invalid
+                elif (( now - checked > ttl )); then
+                    stale=true
+                fi
             else
                 # A complete range with no time cannot be shown as fresh; the
                 # operator checks again before installing anything.

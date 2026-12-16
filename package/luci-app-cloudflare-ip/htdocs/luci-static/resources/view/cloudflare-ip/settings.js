@@ -317,7 +317,14 @@ function reasonText(reason, markCapability) {
 		measurement_path_rule_intervention: _('A previous run stopped because local rules could intercept the measurement traffic. Results and Hosts were left unchanged.'),
 		measurement_path_intervention: _('A previous run stopped because local rules could intercept the measurement traffic. Results and Hosts were left unchanged.'),
 		measurement_path_changed: _('Firewall or proxy rules changed during a previous run, so its results were not published.'),
-		bypass_disabled: _('Proxy bypass is off. Transparent proxies may affect results.')
+		bypass_disabled: _('Proxy bypass is off. Transparent proxies may affect results.'),
+		config_changed: _('That check was taken against another applied configuration. Check the candidate range again for the current settings.'),
+		scope_incomplete: _('That check did not cover the whole candidate range, so it cannot prove the current path. Check again.'),
+		scope_time_unknown: _('That check has no usable time, so its freshness cannot be established. Check again.'),
+		scope_time_invalid: _('That check is dated in the future, so it cannot describe the current condition. Check again.'),
+		evidence_stale: _('That check is older than the freshness limit. Its result is history only; check again before relying on it.'),
+		evidence_incomplete: _('That check did not record the identity, mark or fingerprint its result depends on. Check again.'),
+		record_invalid: _('The stored check result is damaged or has the wrong shape, so it is not evidence. Check again.')
 	};
 	return labels[reason] || _('The measurement path could not be classified.');
 }

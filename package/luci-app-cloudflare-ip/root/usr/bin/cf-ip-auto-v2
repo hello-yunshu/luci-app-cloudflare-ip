@@ -1522,8 +1522,15 @@ cmd_status(){
         CFIP_DP_SCOPE_KNOWN=true
         CFIP_DP_SCOPE_COMPLETE="$(cfip_dp_scope_complete "$CFIP_DP_SCOPE_JSON" true)"
     fi
-    CFIP_DP_SCOPE_ID="$(jq -r '.measurementScopeId // empty' <<<"$scope_fragment" 2>/dev/null || true)"
-    CFIP_DP_CHECKED_AT="$(jq -r 'if (.measurementScopeCheckedAt|type)=="number" then .measurementScopeCheckedAt else empty end' <<<"$scope_fragment" 2>/dev/null || true)"
+    # Only a complete range carries an identity and a check time. Appending a
+    # rejected record's diagnosis to another record's scopeId/checkedAt would
+    # publish a proof nobody made.
+    if [[ "$(jq -r '.measurementScopeComplete // false' <<<"$scope_fragment" 2>/dev/null)" == true ]]; then
+        CFIP_DP_SCOPE_ID="$(jq -r '.measurementScopeId // empty' <<<"$scope_fragment" 2>/dev/null || true)"
+        CFIP_DP_CHECKED_AT="$(jq -r 'if (.measurementScopeCheckedAt|type)=="number" then .measurementScopeCheckedAt else empty end' <<<"$scope_fragment" 2>/dev/null || true)"
+    else
+        CFIP_DP_SCOPE_ID=""
+    fi
     # The capability surface reports the same scope identity the token and the
     # worker will require; an absent or expired range can never be eligible.
     if [[ -n "$CFIP_DP_SCOPE_ID" ]]; then

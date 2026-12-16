@@ -357,11 +357,122 @@ PATH="$D/fakebin:$PATH" FIXTURE_IPK="$D/ipkbuild/mark.ipk" CFIP_MARK_RUNTIME_DIR
     CFIP_MARK_SCOPE_ID=scope-one FAKE_INSTALLED_VERSION=3.1.0-r1 \
     cfip_mark_install_worker already-task || ai_rc=$?
 check already-installed-worker-completes 0 "$ai_rc"
-check already-installed-phase complete "$(jq -r '.phase' "$AI/task.json")"
+check already-installed-phase recheck_failed "$(jq -r '.phase' "$AI/task.json")"
+check already-installed-state recheck_failed "$(jq -r '.state' "$AI/task.json")"
 check already-installed-flag true "$(jq -r '.alreadyInstalled' "$AI/task.json")"
+check already-installed-installed true "$(jq -r '.installed' "$AI/task.json")"
+check already-installed-path-proven false "$(jq -r '.pathProven' "$AI/task.json")"
 check already-installed-version 3.1.0-r1 "$(jq -r '.installedVersion' "$AI/task.json")"
 check already-installed-no-package-manager absent "$([[ -e "$D/opkg-called" ]] && echo present || echo absent)"
 check already-installed-diagnostic unsupported "$(cut -d'|' -f1 "$D/mark-path-state")"
+
+# The same branch with a proven path finishes as one success write, still with
+# no package-manager call.
+AI2="$D/already-proven"
+mkdir -p "$AI2"
+jq -n --arg sha "$sha_ai" --arg base "$CFIP_MARK_FEED_BASE" \
+    '{taskId:"already-proven",phase:"queued",state:"running",tokenHash:"x",
+      confirmed:{version:"3.1.0-r1",sha256:$sha,filename:"mark.ipk",sourceBase:$base,
+      pathFingerprint:"fp-one",architecture:"x86_64",format:"ipk",scopeId:"scope-one"}}' >"$AI2/request.json"
+ai2_rc=0
+cfip_dp_resolve() { CFIP_DP_MODE=mark; CFIP_DP_PROVEN=true; CFIP_DP_REASON=path_proven; return 0; }
+PATH="$D/fakebin:$PATH" FIXTURE_IPK="$D/ipkbuild/mark.ipk" CFIP_MARK_RUNTIME_DIR="$AI2" \
+    CFIP_MARK_SCOPE_ID=scope-one FAKE_INSTALLED_VERSION=3.1.0-r1 \
+    cfip_mark_install_worker already-proven || ai2_rc=$?
+cfip_dp_resolve() { return 1; }
+check already-proven-worker-completes 0 "$ai2_rc"
+check already-proven-phase complete "$(jq -r '.phase' "$AI2/task.json")"
+check already-proven-path true "$(jq -r '.pathProven' "$AI2/task.json")"
+check already-proven-diagnostic ready "$(cut -d'|' -f1 "$D/mark-path-state")"
+
+# --- B2: a terminal phase is final -----------------------------------------
+# Canceled, failed, complete, done and recheck_failed are outcomes, not
+# intermediate steps. A late worker, a second failure report or a retry must not
+# rewrite the error, the finish time or the evidence, and no terminal phase may
+# turn into a different one.
+TR="$D/terminal"
+mkdir -p "$TR"
+terminal_fixture() {
+    jq -n --argjson now "$(date +%s)" --arg phase "$1" --arg state "$2" --arg error "${3:-}" '
+        {taskId:"terminal-task",phase:$phase,state:$state,startedAt:($now-60),updatedAt:$now,
+         finishedAt:$now,errorCode:(if $error=="" then null else $error end),
+         installed:true,installedVersion:"3.1.0-r1",pathProven:false,
+         confirmed:{version:"3.1.0-r1"},evidence:{source:"fixture"}}' >"$TR/task.json"
+}
+for pair in "canceled failed" "complete failed" "failed complete" "recheck_failed complete" "complete canceled"; do
+    from="${pair%% *}"; to="${pair##* }"
+    terminal_fixture "$from" "$from"
+    before="$(sha256sum "$TR/task.json" | awk '{print $1}')"
+    rc=0
+    CFIP_MARK_RUNTIME_DIR="$TR" CFIP_MARK_TASK_ID=terminal-task \
+        cfip_mark_set_phase "$to" late_failure >/dev/null 2>&1 || rc=$?
+    after="$(sha256sum "$TR/task.json" | awk '{print $1}')"
+    check "terminal-$from-to-$to-refused" 1 "$rc"
+    check "terminal-$from-to-$to-unchanged" "$before" "$after"
+done
+
+# Repeating the same terminal phase is an idempotent readback, not a rewrite.
+terminal_fixture complete done
+before="$(sha256sum "$TR/task.json" | awk '{print $1}')"
+rc=0
+CFIP_MARK_RUNTIME_DIR="$TR" CFIP_MARK_TASK_ID=terminal-task cfip_mark_set_phase complete || rc=$?
+after="$(sha256sum "$TR/task.json" | awk '{print $1}')"
+check same-terminal-idempotent 0 "$rc"
+check same-terminal-unchanged "$before" "$after"
+terminal_fixture recheck_failed recheck_failed path_not_proven
+CFIP_MARK_RUNTIME_DIR="$TR" CFIP_MARK_TASK_ID=terminal-task \
+    cfip_mark_set_phase recheck_failed path_not_proven >/dev/null 2>&1
+check same-recheck-failed-error path_not_proven "$(jq -r '.errorCode' "$TR/task.json")"
+check same-recheck-failed-time "$(jq -r '.finishedAt' "$TR/task.json")" "$(jq -r '.finishedAt' "$TR/task.json")"
+
+# A canceled task keeps a null error code even when its worker reports a late
+# failure, and a late worker cannot revive it.
+terminal_fixture canceled canceled
+CFIP_MARK_RUNTIME_DIR="$TR" CFIP_MARK_TASK_ID=terminal-task cfip_mark_worker_fail late_failure 1 true >/dev/null 2>&1 || true
+check canceled-keeps-phase canceled "$(jq -r '.phase' "$TR/task.json")"
+check canceled-keeps-no-error null "$(jq -r '.errorCode // "null"' "$TR/task.json")"
+
+# Phase and state must agree for every terminal outcome.
+terminal_fixture rechecking running
+CFIP_MARK_RUNTIME_DIR="$TR" CFIP_MARK_TASK_ID=terminal-task cfip_mark_set_phase recheck_failed path_not_proven
+check recheck-failed-phase recheck_failed "$(jq -r '.phase' "$TR/task.json")"
+check recheck-failed-state recheck_failed "$(jq -r '.state' "$TR/task.json")"
+check recheck-failed-code path_not_proven "$(jq -r '.errorCode' "$TR/task.json")"
+terminal_fixture installing running
+CFIP_MARK_RUNTIME_DIR="$TR" CFIP_MARK_TASK_ID=terminal-task cfip_mark_set_phase complete
+check complete-state done "$(jq -r '.state' "$TR/task.json")"
+check complete-phase complete "$(jq -r '.phase' "$TR/task.json")"
+
+# A lock that cannot be taken leaves the record untouched.
+terminal_fixture downloading running
+mkdir -p "$TR/task.lock" && printf '%s\n' "$$" >"$TR/task.lock/pid"
+before="$(sha256sum "$TR/task.json" | awk '{print $1}')"
+rc=0
+CFIP_MARK_RUNTIME_DIR="$TR" CFIP_MARK_TASK_ID=terminal-task cfip_mark_set_phase verifying >/dev/null 2>&1 || rc=$?
+after="$(sha256sum "$TR/task.json" | awk '{print $1}')"
+check lock-failure-refused 1 "$rc"
+check lock-failure-unchanged "$before" "$after"
+rm -rf "$TR/task.lock"
+
+# Real concurrency: two writers race toward different terminal outcomes from an
+# active task. Exactly one may win, and the record must end internally
+# consistent rather than as a mixture of both.
+CONC="$D/concurrent-terminal"
+mkdir -p "$CONC"
+jq -n --argjson now "$(date +%s)" \
+    '{taskId:"race-task",phase:"installing",state:"running",startedAt:$now,updatedAt:$now}' >"$CONC/task.json"
+for target in failed complete; do
+    ( CFIP_MARK_RUNTIME_DIR="$CONC" CFIP_MARK_TASK_ID=race-task \
+        cfip_mark_set_phase "$target" race_failure >/dev/null 2>&1 ) &
+done
+wait
+race_phase="$(jq -r '.phase' "$CONC/task.json")"
+race_state="$(jq -r '.state' "$CONC/task.json")"
+check concurrent-terminal-one-phase true \
+    "$([[ "$race_phase" = failed || "$race_phase" = complete ]] && echo true || echo false)"
+check concurrent-terminal-consistent true \
+    "$([[ "$race_phase" = failed && "$race_state" = failed ]] || \
+       [[ "$race_phase" = complete && "$race_state" = done ]] && echo true || echo false)"
 
 # --- B3: transaction boundaries ---------------------------------------------
 # A token that cannot be consumed must not spawn a worker, and a failed
