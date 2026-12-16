@@ -6,7 +6,7 @@
 
 | 仓库 | 分支 | 最终 SHA | 说明 |
 |---|---|---|---|
-| luci-app-cloudflare-ip | `trae/agent-cfi-phase3-convergence` | `8aa16f8ad73ed725b267b337f6802c71d857953e` | 含 P1 修复 `0648813`、证据 `51c12fc` 与本报告/四矩阵元数据；其后仅有文档性提交（SHA 回填与 A3 复测补充），分支顶端以 `git log -1` 为准 |
+| luci-app-cloudflare-ip | `trae/agent-cfi-phase3-convergence` | `8aa16f8ad73ed725b267b337f6802c71d857953e` | 含 P1 修复 `0648813`、证据 `51c12fc` 与本报告/四矩阵元数据；其后仅有验证与文档性提交（A3 复测、25.12.6 安装记录、SHA 回填），分支顶端以 `git log -1` 为准 |
 | yun-openwrt-packages | `trae/agent-feed-mark-exec-intake` | `3cff13c67c66beb7a443537e056f0d370aa0c696` | 锁文件指向 `0648813` |
 
 ## 1. 结论摘要
@@ -21,7 +21,7 @@
 | A3b 隔离测试签名源 LuCI 闭环 | PASS_TEST_TRUST（真实签名索引 + 真实浏览器闭环 + 两个反例） |
 | A3c 生产源安装验证 | NOT_RUN（按要求，生产源未发布） |
 | 下游 24.10.8 IPK x86_64 | PASS（构建/签名/全新安装/真实升级/复检/运行） |
-| 下游 25.12.6 APK x86_64 | 主包 + Mark 构建、元数据、依赖通过；真实安装 NOT_RUN（ImageBuilder apk world 解析失败，见 §7.1） |
+| 下游 25.12.6 APK x86_64 | PASS（构建/元数据 + 真实安装/预检/卸载/重装，见 §7.1） |
 | 下游 aarch64_cortex-a53（两版） | 主包 + Mark 交叉构建与元数据通过；真实 ARM 安装 NOT_RUN（无 ARM 设备/模拟，仅交叉构建） |
 | Rill/Reuse/不可证明路径回归 | PASS |
 | 锁文件 | 已更新至最终候选 SHA |
@@ -115,14 +115,14 @@ x86_64 Mark 的哈希与本轮前 CI 记录完全一致，说明同一源码在�
 |---|---|---|---|---|
 | 1 | 24.10.8 IPK | x86_64 | PASS（构建/签名/全新安装/升级/复检/运行） | §4、§8、`downstream/` |
 | 2 | 24.10.8 IPK | aarch64_cortex-a53 | 交叉构建 PASS（主包 + Mark，`aarch64_cortex-a53`）；元数据/依赖 PASS；真实安装 NOT_RUN（无 ARM 设备或可运行 ARM guest；本轮未做 QEMU ARM 系统模拟） | `downstream/filogic-24.10.8-control.txt`、`artifacts-SHA256.txt` |
-| 3 | 25.12.6 APK | x86_64 | 构建/元数据/依赖 PASS；真实安装与预检 NOT_RUN：ImageBuilder 25.12.6 的 apk `world` 解析失败（`openwrt:section` 虚拟包缺失），未能产出 25.12.6 guest 镜像 | `downstream/`、§7.1 |
+| 3 | 25.12.6 APK | x86_64 | PASS（构建/元数据 + 真实安装/预检/卸载/重装；主包、Mark 同装） | `downstream/25.12.6-x86_64-install.txt`、`25.12.6-x86_64-status.json`、`25.12.6-x86_64-mark-info.json`、§7.1 |
 | 4 | 25.12.6 APK | aarch64_cortex-a53 | 交叉构建 PASS（主包 + Mark，`aarch64_cortex-a53`）；元数据/依赖 PASS；真实安装 NOT_RUN（同上 + 无 ARM 运行环境） | `downstream/filogic-25.12.6-apk-info.txt`、`filogic-25.12.6-mark-apk-info.txt` |
 
 主包依赖（两代格式一致）：`bash, ca-bundle, ca-certificates, curl, flock, jq, libc, luci-base, rill-runtime-manager, tar`，**无** `cloudflare-ip-mark-exec` 硬依赖；Mark 侧 `Provides: cfip-mark-exec-abi-1`、`Depends: libc, libcurl4`。
 
-### 6.1 25.12.6 ImageBuilder 阻塞细节
+### 7.1 25.12.6 真实安装的补齐路径
 
-`make image PROFILE=generic` 在 apk 世界解析阶段失败：
+ImageBuilder 25.12.6 的 apk 世界解析仍然失败：
 
 ```
 ERROR: unable to select packages:
@@ -130,7 +130,15 @@ ERROR: unable to select packages:
     required by: world[openwrt:section]
 ```
 
-已确认源索引可下载（`targets/x86/64/packages/packages.adb`、`packages/x86_64/{base,luci,packages,routing}/packages.adb` 均 HTTP 200），`src/gz` 与纯 URL 两种 `repositories.conf` 写法均失败。判定为本环境内 ImageBuilder 25.12.6 与镜像索引的 section 虚拟包不匹配，属工具链/镜像侧问题，不是候选包缺陷；因此该行真实安装保持 NOT_RUN。
+已确认源索引可下载（`targets/x86/64/packages/packages.adb`、`packages/x86_64/{base,luci,packages,routing}/packages.adb` 均 HTTP 200），`src/gz` 与纯 URL 两种 `repositories.conf` 写法均失败，属该版本 ImageBuilder 与索引 section 虚拟包不匹配，不是候选包缺陷。本轮改用官方 `openwrt-25.12.6-x86-64-generic-ext4-combined.img` 在 QEMU TCG 中做真实安装与预检：
+
+- guest：OpenWrt 25.12.6，kernel 6.12.112，apk-tools 3.0.5，镜像干净（无 CFI/Mark/Rill 历史）。
+- 依赖：官方 `x86_64/{base,packages}` 的 21 个 APK（bash/curl/libcurl4/jq-full/flock/tar/ca-certificates/xz/liblzma/… 及其依赖），`rill-runtime-manager 1.0.0-r4` 用 25.12.6 x86_64 SDK 现场构建（`3c756e14…`）。
+- 安装：官方依赖与 CFI 三包分两次事务；因 apk v3 对仓库索引签名、对单个本地 APK 不做包级签名，本地文件安装使用 `--allow-untrusted`（生产安装走签名索引，属 A3c 范围）。
+- 结果：`stage1_rc=0`、`stage2_rc=0`；`luci-app-cloudflare-ip 3.1.0-r1`、`cloudflare-ip-mark-exec 3.1.0-r1`、`rill-runtime-manager 1.0.0-r4` 均 `[installed]`，且与制品 SHA-256 一致（`174a0c3b…`、`8ea6061b…`）。
+- 预检：`ubus list` 暴露 `cf_ip` 及 `mark-info/mark-install/mark-task-status/mark-path-check` 等 17 个方法；`cf_ip status` 返回 `schemaVersion 2`、`script_version 3.1.0`、`package_version 3.1.0-r1`；`mark-info` 返回 `component=installed`、`installedVersion=3.1.0-r1`、`executorAbi=1`、`applicability=pending_scope`；`cfst-mark -v` = `v2.3.5-cfi-mark`；`cf-ip-auto --version` 返回 `runtime_api_version 3`。
+- 回滚：`apk del luci-app-cloudflare-ip` 后 `/usr/bin/cf-ip-auto` 不存在、重启服务脚本清理正常；再次安装 `reinstall_rc=0`。
+- 仍未覆盖：aarch64_cortex-a53 的真实 ARM 运行；以及 25.12.6 的签名索引安装（需生产/测试签名源，A3c）。
 
 ## 8. 升级验证（24.10.8 x86_64）
 
@@ -178,7 +186,7 @@ ERROR: unable to select packages:
 ## 12. 剩余阻塞与未决
 
 1. A3c：生产源/私钥不可得（按任务固定 NOT_RUN）。
-2. 25.12.6 APK 真实安装：ImageBuilder `openwrt:section` 解析失败，需在具备 25.12.6 guest 的环境补做。
+2. 25.12.6 ImageBuilder 仍不可用（`openwrt:section` 解析失败），已改用官方 generic-ext4 镜像完成真实安装；后续如需 ImageBuilder 产物需修工具链。
 3. aarch64_cortex-a53 两版：仅交叉构建；无 ARM 设备/QEMU 系统模拟，真实安装未做。
 4. 25.12.6 Mark APK：x86_64 与 aarch64_cortex-a53 均已交叉构建成功（哈希见 §2），仅缺真实安装。
 5. 3.1.0 之前的更旧版本升级：线上源无更旧版本。
@@ -187,8 +195,8 @@ ERROR: unable to select packages:
 ## 13. 发布资格结论
 
 - 判定：**有条件具备 3.1.0 RC 发布资格**，不具备无条件发布资格。
-- 支持发布的证据：三个 P1 缺陷已修复并带反例回归；24.10.8 x86_64 上候选主包与同 SHA 的 Mark 真实安装、真实升级、真实 HomeProxy/sing-box 路径证明与 CFST/HTTPS 主动测速（执行器级）通过；隔离测试信任根下真实签名源 + 真实 LuCI 安装闭环通过（PASS_TEST_TRUST）；两仓锁文件指向同一候选提交。
-- 阻止“无条件发布”的缺口：A3c 生产源验证（按要求 NOT_RUN）；25.12.6 APK 真实安装与预检未跑（ImageBuilder apk world 解析失败）；aarch64_cortex-a53 两版仅交叉构建，无运行时验证；speedtest 调度任务级未完成（执行器级已测，见 §12 第 6 项）；3.1.0 之前仅有 3.0.0-r2 一个可升级旧版本。
+- 支持发布的证据：三个 P1 缺陷已修复并带反例回归；24.10.8 x86_64 上候选主包与同 SHA 的 Mark 真实安装、真实升级、真实 HomeProxy/sing-box 路径证明与 CFST/HTTPS 主动测速（执行器级）通过；25.12.6 x86_64 上主包 + Mark 真实安装、RPC/执行器预检、卸载与重装通过；隔离测试信任根下真实签名源 + 真实 LuCI 安装闭环通过（PASS_TEST_TRUST）；两仓锁文件指向同一候选提交。
+- 阻止“无条件发布”的缺口：A3c 生产源验证（按要求 NOT_RUN）；aarch64_cortex-a53 两版仅交叉构建，无运行时验证；25.12.6 的签名索引安装未做（本地 APK 安装依赖 `--allow-untrusted`，apk v3 只签索引）；speedtest 调度任务级未完成（执行器级已测，见 §12 第 6 项）；3.1.0 之前仅有 3.0.0-r2 一个可升级旧版本。
 - 建议：先在 24.10.8 x86_64 范围按 RC 候选发布预演（不改生产源）；25.12.6 与 ARM 的真实安装、A3c 生产源验证补齐后再转入正式发布。
 
 ## 14. 证据索引
@@ -196,4 +204,4 @@ ERROR: unable to select packages:
 - `validation/phase3/rc-r2/a3a/raw/`：环境、测量输出（`a3a-measure-rerun.txt`、`a3a-proxy-proof-rerun.txt` 为本轮复测原始输出）、代理对照、nft 前后、RPC 快照、升级记录、制品哈希。
 - `validation/phase3/rc-r2/a3b/raw/`：路径检查、mark-info（好/坏签名/坏哈希）、任务终态、刷新、feed 哈希、TEST_ONLY diff、浏览器 partial 结果、安装后测量 `a3b-measure.txt`。
 - `validation/phase3/rc-r2/a3b/screenshots/`：桌面与窄屏关键截图。
-- `validation/phase3/rc-r2/downstream/`：矩阵制品哈希、控制/APK 元数据、交叉构建记录。
+- `validation/phase3/rc-r2/downstream/`：矩阵制品哈希、控制/APK 元数据、交叉构建记录、25.12.6 x86_64 真实安装记录（`25.12.6-x86_64-install.txt`）、status 与 mark-info 快照。
