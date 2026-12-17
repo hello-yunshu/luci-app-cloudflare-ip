@@ -59,9 +59,25 @@ docker exec "$CONTAINER" sh -c "
 	uci commit uhttpd
 	uci commit luci
 	rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
+	# A stock device ships a root login entry with wildcard ACLs. Without it the
+	# session logs in but every uci/get returns -32002 Access denied, so the view
+	# never renders. Assert the entry rather than assuming the image has it.
+	uci -q get rpcd.@login[0] >/dev/null 2>&1 || uci add rpcd login >/dev/null
+	uci set rpcd.@login[0].username='root'
+	# No password option: rpcd then verifies the system credential written to
+	# /etc/shadow below and still applies this entry's wildcard ACLs.
+	uci -q delete rpcd.@login[0].read
+	uci add_list rpcd.@login[0].read='*'
+	uci -q delete rpcd.@login[0].write
+	uci add_list rpcd.@login[0].write='*'
+	uci commit rpcd
 	/etc/init.d/rpcd restart >/dev/null 2>&1
 	/etc/init.d/uhttpd restart >/dev/null 2>&1
 "
+
+# Report the ACL that the running rpcd actually serves, so a later Access denied
+# is attributable to the session and not to the page.
+docker exec "$CONTAINER" sh -c 'uci -q show rpcd 2>&1 | head -n 6' || true
 
 # Report what the daemon actually exposes so a /ubus 404 is attributable.
 docker exec "$CONTAINER" sh -c 'ubus list 2>&1 | head -n 5; uci -q get uhttpd.main.ubus_prefix 2>&1' || true
