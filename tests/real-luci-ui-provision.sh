@@ -77,6 +77,15 @@ for attempt in 1 2 3 4 5 6 7 8 9 10; do
 		# Report the asset status codes so that failure names the missing file
 		# instead of timing out on an invisible login form.
 		asset_failures=0
+		ubus_code="$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/ubus/" 2>/dev/null || true)"
+		echo "ubus endpoint -> $ubus_code"
+		if [ "$ubus_code" = 403 ] || [ "$ubus_code" = 404 ]; then
+			# Every LuCI view is filled in through /ubus/; without the uhttpd
+			# ubus plugin the module loads but the page stays empty, which looks
+			# like a missing heading rather than a transport failure.
+			echo "LuCI RPC endpoint is not served: /ubus/ -> $ubus_code" >&2
+			exit 1
+		fi
 		for asset in /luci-static/resources/luci.js /luci-static/bootstrap/cascade.css \
 			/cgi-bin/luci/admin/translations/$LANG_CODE; do
 			probe="$(curl -sS --max-time 3 -o /tmp/cfip-asset -w '%{http_code} %{content_type} %{size_download}' \
