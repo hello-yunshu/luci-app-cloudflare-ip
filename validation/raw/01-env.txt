@@ -1,0 +1,33 @@
+## guest
+Linux OpenWrt 6.6.73 #0 SMP Mon Feb  3 23:09:37 2025 x86_64 GNU/Linux
+DISTRIB_RELEASE='24.10.0'
+DISTRIB_DESCRIPTION='OpenWrt 24.10.0 r28427-6df0e3d02a'
+nft: nftables v1.1.1 (Commodore Bullmoose #2)
+jq: jq-1.8.1
+bash: 5.2.37(1)-release
+## addresses
+3: br-lan: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP qlen 1000
+    inet 1.1.1.15/24 brd 1.1.1.255 scope global br-lan
+       valid_lft forever preferred_lft forever
+default via 1.1.1.2 dev br-lan  src 1.1.1.15 
+1.1.1.0/24 dev br-lan scope link  src 1.1.1.15 
+0:	from all lookup local 
+32766:	from all lookup main 
+32767:	from all lookup default 
+## route to candidate
+1.1.1.100 dev br-lan  src 1.1.1.15 
+## package
+bash - 5.2.37-r1
+curl - 8.23.0-r1
+jq - 1.8.1-r1
+libcurl4 - 8.23.0-r1
+luci-app-cloudflare-ip - 3.1.0-r1
+luci-base - 26.342.72844~3e7785d
+tcpdump - 4.99.5-r1
+## mihomo
+Mihomo Meta v1.19.35 linux amd64 with go1.26.12 Sat Dec 12 09:31:06 UTC 2026
+Use tags: with_gvisor
+pid=3703 uid=0
+## cfst
+检查版本更新中...
+当前为最新版本 [v2.3.5]！

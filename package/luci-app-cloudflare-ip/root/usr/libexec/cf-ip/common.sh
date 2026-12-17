@@ -750,6 +750,44 @@ cfip_run_with_timeout() {
     return "$rc"
 }
 
+# --- Mark measurement clients -------------------------------------------------
+# The optional component ships two purpose-built executables. Downloading the
+# signed feed index and the package itself is a separate concern that uses the
+# ordinary system curl (CFIP_MARK_DOWNLOAD_CURL_BIN). These three resolvers are
+# the only place that decides which binary a measurement may use, so the
+# installer can never override the measurement client again.
+#
+# A value inherited from the environment is accepted only when it is an
+# absolute, executable file with the exact packaged name. A bare `curl` from
+# PATH is not a Mark-capable client and must be refused instead of being handed
+# to probe-exec (which rejects it and used to be reported as a firewall
+# problem).
+cfip_mark_client_path() {
+    local bin="$1" name="$2"
+    [[ "$bin" == /* ]] || return 1
+    [[ "${bin##*/}" == "$name" ]] || return 1
+    [[ -f "$bin" && -x "$bin" ]] || return 1
+    printf '%s' "$bin"
+}
+
+# Mark-aware HTTPS client used for measurement probes only.
+cfip_mark_curl_bin() {
+    cfip_mark_client_path "${CFIP_MARK_CURL_BIN:-${CFIP_LIB_DIR:-/usr/libexec/cf-ip}/cfip-mark-curl}" cfip-mark-curl
+}
+
+# Mark-aware CFST used for the full speed test only.
+cfip_mark_cfst_bin() {
+    cfip_mark_client_path "${CFIP_MARK_CFST_BIN:-${CFIP_LIB_DIR:-/usr/libexec/cf-ip}/cfst-mark}" cfst-mark
+}
+
+# Ordinary client for signed metadata/package downloads. It is never allowed to
+# perform a measurement, and it deliberately ignores CFIP_MARK_CURL_BIN.
+cfip_mark_download_curl_bin() {
+    local bin="${CFIP_MARK_DOWNLOAD_CURL_BIN:-curl}"
+    command -v "$bin" >/dev/null 2>&1 || return 1
+    printf '%s' "$bin"
+}
+
 # Quarantine and backup names use a second-resolution stamp. Two rotations in
 # the same second (same pid, same stamp) used to reuse the destination, and the
 # `.$$` fallback did not help: `mv` then overwrote the older quarantine instead

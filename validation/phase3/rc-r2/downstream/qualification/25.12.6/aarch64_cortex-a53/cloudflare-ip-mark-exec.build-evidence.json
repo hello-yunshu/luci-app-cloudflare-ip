@@ -1,0 +1,12 @@
+{
+  "openwrtVersion": "25.12.6",
+  "package": "cloudflare-ip-mark-exec",
+  "packageArch": "aarch64_cortex-a53",
+  "packageFormat": "apk",
+  "packageSha256": "fc528614d243869dc39527eee011041981a262a9e6c401e086c6732b6c40dbe2",
+  "packageVersion": "3.1.0",
+  "sdkTag": "mediatek-filogic-v25.12.6",
+  "sourceRef": "06488134b41c8119611041dbfef7e35760a01a10",
+  "subtarget": "filogic",
+  "target": "mediatek"
+}

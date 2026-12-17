@@ -2,17 +2,27 @@ cf-openwrt-auto.conf
 /cfst/
 rill-adapter/target/
 .trae/
+.attachments/
 /preview/
 .workbuddy/
 __pycache__/
 /real-luci-ui-evidence/
 /real-luci-visual-evidence/
+/dist/
 *.log
 *.png
 *.apk
 *.ipk
 *.bundle
 *.patch
+# Patches shipped as package source or retained as verification evidence are
+# not incidental local patch files.
+!package/cloudflare-ip-mark/src/*.patch
+!validation/phase3/mark-prototype/*.patch
+!validation/phase3/screenshots/aurora-fixed-*.png
+!validation/phase3/screenshots/rc/*.png
+!validation/phase3/screenshots/rc/install/*.png
+!validation/phase3/screenshots/rc/failures/*.png
 .env
 .env.*
 !.env.example
@@ -22,3 +32,8 @@ __pycache__/
 *.pfx
 *credentials*.json
 *secret*.json
+
+# The local simulation harness versions its raw evidence (text, JSON and a small
+# pcap). The generic *.log rule above would otherwise drop its run logs.
+!tests/simulation/evidence/
+!tests/simulation/evidence/**

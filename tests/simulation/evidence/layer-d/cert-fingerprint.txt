@@ -1,0 +1,2 @@
+subject=CN=probe.cfip.test
+sha256 Fingerprint=99:70:E2:24:D0:65:C5:BF:2A:D2:DB:7E:15:47:6E:8D:56:37:12:7E:E9:E1:3C:6E:8F:6C:0E:4E:AE:90:AB:5D

@@ -1,0 +1,1 @@
+{"certCN": null, "host": "127.0.0.2", "peer": ["127.0.0.2", 443], "port": 443, "service": "cfip-proxy:7892"}

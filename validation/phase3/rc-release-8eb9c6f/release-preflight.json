@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS",
+  "scope": "offline-package-preflight",
+  "commit": "8eb9c6f4127fbed787273fa98b214282fee0e204",
+  "runId": 49677621869,
+  "runAttempt": 1,
+  "manifestSha256": "00c5560d773d64f1179e20d76612cd619b8d191ec2b2d61b8f3901d6b4e9bbab",
+  "assets": [
+    {
+      "name": "luci-app-cloudflare-ip_3.1.0-r1_all.ipk",
+      "size": 327043,
+      "sha256": "0a08db5fa41eab6802f6b84ee52d1ad4292b4ecf51f8affe88273f7c9cd49a01"
+    },
+    {
+      "name": "luci-app-cloudflare-ip-3.1.0-r1.apk",
+      "size": 326246,
+      "sha256": "09da6e9028f6ff57913fdc77f90e21bdfae03860a710042a57ba7fdfe5ed0f99"
+    },
+    {
+      "name": "cloudflare-ip-mark-exec_3.1.0-r1_aarch64_cortex-a53.ipk",
+      "size": 2772892,
+      "sha256": "7e6fa9b7ffd05a7c4064c76295343b369d8e4be71f7adf6ad5f4f3c8f345284c"
+    },
+    {
+      "name": "cloudflare-ip-mark-exec-3.1.0-r1-aarch64_cortex-a53.apk",
+      "size": 2992119,
+      "sha256": "b90c59d40cd3cdac128360a3c0f22f0df85b241059e092b365b534cc5a4160db"
+    },
+    {
+      "name": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+      "size": 3017511,
+      "sha256": "04d362aeb20d1940c5864c7ad94717fd768b1dedd8fdce305fea585e283f40e2"
+    },
+    {
+      "name": "cloudflare-ip-mark-exec-3.1.0-r1-x86_64.apk",
+      "size": 3310678,
+      "sha256": "174a0c3ba63110c47cb7f839b20334bc07a3c44ced107230a79422463f3d6bed"
+    }
+  ],
+  "publication": "NOT RUN",
+  "deviceAcceptance": "NOT EVALUATED"
+}

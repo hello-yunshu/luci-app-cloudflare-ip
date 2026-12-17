@@ -12,7 +12,27 @@ ROOT = Path(__file__).resolve().parents[1]
 ARTIFACT_VERSION = re.compile(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-dev|\.1)?')
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-dev)?")
 NAME = 'luci-app-cloudflare-ip'
+MARK_NAME = 'cloudflare-ip-mark-exec'
+MARK_ABI = 1
+MARK_PROVIDES = f'cfip-mark-exec-abi-{MARK_ABI}'
+MARK_CFST_VERSION = 'v2.3.5-cfi-mark'
+MARK_COMPAT_PATH = 'usr/share/cf-ip/mark-exec-compat.json'
+MARK_TARGET_MATRIX = (
+    {'branch': 'v24.10.8', 'pkgtype': 'ipk', 'arch': 'x86_64', 'packageArch': 'x86_64'},
+    {'branch': 'v24.10.8', 'pkgtype': 'ipk', 'arch': 'aarch64_cortex-a53', 'packageArch': 'aarch64_cortex-a53'},
+    {'branch': 'v25.12.6', 'pkgtype': 'apk', 'arch': 'x86_64', 'packageArch': 'x86_64'},
+    {'branch': 'v25.12.6', 'pkgtype': 'apk', 'arch': 'aarch64_cortex-a53', 'packageArch': 'aarch64_cortex-a53'},
+)
+MARK_CFST_SOURCE_SHA256 = '50cdb7fe8fba26b5e2564772605860a5b8843b797b7f8ab58626d5e1a493b00f'
+MARK_PATCH_SHA256 = '69371f2013be9bd567df7f66c3c53e4121d646dc40ab267c8a500f8b918fab87'
 VERSION_FROM_FILE = 'include $(PKG_MAKEFILE_DIR)package-version.mk'
+DISTRIBUTION_TRUST = {
+    'transport': 'HTTPS for release/artifact retrieval',
+    'integrity': 'SHA-256 plus exact commit, workflow run ID and run attempt binding',
+    'publisherSignatureVerification': 'NOT_PERFORMED_BY_THIS_CONTRACT',
+    'trustedFeedAdmission': 'NOT_EVALUATED',
+    'note': 'HTTPS and a SHA-256 checksum do not by themselves establish a publisher signature or admission to a trusted OpenWrt package feed.',
+}
 
 
 def positive_release(value: object) -> int:
@@ -120,12 +140,94 @@ def artifact_names(root: Path = ROOT, public_only: bool = False) -> list[str]:
     return [f"{NAME}-{t['pkgtype']}-{t['branch']}" for t in targets(root) if not public_only or t['public']]
 
 
+def mark_targets(root: Path = ROOT) -> list[dict]:
+    # Keep the optional component matrix beside its ABI/naming contract; the
+    # main package registry remains unchanged and independently owned.
+    values = [dict(target) for target in MARK_TARGET_MATRIX]
+    seen = set()
+    for target in values:
+        if (not isinstance(target, dict) or set(target) != {'branch', 'pkgtype', 'arch', 'packageArch'}
+            or target['pkgtype'] not in ('ipk', 'apk')
+            or not all(isinstance(target[k], str) and re.fullmatch(r'[A-Za-z0-9_.-]+', target[k]) for k in ('branch', 'arch', 'packageArch'))):
+            raise ValueError('invalid Mark target')
+        key = (target['branch'], target['pkgtype'], target['arch'])
+        if key in seen:
+            raise ValueError('duplicate Mark target')
+        seen.add(key)
+    if {(t['pkgtype'], t['arch']) for t in values} != {
+        ('ipk', 'x86_64'), ('ipk', 'aarch64_cortex-a53'),
+        ('apk', 'x86_64'), ('apk', 'aarch64_cortex-a53'),
+    }:
+        raise ValueError('Mark matrix must explicitly cover both formats on x86_64 and aarch64')
+    return values
+
+
+def mark_artifact_name(target: dict) -> str:
+    return f"{MARK_NAME}-{target['pkgtype']}-{target['branch']}-{target['arch']}"
+
+
+def mark_asset_name(meta: dict) -> str:
+    """Flat release names cannot collide across architectures (notably APK)."""
+    fmt, raw, arch = meta.get('format'), meta.get('packageVersion'), meta.get('architecture')
+    split_version(raw, fmt)
+    if fmt == 'ipk':
+        expected = f'{MARK_NAME}_{raw}_{arch}.ipk'
+    else:
+        expected = f'{MARK_NAME}-{raw}.apk'
+    if meta.get('packageFilename') != expected:
+        raise ValueError('Mark package filename differs from actual package metadata')
+    if fmt == 'ipk':
+        return expected
+    return f'{MARK_NAME}-{raw}-{arch}.apk'
+
+
+def mark_source_contract(root: Path = ROOT) -> dict:
+    makefile = (root / 'package/cloudflare-ip-mark/Makefile').read_text()
+    patterns = {
+        'cfstSourceSha256': r'(?m)^PKG_HASH:=([0-9a-f]{64})$',
+        'cfstVersion': r'(?m)^GO_PKG_LDFLAGS_X:=main\.version=(v2\.3\.5-cfi-mark)$',
+        'provides': r'(?m)^  PROVIDES:=(cfip-mark-exec-abi-1)$',
+    }
+    values = {}
+    for key, pattern in patterns.items():
+        found = re.findall(pattern, makefile)
+        if len(found) != 1:
+            raise ValueError(f'Mark Makefile must define exactly one {key}')
+        values[key] = found[0]
+    if values['cfstSourceSha256'] != MARK_CFST_SOURCE_SHA256:
+        raise ValueError('CFST source hash changed without an explicit identity contract update')
+    if values['cfstVersion'] != MARK_CFST_VERSION or values['provides'] != MARK_PROVIDES:
+        raise ValueError('Mark ABI/version contract mismatch')
+    if 'include $(TOPDIR)/package-version.mk' not in makefile or 'PKG_VERSION:=' in makefile:
+        raise ValueError('Mark package must use the shared SDK VERSION/package-version contract')
+    for installed_path in (MARK_COMPAT_PATH, 'usr/libexec/cf-ip/mark-exec-compat.json'):
+        if f'./src/mark-exec-compat.json $(1)/{installed_path}' not in makefile:
+            raise ValueError(f'Mark compatibility manifest not installed at {installed_path}')
+    patch = root / 'package/cloudflare-ip-mark/src/cfst-v2.3.5-so-mark.patch'
+    import hashlib
+    if hashlib.sha256(patch.read_bytes()).hexdigest() != MARK_PATCH_SHA256:
+        raise ValueError('CFST SO_MARK patch hash changed without an explicit contract update')
+    compat = json.loads((root / 'package/cloudflare-ip-mark/src/mark-exec-compat.json').read_text())
+    if compat != {'schemaVersion': 1, 'executorAbi': MARK_ABI, 'cfstVersion': MARK_CFST_VERSION}:
+        raise ValueError('invalid Mark compatibility manifest source')
+    return {
+        'schemaVersion': 1, 'executorAbi': MARK_ABI, 'provides': MARK_PROVIDES,
+        'cfstVersion': MARK_CFST_VERSION, 'cfstSourceSha256': MARK_CFST_SOURCE_SHA256,
+        'soMarkPatchSha256': MARK_PATCH_SHA256, 'compatibilityPath': MARK_COMPAT_PATH,
+        'productVersionBinding': 'same VERSION authority as the main package; ABI is independent of future CFI versions',
+        'distributionTrust': dict(DISTRIBUTION_TRUST),
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--field', choices=('name', 'version', 'release', 'channel', 'tag', 'packageVersion'))
     parser.add_argument('--build-version', action='store_true')
     parser.add_argument('--matrix', action='store_true')
+    parser.add_argument('--mark-matrix', action='store_true')
+    parser.add_argument('--mark-artifacts', action='store_true')
+    parser.add_argument('--mark-contract', action='store_true')
     parser.add_argument('--public-artifacts', action='store_true')
     parser.add_argument('--upgrade-from')
     parser.add_argument('--format', choices=('ipk', 'apk'))
@@ -134,6 +236,12 @@ def main() -> None:
     try:
         if args.matrix:
             print(json.dumps({"include": targets(args.root)})); return
+        if args.mark_matrix:
+            print(json.dumps({"include": mark_targets(args.root)})); return
+        if args.mark_artifacts:
+            print("\n".join(mark_artifact_name(t) for t in mark_targets(args.root))); return
+        if args.mark_contract:
+            print(json.dumps(mark_source_contract(args.root), sort_keys=True)); return
         if args.public_artifacts:
             print("\n".join(artifact_names(args.root, True))); return
         identity = source(args.root)

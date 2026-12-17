@@ -5,7 +5,7 @@ CFI 帮你在 OpenWrt 路由器上筛选 Cloudflare IP，并用你指定的 HTTP
 ## 先选对教程
 
 - **你用的是正式发布包**：先看对应版本的发布说明。使用 `v2.7.2-4` 或更早版本时，旧版代理节点更新功能请查同版本文档。 [发布列表](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases) · [v2.7.2-4 配置参考](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/v2.7.2-4/docs/REFERENCE.md)
-- **你装的是 3.0.0 Hosts Only 包**：下面的步骤适用于 3.x；`3.0.0-r2` 及以后包含 ujail DNS、custom cron 和迁移提示修复。进入路由器后台（LuCI），可在基本设置查找 **启用 Hosts 域名优选**。界面与教程不一致时，以安装包版本和发布说明为准；`v3.0.0-2` 候选是否已发布请查 Release 清单。
+- **你装的是 3.0.0 Hosts Only 包**：下面的步骤适用于 3.x；`3.0.0-r2` 及以后包含 ujail DNS、custom cron 和迁移提示修复。进入路由器后台（LuCI），Hosts 的启用/停用开关位于 **Hosts 页顶部的 Hosts 映射卡片**，设置页只保留定时优选和测速参数。界面与教程不一致时，以安装包版本和发布说明为准；`v3.0.0-2` 候选是否已发布请查 Release 清单。
 - **你准备从旧版升级**：先备份。旧 APK 首次升级还需要在安装前检查旧事务是否已完成。 [升级、备份与恢复](Upgrade-and-Recovery)
 
 ## 按你要做的事找教程

@@ -1,0 +1,5 @@
+{
+  "log": {"level": "info", "output": "/tmp/cfip-upstream.log", "timestamp": true},
+  "inbounds": [{"type": "socks", "tag": "in", "listen": "127.0.0.1", "listen_port": 11082}],
+  "outbounds": [{"type": "direct", "tag": "out", "routing_mark": 100}]
+}

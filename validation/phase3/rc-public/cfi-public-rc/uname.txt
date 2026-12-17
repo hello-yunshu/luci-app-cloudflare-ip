@@ -1,0 +1,1 @@
+Linux OpenWrt 6.12.112 #0 SMP Sat Oct 17 21:45:38 2026 x86_64 GNU/Linux

@@ -1,4 +1,4 @@
-> 适用：3.0.0 Hosts Only；`3.0.0-r2` 及以后包含本轮修复。v2.7.2-4 及更早版本的界面/行为以对应历史版本文档为准，候选包发布状态以 Release 清单为准。
+> 适用：3.x Hosts Only；`3.1.0` RC 的测量直连、按需组件和故障状态以实际安装包及本页第 12 节为准。v2.7.2-4 及更早版本的界面/行为以对应历史版本文档为准，候选包发布状态以 Release 清单为准。
 
 # 故障排查
 
@@ -11,7 +11,8 @@
 | 没有插件菜单，或残留已废弃的 OpenClash/PassWall 入口 | 先正常刷新一次；CFI 页面会清理自己的旧菜单缓存。仍异常时再看菜单排障 | [菜单或服务状态异常](#14-菜单rpc-或服务状态异常) |
 | 点了测速，提示 CFST 不可用 | 在概览查看测速核心是否已安装 | [CFST 安装问题](#1-没有-cfst无法运行或安装包不匹配) |
 | 跑完没有合格 IP | 检查 **基本设置 → 验证域名**，确认路由器能访问对应站点 | [候选验证失败](#2-候选全部失败或没有合格-ip) |
-| Hosts 显示未应用或只应用一部分 | 在 Hosts 状态区查看是否提示冲突、缺少地址或等待当前结果 | [数量不足](#4-没有新的可信结果或结果数量不足) · [域名冲突](#5-部分或全部-hosts-冲突) |
+| 设置页显示“等待候选范围确认”“暂无法确认直连”或“需要直连兼容组件” | 展开诊断详情区分范围未定、未知规则、缺少组件和预检失败；确认代理/防火墙规则后点 **重新检查**。该操作不启动测速，也不改规则；只有明确需要组件时才获取安装信息 | [测量直连层](Proxy-Integration#10-测量路径干预与代理使用的关系) · [Mark 安装](Proxy-Integration#106-mark-组件安装升级与卸载) |
+| Hosts 显示未应用或只应用一部分 | 在 Hosts 页顶部卡片查看映射状态与异常提示，再展开诊断详情 | [数量不足](#4-没有新的可信结果或结果数量不足) · [域名冲突](#5-部分或全部-hosts-冲突) |
 | Hosts 已写入，但 DNS 返回别的地址 | 确认出问题的设备实际使用的是哪个 DNS | [DNS 检查](#6-dns-结果不一致或尚未验证) |
 | 代理还是连旧 IP | 看节点的连接地址填的是直接 IP 还是 Hosts 别名 | [代理仍用旧 IP](#7-更新后节点仍旧-ip) |
 | 升级后定时任务停了 | 查看验证域名和迁移提示，再手动运行一次 | [旧版迁移](#9-旧模式迁移后暂停或无损迁移被拒绝) |
@@ -226,19 +227,41 @@ cf-ip-auto --status | jq '{reusePolicy,speedtestCompleted,last_result,error,best
 
 ## 12. 测量路径被干预或证据无效
 
-**症状：** `measurement_path_intervention`、实际 `remote_ip` 与固定候选不一致、发现无法排除的本机 OUTPUT 443 REDIRECT/DNAT，或 `probe_evidence_invalid`。此时旧结果和旧映射会保留，不发布新排名或学习奖励。
+**症状：** `measurement_path_intervention`、`measurement_path_changed`、实际 `remote_ip` 与固定候选不一致、概览显示“暂无法建立可信直连路径”，或 `probe_evidence_invalid`。此时旧结果和旧映射会保留，不发布新排名或学习奖励。
+
+3.1.0 会先分析本机 OUTPUT 规则，再决定测量路径。概览中的原因码对应：
+
+| 原因 | 含义与处理 |
+| --- | --- |
+| `candidate_scope_pending` / `scope_incomplete` | 尚无完整实际候选范围，不能提前断定需要 Mark。先取得合法候选池并完成权威范围检查；不要为消除提示而自动测速、伪造候选或安装组件。 |
+| `local_output_interception_unresolved` | 本机规则重定向测量流量，但没有找到适用的 UID/GID 豁免。检查代理软件的“本机/透明代理”设置，或改用仍保留身份豁免的模式。 |
+| `socket_mark_not_enforceable` | 可能存在 mark 豁免，但当前没有可用执行能力或预检未通过。先看 `markCapability`：只有完整 scope 的静态 Mark 路径已验证、组件确实缺失且可信匹配包可用时，才获取/安装 `cloudflare-ip-mark-exec`；已安装或规则/路由未知时不要盲目重装。也可改用已证明的 UID/GID 豁免、关闭本机透明代理后测量。不要把“检测到 mark”当成已直连。 |
+| `legacy_iptables_interception` | 检测到旧 xtables 本机重定向。CFI 不修改这些规则，请自行调整代理软件或豁免测量身份。 |
+| `family_unusable` | 所选 IPv4/IPv6 没有可用直连路由；可先只测另一侧。 |
+| `identity_enforcement_failed` | 规则给出的身份无法实际用于测量子进程，本轮按失败关闭处理。 |
+| `measurement_path_changed` | 测速期间代理或防火墙规则变化，本轮结果被丢弃；确认代理稳定后重试。 |
+| `firewall_inventory_unavailable` / `rule_inventory_unreadable` | 无法读取规则清单，本轮只标记为“未验证”，不会宣称已直连。 |
 
 **只读检查：** 查看状态错误和日志中的 expected/remote 地址；按你的系统是否安装相应工具，只读检查规则与路由：
 
 ```sh
-command -v nft >/dev/null && nft list ruleset 2>/dev/null | grep -Ei 'dnat|redirect|443' || true
+command -v nft >/dev/null && nft -j list ruleset 2>/dev/null | head -c 4000 || true
+command -v nft >/dev/null && nft list ruleset 2>/dev/null | grep -Ei 'hook output|skuid|skgid|mark|dnat|redirect|tproxy' || true
 command -v iptables-save >/dev/null && iptables-save 2>/dev/null | grep -E 'DNAT|REDIRECT|443' || true
 command -v ip >/dev/null && ip route show table all 2>/dev/null | head -n 80 || true
 ```
 
-没有发现规则或缺少 `remote_ip`，**不能证明路径直连**；策略路由、透明代理和其他重定向可能位于不同表或设备。
+没有发现规则或缺少 `remote_ip`，**不能证明路径直连**；策略路由、透明代理和其他重定向可能位于不同表或设备。反过来，看到任意 mark、DNAT 或 TUN 设备也不代表它一定影响候选测量流量，CFI 会尽量区分无关规则。
 
-**下一步：** 在你自有或获授权的网络中，检查本机透明代理、策略路由、防火墙和上游网关，按对应软件官方方法确认或调整测量环境。CFI 不会自动停代理、改防火墙或添加旁路，也不应指导绕过组织安全控制。证据文件缺失/不可读时，同样不要把它解释成“IP 质量差”。
+**下一步：** 在你自有或获授权的网络中，检查本机透明代理、策略路由、防火墙和上游网关，按对应软件官方方法确认或调整测量环境。CFI 不会自动停代理、改防火墙、添加临时规则或添加旁路，也不应指导绕过组织安全控制。证据文件缺失/不可读时，同样不要把它解释成“IP 质量差”。
+
+如果正在处理可选 Mark 组件：
+
+- `trust_anchor_invalid` / `source_signature_invalid`：核对 Yun 源配置、系统时间和信任密钥；不要关闭签名校验或改用任意 URL 包。
+- `no_matching_package` / `abi_incompatible` / `platform_unsupported`：当前 release、架构、格式或 ABI 没有匹配资产；保留手动诊断并等待适配，不要强制安装。
+- `source_unavailable` / `download_failed` / `package_hash_mismatch` / `package_signature_invalid`：先检查可信源连通性、时间和包状态；哈希或签名失败的包必须拒绝，不能跳过校验重试。
+- `insufficient_space` / `busy` / `package_manager_failed` / `installed_version_mismatch`：先处理空间、包管理器锁或真实事务错误并回读状态；CFI 不保证自动回滚，也不要在事务中反复强制终止包管理器。
+- `path_not_proven` / `mark_execution_not_proven`：包可能已安装，但执行预检或当前路径仍未通过。此时安装成功不等于直连成功，不要盲目卸载重装；查看实际权限、版本、规则和路由原因。
 
 **恢复条件：** 固定候选的探测连接地址与预期一致、规则检查不再有无法排除的干预，且探测 JSON 完整有效；随后重新运行可产生新的可信结果。旧映射在确认前保持，不要为了继续测速而关闭证书校验。
 
@@ -270,3 +293,20 @@ logread 2>/dev/null | grep -Ei 'rpcd|cf_ip|cf-ip' | tail -n 80
 **恢复条件：** 能重新读取 `status` / `hosts-status`，菜单和设置页显示与 UCI 一致；若涉及升级或包数据库异常，则以对应恢复流程的验证结果为准。
 
 需要升级、回滚、ENOSPC、opkg/apk 状态或首装预检时，直接使用 [升级与恢复](Upgrade-and-Recovery)，不要在故障中途强制覆盖软件包。
+
+## 3.1.0 第二阶段：新增状态与处理
+
+- **规则语义不确定（`rule_semantics_uncertain`）**：防火墙里存在无法判定是否会影响测量流量的规则（未知条件跳转、Mark 写入、取反或部分候选豁免等）。CFI 会停止发布。用只读方式检查 `nft list ruleset` 与 `iptables-save -t nat`，确认没有影响本机 HTTPS 的 REDIRECT/TPROXY；不要为了“让它通过”而删除不理解的规则。
+- **直连条件已通过但历史运行被阻断**：设置页主状态只代表当前条件；折叠的“诊断详情”里的最近一次测量是历史证据，二者不一致是正常的。需要重新确认当前条件时使用“重新检查”。
+- **PPPoE 用户看到“出口不可用”**：确认默认路由的 `dev` 是 `pppoe-wan`/`pppN` 还是 TUN/WireGuard。普通 PPPoE 已按正常出口处理；若仍失败，检查是否有策略路由把测量流量送入隧道。
+- **Mark-only 代理显示“需要组件”或“不支持”**：先区分“静态 Mark 路径已验证且只缺执行包”和“规则/路由/执行条件无法证明”。前者可在核对 release、架构、ABI 与 Yun 签名源后按需安装固定包；后者即使安装也不能保证解决，不应反复重装。可以改用已证明的 Native/Identity 模式，或关闭“绕过代理”接受普通测量语义（不宣称直连）。安装与卸载边界见 [Mark 组件生命周期](Proxy-Integration#106-mark-组件安装升级与卸载)。
+- **身份 GID 不能照抄**：65534、9911、9912 只是 OpenClash、PassWall、PassWall2 特定上游实现的专用线索，不是通用高 UID/GID 白名单；版本、安装脚本、账户用途、实际规则或路由不符时不会使用。`root + GID` 仍保留 root 能力，不是降权沙箱。
+- **Hosts 开关与保存互斥**：开关请求未完成时保存按钮不会执行，等待状态刷新后再操作；不要连续点击开关。
+
+## 3.1.0 RC 收尾：首次安装如何获得安装资格
+
+- **全新安装 + Mark-only 网络没有可选 IP**：先点设置页的“检查候选范围”（或“重新检查”）。这个动作只准备候选范围并做静态规则/路由分析，不测速、不发布结果。完成后页面会给出待组件诊断（`needs_component`），包含完整检查范围、配置基准、时间与路径指纹，安装按钮才可用。
+- **不要用测试开关伪造首次安装**：`TEST_ONLY` 或手工写状态文件不会产生可信范围，安装资格必须以引擎真实检查出的范围为准。
+- **安装结束后不会自动全量测速**：安装只完成取样客户端就位；需要结果时再手动运行一次完整体检测试。
+- **检查后网络恢复成 Native/Identity**：直接显示“直连可用/不需要组件”，上一轮安装失败的错误不会覆盖当前状态。
+- **状态读取变慢**：状态页只是展示，授权测速与安装各自会重新核对路径；不要用延长 RPC 超时来“解决”慢，先看是否有大量候选导致单次状态检查变长。

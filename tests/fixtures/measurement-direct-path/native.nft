@@ -1,0 +1,5 @@
+add table inet fw4
+add chain inet fw4 mangle_output { type route hook output priority mangle; policy accept; }
+add rule inet fw4 mangle_output counter
+add rule inet fw4 mangle_output meta l4proto udp udp dport 53 counter accept
+add rule inet fw4 mangle_output oifname "br-lan" counter

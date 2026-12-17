@@ -1,0 +1,4 @@
+mode=unsupported reason=socket_mark_not_enforceable proven=false
+mode=native reason=direct_egress proven=true
+mode=unsupported reason=socket_mark_not_enforceable proven=false
+mode=unsupported reason=socket_mark_not_enforceable proven=false

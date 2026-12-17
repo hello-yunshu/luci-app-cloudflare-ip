@@ -109,10 +109,104 @@ cfip_rill_rotate_lineage() {
 }
 
 cfip_rill_context_json() {
-    local domains="${CFIP_TARGET_DOMAINS:-}" protocol="${CFIP_SPEEDTEST_PROTOCOL:-tcp}" ip_type="${CFIP_IP_TYPE:-ipv4}" colo="${CFIP_SPEEDTEST_CFCOLO:-}" trim_filter
+    local domains="${CFIP_TARGET_DOMAINS:-}" protocol="${CFIP_SPEEDTEST_PROTOCOL:-tcp}" ip_type="${CFIP_IP_TYPE:-ipv4}" colo="${CFIP_SPEEDTEST_CFCOLO:-}" trim_filter bypass=true
     trim_filter="$(cfip_jq_trim_filter)" || return 1
-    jq -cnS --arg domains "$domains" --arg protocol "$protocol" --arg ipType "$ip_type" --arg colo "$colo" \
-      "$trim_filter"'{normalizedTargetDomains:($domains|split(",")|map(cfip_trim|ascii_downcase)|map(select(length>0))|unique|sort),speedtestProtocol:($protocol|ascii_downcase),ipType:($ipType|ascii_downcase),cfColoRestriction:($colo|cfip_trim|ascii_downcase)}'
+    [[ "${CFIP_BYPASS_PROXY:-1}" != 0 ]] || bypass=false
+    jq -cnS --arg domains "$domains" --arg protocol "$protocol" --arg ipType "$ip_type" --arg colo "$colo" --argjson bypass "$bypass" \
+      "$trim_filter"'{normalizedTargetDomains:($domains|split(",")|map(cfip_trim|ascii_downcase)|map(select(length>0))|unique|sort),speedtestProtocol:($protocol|ascii_downcase),ipType:($ipType|ascii_downcase),cfColoRestriction:($colo|cfip_trim|ascii_downcase),bypassProxyEnabled:$bypass}'
+}
+
+# Execution comparability is separate from the model/workload context. The
+# fingerprint identifies the rules/routes, while mode/uid/gid identify how the
+# socket was executed. `targetIp` keeps an item-scoped observation from being
+# compared under the main candidate pool's identity.
+cfip_rill_measurement_context_json() {
+    local target_ip="${1:-}" ips='[]' bypass=true proven=false authority=false
+    [[ "${CFIP_BYPASS_PROXY:-1}" != 0 ]] || bypass=false
+    [[ "${CFIP_DP_PROVEN:-false}" != true ]] || proven=true
+    if declare -F cfip_dp_capture >/dev/null 2>&1 && declare -F cfip_dp_check >/dev/null 2>&1; then authority=true; fi
+    if [[ -n "$target_ip" ]]; then ips="$(jq -cn --arg ip "$target_ip" '[$ip]')"; fi
+    jq -cnS --argjson bypass "$bypass" --argjson proven "$proven" --argjson authority "$authority" --arg guard "${CFIP_PROBE_GUARD:-}" \
+      --arg mode "${CFIP_DP_MODE:-}" --arg uid "${CFIP_DP_UID:-}" --arg gid "${CFIP_DP_GID:-}" \
+      --arg mark "${CFIP_DP_MARK:-}" --arg mask "${CFIP_DP_MASK:-}" \
+      --arg fp "${CFIP_MEASUREMENT_PATH_FINGERPRINT:-${CFIP_DP_FINGERPRINT:-}}" --argjson ips "$ips" \
+      '{bypassEnabled:$bypass,authorityAvailable:$authority,trustedDirect:($bypass and $proven),measurementClass:(if $bypass then "authoritative-direct" else "ordinary-unverified" end),probeGuard:(if $guard=="" then null else $guard end),mode:(if $mode=="" then null else $mode end),uid:(if $uid=="" then null else $uid end),gid:(if $gid=="" then null else $gid end),mark:(if $mark=="" then null else $mark end),mask:(if $mask=="" then null else $mask end),pathFingerprint:(if $fp=="" then null else $fp end),targetIps:$ips}'
+}
+
+cfip_rill_measurement_contexts_comparable() {
+    local stored="$1" current="$2"
+    jq -en --argjson a "$stored" --argjson b "$current" '
+      def execution: {bypassEnabled,probeGuard,mode,uid,gid,mark,mask,pathFingerprint};
+      ($a|type)=="object" and ($b|type)=="object" and
+      ($a.bypassEnabled|type)=="boolean" and $a.bypassEnabled==$b.bypassEnabled and
+      (if $a.bypassEnabled then
+        ($a.authorityAvailable != true or (
+          $a.trustedDirect==true and $b.trustedDirect==true and
+          ($a.pathFingerprint|type)=="string" and ($a.pathFingerprint|length)>0 and
+          $a.pathFingerprint==$b.pathFingerprint))
+       else true end) and
+      ($a|execution)==($b|execution)' >/dev/null 2>&1
+}
+
+# Resolve and export one observation target. Callers run in a subshell, so the
+# main run's candidate scope, fingerprint and uid/gid cannot be overwritten.
+cfip_rill_prepare_target_path() {
+    local ip="$1" family="$2" scope
+    [[ "${CFIP_BYPASS_PROXY:-1}" != 0 ]] || return 0
+    if ! declare -F cfip_dp_capture >/dev/null 2>&1; then
+        [[ "${CFIP_RILL_REQUIRE_DP:-false}" == true ]] || return 0
+        return 10
+    fi
+    cfip_is_ipv4 "$ip" || cfip_is_ipv6 "$ip" || return 10
+    [[ "$family" == ipv4 || "$family" == ipv6 ]] || family="$(cfip_ip_family "$ip" 2>/dev/null || true)"
+    [[ "$family" == ipv4 || "$family" == ipv6 ]] || return 10
+    scope="$(mktemp "${TMPDIR:-/tmp}/cfip-rill-target-scope.XXXXXX")" || return 10
+    printf '%s\n' "$(jq -cn --arg ip "$ip" --arg family "$family" '[{ip:$ip,family:$family}]')" >"$scope"
+    CFIP_RILL_TARGET_SCOPE_FILE="$scope"
+    trap 'rm -f "${CFIP_RILL_TARGET_SCOPE_FILE:-}"' EXIT
+    unset CFIP_MEASUREMENT_CANDIDATE_IPS CFIP_MEASUREMENT_CANDIDATES
+    CFIP_MEASUREMENT_CANDIDATES_FILE="$scope"
+    CFIP_IP_TYPE="$family"
+    # Item-scoped resolution must not overwrite the main run's status snapshot.
+    CFIP_DP_NO_WRITE=1
+    cfip_dp_capture authoritative || return 10
+    local path_fp="${CFIP_MEASUREMENT_PATH_FINGERPRINT:-${CFIP_DP_FINGERPRINT:-}}"
+    [[ "${CFIP_DP_PROVEN:-false}" == true && -n "$path_fp" ]] || return 10
+    CFIP_MEASUREMENT_PATH_FINGERPRINT="$path_fp"
+    return 0
+}
+
+cfip_rill_recheck_target_path() {
+    local rc=0
+    CFIP_RILL_PATH_CHECK_RC=0
+    [[ "${CFIP_BYPASS_PROXY:-1}" != 0 ]] || return 0
+    if ! declare -F cfip_dp_check >/dev/null 2>&1; then
+        [[ "${CFIP_RILL_REQUIRE_DP:-false}" == true ]] || return 0
+        CFIP_RILL_PATH_CHECK_RC=1; return 1
+    fi
+    cfip_dp_check || rc=$?
+    if ((rc != 0)) || [[ "${CFIP_DP_PROVEN:-false}" != true ]]; then
+        ((rc != 0)) || rc=1
+        CFIP_RILL_PATH_CHECK_RC="$rc"
+        return 1
+    fi
+    return 0
+}
+
+cfip_rill_censor_observation() {
+    local output="$1" reason="$2" kind="${3:-shadow}"
+    jq -cn --arg reason "$reason" --arg kind "$kind" '{
+      schemaVersion:2,performed:false,feedbackEligible:false,observationUnavailable:true,
+      censored:true,reason:$reason,candidateOutcome:"unknown",hostOutcome:"unknown",
+      comparison:"unavailable",holdoutFailure:false,evaluationSource:null,
+      observationKind:$kind,reward:null,rewardDelta:null
+    }' | cfip_atomic_write "$output"
+}
+
+cfip_rill_probe_record_valid() {
+    local record="$1"
+    jq -e 'type=="object" and (.success|type)=="boolean" and
+      ((.errorClass // "none")|type)=="string"' <<<"$record" >/dev/null 2>&1
 }
 
 cfip_rill_context_fingerprint() {
@@ -820,33 +914,48 @@ cfip_rill_rank_shadow() (
     rm -f "$tmp"
 )
 
-cfip_rill_shadow_observe() {
-    local decision="$1" rill="$2" domains="$3" timeout_s="$4" output="$5" native_outcome="${6:-}" selected candidate probe all_ok=true probes='[]' domain family tmp reward_json native_reward=null rill_reward disagreement=false probe_rc=0 expected_domains=0
+cfip_rill_shadow_observe() (
+    local decision="$1" rill="$2" domains="$3" timeout_s="$4" output="$5" native_outcome="${6:-}" selected candidate probe all_ok=true probes='[]' domain family tmp reward_json native_reward=null rill_reward disagreement=false probe_rc=0 expected_domains=0 measurement_context path_rc
     selected="$(jq -r '.selectedActionId // empty' "$decision")"; [[ -n "$selected" ]] || return 2
     candidate="$(jq -c --arg id "$selected" '.candidates[]|select((.ip|tostring)==$id)' "$rill" | head -n1)"; [[ -n "$candidate" ]] || return 2
-    family="$(jq -r '.family' <<<"$candidate")"; IFS=',' read -r -a domain_list <<<"$domains"; expected_domains="${#domain_list[@]}"
+    family="$(jq -r '.family' <<<"$candidate")"
+    cfip_rill_prepare_target_path "$selected" "$family" || {
+        cfip_rill_censor_observation "$output" measurement_path_unproven shadow; return 2; }
+    IFS=',' read -r -a domain_list <<<"$domains"; expected_domains="${#domain_list[@]}"
     for domain in "${domain_list[@]}"; do
         [[ -n "$domain" ]] || continue
         probe_rc=0; probe="$(cfip_probe_one "$selected" "$domain" "$family" "$timeout_s")" || probe_rc=$?
-        ((probe_rc==0)) || return 1
-        jq -e 'type=="object" and (.ip|type)=="string" and (.domain|type)=="string" and (.success|type)=="boolean" and (.connectMs|type)=="number" and (.tlsMs|type)=="number" and (.ttfbMs|type)=="number" and (.totalMs|type)=="number"' <<<"$probe" >/dev/null 2>&1 || return 1
+        if ((probe_rc!=0)); then
+            cfip_rill_censor_observation "$output" probe_unavailable shadow; return 1
+        fi
+        if ! jq -e 'type=="object" and (.ip|type)=="string" and (.domain|type)=="string" and (.success|type)=="boolean" and (.connectMs|type)=="number" and (.tlsMs|type)=="number" and (.ttfbMs|type)=="number" and (.totalMs|type)=="number"' <<<"$probe" >/dev/null 2>&1; then
+            cfip_rill_censor_observation "$output" probe_evidence_invalid shadow; return 1
+        fi
         if declare -F cfip_probe_record_path_blocked >/dev/null 2>&1 && cfip_probe_record_path_blocked "$probe"; then
-            jq -cn '{feedbackEligible:false,observationUnavailable:true,reason:"measurement_path_intervention",candidateOutcome:"unknown",hostOutcome:"unknown",censored:true}' >"$output"
+            cfip_rill_censor_observation "$output" measurement_path_intervention shadow
             return 2
         fi
         probes="$(jq -cn --argjson a "$probes" --argjson p "$probe" --argjson loss "$(jq -r 'if (.lossRate|type)=="number" then .lossRate else null end' <<<"$candidate")" --argjson throughput "$(jq -r '.downloadMBps // 0' <<<"$candidate")" '$a+[$p+{lossRate:$loss,candidateLossRate:$loss,downloadMBps:$throughput}]')"; [[ "$(jq -r '.success' <<<"$probe")" == true ]] || all_ok=false
     done
-    (( $(jq 'length' <<<"$probes") == expected_domains && expected_domains > 0 )) || return 1
+    if (( $(jq 'length' <<<"$probes") != expected_domains || expected_domains == 0 )); then
+        cfip_rill_censor_observation "$output" probe_evidence_invalid shadow; return 1
+    fi
+    if ! cfip_rill_recheck_target_path; then
+        path_rc="$CFIP_RILL_PATH_CHECK_RC"
+        cfip_rill_censor_observation "$output" "$([[ "$path_rc" == 2 ]] && printf measurement_path_changed || printf measurement_path_unavailable)" shadow
+        return 2
+    fi
+    measurement_context="$(cfip_rill_measurement_context_json "$selected")"
     tmp="$(mktemp "${TMPDIR:-/tmp}/cfip-rill-shadow-outcome.XXXXXX")" || return 1
-    jq -cn --arg runId "${CFIP_RUN_ID:-}" --arg ip "$selected" --arg decisionId "$(jq -r '.decisionId' "$decision")" --argjson ok "$all_ok" --argjson probes "$probes" \
-      '{schemaVersion:2,runId:$runId,decisionId:$decisionId,validated:$ok,candidateOutcome:(if $ok then "success" else "failure" end),hostOutcome:"success",censored:false,observedIp:$ip,decisionActionId:$ip,probes:$probes}' >"$tmp"
+    jq -cn --arg runId "${CFIP_RUN_ID:-}" --arg ip "$selected" --arg decisionId "$(jq -r '.decisionId' "$decision")" --argjson ok "$all_ok" --argjson probes "$probes" --argjson measurement "$measurement_context" \
+      '{schemaVersion:2,runId:$runId,decisionId:$decisionId,validated:$ok,candidateOutcome:(if $ok then "success" else "failure" end),hostOutcome:"success",censored:false,observedIp:$ip,decisionActionId:$ip,probes:$probes,measurementContext:$measurement}' >"$tmp"
     reward_json="$(cfip_rill_reward_json "$tmp")"; rill_reward="$(jq -r '.reward' <<<"$reward_json")"
     if [[ -n "$native_outcome" && -s "$native_outcome" ]]; then native_reward="$(cfip_rill_reward_from_outcome "$native_outcome" 2>/dev/null || printf null)"; fi
     [[ "$(jq -r '.observedIp // empty' "$native_outcome" 2>/dev/null || true)" == "$selected" ]] || disagreement=true
     jq --argjson reward "$reward_json" --argjson native "$native_reward" --argjson disagreement "$disagreement" --argjson epsilon "${CFIP_RILL_REWARD_TIE_EPSILON:-0.02}" \
       '. + {reward:$reward.reward,rewardVersion:$reward.rewardVersion,rewardComponents:$reward.components,worstDomain:$reward.worstDomain,rillShadowReward:$reward.reward,nativeCounterfactualReward:(if ($native|type)=="number" then $native else null end),rewardDelta:(if ($native|type)=="number" then ($reward.reward-$native) else null end),comparison:(if ($native|type)!="number" then "unavailable" elif ($reward.reward-$native)>$epsilon then "win" elif ($reward.reward-$native)<(-$epsilon) then "loss" else "tie" end),disagreement:$disagreement}' "$tmp" | cfip_atomic_write "$output"
     rm -f "$tmp"
-}
+)
 
 cfip_rill_holdout_due() {
     local decision="$1" interval count native authority fingerprint lineage cadence decision_id last_decision
@@ -877,12 +986,14 @@ cfip_rill_holdout_due() {
 
 cfip_rill_holdout() (
     local decision="$1" native_json="$2" actual_outcome="$3" domains="$4" timeout_s="$5" output="$6"
-    local native family candidate domain probe probes='[]' all_ok=true reward_json actual_reward native_reward epsilon holdout_timeout holdout_deadline budget_unavailable=false probe_unavailable=false error_class expected_domains=0
+    local native family candidate domain probe probes='[]' all_ok=true reward_json actual_reward native_reward epsilon holdout_timeout holdout_deadline budget_unavailable=false probe_unavailable=false error_class expected_domains=0 measurement_context path_rc
     cfip_rill_holdout_due "$decision" || return 2
     native="$(jq -r '.nativeOrder[0] // empty' "$decision")"; [[ -n "$native" ]] || return 2
     epsilon="${CFIP_RILL_REWARD_TIE_EPSILON:-0.02}"
     candidate="$(jq -c --arg ip "$native" '.[]|select((.ip|tostring)==$ip)' "$native_json" | head -n1)"; [[ -n "$candidate" ]] || return 2
     family="$(jq -r '.family // "ipv4"' <<<"$candidate")"
+    cfip_rill_prepare_target_path "$native" "$family" || {
+        cfip_rill_censor_observation "$output" measurement_path_unproven holdout; return 2; }
     holdout_timeout="${CFIP_RILL_HOLDOUT_TIMEOUT:-$timeout_s}"
     [[ "$holdout_timeout" =~ ^[1-9][0-9]*$ ]] || holdout_timeout="$timeout_s"
     [[ "$holdout_timeout" =~ ^[1-9][0-9]*$ ]] || return 2
@@ -891,10 +1002,21 @@ cfip_rill_holdout() (
     IFS=',' read -r -a domain_list <<<"$domains"; expected_domains=0; for domain in "${domain_list[@]}"; do [[ -n "$domain" ]] && expected_domains=$((expected_domains+1)); done
     for domain in "${domain_list[@]}"; do
         [[ -n "$domain" ]] || continue
-        probe="$(cfip_probe_one "$native" "$domain" "$family" "$holdout_timeout")" || { probe_unavailable=true; continue; }
-        if cfip_probe_record_path_blocked "$probe"; then
-            jq -cn '{performed:false,reason:"measurement_path_intervention",feedbackEligible:false,holdoutFailure:false,comparison:"unavailable",censored:true}' | cfip_atomic_write "$output"
+        probe="$(cfip_probe_one "$native" "$domain" "$family" "$holdout_timeout")" || {
+            probe_unavailable=true
+            cfip_rill_censor_observation "$output" probe_unavailable holdout
+            continue
+        }
+        if ! cfip_rill_probe_record_valid "$probe"; then
+            cfip_rill_censor_observation "$output" probe_evidence_invalid holdout
+            return 1
+        fi
+        if declare -F cfip_probe_record_path_blocked >/dev/null 2>&1 && cfip_probe_record_path_blocked "$probe"; then
+            cfip_rill_censor_observation "$output" measurement_path_intervention holdout
             return 2
+        elif ! declare -F cfip_probe_record_path_blocked >/dev/null 2>&1; then
+            cfip_rill_censor_observation "$output" probe_evidence_invalid holdout
+            return 1
         fi
         error_class="$(jq -r '.errorClass // empty' <<<"$probe" 2>/dev/null || printf '')"
         if [[ "$error_class" == measurement_budget || "$error_class" == evaluation_budget_exhausted ]]; then
@@ -909,12 +1031,18 @@ cfip_rill_holdout() (
         return $?
     fi
     [[ "$(jq 'length' <<<"$probes")" == "$expected_domains" && "$expected_domains" -gt 0 ]] || {
-        jq -cn --arg reason "$(if [[ "$probe_unavailable" == true ]]; then printf probe_unavailable; else printf no_complete_probe; fi)" '{performed:false,reason:$reason,feedbackEligible:false,holdoutFailure:false,comparison:"unavailable"}' | cfip_atomic_write "$output"
+        cfip_rill_censor_observation "$output" "$(if [[ "$probe_unavailable" == true ]]; then printf probe_unavailable; else printf no_complete_probe; fi)" holdout
         return $?
     }
+    if ! cfip_rill_recheck_target_path; then
+        path_rc="$CFIP_RILL_PATH_CHECK_RC"
+        cfip_rill_censor_observation "$output" "$([[ "$path_rc" == 2 ]] && printf measurement_path_changed || printf measurement_path_unavailable)" holdout
+        return 2
+    fi
+    measurement_context="$(cfip_rill_measurement_context_json "$native")"
     local tmp="$(mktemp "${TMPDIR:-/tmp}/cfip-rill-holdout.XXXXXX")" || return 1
-    jq -cn --arg runId "${CFIP_RUN_ID:-holdout}" --arg ip "$native" --arg decisionId "$(jq -r '.decisionId // empty' "$decision")" --argjson ok "$all_ok" --argjson probes "$probes" \
-      '{schemaVersion:2,runId:$runId,decisionId:$decisionId,validated:$ok,candidateOutcome:(if $ok then "success" else "failure" end),hostOutcome:"success",censored:false,observedIp:$ip,decisionActionId:$ip,probes:$probes,holdout:true}' >"$tmp"
+    jq -cn --arg runId "${CFIP_RUN_ID:-holdout}" --arg ip "$native" --arg decisionId "$(jq -r '.decisionId // empty' "$decision")" --argjson ok "$all_ok" --argjson probes "$probes" --argjson measurement "$measurement_context" \
+      '{schemaVersion:2,runId:$runId,decisionId:$decisionId,validated:$ok,candidateOutcome:(if $ok then "success" else "failure" end),hostOutcome:"success",censored:false,observedIp:$ip,decisionActionId:$ip,probes:$probes,holdout:true,measurementContext:$measurement}' >"$tmp"
     reward_json="$(cfip_rill_reward_json "$tmp")"; actual_reward="$(jq -r '.reward // null' "$actual_outcome" 2>/dev/null || printf null)"; native_reward="$(jq -r '.reward // null' <<<"$reward_json")"
     jq -cn --arg native "$native" --argjson performed true --argjson success "$all_ok" --argjson actual "$actual_reward" --argjson holdout "$native_reward" --argjson epsilon "$epsilon" --argjson delta "$(jq -cn --argjson a "$actual_reward" --argjson n "$native_reward" 'if ($a|type)=="number" and ($n|type)=="number" then $a-$n else null end')" \
       '{performed:$performed,evaluationSource:"holdout",nativeTop1:$native,actualCandidateReward:$actual,nativeHoldoutReward:$holdout,rewardDelta:$delta,comparison:(if ($delta|type)!="number" then "unavailable" elif $delta>$epsilon then "win" elif $delta < (-$epsilon) then "loss" else "tie" end),failure:($success|not),holdoutFailure:($success|not),feedbackEligible:false}' | cfip_atomic_write "$output"
@@ -926,6 +1054,8 @@ cfip_rill_record_evaluation() {
     [[ -s "$decision" && -s "$outcome" ]] || return 1
     [[ -n "$holdout" ]] || holdout='{}'
     [[ -f "$holdout" ]] && holdout="$(cat "$holdout")"
+    # A post-commit path/evidence failure is not a Native win/loss/tie and must
+    # not enter the qualification window. Cadence state may already advance.
     current="$(cfip_rill_qualification_json)"
     evaluation_window="$(jq -c '.evaluationWindow // []' <<<"$current")"
     epsilon="${CFIP_RILL_REWARD_TIE_EPSILON:-0.02}"
@@ -933,6 +1063,8 @@ cfip_rill_record_evaluation() {
     holdout_performed="$(jq -r '.performed // false' <<<"$holdout" 2>/dev/null || printf false)"
     source=""
     native_reward=null; rill_reward=null; delta=null; result=unavailable
+    if jq -e '.censored==true or .observationUnavailable==true' "$outcome" >/dev/null 2>&1; then return 0; fi
+    if [[ "$effective" == assisted ]] && jq -e '.censored==true or (.performed==false and .observationUnavailable==true)' <<<"$holdout" >/dev/null 2>&1; then return 0; fi
     if [[ "$effective" == assisted && "$holdout_performed" == true ]]; then
         source=holdout
         native_reward="$(jq -r '.nativeHoldoutReward // null' <<<"$holdout")"
@@ -965,7 +1097,24 @@ cfip_rill_record_evidence() {
     [[ -n "$holdout" ]] || holdout='{}'
     [[ -f "$holdout" ]] && holdout="$(cat "$holdout")"
     cfip_rill_quarantine_evidence_if_invalid || return 1
-    current="$(cfip_rill_evidence_json)"; context="$(cfip_rill_context_json)"; fp="$(cfip_rill_context_fingerprint)"
+    current="$(cfip_rill_evidence_json)"
+    local effective_mode censor_reason="" reason next_evidence rc
+    effective_mode="$(jq -r '.effectiveMode // "off"' "$decision")"
+    if jq -e '.censored==true or .observationUnavailable==true' "$outcome" >/dev/null 2>&1; then
+        censor_reason="$(jq -r '.reason // "observation_unavailable"' "$outcome")"
+    elif [[ "$effective_mode" == assisted ]] && jq -e '.censored==true or .observationUnavailable==true' <<<"$holdout" >/dev/null 2>&1; then
+        censor_reason="$(jq -r '.reason // "observation_unavailable"' <<<"$holdout")"
+    fi
+    if [[ -n "$censor_reason" ]]; then
+        reason="$censor_reason"
+        next_evidence="$(jq -c --arg runId "${CFIP_RUN_ID:-}" --arg fp "$(cfip_rill_context_fingerprint 2>/dev/null || printf '')" --arg reason "$reason" \
+          '. + [{runId:$runId,at:(now|floor),contextFingerprint:$fp,censored:true,evidenceSuccess:false,comparisonResult:"unavailable",evaluationSource:null,feedbackEligible:false,reward:null,rewardDelta:null,censorReason:$reason}] | .[-64:]' <<<"$current")" || return 1
+        printf '%s\n' "$next_evidence" >"$CFIP_RILL_EVIDENCE_FILE.censored"
+        cfip_rill_write_evidence "$CFIP_RILL_EVIDENCE_FILE.censored"
+        rc=$?; rm -f "$CFIP_RILL_EVIDENCE_FILE.censored"
+        return "$rc"
+    fi
+    context="$(cfip_rill_context_json)"; fp="$(cfip_rill_context_fingerprint)"
     actual="$(jq -r '.reward // null' "$outcome" 2>/dev/null || printf null)"
     native="$(jq -r '.nativeCounterfactualReward // null' "$outcome" 2>/dev/null || printf null)"
     rill="$(jq -r '.rillShadowReward // .reward // null' "$outcome" 2>/dev/null || printf null)"
@@ -1054,9 +1203,12 @@ cfip_rill_queue_feedback() {
         current="$(cat "$CFIP_RILL_PENDING_FILE")"
     fi
     context="$(cfip_rill_context_json)"; context_fp="$(cfip_rill_context_fingerprint)"
-    local updated
-    updated="$(jq -ce --argjson due "$due" --argjson expires "$expires" --argjson queued "$queued" --arg schema "$schema" --arg lineage "$lineage" --arg partition "$partition" --arg domains "$domains" --arg contextFp "$context_fp" --argjson context "$context" --slurpfile decision_input "$decision" --slurpfile outcome_input "$outcome" \
-      '$decision_input[0] as $decision | $outcome_input[0] as $outcome | (. + [{dueAt:$due,expiresAt:$expires,decision:$decision,outcome:$outcome,domains:(if $domains=="" then null else $domains end),queuedAt:$queued,modelGeneration:2,featureSchemaHash:$schema,contextSchemaVersion:1,contextFingerprint:$contextFp,contextSummary:$context,partitionKey:$partition,stateGeneration:($decision.generation//0),stateLineage:(if $lineage=="" then null else $lineage end)}] | reverse | unique_by(.decision.decisionId // ((.decision.selectedActionId // "") + ":" + ((.stateGeneration // 0)|tostring))) | reverse)[-64:]' <<<"$current")" || return 1
+    local updated measurement
+    measurement="$(cfip_rill_measurement_context_json "")" || return 1
+    updated="$(jq -ce --argjson due "$due" --argjson expires "$expires" --argjson queued "$queued" --arg schema "$schema" --arg lineage "$lineage" --arg partition "$partition" --arg domains "$domains" --arg contextFp "$context_fp" --argjson context "$context" --argjson measurement "$measurement" --slurpfile decision_input "$decision" --slurpfile outcome_input "$outcome" \
+      '$decision_input[0] as $decision | $outcome_input[0] as $outcome |
+       ($outcome.measurementContext // $measurement) as $measured |
+       (. + [{dueAt:$due,expiresAt:$expires,decision:$decision,outcome:($outcome + {measurementContext:$measured}),domains:(if $domains=="" then null else $domains end),queuedAt:$queued,modelGeneration:2,featureSchemaHash:$schema,contextSchemaVersion:1,contextFingerprint:$contextFp,contextSummary:$context,measurementContext:$measured,partitionKey:$partition,stateGeneration:($decision.generation//0),stateLineage:(if $lineage=="" then null else $lineage end)}] | reverse | unique_by(.decision.decisionId // ((.decision.selectedActionId // "") + ":" + ((.stateGeneration // 0)|tostring))) | reverse)[-64:]' <<<"$current")" || return 1
     printf '%s\n' "$updated" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE" array
 }
 
@@ -1066,31 +1218,56 @@ cfip_rill_record_delayed_counter() {
     jq --arg field "$field" '(.[$field] //= 0) | .[$field] += 1 | .updatedAt=(now|floor)' <<<"$current" | cfip_atomic_write "$CFIP_RILL_QUALIFICATION_FILE"
 }
 
-cfip_rill_refresh_delayed_observation() {
-    local decision="$1" original="$2" domains="$3" output="$4" selected family domain probe probes='[]' all_ok=true candidate loss throughput reward_json tmp
+cfip_rill_refresh_delayed_observation() (
+    local decision="$1" original="$2" domains="$3" output="$4" selected expected family domain probe probes='[]' all_ok=true candidate loss throughput reward_json tmp measurement_context path_rc expected_domains=0
     selected="$(jq -r '.observedIp // .decisionActionId // empty' "$original")"; [[ -n "$selected" ]] || return 1
+    expected="$(jq -r '.selectedActionId // empty' "$decision")"
+    [[ -z "$expected" || "$expected" == "$selected" ]] || {
+        cfip_rill_censor_observation "$output" observation_action_mismatch delayed; return 2; }
     family="$(jq -r '.probes[0].family // empty' "$original")"; [[ -n "$family" ]] || family="$(cfip_ip_family "$selected" 2>/dev/null || printf ipv4)"
+    cfip_rill_prepare_target_path "$selected" "$family" || {
+        cfip_rill_censor_observation "$output" measurement_path_unproven delayed; return 3; }
     candidate="$(jq -c --arg ip "$selected" '.candidates[]? | select((.ip|tostring)==$ip)' "$decision" 2>/dev/null | head -n1)"
     [[ -n "$candidate" ]] || candidate='{}'
     loss="$(jq -r 'if (.lossRate|type)=="number" then .lossRate else null end' <<<"$candidate")"; throughput="$(jq -r '.downloadMBps // 0' <<<"$candidate")"
     IFS=',' read -r -a domain_list <<<"$domains"
+    for domain in "${domain_list[@]}"; do [[ -n "$domain" ]] && expected_domains=$((expected_domains+1)); done
     for domain in "${domain_list[@]}"; do
         [[ -n "$domain" ]] || continue
-        probe="$(cfip_probe_one "$selected" "$domain" "$family" "${CFIP_RILL_DELAYED_PROBE_TIMEOUT:-5}")" || return 1
-        if cfip_probe_record_path_blocked "$probe"; then
-            jq -cn '{schemaVersion:2,validated:false,feedbackEligible:false,observationUnavailable:true,censored:true,reason:"measurement_path_intervention",candidateOutcome:"unknown",hostOutcome:"unknown"}' >"$output"
+        probe="$(cfip_probe_one "$selected" "$domain" "$family" "${CFIP_RILL_DELAYED_PROBE_TIMEOUT:-5}")" || {
+            cfip_rill_censor_observation "$output" probe_unavailable delayed; return 3; }
+        if ! cfip_rill_probe_record_valid "$probe"; then
+            cfip_rill_censor_observation "$output" probe_evidence_invalid delayed; return 4
+        fi
+        if declare -F cfip_probe_record_path_blocked >/dev/null 2>&1 && cfip_probe_record_path_blocked "$probe"; then
+            cfip_rill_censor_observation "$output" measurement_path_intervention delayed
             return 2
         fi
         probes="$(jq -cn --argjson a "$probes" --argjson p "$probe" --argjson loss "$loss" --argjson throughput "$throughput" '$a+[$p+{lossRate:$loss,candidateLossRate:$loss,downloadMBps:$throughput}]')"
         [[ "$(jq -r '.success' <<<"$probe")" == true ]] || all_ok=false
     done
-    [[ "$(jq 'length' <<<"$probes")" -gt 0 ]] || return 1
+    if (( $(jq 'length' <<<"$probes") != expected_domains || expected_domains == 0 )); then
+        cfip_rill_censor_observation "$output" probe_evidence_invalid delayed; return 4
+    fi
+    if ! cfip_rill_recheck_target_path; then
+        path_rc="$CFIP_RILL_PATH_CHECK_RC"
+        cfip_rill_censor_observation "$output" "$([[ "$path_rc" == 2 ]] && printf measurement_path_changed || printf measurement_path_unavailable)" delayed
+        return 3
+    fi
+    measurement_context="$(cfip_rill_measurement_context_json "$selected")"
     tmp="$(mktemp "${TMPDIR:-/tmp}/cfip-rill-delayed-outcome.XXXXXX")" || return 1
-    jq -cn --arg runId "${CFIP_RUN_ID:-delayed}" --arg ip "$selected" --arg decisionId "$(jq -r '.decisionId // empty' "$decision")" --argjson ok "$all_ok" --argjson probes "$probes" '{schemaVersion:2,runId:$runId,decisionId:$decisionId,validated:$ok,candidateOutcome:(if $ok then "success" else "failure" end),hostOutcome:"success",censored:false,observedIp:$ip,decisionActionId:$ip,probes:$probes,delayedObservation:true}' >"$tmp"
+    jq -cn --arg runId "${CFIP_RUN_ID:-delayed}" --arg ip "$selected" --arg decisionId "$(jq -r '.decisionId // empty' "$decision")" --argjson ok "$all_ok" --argjson probes "$probes" --argjson measurement "$measurement_context" '{schemaVersion:2,runId:$runId,decisionId:$decisionId,validated:$ok,candidateOutcome:(if $ok then "success" else "failure" end),hostOutcome:"success",censored:false,observedIp:$ip,decisionActionId:$ip,probes:$probes,delayedObservation:true,measurementContext:$measurement}' >"$tmp"
     reward_json="$(cfip_rill_reward_json "$tmp")"
     jq --argjson reward "$reward_json" --argjson original "$(cat "$original")" '. + {reward:$reward.reward,rewardVersion:$reward.rewardVersion,rewardComponents:$reward.components,worstDomain:$reward.worstDomain,nativeCounterfactualReward:($original.nativeCounterfactualReward//null),rillShadowReward:$reward.reward,rewardDelta:(if ($original.nativeCounterfactualReward|type)=="number" then $reward.reward-$original.nativeCounterfactualReward else null end),disagreement:($original.disagreement//false)}' "$tmp" | cfip_atomic_write "$output"
     rm -f "$tmp"
-}
+)
+
+cfip_rill_pending_target_context() (
+    local selected="$1" family="$2"
+    cfip_rill_prepare_target_path "$selected" "$family" || return 3
+    cfip_rill_recheck_target_path || return 3
+    cfip_rill_measurement_context_json "$selected"
+)
 
 cfip_rill_process_pending_feedback() {
     [[ -s "$CFIP_RILL_PENDING_FILE" ]] || return 0
@@ -1099,6 +1276,7 @@ cfip_rill_process_pending_feedback() {
         return 0
     fi
     local now current due expires item tmp_decision tmp_outcome refreshed_outcome feedback_rc remaining='[]' domains current_lineage item_lineage item_generation item_partition item_context current_context_fp
+    local refresh_rc refresh_reason
     now="$(date +%s)"
     current="$(cat "$CFIP_RILL_PENDING_FILE" 2>/dev/null || printf '[]')"
     current_lineage="$(cfip_rill_lineage_id 2>/dev/null || printf '')"
@@ -1148,17 +1326,41 @@ cfip_rill_process_pending_feedback() {
         tmp_decision="$(mktemp "${TMPDIR:-/tmp}/cfip-rill-pending-decision.XXXXXX")"; tmp_outcome="$(mktemp "${TMPDIR:-/tmp}/cfip-rill-pending-outcome.XXXXXX")"
         jq -c '.decision' <<<"$item" >"$tmp_decision"; jq -c '.outcome' <<<"$item" >"$tmp_outcome"
         domains="$(jq -r '.domains // empty' <<<"$item")"
+        local item_selected item_family stored_measurement current_measurement comparability_rc=0
+        item_selected="$(jq -r '.outcome.observedIp // .outcome.decisionActionId // .decision.selectedActionId // empty' <<<"$item")"
+        item_family="$(jq -r '.outcome.probes[0].family // empty' <<<"$item")"
+        [[ -n "$item_selected" ]] || {
+            cfip_rill_record_delayed_counter delayedRejected
+            cfip_log "Rill delayed feedback rejected: missing_observed_action"
+            rm -f "$tmp_decision" "$tmp_outcome"; continue; }
         if [[ -n "$domains" ]]; then
             refreshed_outcome="$(mktemp "${TMPDIR:-/tmp}/cfip-rill-refreshed-outcome.XXXXXX")"
-            if cfip_rill_refresh_delayed_observation "$tmp_decision" "$tmp_outcome" "$domains" "$refreshed_outcome"; then mv "$refreshed_outcome" "$tmp_outcome"; else
+            if cfip_rill_refresh_delayed_observation "$tmp_decision" "$tmp_outcome" "$domains" "$refreshed_outcome"; then
+                mv "$refreshed_outcome" "$tmp_outcome"
+            else
                 refresh_rc=$?
-                if ((refresh_rc==2)) && jq -e '.reason=="measurement_path_intervention" and .feedbackEligible==false' "$refreshed_outcome" >/dev/null 2>&1; then
+                refresh_reason="$(jq -r '.reason // empty' "$refreshed_outcome" 2>/dev/null || printf '')"
+                if ((refresh_rc==2)); then
+                    # Definite intervention or action mismatch is a terminal
+                    # censored item; unknown/transient failures stay queued.
                     cfip_rill_record_delayed_counter delayedRejected
-                    cfip_log "Rill delayed feedback suppressed: measurement_path_intervention"
+                    cfip_log "Rill delayed feedback suppressed: ${refresh_reason:-measurement_path_intervention}"
                     rm -f "$refreshed_outcome" "$tmp_decision" "$tmp_outcome"
                     continue
                 fi
-                rm -f "$refreshed_outcome"
+                if [[ -s "$refreshed_outcome" ]]; then
+                    item="$(jq -c --arg reason "${refresh_reason:-observation_unavailable}" '. + {lastDeferralReason:$reason,lastDeferredAt:(now|floor),feedbackEligible:false}' <<<"$item")"
+                fi
+                remaining="$(jq -cn --argjson a "$remaining" --argjson i "$item" '$a+[$i]')"
+                rm -f "$refreshed_outcome" "$tmp_decision" "$tmp_outcome"
+                continue
+            fi
+        else
+            if ! current_measurement="$(cfip_rill_pending_target_context "$item_selected" "$item_family")"; then
+                item="$(jq -c '. + {lastDeferralReason:"measurement_path_unproven",lastDeferredAt:(now|floor)}' <<<"$item")"
+                remaining="$(jq -cn --argjson a "$remaining" --argjson i "$item" '$a+[$i]')"
+                cfip_log "Rill delayed feedback deferred: target measurement path unproven ($item_selected)"
+                rm -f "$tmp_decision" "$tmp_outcome"; continue
             fi
         fi
         if declare -F cfip_probe_records_path_blocked >/dev/null 2>&1 && cfip_probe_records_path_blocked "$tmp_outcome"; then
@@ -1166,6 +1368,19 @@ cfip_rill_process_pending_feedback() {
             cfip_log "Rill delayed feedback suppressed: measurement_path_intervention"
             rm -f "$tmp_decision" "$tmp_outcome"
             continue
+        fi
+        stored_measurement="$(jq -c '.measurementContext // .outcome.measurementContext // empty' <<<"$item")"
+        if [[ -n "$domains" ]]; then current_measurement="$(jq -c '.measurementContext // empty' "$tmp_outcome")"; fi
+        if [[ -n "$stored_measurement" && -n "$current_measurement" ]] && ! cfip_rill_measurement_contexts_comparable "$stored_measurement" "$current_measurement"; then
+            cfip_rill_record_delayed_counter delayedRejected
+            cfip_log "Rill delayed feedback rejected: measurement_context_changed"
+            rm -f "$tmp_decision" "$tmp_outcome"; continue
+        fi
+        if [[ "${CFIP_BYPASS_PROXY:-1}" != 0 && -n "$stored_measurement" ]]; then
+            jq -e '.authorityAvailable != true or (.trustedDirect==true and (.pathFingerprint|type=="string") and (.pathFingerprint|length)>0)' <<<"$stored_measurement" >/dev/null 2>&1 || {
+                cfip_rill_record_delayed_counter delayedRejected
+                cfip_log "Rill delayed feedback rejected: untrusted_original_measurement"
+                rm -f "$tmp_decision" "$tmp_outcome"; continue; }
         fi
         feedback_rc=0
         CFIP_RILL_PROCESSING_DELAYED=true

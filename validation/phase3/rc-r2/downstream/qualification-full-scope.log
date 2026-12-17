@@ -1,0 +1,20 @@
+Traceback (most recent call last):
+  File "/workspace/yun-openwrt-packages/scripts/assemble_feed.py", line 289, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "/workspace/yun-openwrt-packages/scripts/assemble_feed.py", line 283, in main
+    count = stage(args.artifacts, args.output, selected)
+  File "/workspace/yun-openwrt-packages/scripts/assemble_feed.py", line 248, in stage
+    raise ValueError("incomplete package artifact matrix:\n" + "\n".join(errors))
+ValueError: incomplete package artifact matrix:
+24.10.8/aarch64_cortex-a72: expected exactly one luci-app-cloudflare-ip *.ipk; found 0
+24.10.8/aarch64_cortex-a76: expected exactly one luci-app-cloudflare-ip *.ipk; found 0
+24.10.8/aarch64_generic: expected exactly one luci-app-cloudflare-ip *.ipk; found 0
+24.10.8/arm_cortex-a7_neon-vfpv4: expected exactly one luci-app-cloudflare-ip *.ipk; found 0
+24.10.8/mipsel_24kc: expected exactly one luci-app-cloudflare-ip *.ipk; found 0
+25.12.6/aarch64_cortex-a72: expected exactly one luci-app-cloudflare-ip *.apk; found 0
+25.12.6/aarch64_cortex-a76: expected exactly one luci-app-cloudflare-ip *.apk; found 0
+25.12.6/aarch64_generic: expected exactly one luci-app-cloudflare-ip *.apk; found 0
+25.12.6/arm_cortex-a7_neon-vfpv4: expected exactly one luci-app-cloudflare-ip *.apk; found 0
+25.12.6/mipsel_24kc: expected exactly one luci-app-cloudflare-ip *.apk; found 0
+full_scope_rc=1

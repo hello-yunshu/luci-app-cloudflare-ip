@@ -1,0 +1,21 @@
+Warning: Permanently added '[127.0.0.1]:12280' (ED25519) to the list of known hosts.
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+189-
+190-	chain homeproxy_redirect_lanac {
+191:		meta mark 0x00000064 counter packets 0 bytes 0 return
+192-		counter packets 208 bytes 9152 goto homeproxy_redirect
+193-	}
+194-
+195-	chain homeproxy_redirect {
+196:		meta mark 0x00000064 counter packets 108 bytes 6480 return
+197-		ip daddr @homeproxy_wan_proxy_addr_v4 counter packets 0 bytes 0 goto homeproxy_redirect_proxy_port
+198-		ip daddr @homeproxy_local_addr_v4 counter packets 297 bytes 14492 return
+0:	from all lookup local
+32766:	from all lookup main
+32767:	from all lookup default
+running
+Package: ip-full
+Version: 6.11.0-r1
+Status: install user installed

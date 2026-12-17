@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "note": "Every fixture except unknown_cgroup_mark is produced by real nftables inside a user+network namespace: sources/*.nft is loaded, then `nft -j list ruleset` is normalised (handles removed, counters zeroed). The expected decisions describe how the Direct Path resolver must read that exact kernel JSON. Traffic behaviour is proven separately in layer D.",
+  "fixtures": [
+    {
+      "name": "native",
+      "ipType": "ipv4",
+      "candidates": "",
+      "bypass": "1",
+      "origin": "real-nft",
+      "mechanism": "OUTPUT filter chain without interception",
+      "expect": {"mode": "native", "legacy": "standard", "proven": true, "reason": "direct_egress"}
+    },
+    {
+      "name": "openclash_gid",
+      "ipType": "both",
+      "candidates": "",
+      "bypass": "1",
+      "origin": "real-nft",
+      "mechanism": "OpenClash-style meta skgid 65534 return before the redirect in a jumped chain",
+      "expect": {"mode": "identity", "legacy": "openclash", "proven": true, "reason": "openclash_exempt_identity", "uid": 0, "gid": 65534}
+    },
+    {
+      "name": "passwall_uid",
+      "ipType": "ipv4",
+      "candidates": "",
+      "bypass": "1",
+      "origin": "real-nft",
+      "mechanism": "PassWall-style meta skuid 65534 return before the redirect",
+      "expect": {"mode": "identity", "legacy": "exempt", "proven": true, "reason": "identity_exempt", "uid": 65534, "gid": 0}
+    },
+    {
+      "name": "passwall2_mark_mask",
+      "ipType": "ipv4",
+      "candidates": "",
+      "bypass": "1",
+      "origin": "real-nft",
+      "mechanism": "PassWall2-style masked mark exemption (mark & 0xff == 1) before the redirect",
+      "expect": {"mode": "unsupported", "legacy": "blocked", "proven": false, "reason": "socket_mark_not_enforceable", "markDetected": true}
+    },
+    {
+      "name": "homeproxy_multi_hook",
+      "ipType": "ipv4",
+      "candidates": "",
+      "bypass": "1",
+      "origin": "real-nft",
+      "mechanism": "HomeProxy-style prerouting + route output mark + nat output redirect, socket-group exempt in every OUTPUT chain",
+      "expect": {"mode": "identity", "legacy": "exempt", "proven": true, "reason": "identity_exempt", "uid": 0, "gid": 65534}
+    },
+    {
+      "name": "homeproxy_identity_both_hooks",
+      "ipType": "ipv4",
+      "candidates": "",
+      "bypass": "1",
+      "origin": "real-nft",
+      "mechanism": "socket-group exemption present in both a filter OUTPUT chain and the nat OUTPUT chain",
+      "expect": {"mode": "identity", "legacy": "exempt", "proven": true, "reason": "identity_exempt", "uid": 0, "gid": 65534}
+    },
+    {
+      "name": "homeproxy_ipv6",
+      "ipType": "ipv6",
+      "candidates": "",
+      "bypass": "1",
+      "origin": "real-nft",
+      "mechanism": "IPv6-only nat OUTPUT redirect with a socket-group exemption",
+      "expect": {"mode": "identity", "legacy": "exempt", "proven": true, "reason": "identity_exempt", "uid": 0, "gid": 65534}
+    },
+    {
+      "name": "homeproxy_tproxy_identity",
+      "ipType": "ipv4",
+      "candidates": "",
+      "bypass": "1",
+      "origin": "real-nft",
+      "mechanism": "TPROXY in prerouting plus an OUTPUT redirect with a socket-group exemption",
+      "expect": {"mode": "identity", "legacy": "exempt", "proven": true, "reason": "identity_exempt", "uid": 0, "gid": 65534}
+    },
+    {
+      "name": "homeproxy_tproxy",
+      "ipType": "ipv4",
+      "candidates": "",
+      "bypass": "1",
+      "origin": "real-nft",
+      "mechanism": "TPROXY in prerouting and an OUTPUT redirect without any exemption",
+      "expect": {"mode": "unsupported", "legacy": "blocked", "proven": false, "reason": "local_output_interception_unresolved"}
+    },
+    {
+      "name": "unknown_cgroup_goto",
+      "ipType": "ipv4",
+      "candidates": "",
+      "bypass": "1",
+      "origin": "real-nft",
+      "mechanism": "unmodelled meta cgroup condition that gotos an intercepting chain",
+      "expect": {"mode": "unsupported", "legacy": "blocked", "proven": false, "reason": "local_output_interception_unresolved"}
+    },
+    {
+      "name": "unknown_cgroup_mark",
+      "ipType": "ipv4",
+      "candidates": "",
+      "bypass": "1",
+      "origin": "hand-written",
+      "mechanism": "unmodelled meta cgroup condition that rewrites the socket mark",
+      "expect": {"mode": "unsupported", "legacy": "blocked", "proven": false, "reason": "rule_semantics_uncertain"}
+    }
+  ],
+  "extraCases": [
+    {
+      "name": "homeproxy_ipv6",
+      "ipType": "ipv4",
+      "candidates": "",
+      "bypass": "1",
+      "note": "an IPv6-only interception must not block an IPv4-only run",
+      "expect": {"mode": "native", "legacy": "standard", "proven": true, "reason": "direct_egress"}
+    },
+    {
+      "name": "native",
+      "ipType": "ipv4",
+      "candidates": "1.1.1.1 9.9.9.9",
+      "bypass": "1",
+      "note": "a known candidate scope with no matching rule stays direct",
+      "expect": {"mode": "native", "legacy": "standard", "proven": true, "reason": "direct_egress"}
+    },
+    {
+      "name": "native",
+      "ipType": "ipv4",
+      "candidates": "1.1.1.1",
+      "bypass": "0",
+      "note": "the operator switch disables bypass without inventing an identity",
+      "expect": {"mode": "disabled", "legacy": "off", "proven": false, "reason": "bypass_disabled"}
+    },
+    {
+      "name": "daddr_scope_redirect",
+      "ipType": "ipv4",
+      "candidates": "",
+      "bypass": "1",
+      "note": "without a candidate scope a destination-scoped redirect stays pending, not blocking",
+      "expect": {"mode": "native", "legacy": "standard", "proven": false, "reason": "candidate_scope_pending"}
+    },
+    {
+      "name": "daddr_scope_redirect",
+      "ipType": "ipv4",
+      "candidates": "104.16.5.5",
+      "bypass": "1",
+      "note": "once the scope is known the same rule is a real interception",
+      "expect": {"mode": "unsupported", "legacy": "blocked", "proven": false, "reason": "local_output_interception_unresolved"}
+    }
+  ]
+}

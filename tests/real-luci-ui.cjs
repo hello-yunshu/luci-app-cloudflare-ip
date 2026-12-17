@@ -31,6 +31,10 @@ const container = arg('container', process.env.CFIP_UI_CONTAINER || 'cfip-ui-gat
 const password = arg('password', process.env.CFIP_UI_PASSWORD);
 if (!password) throw new Error('CFIP_UI_PASSWORD or --password is required for the isolated UI container');
 const language = process.env.CFIP_UI_LANG || 'en';
+// Browser-side failures (missing assets, thrown scripts) explain an unusable
+// login form better than the DOM snapshot alone, so they are collected at
+// module scope and reported with the failure.
+const browserErrors = [];
 const copy = language === 'zh_cn' ? {
 	refreshSources: '刷新来源', clearLogs: '清除日志', cancel: '取消',
 	candidateCount: 'CFST 候选 IP 数量', refreshSuccess: '来源已刷新，候选池已准备。未保存的编辑已保留。',
@@ -66,12 +70,65 @@ function scenario(name, status, details) {
 	console.log(`${status} ${name}${details ? ' — ' + details : ''}`);
 }
 
+async function loginFormState(page) {
+	return page.evaluate(() => {
+		const visible = element => {
+			if (!element) return null;
+			const rect = element.getBoundingClientRect();
+			const style = getComputedStyle(element);
+			return {
+				width: Math.round(rect.width),
+				height: Math.round(rect.height),
+				display: style.display,
+				visibility: style.visibility,
+				disabled: Boolean(element.disabled),
+				readOnly: Boolean(element.readOnly)
+			};
+		};
+		return {
+			url: location.href,
+			title: document.title,
+			readyState: document.readyState,
+			user: visible(document.querySelector('input[name="luci_username"]')),
+			pass: visible(document.querySelector('input[name="luci_password"]')),
+			form: visible(document.querySelector('form')),
+			bodyClass: document.body ? document.body.className : null,
+			htmlBytes: document.documentElement.outerHTML.length
+		};
+	}).catch(error => ({ error: String(error) }));
+}
+
+function loginUsable(state) {
+	const usable = field => Boolean(field) && !field.disabled && !field.readOnly &&
+		field.width > 0 && field.height > 0 && field.visibility !== 'hidden';
+	return Boolean(state) && usable(state.user) && usable(state.pass);
+}
+
 async function login(page) {
 	await page.goto(base + '/cgi-bin/luci/', { waitUntil: 'domcontentloaded' });
 	const user = page.locator('input[name="luci_username"]');
+	const pass = page.locator('input[name="luci_password"]');
 	if (await user.count()) {
+		// The provisioning step restarts uhttpd; a navigation that lands during
+		// that window can render a partially initialised login page. Wait for a
+		// usable form, reload once with the state recorded, and only then fail
+		// with the page dump so the cause is visible instead of guessed.
+		let state = await loginFormState(page);
+		for (let attempt = 0; attempt < 3 && !loginUsable(state); attempt += 1) {
+			if (attempt === 1) {
+				scenario('login-form-retry', 'INFO', JSON.stringify(state));
+				await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+			}
+			await page.waitForTimeout(1500);
+			state = await loginFormState(page);
+		}
+		if (!loginUsable(state)) {
+			fs.writeFileSync(path.join(evidence, 'login-page.html'), await page.content().catch(() => ''));
+			await page.screenshot({ path: path.join(evidence, 'login-page.png'), fullPage: true }).catch(() => {});
+			throw new Error('login form is not usable: ' + JSON.stringify(state) + '; browser=' + JSON.stringify(browserErrors.slice(0, 10)));
+		}
 		await user.fill('root');
-		await page.locator('input[name="luci_password"]').fill(password);
+		await pass.fill(password);
 		const submit = page.locator('button:has-text("Login"), input[type="submit"]');
 		if (await submit.count()) {
 			await Promise.all([
@@ -81,7 +138,7 @@ async function login(page) {
 		} else {
 			await Promise.all([
 				page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
-				page.locator('input[name="luci_password"]').press('Enter')
+				pass.press('Enter')
 			]);
 		}
 	}
@@ -99,6 +156,11 @@ async function run() {
 	page.on('console', message => {
 		if (message.type() === 'error')
 			consoleErrors.push(message.text());
+	});
+	page.on('pageerror', error => browserErrors.push(`pageerror: ${error.message}`));
+	page.on('requestfailed', request => {
+		const failure = request.failure();
+		browserErrors.push(`requestfailed: ${request.url()} ${failure ? failure.errorText : ''}`.trim());
 	});
 
 	try {

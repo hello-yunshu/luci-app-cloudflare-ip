@@ -17,10 +17,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.identity.outputs.matrix }}
+      mark_matrix: ${{ steps.identity.outputs.mark_matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: identity
-        run: echo "matrix=$(python3 -B scripts/package_identity.py --matrix)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "matrix=$(python3 -B scripts/package_identity.py --matrix)" >> "$GITHUB_OUTPUT"
+          echo "mark_matrix=$(python3 -B scripts/package_identity.py --mark-matrix)" >> "$GITHUB_OUTPUT"
 
   host-contract:
     runs-on: ubuntu-latest
@@ -63,6 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tests/cfst-smoke-bytes.py
+          python3 tests/mark-package-contract.py
           python3 tests/build-version-policy.py
           python3 tests/qualification-artifact-download.py
           python3 tests/stable-review.py
@@ -102,9 +106,18 @@ jobs:
           node tests/luci-menu-cache-version.cjs
           bash tests/measurement-path-evidence.sh
           bash tests/measurement-proxy-guard.sh
+          bash tests/measurement-direct-path.sh
+          bash tests/measurement-direct-path-nft.sh
+          bash tests/mark-route-local-reply.sh
+          bash tests/mark-index-metadata-contract.sh
+          python3 tests/measurement-path-status.py
           bash tests/rill-observation-path-censor.sh
           bash tests/hosts-real-uci.sh
           node tests/luci-hosts-bindings.cjs
+          node tests/luci-settings-direct-path.cjs
+          node tests/phase3-ui-settings.cjs
+          node tests/browser-install-verdict.cjs
+          bash tests/phase3-ui-hosts-status.sh
           sh tests/publisher-lan-policy.sh
           bash tests/publisher-init-errors.sh
           bash tests/publisher-status-honesty.sh
@@ -120,6 +133,15 @@ jobs:
           bash tests/package-lifecycle.sh
           bash tests/observe-candidate-resolve.sh
           bash tests/v2-candidate-budget.sh
+          bash tests/v2-candidate-scope-contract.sh
+          bash tests/v2-candidate-scope-path-counterexample.sh
+          bash tests/v2-executor-contract.sh
+          bash tests/mark-install-security.sh
+          bash tests/mark-scope-selection.sh
+          bash tests/mark-path-evidence.sh
+          bash tests/mark-client-separation.sh
+          bash tests/mark-trust-anchor-opkg.sh
+          bash tests/path-check-needs-component.sh
           bash tests/v2-cfst-exact-input.sh
           bash tests/v2-measurement-deadline.sh
           bash tests/status-running-timeout.sh
@@ -161,6 +183,7 @@ jobs:
           bash tests/reuse-policy-contract.sh
           bash tests/reuse-runtime-independence.sh
           bash tests/reuse-fresh-lifecycle.sh
+          bash tests/phase3-learning-boundaries.sh
           bash tests/reuse-loss-semantics.sh
           bash tests/delayed-feedback-lifecycle-contract.sh
           bash tests/delayed-feedback-reset-lineage.sh
@@ -396,7 +419,7 @@ jobs:
           rm -rf /builder/shared-workdir/build
           ln -sf /builder /builder/shared-workdir/build
           ./scripts/feeds update base packages luci
-          ./scripts/feeds install luci-base bash flock curl tar jq ca-bundle ca-certificates uhttpd rust
+          ./scripts/feeds install luci-base bash flock curl tar jq ca-bundle ca-certificates uhttpd rust golang
           for rust_makefile in feeds/packages/lang/rust/Makefile feeds/packages/lang/rust/rust-host-build.mk; do
             if [ -f "$rust_makefile" ]; then
               sed -i 's/--set=llvm.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/g' "$rust_makefile"
@@ -413,6 +436,7 @@ jobs:
               ./scripts/prepare_rust_toolchain.sh
           )
           cp -r "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/package/luci-app-cloudflare-ip" ./package/
+          cp -r "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/package/cloudflare-ip-mark" ./package/
           cp "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/VERSION" VERSION
           cp "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/package-version.mk" package-version.mk
           cp -r "$GITHUB_WORKSPACE/rill-openwrt-packages/package/rill-runtime-manager" ./package/
@@ -425,6 +449,7 @@ jobs:
             echo 'CONFIG_PACKAGE_flock=y'
             echo 'CONFIG_PACKAGE_rill-runtime=y'
             echo 'CONFIG_PACKAGE_luci-app-cloudflare-ip=y'
+            echo 'CONFIG_PACKAGE_cloudflare-ip-mark-exec=m'
             echo 'CONFIG_PACKAGE_luci-app-cloudflare-ip-rill=y'
           } >> .config
           make defconfig
@@ -442,6 +467,10 @@ jobs:
           test -n "$flock_target"
           bash "$build_helper" "$flock_target"
           bash "$build_helper" package/rill-runtime/compile
+          # The direct package/<name>/compile target does not necessarily build
+          # PKG_BUILD_DEPENDS host tools. Ensure the pinned feed Go toolchain is
+          # present before compiling the optional CFST/SO_MARK executables.
+          bash "$build_helper" package/golang/host/compile
           if [ "${{ matrix.pkgtype }}" = apk ]; then
             # APK rejects the source development suffix. Patch only the SDK's
             # shared resolver result; the checked-out source contract stays exact.
@@ -451,6 +480,7 @@ jobs:
           else
             bash "$build_helper" package/luci-app-cloudflare-ip/compile
           fi
+          bash "$build_helper" package/cloudflare-ip-mark/compile
       - name: Execute SDK target writer-lock utility
         id: writer_lock
         shell: bash
@@ -511,6 +541,101 @@ jobs:
         with:
           name: luci-app-cloudflare-ip-${{ matrix.pkgtype }}-${{ matrix.branch }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: output/
+          if-no-files-found: error
+
+  mark-package:
+    name: Mark ${{ matrix.pkgtype }} ${{ matrix.arch }} OpenWrt ${{ matrix.branch }}
+    needs: package-identity
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.package-identity.outputs.mark_matrix) }}
+    container:
+      image: ghcr.io/openwrt/sdk:${{ matrix.arch }}-${{ matrix.branch }}
+      options: --user root
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: luci-app-cloudflare-ip
+      - name: Verify pinned CFST source contract
+        shell: bash
+        run: bash luci-app-cloudflare-ip/tests/cfst-version-contract.sh
+      - name: Prepare optional Mark SDK package
+        shell: bash
+        working-directory: /builder
+        run: |
+          set -euo pipefail
+          ./scripts/feeds update base packages
+          ./scripts/feeds install curl golang
+          test -f feeds/packages/lang/golang/golang-package.mk
+          test -f feeds/packages/net/curl/Makefile
+          cp -R "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/package/cloudflare-ip-mark" ./package/
+          cp "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/VERSION" VERSION
+          cp "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/package-version.mk" package-version.mk
+          if [ "${{ matrix.pkgtype }}" = apk ]; then
+            build_version=$(python3 "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/scripts/package_identity.py" --build-version --format apk)
+            sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=$build_version/" package-version.mk
+          fi
+          echo 'CONFIG_PACKAGE_cloudflare-ip-mark-exec=m' >> .config
+          make defconfig
+      - name: Build Mark executable package and preserve source provenance
+        shell: bash
+        working-directory: /builder
+        run: |
+          set -euo pipefail
+          unset CI
+          build_helper="$GITHUB_WORKSPACE/luci-app-cloudflare-ip/scripts/openwrt-build-diagnostic.sh"
+          bash "$build_helper" package/golang/host/compile
+          bash "$build_helper" package/cloudflare-ip-mark/compile
+          mkdir -p "$GITHUB_WORKSPACE/mark-output"
+          find ./bin -type f -name 'cloudflare-ip-mark-exec*.${{ matrix.pkgtype }}' -print > "$GITHUB_WORKSPACE/mark-package-files"
+          test "$(wc -l < "$GITHUB_WORKSPACE/mark-package-files" | tr -d ' ')" -eq 1
+          file=$(cat "$GITHUB_WORKSPACE/mark-package-files")
+          cp "$file" "$GITHUB_WORKSPACE/mark-output/"
+          if [ "${{ matrix.pkgtype }}" = apk ]; then
+            apk_bin=/builder/staging_dir/host/bin/apk
+            test -x "$apk_bin"
+          else
+            apk_bin="$GITHUB_WORKSPACE/luci-app-cloudflare-ip/scripts/apk-metadata.sh"
+          fi
+          python3 "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/scripts/openwrt-package-metadata.py" "$file" \
+            --format "${{ matrix.pkgtype }}" --apk-bin "$apk_bin" \
+            --package-name cloudflare-ip-mark-exec \
+            --output "$GITHUB_WORKSPACE/mark-output/$(basename "$file").main-metadata.json"
+          APK="$apk_bin" python3 - "$GITHUB_WORKSPACE/luci-app-cloudflare-ip" "$file" "$GITHUB_WORKSPACE/mark-output" <<'PY'
+          import hashlib, importlib.util, json, os, sys
+          from pathlib import Path
+          root, package_file, output = map(Path, sys.argv[1:])
+          sys.path.insert(0, str(root / 'scripts'))
+          import package_identity as identity
+          spec = importlib.util.spec_from_file_location('mark_checks', root / 'scripts/check-package-assets.py')
+          checks = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(checks)
+          target = next(t for t in identity.mark_targets(root)
+                        if t['branch'] == os.environ['BRANCH'] and t['pkgtype'] == os.environ['PKGTYPE']
+                        and t['arch'] == os.environ['ARCH'])
+          result = checks.inspect_mark(package_file, target['pkgtype'], os.environ['APK'],
+                                       target, identity.source(root))
+          commit = os.environ['GITHUB_SHA']
+          result.update(commit=commit, runId=int(os.environ['GITHUB_RUN_ID']),
+                        runAttempt=int(os.environ['GITHUB_RUN_ATTEMPT']))
+          sidecar = output / (package_file.name + '.metadata.json')
+          sidecar.write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
+          (output / 'mark-contract.json').write_text(
+              json.dumps(identity.mark_source_contract(root), indent=2, sort_keys=True) + '\n')
+          digest = hashlib.sha256(package_file.read_bytes()).hexdigest()
+          (output / 'SHA256SUMS').write_text(f'{digest}  {package_file.name}\n')
+          print(json.dumps({'releaseName': result['releaseName'], 'package': result['package'],
+                            'compatibility': result['compatibility']}, indent=2))
+          PY
+        env:
+          BRANCH: ${{ matrix.branch }}
+          PKGTYPE: ${{ matrix.pkgtype }}
+          ARCH: ${{ matrix.arch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cloudflare-ip-mark-exec-${{ matrix.pkgtype }}-${{ matrix.branch }}-${{ matrix.arch }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: mark-output/
           if-no-files-found: error
 
   historical-packages:
@@ -1043,7 +1168,7 @@ jobs:
           if-no-files-found: error
 
   release-asset-contract:
-    needs: openwrt-package
+    needs: [openwrt-package, mark-package]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1054,12 +1179,17 @@ jobs:
           while IFS= read -r artifact; do
             python3 scripts/download-qualification-artifact.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --commit "${{ github.event.pull_request.head.sha || github.sha }}" --name "$artifact" --dir "package-assets/$artifact"
           done < <(python3 -c 'from scripts.package_identity import artifact_names; print("\n".join(artifact_names()))')
+          while IFS= read -r artifact; do
+            python3 scripts/download-qualification-artifact.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --commit "${{ github.event.pull_request.head.sha || github.sha }}" --name "$artifact" --dir "mark-assets/$artifact"
+          done < <(python3 scripts/package_identity.py --mark-artifacts)
       - name: Verify real SDK package metadata, bytes and public selection
-        run: python3 -B scripts/check-package-assets.py package-assets
+        run: |
+          python3 -B scripts/check-package-assets.py package-assets
+          python3 -B scripts/check-package-assets.py mark-assets --mark-sdk
 
   qualification-guard:
     if: always()
-    needs: [package-identity, host-contract, legacy-contract, rpc-luci-contract, openwrt-package, package-migration, rill-runtime-integration, package-release-guard, workflow-lint, real-cfst-smoke, release-asset-contract, docker-replay, rootfs-contract, i18n-contract]
+    needs: [package-identity, host-contract, legacy-contract, rpc-luci-contract, openwrt-package, mark-package, package-migration, rill-runtime-integration, package-release-guard, workflow-lint, real-cfst-smoke, release-asset-contract, docker-replay, rootfs-contract, i18n-contract]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1073,7 +1203,7 @@ jobs:
 
   evidence-manifest:
     if: always()
-    needs: [package-identity, host-contract, legacy-contract, rpc-luci-contract, openwrt-package, package-migration, rill-runtime-integration, package-release-guard, workflow-lint, real-cfst-smoke, release-asset-contract, docker-replay, rootfs-contract, i18n-contract]
+    needs: [package-identity, host-contract, legacy-contract, rpc-luci-contract, openwrt-package, mark-package, package-migration, rill-runtime-integration, package-release-guard, workflow-lint, real-cfst-smoke, release-asset-contract, docker-replay, rootfs-contract, i18n-contract]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1091,6 +1221,9 @@ jobs:
           while IFS= read -r artifact; do
             python3 scripts/download-qualification-artifact.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --commit "${{ github.event.pull_request.head.sha || github.sha }}" --name "$artifact" --dir "$asset_dir/$artifact"
           done < <(python3 scripts/package_identity.py --public-artifacts)
+          while IFS= read -r artifact; do
+            python3 scripts/download-qualification-artifact.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --commit "${{ github.event.pull_request.head.sha || github.sha }}" --name "$artifact" --dir "$asset_dir/$artifact"
+          done < <(python3 scripts/package_identity.py --mark-artifacts)
           python3 scripts/download-qualification-artifact.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --commit "${{ github.event.pull_request.head.sha || github.sha }}" --name package-migration-ipk-v24.10.8 --dir "$asset_dir/package-migration-ipk"
           python3 scripts/download-qualification-artifact.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --commit "${{ github.event.pull_request.head.sha || github.sha }}" --name package-migration-apk-v25.12.6 --dir "$asset_dir/package-migration-apk"
           python3 scripts/download-qualification-artifact.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --commit "${{ github.event.pull_request.head.sha || github.sha }}" --name rill-runtime-integration-evidence --dir "$asset_dir/rill-runtime-integration"
@@ -1109,6 +1242,43 @@ jobs:
           # one IPK and one APK. Compatibility and Runtime packages remain
           # qualification artifacts, not public Cloudflare package assets.
           test "$(jq 'length' <<<"$asset_files")" -eq 2
+          mark_asset_files='[]'
+          while IFS= read -r -d '' file; do
+            metadata="$file.metadata.json"
+            test -f "$metadata"
+            hash=$(sha256sum "$file" | awk '{print $1}')
+            size=$(stat -c '%s' "$file")
+            jq -e --arg sha "$hash" --argjson size "$size" --arg commit "$GITHUB_SHA" \
+              --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" \
+              '.sha256 == $sha and .size == $size and .commit == $commit and .runId == $run and .runAttempt == $attempt and .package.name == "cloudflare-ip-mark-exec" and (.package.provides | index("cfip-mark-exec-abi-1")) and .compatibility.executorAbi == 1' "$metadata" >/dev/null
+            rel="${file#"$asset_dir"/}"
+            record=$(jq -c '. + {path:$rel}' --arg rel "$rel" "$metadata")
+            mark_asset_files=$(jq -c '. + [$record]' --argjson record "$record" <<<"$mark_asset_files")
+          done < <(find "$asset_dir" -type f \( -name 'cloudflare-ip-mark-exec*.ipk' -o -name 'cloudflare-ip-mark-exec*.apk' \) -print0)
+          test "$(jq 'length' <<<"$mark_asset_files")" -eq 4
+          mark_contract=$(python3 scripts/package_identity.py --mark-contract)
+          MARK_ASSET_FILES="$mark_asset_files"
+          MARK_CONTRACT="$mark_contract"
+          export MARK_ASSET_FILES MARK_CONTRACT
+          python3 - <<'PY'
+          import importlib.util, json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from package_identity import source
+          spec = importlib.util.spec_from_file_location(
+              'qualification_for_mark_assets',
+              Path('scripts/validate-qualification-evidence.py'))
+          assert spec and spec.loader
+          qualification = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(qualification)
+          assets = json.loads(os.environ['MARK_ASSET_FILES'])
+          contract = json.loads(os.environ['MARK_CONTRACT'])
+          probe = {'markAssets': assets, 'markContract': contract}
+          qualification.validate_mark_assets(
+              probe, os.environ['GITHUB_SHA'], int(os.environ['GITHUB_RUN_ID']),
+              int(os.environ['GITHUB_RUN_ATTEMPT']), source())
+          print('Mark qualification records verified:', len(assets))
+          PY
           rill_evidence_dir="$asset_dir/rill-runtime-integration"
           rill_evidence_file=$(find "$rill_evidence_dir" -type f -name 'rill-runtime-integration.json' -print -quit)
           test -n "$rill_evidence_file"
@@ -1119,19 +1289,24 @@ jobs:
             '{schemaVersion:1,currentMatrices:[$ipk.currentMatrix,$apk.currentMatrix],recentToCurrentMeaning:$ipk.recentToCurrentMeaning,legacyVersion:$ipk.legacyVersion,sourceTag:$ipk.sourceTag,sourceSHA:$ipk.sourceSHA,currentSHA:$ipk.currentSHA,ipk:$ipk.ipk,apk:$apk.apk,baseOnlyUpgrade:($ipk.baseOnlyUpgrade and $apk.baseOnlyUpgrade),baseAddonToBaseUpgrade:($ipk.baseAddonToBaseUpgrade and $apk.baseAddonToBaseUpgrade),addonRemovalSafe:($ipk.addonRemovalSafe and $apk.addonRemovalSafe),recentToCurrent:($ipk.recentToCurrent and $apk.recentToCurrent),runtimeAbsent:($ipk.runtimeAbsent and $apk.runtimeAbsent),runtimePresent:($ipk.runtimePresent and $apk.runtimePresent)}')
           ASSET_FILES="$asset_files"
           RILL_EVIDENCE="$(cat "$rill_evidence_file")"
-          for json_input in RESULTS ARTIFACTS ASSET_FILES RILL_EVIDENCE; do
+          for json_input in RESULTS ARTIFACTS ASSET_FILES MARK_ASSET_FILES MARK_CONTRACT RILL_EVIDENCE; do
             if ! jq -e . <<<"${!json_input}" >/dev/null 2>&1; then
               echo "invalid manifest JSON input: $json_input" >&2
               printf '%s\n' "${!json_input}" >&2
               exit 1
             fi
           done
-          RESULTS="$RESULTS" ARTIFACTS="$ARTIFACTS" ASSET_FILES="$ASSET_FILES" RILL_EVIDENCE="$RILL_EVIDENCE" PACKAGE_MIGRATION="$PACKAGE_MIGRATION" bash tests/evidence-manifest.sh qualification.json
+          RESULTS="$RESULTS" ARTIFACTS="$ARTIFACTS" ASSET_FILES="$ASSET_FILES" MARK_ASSET_FILES="$MARK_ASSET_FILES" MARK_CONTRACT="$MARK_CONTRACT" RILL_EVIDENCE="$RILL_EVIDENCE" PACKAGE_MIGRATION="$PACKAGE_MIGRATION" bash tests/evidence-manifest.sh qualification.json
           public_dir="$RUNNER_TEMP/release-preflight"
           mkdir -p "$public_dir"
           while IFS= read -r path; do
             cp "$asset_dir/$path" "$public_dir/$(basename "$path")"
           done < <(jq -r '.assetFiles[].path' qualification.json)
+          while IFS= read -r path; do
+            name=$(jq -r --arg path "$path" '.markAssets[] | select(.path==$path) | .releaseName' qualification.json)
+            test -n "$name"
+            cp "$asset_dir/$path" "$public_dir/$name"
+          done < <(jq -r '.markAssets[].path' qualification.json)
           apk_bin="$GITHUB_WORKSPACE/scripts/apk-metadata.sh"
           docker pull alpine:3.23
           export CFIP_APK_OFFLINE=1

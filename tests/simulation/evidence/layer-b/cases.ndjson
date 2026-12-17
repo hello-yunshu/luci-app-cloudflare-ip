@@ -1,0 +1,9 @@
+{"label":"native-exec","ok":true,"detail":"rc=0 want=0","stdout":"","stderr":""}
+{"label":"identity-real-drop","ok":true,"detail":"0:65534"}
+{"label":"identity-client","ok":true,"detail":"rc=0 want=0","stdout":"","stderr":""}
+{"label":"legacy-guard","ok":true,"detail":"0:65534"}
+{"label":"failing-dropper","ok":true,"detail":"rc=125 want=125","stdout":"","stderr":""}
+{"label":"false-dropper","ok":true,"detail":"rc=1 want=1","stdout":"","stderr":""}
+{"label":"noop-dropper","ok":true,"detail":"rc=125 want=125","stdout":"","stderr":""}
+{"label":"non-numeric-uid","ok":true,"detail":"rc=125 want=125","stdout":"","stderr":""}
+{"label":"empty-gid","ok":true,"detail":"rc=125 want=125","stdout":"","stderr":""}

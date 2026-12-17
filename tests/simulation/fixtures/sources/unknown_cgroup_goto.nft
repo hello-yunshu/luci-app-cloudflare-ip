@@ -1,0 +1,9 @@
+table inet fw4 {
+	chain proxy-out {
+		meta l4proto tcp tcp dport 443 counter redirect to :7892
+	}
+	chain output {
+		type nat hook output priority -105; policy accept;
+		meta cgroup 0x00010000 goto proxy-out
+	}
+}

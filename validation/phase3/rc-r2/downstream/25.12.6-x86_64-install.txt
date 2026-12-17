@@ -1,0 +1,146 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (zh_CN.UTF-8): No such file or directory
+Warning: Permanently added '[127.0.0.1]:2245' (ED25519) to the list of known hosts.
+Warning: Permanently added '[127.0.0.1]:2245' (ED25519) to the list of known hosts.
+== guest
+distro=OpenWrt 25.12.6
+kernel=6.12.112
+apk-tools 3.0.5, compiled for x86_64.
+== staged files
+21
+3
+== sha256 of CFI artifacts
+174a0c3ba63110c47cb7f839b20334bc07a3c44ced107230a79422463f3d6bed  /tmp/cfip/cloudflare-ip-mark-exec-3.1.0-r1.apk
+8ea6061be4b9e70a515ddb1fb44a170a65126e971ba6b21abc2ab1fea4eacacd  /tmp/cfip/luci-app-cloudflare-ip-3.1.0-r1.apk
+3c756e14dc5c10730c73e0d9e5f7377d5ee0684db4a04d9f04f24ef9e747633e  /tmp/cfip/rill-runtime-manager-1.0.0-r4.apk
+== stage 1: official dependencies
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/packages/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/base/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/luci/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/packages/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/routing/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/telephony/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/video/packages.adb: No such file or directory
+( 1/21) Upgrading libmbedtls21 (3.6.7-r1 -> 3.6.8-r1)
+  Executing libmbedtls21-3.6.8-r1.post-upgrade
+( 2/21) Installing terminfo (6.4-r3)
+  Executing terminfo-6.4-r3.post-install
+( 3/21) Installing libncurses6 (6.4-r3)
+  Executing libncurses6-6.4-r3.post-install
+( 4/21) Installing libreadline8 (8.3-r1)
+  Executing libreadline8-8.3-r1.post-install
+( 5/21) Installing bash (5.3-r5)
+  Executing bash-5.3-r5.post-install
+( 6/21) Installing libbz2-1.0 (1.0.8-r1)
+  Executing libbz2-1.0-1.0.8-r1.post-install
+( 7/21) Installing bzip2 (1.0.8-r1)
+  Executing bzip2-1.0.8-r1.post-install
+( 8/21) Installing ca-certificates (20260816-r2)
+  Executing ca-certificates-20260816-r2.post-install
+( 9/21) Installing libnghttp2-14 (1.70.0-r1)
+  Executing libnghttp2-14-1.70.0-r1.post-install
+(10/21) Installing libcurl4 (8.23.0-r1)
+  Executing libcurl4-8.23.0-r1.post-install
+(11/21) Installing curl (8.23.0-r1)
+  Executing curl-8.23.0-r1.post-install
+(12/21) Installing flock (2.41.5-r1)
+  Executing flock-2.41.5-r1.post-install
+  * add alternative: /usr/bin/flock -> /usr/bin/util-linux-flock
+(13/21) Installing oniguruma5 (6.9.10-r4)
+  Executing oniguruma5-6.9.10-r4.post-install
+(14/21) Installing jq-full (1.8.1-r2)
+  Executing jq-full-1.8.1-r2.post-install
+(15/21) Installing libattr (2.5.2-r3)
+  Executing libattr-2.5.2-r3.post-install
+(16/21) Installing libacl (2.3.2-r2)
+  Executing libacl-2.3.2-r2.post-install
+(17/21) Installing liblzma (5.8.5-r1)
+  Executing liblzma-5.8.5-r1.post-install
+(18/21) Installing libzstd (1.5.7-r1)
+  Executing libzstd-1.5.7-r1.post-install
+(19/21) Installing xz-utils (5.8.5-r1)
+  Executing xz-utils-5.8.5-r1.post-install
+(20/21) Installing xz (5.8.5-r1)
+  Executing xz-5.8.5-r1.post-install
+  * add alternative: /usr/bin/xz -> /usr/libexec/xz-lzmautils
+  * add alternative: /usr/bin/lzcat -> /usr/libexec/xz-lzmautils
+  * add alternative: /usr/bin/lzma -> /usr/libexec/xz-lzmautils
+  * add alternative: /usr/bin/unlzma -> /usr/libexec/xz-lzmautils
+  * add alternative: /usr/bin/unxz -> /usr/libexec/xz-lzmautils
+  * add alternative: /usr/bin/xzcat -> /usr/libexec/xz-lzmautils
+(21/21) Installing tar (1.35-r1)
+  Executing tar-1.35-r1.post-install
+  * add alternative: /bin/tar -> /usr/libexec/tar-gnu
+OK: 24.4 MiB in 202 packages
+stage1_rc=0
+== stage 2: CFI packages
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/packages/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/base/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/luci/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/packages/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/routing/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/telephony/packages.adb: No such file or directory
+WARNING: opening from cache https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/video/packages.adb: No such file or directory
+(1/3) Installing cloudflare-ip-mark-exec (3.1.0-r1)
+  Executing cloudflare-ip-mark-exec-3.1.0-r1.post-install
+(2/3) Installing rill-runtime-manager (1.0.0-r4)
+  Executing rill-runtime-manager-1.0.0-r4.post-install
+(3/3) Installing luci-app-cloudflare-ip (3.1.0-r1)
+  Executing luci-app-cloudflare-ip-3.1.0-r1.pre-install
+  Executing luci-app-cloudflare-ip-3.1.0-r1.post-install
+  * /etc/cf_ip/backups/pre-upgrade-20261216220315.3284
+OK: 33.6 MiB in 205 packages
+stage2_rc=0
+== installed
+luci-app-cloudflare-ip
+cloudflare-ip-mark-exec
+rill-runtime-manager
+cloudflare-ip-mark-exec-3.1.0-r1 x86_64 {feeds/base/cloudflare-ip-mark} (GPL-3.0-only) [installed]
+luci-app-cloudflare-ip-3.1.0-r1 noarch {feeds/base/luci-app-cloudflare-ip} (GPL-3.0) [installed]
+rill-runtime-manager-1.0.0-r4 noarch {feeds/base/rill-runtime-manager} (MIT) [installed]
+== preflight
+cf_ip.main=service
+cf_ip.main.enabled='0'
+cf_ip.main.ip_count='4'
+cf_ip.main.ip_type='ipv4'
+cf_ip
+{
+	"schemaVersion": 2,
+	"running": false,
+	"enabled": false,
+	"scheduled": false,
+	"disabled": true,
+	"active_run": false,
+	"jobRunning": false,
+	"phase": "idle",
+	"last_result": "disabled",
+	"error": null,
+	"status_updated_at": "2026-12-16T22:03:15Z",
+	"probeGuard": "standard",
+	"script_version": "3.1.0",
+	"package_version": "3.1.0-r1",
+	"env": {
+		"tar": true,
+		"jq": true,
+		"cfst_installed": f
+-rwxr-xr-x    1 root     root         14176 Apr 29  2026 /usr/libexec/cf-ip/cfip-mark-curl
+-rwxr-xr-x    1 root     root       8239288 Apr 29  2026 /usr/libexec/cf-ip/cfst-mark
+v2.3.5-cfi-mark
+{"success":true,"version":"3.1.0","script_version":"3.1.0","package_release":"1","package_version":"3.1.0-r1","engine_schema":2,"runtime_api_version":3}
+== uninstall
+  * {"success":true,"running":false,"scheduled":false,"jobRunning":false}
+  * {"success":true,"running":false,"scheduled":false,"jobRunning":false}
+  * Command failed: ubus call service delete { "name": "cf_ip" } (Not found)
+  * Command failed: ubus call service delete { "name": "cf_ip_publisher" } (Not found)
+OK: 32.4 MiB in 204 packages
+removed
+ls: /usr/bin/cf-ip-auto: No such file or directory
+== reinstall
+(1/1) Installing luci-app-cloudflare-ip (3.1.0-r1)
+  Executing luci-app-cloudflare-ip-3.1.0-r1.pre-install
+  Installing file to etc/config/cf_ip.apk-new
+  Executing luci-app-cloudflare-ip-3.1.0-r1.post-install
+OK: 33.6 MiB in 205 packages
+reinstall_rc=0
+luci-app-cloudflare-ip

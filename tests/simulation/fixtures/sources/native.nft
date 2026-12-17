@@ -1,0 +1,6 @@
+table inet fw4 {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta l4proto tcp tcp dport 443 counter accept
+	}
+}

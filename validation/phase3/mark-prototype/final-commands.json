@@ -1,0 +1,170 @@
+[
+  {
+    "case": "cfst-concurrent-mark",
+    "rc": 0,
+    "maxRssKb": 7784,
+    "elapsed": "0:00.00",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input8.txt -dd -n 8 -t 2 -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-concurrent-mark/result.csv -so-mark 42"
+  },
+  {
+    "case": "cfst-download-denied",
+    "rc": 125,
+    "maxRssKb": 5680,
+    "elapsed": "0:00.00",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input4.txt -n 1 -t 1 -url https://probe.cfip.test/fast -dn 1 -dt 1 -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-download-denied/result.csv -so-mark 42"
+  },
+  {
+    "case": "cfst-download-mark",
+    "rc": 0,
+    "maxRssKb": 10792,
+    "elapsed": "0:00.04",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input4.txt -n 1 -t 1 -url https://probe.cfip.test/fast -dn 1 -dt 1 -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-download-mark/result.csv -so-mark 42"
+  },
+  {
+    "case": "cfst-download-plain",
+    "rc": 0,
+    "maxRssKb": 10728,
+    "elapsed": "0:00.04",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input4.txt -n 1 -t 1 -url https://probe.cfip.test/fast -dn 1 -dt 1 -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-download-plain/result.csv -so-mark 0"
+  },
+  {
+    "case": "cfst-download-slow",
+    "rc": 0,
+    "maxRssKb": 10984,
+    "elapsed": "0:01.00",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input4.txt -n 1 -t 1 -url https://probe.cfip.test/slow -dn 1 -dt 1 -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-download-slow/result.csv -so-mark 42"
+  },
+  {
+    "case": "cfst-download-wrong",
+    "rc": 0,
+    "maxRssKb": 10600,
+    "elapsed": "0:00.04",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input4.txt -n 1 -t 1 -url https://probe.cfip.test/fast -dn 1 -dt 1 -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-download-wrong/result.csv -so-mark 43"
+  },
+  {
+    "case": "cfst-http-denied",
+    "rc": 125,
+    "maxRssKb": 5680,
+    "elapsed": "0:00.00",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input4.txt -n 1 -t 1 -httping -httping-code 200 -url https://probe.cfip.test/ -dd -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-http-denied/result.csv -so-mark 42"
+  },
+  {
+    "case": "cfst-http-mark",
+    "rc": 0,
+    "maxRssKb": 10728,
+    "elapsed": "0:00.02",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input4.txt -n 1 -t 1 -httping -httping-code 200 -url https://probe.cfip.test/ -dd -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-http-mark/result.csv -so-mark 42"
+  },
+  {
+    "case": "cfst-http-plain",
+    "rc": 0,
+    "maxRssKb": 11112,
+    "elapsed": "0:00.03",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input4.txt -n 1 -t 1 -httping -httping-code 200 -url https://probe.cfip.test/ -dd -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-http-plain/result.csv -so-mark 0"
+  },
+  {
+    "case": "cfst-http-wrong",
+    "rc": 0,
+    "maxRssKb": 10728,
+    "elapsed": "0:00.02",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input4.txt -n 1 -t 1 -httping -httping-code 200 -url https://probe.cfip.test/ -dd -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-http-wrong/result.csv -so-mark 43"
+  },
+  {
+    "case": "cfst-tcp-denied",
+    "rc": 125,
+    "maxRssKb": 5804,
+    "elapsed": "0:00.00",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input4.txt -n 1 -t 1 -dd -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-tcp-denied/result.csv -so-mark 42"
+  },
+  {
+    "case": "cfst-tcp-mark",
+    "rc": 0,
+    "maxRssKb": 7272,
+    "elapsed": "0:00.00",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input4.txt -n 1 -t 1 -dd -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-tcp-mark/result.csv -so-mark 42"
+  },
+  {
+    "case": "cfst-tcp-plain",
+    "rc": 0,
+    "maxRssKb": 7400,
+    "elapsed": "0:00.00",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input4.txt -n 1 -t 1 -dd -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-tcp-plain/result.csv -so-mark 0"
+  },
+  {
+    "case": "cfst-tcp-wrong",
+    "rc": 0,
+    "maxRssKb": 7272,
+    "elapsed": "0:00.01",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input4.txt -n 1 -t 1 -dd -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-tcp-wrong/result.csv -so-mark 43"
+  },
+  {
+    "case": "cfst-v6-download-mark",
+    "rc": 0,
+    "maxRssKb": 10600,
+    "elapsed": "0:00.03",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input6.txt -n 1 -t 1 -url https://probe.cfip.test/fast -dn 1 -dt 1 -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-v6-download-mark/result.csv -so-mark 42"
+  },
+  {
+    "case": "cfst-v6-http-mark",
+    "rc": 0,
+    "maxRssKb": 10984,
+    "elapsed": "0:00.02",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input6.txt -n 1 -t 1 -httping -httping-code 200 -url https://probe.cfip.test/ -dd -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-v6-http-mark/result.csv -so-mark 42"
+  },
+  {
+    "case": "cfst-v6-tcp-mark",
+    "rc": 0,
+    "maxRssKb": 7020,
+    "elapsed": "0:00.00",
+    "command": "/mnt/storage/cfi-phase3-mark/bin/cfst-mark -f /mnt/storage/cfi-phase3-mark/evidence/run-final-current/input6.txt -n 1 -t 1 -dd -p 1 -o /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cases/cfst-v6-tcp-mark/result.csv -so-mark 42"
+  },
+  {
+    "case": "curl-https-denied",
+    "rc": 125,
+    "maxRssKb": 9200,
+    "elapsed": "0:00.00",
+    "command": "CFIP_SO_MARK=42 /mnt/storage/cfi-phase3-mark/bin/cfip-mark-curl -4 --noproxy * --connect-timeout 2 --max-time 2 --resolve probe.cfip.test:443:10.77.0.2 --cacert /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cert.pem -o /dev/null -w %{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip} https://probe.cfip.test/"
+  },
+  {
+    "case": "curl-https-mark",
+    "rc": 0,
+    "maxRssKb": 14512,
+    "elapsed": "0:00.01",
+    "command": "CFIP_SO_MARK=42 /mnt/storage/cfi-phase3-mark/bin/cfip-mark-curl -4 --noproxy * --connect-timeout 2 --max-time 2 --resolve probe.cfip.test:443:10.77.0.2 --cacert /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cert.pem -o /dev/null -w %{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip} https://probe.cfip.test/"
+  },
+  {
+    "case": "curl-https-plain",
+    "rc": 0,
+    "maxRssKb": 14576,
+    "elapsed": "0:00.01",
+    "command": "CFIP_SO_MARK=0 /mnt/storage/cfi-phase3-mark/bin/cfip-mark-curl -4 --noproxy * --connect-timeout 2 --max-time 2 --resolve probe.cfip.test:443:10.77.0.2 --cacert /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cert.pem -o /dev/null -w %{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip} https://probe.cfip.test/"
+  },
+  {
+    "case": "curl-https-timeout",
+    "rc": 28,
+    "maxRssKb": 14576,
+    "elapsed": "0:02.01",
+    "command": "CFIP_SO_MARK=42 /mnt/storage/cfi-phase3-mark/bin/cfip-mark-curl -4 --noproxy * --connect-timeout 2 --max-time 2 --resolve probe.cfip.test:443:10.77.0.2 --cacert /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cert.pem -o /dev/null -w %{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip} https://probe.cfip.test/slow"
+  },
+  {
+    "case": "curl-https-wrong",
+    "rc": 0,
+    "maxRssKb": 14488,
+    "elapsed": "0:00.01",
+    "command": "CFIP_SO_MARK=43 /mnt/storage/cfi-phase3-mark/bin/cfip-mark-curl -4 --noproxy * --connect-timeout 2 --max-time 2 --resolve probe.cfip.test:443:10.77.0.2 --cacert /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cert.pem -o /dev/null -w %{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip} https://probe.cfip.test/"
+  },
+  {
+    "case": "curl-v6-mark",
+    "rc": 0,
+    "maxRssKb": 14556,
+    "elapsed": "0:00.01",
+    "command": "CFIP_SO_MARK=42 /mnt/storage/cfi-phase3-mark/bin/cfip-mark-curl -6 --noproxy * --connect-timeout 2 --max-time 2 --resolve probe.cfip.test:443:[fd77::2] --cacert /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cert.pem -o /dev/null -w %{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip} https://probe.cfip.test/"
+  },
+  {
+    "case": "curl-v6-plain",
+    "rc": 0,
+    "maxRssKb": 14472,
+    "elapsed": "0:00.01",
+    "command": "CFIP_SO_MARK=0 /mnt/storage/cfi-phase3-mark/bin/cfip-mark-curl -6 --noproxy * --connect-timeout 2 --max-time 2 --resolve probe.cfip.test:443:[fd77::2] --cacert /mnt/storage/cfi-phase3-mark/evidence/run-final-current/cert.pem -o /dev/null -w %{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip} https://probe.cfip.test/"
+  }
+]

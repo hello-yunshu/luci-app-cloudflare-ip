@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "applicability": "pending_scope",
+  "component": "absent",
+  "componentDetail": {
+    "state": "absent",
+    "installedVersion": null,
+    "executorAbi": null,
+    "cfstVersion": null
+  },
+  "packageAvailability": "unknown",
+  "reasonCode": "candidate_scope_pending",
+  "checkedScope": {
+    "checkedCount": 0,
+    "totalCount": 0,
+    "scopeComplete": false,
+    "addresses": []
+  },
+  "installedVersion": null,
+  "compatibleVersion": null,
+  "packageFormat": "ipk",
+  "architecture": "x86_64",
+  "openwrtRelease": "24.10.8",
+  "platformSupported": true,
+  "installEligible": false,
+  "package": null,
+  "manualInstructions": null,
+  "mark": null,
+  "checkedAt": 1797365062,
+  "success": true,
+  "errorCode": "candidate_scope_pending",
+  "markCapability": {
+    "schemaVersion": 1,
+    "applicability": "pending_scope",
+    "component": "absent",
+    "componentDetail": {
+      "state": "absent",
+      "installedVersion": null,
+      "executorAbi": null,
+      "cfstVersion": null
+    },
+    "packageAvailability": "unknown",
+    "reasonCode": "candidate_scope_pending",
+    "checkedScope": {
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false,
+      "addresses": []
+    },
+    "installedVersion": null,
+    "compatibleVersion": null,
+    "packageFormat": "ipk",
+    "architecture": "x86_64",
+    "openwrtRelease": "24.10.8",
+    "platformSupported": true,
+    "installEligible": false,
+    "package": null,
+    "manualInstructions": null,
+    "mark": null,
+    "checkedAt": 1797365063
+  }
+}

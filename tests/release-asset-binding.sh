@@ -15,6 +15,7 @@ contract.write_text(json.dumps(contract_data),encoding="utf-8")
 commit = "0123456789abcdef0123456789abcdef01234567"
 sys.path.insert(0, str(root / "tests"))
 from package_contract_fixtures import manifest as fixture_manifest
+from package_identity import mark_asset_name
 from package_identity import source
 identity=source(); run_id, version, release = 42, identity["version"], identity["release"]
 manifest=fixture_manifest()
@@ -24,10 +25,27 @@ for asset in manifest["assetFiles"]:
     fmt=asset["package"]["format"]; name=pathlib.PurePosixPath(asset["path"]).name
     files[name]=f"synthetic {fmt} byte-binding payload".encode()
     (release_dir/name).write_bytes(files[name])
+for asset in manifest["markAssets"]:
+    name=mark_asset_name(asset["package"])
+    raw=f'synthetic Mark {asset["target"]["arch"]} {asset["target"]["pkgtype"]} byte-binding payload'.encode()
+    assert hashlib.sha256(raw).hexdigest() == asset["sha256"] and len(raw) == asset["size"]
+    files[name]=raw
+    (release_dir/name).write_bytes(raw)
 # This test isolates byte binding. Real metadata is exercised unmocked by
 # tests/real-package-identity.py and the SDK artifact contract job.
 metadata_by_format={a["package"]["format"]:a["package"] for a in manifest["assetFiles"]}
-module.PACKAGE.inspect=lambda file,fmt,*args: {"package":metadata_by_format[fmt],"sha256":hashlib.sha256(file.read_bytes()).hexdigest(),"size":file.stat().st_size}
+mark_metadata={mark_asset_name(a["package"]):a["package"] for a in manifest["markAssets"]}
+def mocked_inspect(file,fmt,apk_bin,expected_name):
+    meta=(mark_metadata[file.name] if expected_name == "cloudflare-ip-mark-exec"
+          else metadata_by_format[fmt])
+    return {"package":meta,"sha256":hashlib.sha256(file.read_bytes()).hexdigest(),"size":file.stat().st_size}
+module.PACKAGE.inspect=mocked_inspect
+module.CHECK.assert_main_not_mark_dependent=lambda *args: None
+def synthetic_mark(file,fmt,apk_bin,target,authority,original_name=None):
+    asset=next(a for a in manifest["markAssets"] if mark_asset_name(a["package"]) == file.name)
+    return {"package":dict(asset["package"]),"compatibility":dict(asset["compatibility"]),
+            "releaseName":asset["releaseName"]}
+module.CHECK.inspect_mark=synthetic_mark
 module.validate(manifest, release_dir, commit, run_id, version, release, contract, expected_run_attempt=1)
 print("synthetic byte-binding input accepted; real metadata coverage is separate")
 

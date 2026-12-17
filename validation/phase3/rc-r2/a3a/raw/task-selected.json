@@ -1,0 +1,54 @@
+[
+  {
+    "schemaVersion": 1,
+    "candidateId": "cfst:45.67.89.10",
+    "ip": "45.67.89.10",
+    "family": "ipv4",
+    "cfstRank": 1,
+    "sent": 2,
+    "received": 2,
+    "lossRate": 0.00,
+    "avgLatencyMs": 2.92,
+    "downloadMBps": 0.00,
+    "colo": "N/A",
+    "prefixKey": "45.67.89.0/24",
+    "testProtocol": "tcp",
+    "origin": "community",
+    "sources": [
+      "custom-rc2manual"
+    ],
+    "sourceCount": 1,
+    "sourceStale": false,
+    "eligible": true,
+    "probes": [
+      {
+        "schemaVersion": 1,
+        "ip": "45.67.89.10",
+        "domain": "cfip-probe.test",
+        "family": "ipv4",
+        "success": true,
+        "errorClass": "none",
+        "curlExit": 0,
+        "httpCode": 200,
+        "connectMs": 1.255,
+        "tlsMs": 87.093,
+        "ttfbMs": 88.465,
+        "totalMs": 138.556,
+        "remoteIp": "45.67.89.10",
+        "expectedIp": "45.67.89.10",
+        "pathEvidence": "connected-address",
+        "pathInterventionSuspected": false,
+        "executorFailure": false
+      }
+    ],
+    "probeSummary": {
+      "successCount": 1,
+      "probeCount": 1,
+      "connectMs": 1.255,
+      "tlsMs": 87.093,
+      "ttfbMs": 88.465,
+      "totalMs": 138.556
+    },
+    "nativeRank": 1
+  }
+]

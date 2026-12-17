@@ -1,0 +1,30 @@
+source_ref=06488134b41c8119611041dbfef7e35760a01a10
+== package signatures
+bash: warning: setlocale: LC_ALL: cannot change locale (zh_CN.UTF-8): No such file or directory
+/workspace/rc-r2/signing/apk/25.12.6/aarch64_cortex-a53/cloudflare-ip-mark-exec-3.1.0-r1.apk: OK
+positive_rc=0 file=cloudflare-ip-mark-exec-3.1.0-r1.apk
+bash: warning: setlocale: LC_ALL: cannot change locale (zh_CN.UTF-8): No such file or directory
+/workspace/rc-r2/signing/apk/25.12.6/aarch64_cortex-a53/luci-app-cloudflare-ip-3.1.0-r1.apk: OK
+positive_rc=0 file=luci-app-cloudflare-ip-3.1.0-r1.apk
+bash: warning: setlocale: LC_ALL: cannot change locale (zh_CN.UTF-8): No such file or directory
+/workspace/rc-r2/signing/apk/25.12.6/aarch64_cortex-a53/luci-app-cloudflare-ip-3.1.0-r1.apk: UNTRUSTED signature
+wrong_key_package_rc=1
+bash: warning: setlocale: LC_ALL: cannot change locale (zh_CN.UTF-8): No such file or directory
+/workspace/rc-r2/signing/tampered.apk: file integrity error
+tampered_package_rc=1
+== signed index
+bash: warning: setlocale: LC_ALL: cannot change locale (zh_CN.UTF-8): No such file or directory
+ [file:///workspace/rc-r2/signing/apk/25.12.6/aarch64_cortex-a53/packages.adb]
+OK: 2 distinct packages available
+index_good_rc=0
+OK: 2 distinct packages available
+bash: warning: setlocale: LC_ALL: cannot change locale (zh_CN.UTF-8): No such file or directory
+WARNING: opening file:///workspace/rc-r2/signing/apk/25.12.6/aarch64_cortex-a53/packages.adb: UNTRUSTED signature
+OK: 0 distinct packages available
+index_bad_rc=0
+WARNING: opening file:///workspace/rc-r2/signing/apk/25.12.6/aarch64_cortex-a53/packages.adb: UNTRUSTED signature
+OK: 0 distinct packages available
+wrong_key_index_rejected=true
+fc528614d243869dc39527eee011041981a262a9e6c401e086c6732b6c40dbe2  /workspace/rc-r2/signing/apk/25.12.6/aarch64_cortex-a53/cloudflare-ip-mark-exec-3.1.0-r1.apk
+b2323c7578abc19b86639d07a430b55b41733ab4b3485c47dfb08a2f162b8741  /workspace/rc-r2/signing/apk/25.12.6/aarch64_cortex-a53/luci-app-cloudflare-ip-3.1.0-r1.apk
+2ef1349e716f7a7962ebfefc34e5f527494cc53a7156776233bded216ae353ff  /workspace/rc-r2/signing/apk/25.12.6/aarch64_cortex-a53/packages.adb

@@ -1,0 +1,12 @@
+{
+  "openwrtVersion": "24.10.8",
+  "package": "luci-app-cloudflare-ip",
+  "packageArch": "x86_64",
+  "packageFormat": "ipk",
+  "packageSha256": "f9f3937cf7258d47ad64a43ae69793705557fcf937bf76f4c53e3fbfa712ba6c",
+  "packageVersion": "3.1.0",
+  "sdkTag": "x86-64-v24.10.8",
+  "sourceRef": "06488134b41c8119611041dbfef7e35760a01a10",
+  "subtarget": "64",
+  "target": "x86"
+}

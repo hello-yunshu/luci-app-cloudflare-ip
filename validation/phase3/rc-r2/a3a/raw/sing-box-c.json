@@ -1,0 +1,102 @@
+{
+	"log": {
+		"disabled": false,
+		"level": "warn",
+		"output": "/var/run/homeproxy/sing-box-c.log",
+		"timestamp": true
+	},
+	"dns": {
+		"servers": [
+			{
+				"tag": "default-dns",
+				"type": "udp",
+				"server": "8.8.8.8",
+				"detour": "direct-out"
+			},
+			{
+				"tag": "system-dns",
+				"type": "local",
+				"detour": "direct-out"
+			},
+			{
+				"tag": "main-dns",
+				"domain_resolver": {
+					"server": "default-dns",
+					"strategy": "ipv4_only"
+				},
+				"detour": "main-out",
+				"type": "tcp",
+				"server": "8.8.8.8"
+			}
+		],
+		"rules": [
+		],
+		"strategy": "ipv4_only",
+		"final": "main-dns"
+	},
+	"inbounds": [
+		{
+			"type": "direct",
+			"tag": "dns-in",
+			"listen": "::",
+			"listen_port": 5333
+		},
+		{
+			"type": "mixed",
+			"tag": "mixed-in",
+			"listen": "::",
+			"listen_port": 5330,
+			"set_system_proxy": false
+		},
+		{
+			"type": "redirect",
+			"tag": "redirect-in",
+			"listen": "::",
+			"listen_port": 5331
+		},
+		{
+			"type": "tproxy",
+			"tag": "tproxy-in",
+			"listen": "::",
+			"listen_port": 5332,
+			"network": "udp"
+		}
+	],
+	"outbounds": [
+		{
+			"type": "direct",
+			"tag": "direct-out",
+			"routing_mark": 100
+		},
+		{
+			"type": "block",
+			"tag": "block-out"
+		},
+		{
+			"type": "socks",
+			"tag": "main-out",
+			"routing_mark": 100,
+			"server": "127.0.0.1",
+			"server_port": 11082,
+			"version": "5"
+		}
+	],
+	"route": {
+		"rules": [
+			{
+				"inbound": "dns-in",
+				"action": "hijack-dns"
+			},
+			{
+				"action": "sniff"
+			}
+		],
+		"auto_detect_interface": true,
+		"default_domain_resolver": {
+			"action": "route",
+			"server": "default-dns",
+			"strategy": "prefer_ipv4"
+		},
+		"final": "main-out"
+	}
+}

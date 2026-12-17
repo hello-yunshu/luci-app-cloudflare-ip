@@ -1627,6 +1627,24 @@ cfip_hosts_status_json() {
     # Refresh only the cheap read-only mapping fields here; never reconcile,
     # recover journals, reload DNS or write UCI from a status request.
     local live_mappings='[]' live_known=false live_dns_state live_checked live_total live_checked_at
+    local enabled_known=true enabled_json
+    if command -v uci >/dev/null 2>&1; then
+        local uci_enabled_raw
+        if uci_enabled_raw="$(uci -q get cf_ip.hosts.enabled 2>/dev/null)"; then
+            CFIP_HOSTS_ENABLED="$(cfip_bool "$uci_enabled_raw")"
+        elif uci -q show cf_ip >/dev/null 2>&1; then
+            # The config is readable and the option is absent: its normal default
+            # is disabled. A failed config read stays unknown, not false/zero.
+            CFIP_HOSTS_ENABLED=false
+        else
+            enabled_known=false
+        fi
+    fi
+    if [[ "$enabled_known" == true ]]; then
+        enabled_json="$([[ "$CFIP_HOSTS_ENABLED" == true ]] && printf true || printf false)"
+    else
+        enabled_json=null
+    fi
     if live_mappings="$(cfip_hosts_block_mappings)"; then live_known=true; fi
     live_dns_state="$(jq -r '.dnsState // "unverified"' <<<"$snapshot" 2>/dev/null || printf unverified)"
     live_checked="$(jq -r '.dnsCheckedDomains // 0' <<<"$snapshot" 2>/dev/null || printf 0)"
@@ -1643,16 +1661,23 @@ cfip_hosts_status_json() {
        --arg dns "$live_dns_state" --argjson checked "$live_checked" --argjson total "$live_total" --arg checkedAt "$live_checked_at" \
        --arg mappingFp "$live_fp" --arg dnsIntegration "$dns_integration" --argjson dnsProjection "$dns_projection" \
        --argjson dnsDropin "$dns_dropin" --arg dnsJail "$dns_jail_readback" --arg dnsRuntime "$dns_runtime" \
-       --argjson hostsEnabled "$([[ "$CFIP_HOSTS_ENABLED" == true ]] && printf true || printf false)" '
+       --argjson hostsEnabled "$enabled_json" --argjson hostsEnabledKnown "$enabled_known" '
         (.bindings // []) as $bindings
         | ($mappings // []) as $m
         | ($m|map(.ip)|unique) as $ips
         | ($known and (.mappingFingerprint // null) == $mappingFp) as $mapping_current
         | ($known and (.dnsMappingFingerprint // null) == $mappingFp) as $dns_current
-        | ($hostsEnabled and $known and ($m|length)>0 and $dnsIntegration=="managed"
+        | ($hostsEnabled == true and $known and ($m|length)>0 and $dnsIntegration=="managed"
            and ($dnsRuntime == "inactive" or $dnsRuntime == "missing" or $dnsRuntime == "stale")) as $runtime_bad
         | ($dnsIntegration == "confdir_missing") as $dns_retry
-        | . + {canSync:$canSync,mappedKnown:$known,mappingCurrent:$mapping_current,dnsCurrent:$dns_current,dnsRetryRequired:$dns_retry,mappings:(if $known then $m else [] end),
+        | (if $hostsEnabled != false or $hostsEnabledKnown != true then "not_requested"
+           elif $dnsIntegration == "unmanaged" then "not_applicable"
+           elif $dnsIntegration != "managed" then "unknown"
+           elif $dnsDropin or $dnsProjection or $dnsJail == "stale" or $dnsRuntime == "missing" or $dnsRuntime == "stale" then "residual"
+           else "clean" end) as $dns_cleanup
+        | . + {canSync:$canSync,mappedKnown:$known,managedMappingCount:(if $known then ($m|length) else null end),
+               hostsEnabled:$hostsEnabled,hostsEnabledKnown:$hostsEnabledKnown,dnsCleanupState:$dns_cleanup,
+               mappingCurrent:$mapping_current,dnsCurrent:$dns_current,dnsRetryRequired:$dns_retry,mappings:(if $known then $m else [] end),
                ips:(if $known then $ips else [] end),actualIpCount:(if $known then ($ips|length) else null end),
                mappedDomains:(if $known then ($m|map(.domain)|unique) else [] end),
                statusSource:(if (.updatedAt != null) then "last-operation" else "none" end),

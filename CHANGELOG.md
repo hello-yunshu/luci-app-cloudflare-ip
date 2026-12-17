@@ -1,5 +1,37 @@
 # Changelog
 
+## 3.1.0 — 测量直连能力（开发线，尚未发布）
+
+- 新增统一的 Measurement Direct Path 层（`usr/libexec/cf-ip/direct-path.sh`）：在测量前用 `nft -j list ruleset` 的结构化结果判断本机 OUTPUT 链是否会影响候选地址的 HTTPS/TCP 流量，优先复用防火墙中已经存在的进程身份豁免，而不是假设某个固定 GID 或链名。
+- 直连结果分为 `native` / `identity` / `mark` / `combined` / `unsupported` / `disabled`，并记录 `proven` 与具体原因（如 `socket_mark_not_enforceable`、`local_output_interception_unresolved`）。无法建立可信直连路径时停止发布新结果，保留上一份可信结果与 Hosts 映射。
+- `probe-exec` 重写为统一执行器：继续清除代理环境变量，`identity` 模式下通过 `start-stop-daemon` 切换测量子进程的 UID/GID，并校验最终身份；身份格式非法或降权失败时以 125 失败关闭，不再静默以普通路径测速。
+- CFST、HTTPS 候选验证、Reuse 复验、Adaptive Measurement、Rill 采样与 Holdout 验证统一经由同一执行器；候选来源下载、CFST/Rill Runtime 更新和 LAN 发布保持原有网络路径。
+- 运行生命周期增加指纹校验：候选池就绪后记录权威规则指纹，发布前若直连机制或规则集变化则拒绝发布，并复用现有 `measurement_path_intervention` / `measurement_path_changed` 状态契约。
+- LuCI 概览将“Measurement protection”行升级为“Measurement path”，显示当前机制、IPv4/IPv6 就绪状态与简明原因；保留“绕过代理”开关（默认开启），不增加代理类型选择器。更新中英文翻译。
+- 兼容旧 `probeGuard`（`standard`/`exempt`/`openclash`/`blocked`/`off`）的状态读取与 Reuse 策略；无防火墙清单时按“未知不等于直连”继续，而不以检测到任意规则为由拒绝测速。
+- 新增规则夹具与测试：`tests/measurement-direct-path.sh`、`tests/measurement-direct-path-nft.sh`，重写 `tests/measurement-proxy-guard.sh`。规则 JSON 由真实 nft 在隔离网络命名空间生成；真实代理软件的实机集成验证不在本阶段范围内。
+- 本条目为开发线记录，不创建正式 Release/Tag，也不代表已经通过各代理软件的实机验证。
+
+### 第二阶段补强（开发中，未发布）
+
+- 规则判定修复：未知条件不再被当作“不匹配”跳过。未知条件上的 `jump`/`goto`、Mark 写入、无法建模的动作现在保守返回 `uncertain`，由 `rule_semantics_uncertain` 拒绝发布；`ip daddr !=` 取反、多个目的地址条件的交集、CIDR/前缀以及“仅部分候选命中”均按真实语义处理。
+- 多候选与部分豁免：某个候选被 socket 豁免不再代表整个候选池安全。只有完整覆盖本次候选范围的豁免才能用于 `identity`，否则停止发布，避免误放行。
+- 提交契约：绕过代理开启时，权威阶段必须得到 `proven=true` 才允许继续；防火墙不可读、规则无法判断或候选范围待定都不再进入 CFST、排名、学习或 Hosts 发布。关闭绕过代理时保留普通测量语义。
+- Reuse 先建立候选范围再重新做权威判定，不再信任启动初查的 `proven`。
+- 状态分离：`--status` 新增 `measurementPathCurrent` 与 `measurementPathLastRun`；当前条件失败不再被历史 `proven=true` 覆盖，设置页主状态只读当前条件，历史测量证据单独标注。
+- IPv6 与 PPPoE：身份豁免候选按实际地址族提取（不再固定 IPv4）；`pppoe-wan`/`pppN` 视为普通 WAN 出口，只有 TUN/WireGuard 等明确隧道设备才拒绝。
+- Hosts 页面：恢复轨道+滑块的滑动开关，移除冗余启用文字；启用/停用、域名保存、手动同步共用同一写操作互斥；保留未保存草稿；诊断折叠改名为“检查详情”。
+- 设置页：绕过代理保留原生 `form.Flag`，状态区固定为代理环境、直连机制、IPv4、IPv6 四项，其余放入折叠诊断；未识别代理品牌显示“未识别”，不按机制猜测。
+- **Mark-only 已提供可选实现**：新增独立 `cloudflare-ip-mark-exec` 包，包含固定 CFST v2.3.5 的最小 `SO_MARK` 补丁和受限 HTTPS 适配器。隔离 Linux netns 24/24 与 OpenWrt 24.10.8/musl 预检通过；只有执行包、Mark/掩码、完整规则路径及同 Mark 候选路由均获证明时才进入 `mode=mark`。未安装或证据不足时仍安全报告 `socket_mark_not_enforceable` / `mark_execution_not_proven` / `route_evidence_uncertain`。真实插件只完成 PassWall2 特定 REDIRECT 模式和 OpenClash 身份模式的代表验证，不代表所有品牌、下载阶段、PPPoE 或复杂策略路由均已兼容；详见 `validation/PHASE3-REPORT.md`。
+
+### 模拟直连 harness（本地验证，未发布）
+
+- 新增 `tests/simulation/` 四层 harness：A 用真实 nft 规则夹具驱动解析器，B 验证 `probe-exec` 执行契约，C 用真实 `run_v2` 发布门禁验证成功/失败关闭与 Reuse 拒绝，D 在一次性 user+network namespace 中用真实内核验证 redirect 与 socket-group 豁免。
+- 夹具由真实 nftables 载入后 `nft -j list ruleset` 导出，覆盖 OpenClash `skgid`、PassWall `skuid`、PassWall2 掩码 mark、HomeProxy 多 hook/TPROXY/IPv6 的代表性形态；唯一手写夹具 `unknown_cgroup_mark` 在文件内说明原因，生成脚本会拒绝来源不明的 JSON。
+- 本机恢复 nftables/tcpdump 后，D 层实测：OUTPUT redirect 命中假代理、`skgid 65534` 直连同一地址、早链 `return` 不豁免晚链、规则计数器增长、解析器对实时规则集给出 `identity/proven`。同时记录 OUTPUT redirect 对 `getpeername` 不可见，直连只能由应答端点、计数器与规则共同证明。
+- 四层全部通过（A 17、B 9、C 6、D 13 项），原始证据保存在 `tests/simulation/evidence/`。该记录属于早期规则级与内核级验证；后续真实插件与 Mark 执行证据以第三阶段报告为准，不把早期夹具数量当作最终实机兼容结论。
+
+
 ## 3.0.0-r2 — 候选修复，尚未发布
 
 - 修复自定义 `cron_interval` 因配置读取语句缺少分隔符而始终回退为 `6h` 的问题；预设与自定义表达式共用同一解析器，CLI、RPC、迁移和实际 cron 校验结果一致，非法配置不再被静默接受。

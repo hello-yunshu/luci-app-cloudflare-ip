@@ -1,0 +1,5 @@
+{"at": 1797270923.817, "body": "cfip-proxy:7892", "peer": "127.0.0.1:58540", "request": "GET / HTTP/1.1", "service": "proxy"}
+{"at": 1797270923.915, "body": "cfip-upstream:127.0.0.1", "peer": "127.0.0.1:34874", "request": "GET / HTTP/1.1", "service": "upstream"}
+{"at": 1797270924.037, "body": "cfip-upstream:127.0.0.2", "peer": "127.0.0.1:58548", "request": "GET / HTTP/1.1", "service": "upstream"}
+{"at": 1797270924.144, "body": "cfip-proxy:7892", "peer": "127.0.0.1:54396", "request": "GET / HTTP/1.1", "service": "proxy"}
+{"at": 1797270924.265, "body": "cfip-upstream:127.0.0.9", "peer": "127.0.0.1:54412", "request": "GET / HTTP/1.1", "service": "upstream"}

@@ -1,0 +1,1 @@
+startup native/candidate_scope_pending/false

@@ -1,0 +1,19 @@
+PASS layer-a fixture:native
+PASS layer-a fixture:openclash_gid
+PASS layer-a fixture:passwall_uid
+PASS layer-a fixture:passwall2_mark_mask
+PASS layer-a fixture:homeproxy_multi_hook
+PASS layer-a fixture:homeproxy_identity_both_hooks
+PASS layer-a fixture:homeproxy_ipv6
+PASS layer-a fixture:homeproxy_tproxy_identity
+PASS layer-a fixture:homeproxy_tproxy
+PASS layer-a fixture:unknown_cgroup_goto
+PASS layer-a fixture:unknown_cgroup_mark
+PASS layer-a case:homeproxy_ipv6#1
+PASS layer-a case:native#2
+PASS layer-a case:native#3
+PASS layer-a case:daddr_scope_redirect#4
+PASS layer-a case:daddr_scope_redirect#5
+PASS layer-a regression:measurement-direct-path
+PASS layer-a fixture-reproducibility
+layer A: 17/17 checks passed

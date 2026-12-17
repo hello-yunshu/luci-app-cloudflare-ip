@@ -95,62 +95,38 @@ cfip_output_guard() {
     }'
 }
 
-cfip_guard_route() {
-    local family="$1" address="$2" mode="$3" route policy routes legacy
-    if ! route="$(ip "-$family" route get "$address" 2>/dev/null)"; then
-        # netifd installs source-specific IPv6 defaults. A lookup without
-        # a source can fail even though a local socket selects a WAN address.
-        [[ "$family" == 6 ]] || return 1
-        local src sources
-        sources="$(ip -6 -o addr show scope global 2>/dev/null | awk '$4 ~ /^[23]/ && !/ tentative | deprecated / {split($4,a,"/"); print a[1]}')" || return 1
-        [[ -n "$sources" ]] || return 1
-        route=""
-        while read -r src; do
-            route+="$(ip -6 route get "$address" from "$src" 2>/dev/null) " || return 1
-        done <<<"$sources"
-    fi
-    [[ " $route " == *" dev "* ]] || return 1
-    routes="$(ip "-$family" route show table main 2>/dev/null)" || return 1
-    if grep -Eiq ' dev (tun|utun|tap|wg|tailscale|zt|mihomo|Meta|singtun|clash|vpn)[^ ]*( |$)' <<<" $route"; then return 1; fi
-    if grep -Eiq '^(default|[0-9a-f.:]+/1) .*dev (tun|utun|tap|wg|tailscale|zt|mihomo|Meta|singtun|clash|vpn)' <<<"$routes"; then return 1; fi
-    policy="$(ip "-$family" rule show 2>/dev/null)" || return 1
-    awk -v mode="$mode" '
-        /^[0-9]+:[[:space:]]+from all lookup (local|main|default)[[:space:]]*$/ {next}
-        mode=="openclash" && /^[0-9]+:[[:space:]]+from all fwmark 0x162 lookup 354[[:space:]]*$/ {next}
-        NF {exit 1}' <<<"$policy" || return 1
-    # Legacy xtables can coexist with nft. Unknown interception is unsafe.
-    legacy=iptables-save
-    [[ "$family" == 6 ]] && legacy=ip6tables-save
-    if command -v "$legacy" >/dev/null 2>&1; then
-        local inventory
-        inventory="$("$legacy" 2>/dev/null)" || return 1
-        if grep -Eq ' -j (MARK|CONNMARK|TPROXY|REDIRECT|DNAT|NFQUEUE)( |$)' <<<"$inventory"; then return 1; fi
-    fi
+# Adapter over the Direct Path resolver: keeps the legacy guard vocabulary
+# (standard/openclash/exempt/off/blocked) that reuse policy and status read,
+# while the resolver decides with structured nftables analysis.
+cfip_probe_guard_mode() {
+    cfip_dp_resolve >/dev/null
+    cfip_dp_legacy_mode
 }
 
-cfip_probe_guard_mode() {
-    local mode snapshot
-    if [[ "${CFIP_BYPASS_PROXY:-1}" == 0 ]]; then printf off; return; fi
-    snapshot="$(nft -t list ruleset 2>/dev/null)" || { printf blocked; return; }
-    mode="$(cfip_output_guard <<<"$snapshot")" || { printf blocked; return; }
-    if [[ "$mode" != openclash && "$(uci -q get openclash.config.enable 2>/dev/null)" == 1 &&
-          "$(uci -q get openclash.config.router_self_proxy 2>/dev/null)" == 1 ]]; then
-        printf blocked; return
+
+# Verify the HTTPS half of the selected measurement executor before CFST.
+# Standard curl is used by Native/Identity; Mark uses the restricted adapter
+# and its own SO_MARK preflight. No download or silent executor substitution.
+cfip_https_executor_ready() {
+    local mode="${CFIP_DP_MODE:-native}" curl_bin probe_exec
+    probe_exec="${CFIP_PROBE_EXEC:-${CFIP_LIB_DIR:-/usr/libexec/cf-ip}/probe-exec}"
+    [[ -n "$probe_exec" && -x "$probe_exec" ]] || return 1
+    if [[ "$mode" == mark ]]; then
+        curl_bin="$(cfip_mark_curl_bin 2>/dev/null)" || return 1
+        CFIP_DP_MODE=mark CFIP_DP_MARK="${CFIP_DP_MARK:-}" CFIP_DP_MASK="${CFIP_DP_MASK:-}" \
+            "$probe_exec" "$curl_bin" --cfip-preflight >/dev/null 2>&1 || return 1
+    else
+        if [[ -n "${CFIP_CURL_BIN:-}" ]]; then curl_bin="$CFIP_CURL_BIN"; else curl_bin="$(command -v curl 2>/dev/null || true)"; fi
+        [[ -n "$curl_bin" && -x "$curl_bin" ]] || return 1
+        if [[ "$mode" == identity ]] && declare -F cfip_dp_enforcement_ready >/dev/null 2>&1; then
+            cfip_dp_enforcement_ready "${CFIP_DP_UID:-0}" "${CFIP_DP_GID:-}" || return 1
+        fi
     fi
-    if [[ "$mode" != standard && "$(CFIP_PROBE_GUARD="$mode" "$CFIP_PROBE_EXEC" id -g 2>/dev/null)" != 65534 ]]; then
-        printf blocked; return
-    fi
-    if [[ "${CFIP_IP_TYPE:-ipv4}" != ipv6 ]]; then
-        cfip_guard_route 4 1.1.1.1 "$mode" || { printf blocked; return; }
-    fi
-    if [[ "${CFIP_IP_TYPE:-ipv4}" != ipv4 ]]; then
-        cfip_guard_route 6 2606:4700:4700::1111 "$mode" || { printf blocked; return; }
-    fi
-    printf '%s' "$mode"
+    return 0
 }
 
 cfip_probe_one() {
-    local ip="$1" domain="$2" family="$3" timeout_s="${4:-5}" resolve_ip proto rc=0 raw remaining
+    local ip="$1" domain="$2" family="$3" timeout_s="${4:-5}" resolve_ip proto rc=0 raw='' remaining
     resolve_ip="$ip"
     remaining="$(cfip_deadline_remaining 2>/dev/null || printf 86400)"
     ((remaining>0)) || { jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" '{schemaVersion:1,ip:$ip,domain:$domain,family:$family,success:false,errorClass:"measurement_budget",curlExit:124,httpCode:0,connectMs:0,tlsMs:0,ttfbMs:0,totalMs:0,remoteIp:"",expectedIp:$ip,pathEvidence:"unavailable",pathInterventionSuspected:false}'; return 0; }
@@ -161,10 +137,20 @@ cfip_probe_one() {
     # with the address pinned by --resolve. An environment proxy would silently
     # turn that into "reachable through something else", so the common HTTP(S)
     # proxy variables are dropped for this command only.
-    local helper="${CFIP_PROBE_EXEC:-$(dirname "${BASH_SOURCE[0]}")/probe-exec}"
-    raw="$("$helper" curl -q -sS "$proto" --noproxy '*' --connect-timeout "$timeout_s" --max-time "$timeout_s" \
-        --resolve "${domain}:443:${resolve_ip}" "https://${domain}/" -o /dev/null \
-        -w '%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip}' 2>/dev/null)" || rc=$?
+    local helper="${CFIP_PROBE_EXEC:-$(dirname "${BASH_SOURCE[0]}")/probe-exec}" curl_bin
+    if [[ "${CFIP_DP_MODE:-}" == mark ]]; then
+        # Only the packaged Mark client may perform a Mark measurement. There is
+        # no fallback to the ordinary curl: that would measure a different path.
+        curl_bin="$(cfip_mark_curl_bin 2>/dev/null)" || { curl_bin=""; rc=125; }
+    else
+        curl_bin="$(command -v curl 2>/dev/null || true)"
+        [[ -n "$curl_bin" && -x "$curl_bin" ]] || rc=125
+    fi
+    if ((rc == 0)); then
+        raw="$("$helper" "$curl_bin" -q -sS "$proto" --noproxy '*' --connect-timeout "$timeout_s" --max-time "$timeout_s" \
+            --resolve "${domain}:443:${resolve_ip}" "https://${domain}/" -o /dev/null \
+            -w '%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip}' 2>/dev/null)" || rc=$?
+    fi
     local code=0 connect=0 tls=0 ttfb=0 total=0 remote_ip='' success=false err=none
     local path_evidence=unavailable path_blocked=false expected_ip="$ip" normalized_remote normalized_expected
     if [[ -n "$raw" ]]; then IFS=',' read -r code connect tls ttfb total remote_ip <<<"$raw"; fi
@@ -185,11 +171,13 @@ cfip_probe_one() {
         fi
     fi
     if [[ "$path_blocked" != true ]] && ((rc == 0)) && [[ "$code" =~ ^[0-9]+$ ]] && ((code >= 200 && code < 500)); then success=true; elif [[ "$path_blocked" != true ]]; then
-        case "$rc" in 6) err=dns ;; 7) err=connect ;; 28) err=timeout ;; 35|51|60) err=tls ;; 124) err=measurement_budget ;; *) err=http_or_transport ;; esac
+        case "$rc" in 6) err=dns ;; 7) err=connect ;; 28) err=timeout ;; 35|51|60) err=tls ;; 124) err=measurement_budget ;; 125|126|127) err=measurement_executor_failed ;; *) err=http_or_transport ;; esac
     fi
+    local executor_failure=false
+    if ((rc==125 || rc==126 || rc==127)); then executor_failure=true; err=measurement_executor_failed; fi
     jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" --arg err "$err" \
       --arg remote_ip "$remote_ip" --arg expected_ip "$expected_ip" --arg path_evidence "$path_evidence" \
-      --argjson path_blocked "$path_blocked" \
+      --argjson path_blocked "$path_blocked" --argjson executor_failure "$executor_failure" \
       --argjson success "$success" --argjson rc "$rc" --argjson code "${code:-0}" \
       --argjson connect "$(awk -v x="${connect:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
       --argjson tls "$(awk -v x="${tls:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
@@ -197,7 +185,20 @@ cfip_probe_one() {
       --argjson total "$(awk -v x="${total:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
       '{schemaVersion:1,ip:$ip,domain:$domain,family:$family,success:$success,errorClass:$err,curlExit:$rc,httpCode:$code,
         connectMs:$connect,tlsMs:$tls,ttfbMs:$ttfb,totalMs:$total,remoteIp:$remote_ip,expectedIp:$expected_ip,
-        pathEvidence:$path_evidence,pathInterventionSuspected:$path_blocked}'
+        pathEvidence:$path_evidence,pathInterventionSuspected:$path_blocked,executorFailure:$executor_failure}'
+}
+
+cfip_probe_records_executor_failed() {
+    local file="$1" result
+    [[ -f "$file" ]] || return 2
+    result="$(jq -r '
+      def failed: type=="object" and ((.executorFailure==true) or (.errorClass=="measurement_executor_failed"));
+      if type=="array" then [.[] | if type=="object" and (.probes|type)=="array" then (.probes[]|failed) else failed end] | any
+      elif type=="object" and (.probes|type)=="array" then [.probes[]|failed] | any
+      else failed end' "$file" 2>/dev/null)" || return 2
+    [[ "$result" == true ]] && return 0
+    [[ "$result" == false ]] && return 1
+    return 2
 }
 
 cfip_probe_record_path_blocked() {

@@ -3539,3 +3539,925 @@ msgstr ""
 
 msgid "CFI checks local routing and proxy rules. Upstream proxies may still affect results."
 msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "A measured address family has no direct route."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "A previous run stopped because local rules could intercept the measurement traffic. Results and Hosts were left unchanged."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Address family readiness"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "CFI does not stop proxy clients or change firewall rules. Check the router proxy and routing rules, then run the test again."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "CFST and HTTPS probes use the socket-group exemption found in the firewall rules."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Checking measurement path"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Combined direct mechanism matched"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Direct conditions passed"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Firewall or proxy rules changed during a previous run, so its results were not published."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Legacy iptables rules redirect local HTTPS traffic. CFI does not change them; remove the local output redirect or exempt the measurement group yourself."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Local output rules do not intercept HTTPS measurement traffic."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Local output rules may intercept HTTPS traffic, so no direct path could be proven."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Local output rules redirect HTTPS traffic and no existing exemption matches a measurement identity."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Measure through a direct path. CFI reuses process exemptions already present in the router firewall and never stops the proxy or rewrites its configuration. If no trustworthy direct path can be proven, the run stops and the previous results are kept."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Measurement path"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Measurement path blocked"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "No trustworthy direct path yet"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Only a packet-mark exemption was found. Measurement clients cannot set socket marks, so CFI does not claim a direct path."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Process identity exemption matched"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Proxy bypass is disabled"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Socket group exemption"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "The candidate scope is not known yet; the path is verified again before measuring."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "The firewall inventory could not be read, so this run does not verify the direct path."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "The firewall inventory is unavailable, so this run does not verify the direct path."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "The measurement identity could not be applied, so no direct path is claimed."
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "Traffic mark exemption matched"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "ready"
+msgstr ""
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
+msgid "unverified"
+msgstr ""
+
+msgid "A previous run detected a measurement path change, so its results were not published."
+msgstr ""
+
+msgid "Add a domain to apply optimized results."
+msgstr ""
+
+msgid "An existing socket-group exemption matches the measurement process."
+msgstr ""
+
+msgid "Apply optimized IPs to the configured domains automatically."
+msgstr ""
+
+msgid "Bound domains"
+msgstr ""
+
+msgid "CFI will not publish results without a trustworthy direct path"
+msgstr ""
+
+msgid "CFST, HTTPS verification, Reuse, Adaptive and Rill sampling share one measurement execution context."
+msgstr ""
+
+msgid "Check again"
+msgstr ""
+
+msgid "Combined direct mechanism"
+msgstr ""
+
+msgid "Configuration state"
+msgstr ""
+
+msgid "Current mapping records"
+msgstr ""
+
+msgid "Diagnostics"
+msgstr ""
+
+msgid "Direct path mechanism"
+msgstr ""
+
+msgid "Direct-condition checks cover local OUTPUT rules and routing only; they do not prove an end-to-end direct connection or provide evidence for the current measurement run."
+msgstr ""
+
+msgid "Disable"
+msgstr ""
+
+msgid "Disable Hosts mappings?"
+msgstr ""
+
+msgid "Disabling removes the Hosts mappings managed by CFI but keeps the configured domains. Proxy nodes that rely on these mappings may temporarily fail to connect."
+msgstr ""
+
+msgid "Disabling..."
+msgstr ""
+
+msgid "Domain configuration is kept. CFI optimization and LAN publishing are unaffected."
+msgstr ""
+
+msgid "Enable Hosts above before synchronizing."
+msgstr ""
+
+msgid "Enable Hosts mappings"
+msgstr ""
+
+msgid "Enable scheduled optimization"
+msgstr ""
+
+msgid "Enabling..."
+msgstr ""
+
+msgid "Hosts mappings are disabled"
+msgstr ""
+
+msgid "Hosts mappings are disabled, but CFI-managed mappings are still present. The removal did not complete; review the error and retry, or inspect the Hosts file."
+msgstr ""
+
+msgid "Hosts mappings disabled, but the CFI-managed mappings are still present. Review the error and retry, or inspect the Hosts file."
+msgstr ""
+
+msgid "Hosts mappings disabled. CFI-managed mappings were removed; the domain list was kept."
+msgstr ""
+
+msgid "Hosts mappings enabled."
+msgstr ""
+
+msgid "Hosts mappings enabled. The current result will be applied when a compatible result is available."
+msgstr ""
+
+msgid "Last checked"
+msgstr ""
+
+msgid "Last update: %s"
+msgstr ""
+
+msgid "Legacy iptables rules redirect local HTTPS traffic. CFI does not change them."
+msgstr ""
+
+msgid "Mapping state"
+msgstr ""
+
+msgid "Measurement evidence"
+msgstr ""
+
+msgid "Measurement executor"
+msgstr ""
+
+msgid "Measurements may be affected by a transparent proxy"
+msgstr ""
+
+msgid "No local output interception detected"
+msgstr ""
+
+msgid "No measurement evidence in this run."
+msgstr ""
+
+msgid "No operation recorded yet"
+msgstr ""
+
+msgid "Not checked yet"
+msgstr ""
+
+msgid "Path fingerprint"
+msgstr ""
+
+msgid "Process identity exemption"
+msgstr ""
+
+msgid "Proxy bypass is off. Transparent proxies may affect results."
+msgstr ""
+
+msgid "Proxy environment"
+msgstr ""
+
+msgid "Reading the local network rules"
+msgstr ""
+
+msgid "Reason"
+msgstr ""
+
+msgid "Run the IP optimization automatically on the selected schedule. Manual runs remain available when this is off; Hosts mappings and LAN publishing are unaffected."
+msgstr ""
+
+msgid "Save and apply, then verify again"
+msgstr ""
+
+msgid "Saved configuration"
+msgstr ""
+
+msgid "Settings not applied"
+msgstr ""
+
+msgid "The Hosts setting could not be read back. Reload the page to confirm the actual state."
+msgstr ""
+
+msgid "The current network environment can attempt a direct measurement"
+msgstr ""
+
+msgid "The measurement path could not be classified."
+msgstr ""
+
+msgid "The saved configuration has been applied"
+msgstr ""
+
+msgid "Traffic mark exemption"
+msgstr ""
+
+msgid "Unable to change the Hosts setting."
+msgstr ""
+
+msgid "Unable to change the Hosts setting: %s"
+msgstr ""
+
+msgid "Unable to read the measurement path status"
+msgstr ""
+
+msgid "Unsaved domain edits are not applied by this action."
+msgstr ""
+
+msgid "Unsaved or unapplied changes are present"
+msgstr ""
+
+msgid "Unsupported"
+msgstr ""
+
+msgid "Values below describe the saved configuration, not unsaved changes."
+msgstr ""
+
+msgid "Waiting for a measurement path check"
+msgstr ""
+
+msgid "Waiting for configuration"
+msgstr ""
+
+msgid "Measurement diagnostics"
+msgstr ""
+
+msgid "Disable Hosts"
+msgstr ""
+
+msgid "Describes the most recent measurement run only; it is not evidence for the current conditions."
+msgstr ""
+
+msgid "Last measurement run"
+msgstr ""
+
+msgid "Last-run meaning"
+msgstr ""
+
+msgid "Not identified"
+msgstr ""
+
+msgid "Wait for the Hosts switch to finish before saving domain changes."
+msgstr ""
+
+msgid "not proven"
+msgstr ""
+
+msgid "proven then"
+msgstr ""
+
+msgid "Checked candidate scope"
+msgstr ""
+
+msgid "Checked configuration basis"
+msgstr ""
+
+msgid "Checked path ready; full candidate range pending"
+msgstr ""
+
+msgid "Cleanup incomplete: mappings remain"
+msgstr ""
+
+msgid "Current configuration"
+msgstr ""
+
+msgid "DNS cleanup"
+msgstr ""
+
+msgid "Future candidates"
+msgstr ""
+
+msgid "Hosts file clear; DNS cleanup unknown"
+msgstr ""
+
+msgid "Hosts file clear; DNS projection remains"
+msgstr ""
+
+msgid "Hosts is disabled and the managed block is empty, but applicable DNS cleanup was not confirmed. The domain list was kept; inspect DNS integration if CFI projection was in use."
+msgstr ""
+
+msgid "Hosts is disabled in UCI and the managed block has no readable mappings, but the operation failed, rolled back, or has an unverified recovery state. Cleanup success is not claimed."
+msgstr ""
+
+msgid "Hosts is enabled and its setting was read back, but the mapping operation failed or was rolled back. Review the status above; this is not a successful application confirmation."
+msgstr ""
+
+msgid "Hosts is enabled and the UCI setting was read back. Mapping application is shown separately above."
+msgstr ""
+
+msgid "Hosts is enabled, but the live mapping state could not be read. Enabled does not mean that mappings were applied; inspect the status before synchronizing."
+msgstr ""
+
+msgid "Hosts mappings disabled. CFI-managed mappings were removed from the Hosts file; the domain list was kept."
+msgstr ""
+
+msgid "Hosts was disabled in UCI, but the live managed mapping state is unknown. No cleanup success is claimed; inspect the Hosts file and CFI service access."
+msgstr ""
+
+msgid "No recorded candidate scope; destination-sensitive checks remain unconfirmed."
+msgstr ""
+
+msgid "No staged bypass/IP-type change detected; other unsaved edits may still be present"
+msgstr ""
+
+msgid "Only the recorded scope and applied configuration were checked; future candidates need confirmation"
+msgstr ""
+
+msgid "Recorded input scope: %s address(es)."
+msgstr ""
+
+msgid "Selected best IPs only (%s); this legacy fallback is not the complete measured candidate pool."
+msgstr ""
+
+msgid "Status contains only the first %s of %s measured input candidates; the remainder was truncated."
+msgstr ""
+
+msgid "The Hosts file has no CFI mappings, but DNS integration or projection cleanup could not be confirmed. This is not reported as a complete DNS cleanup."
+msgstr ""
+
+msgid "The Hosts file has no CFI mappings, but a CFI DNS drop-in or runtime projection remains. DNS cleanup is not confirmed; inspect the dnsmasq integration before assuming removal completed."
+msgstr ""
+
+msgid "The Hosts file was cleared, but CFI DNS drop-in/runtime state remains. Hosts file cleanup is visible; DNS cleanup is not complete. Review the status before retrying."
+msgstr ""
+
+msgid "The checked network scope can attempt a direct measurement; the next candidate set is still confirmed before running"
+msgstr ""
+
+msgid "The disable request finished, but UCI did not confirm that Hosts is disabled. Reload and check the actual setting before retrying."
+msgstr ""
+
+msgid "The enable request finished, but UCI still reports Hosts disabled or did not confirm the requested value. Check the status before retrying."
+msgstr ""
+
+msgid "The next run may probe a different candidate set. Recheck after Apply and before relying on whole-run readiness; this record does not prove every future candidate."
+msgstr ""
+
+msgid "The saved Hosts enabled setting could not be read from UCI. Reload the page before changing domain bindings."
+msgstr ""
+
+msgid "UCI applied basis: bypass_proxy=%s, ip_type=%s. The status check is evidence for this basis only."
+msgstr ""
+
+msgid "Unsaved or unapplied changes are present; the path facts below are not for those drafts"
+msgstr ""
+
+msgid "confirmed or not applicable"
+msgstr ""
+
+msgid "residual state remains"
+msgstr ""
+
+msgid "Settings changed while checking. Review pending changes and check again after Apply."
+msgstr ""
+
+msgid "A packet-mark exemption was found, but the optional CFI Mark measurement executables are not installed. CFI does not claim a direct path."
+msgstr ""
+
+msgid "A packet-mark exemption was found, but the pinned CFST/HTTPS executables could not both apply and verify that mark. CFI does not claim a direct path."
+msgstr ""
+
+msgid "CFST and HTTPS probes use the verified packet-mark exemption."
+msgstr ""
+
+msgid "Socket mark"
+msgstr ""
+
+msgid "The pinned CFST and HTTPS measurement executables apply the verified socket mark and match the output exemption."
+msgstr ""
+
+msgid "Inactive"
+msgstr ""
+
+msgid "Not reported"
+msgstr ""
+
+msgid "Not confirmed"
+msgstr ""
+
+msgid "A compatible component version is required"
+msgstr ""
+
+msgid "A component installation task is already running. Its real status has been restored below."
+msgstr ""
+
+msgid "A packet-mark exemption may exist, but CFI has not verified that the available measurement executables can enforce it. Missing components are only one possible cause."
+msgstr ""
+
+msgid "A packet-mark exemption was found, but the installed component did not pass its execution preflight. Reinstalling is not recommended until the actual failure is resolved."
+msgstr ""
+
+msgid "A verified packet-mark exemption needs the optional direct-path compatibility component. CFI does not claim a direct path yet."
+msgstr ""
+
+msgid "After using the native package manager, return here and choose Recheck direct conditions. Installing the package alone does not prove the direct path."
+msgstr ""
+
+msgid "Architecture / package format"
+msgstr ""
+
+msgid "Cancel before package transaction"
+msgstr ""
+
+msgid "Canceling…"
+msgstr ""
+
+msgid "Cancellation is only available while the task is queued or waiting for a lock. Package transactions already running cannot be killed from this page."
+msgstr ""
+
+msgid "Candidate Mark path statically verified"
+msgstr ""
+
+msgid "Checked scope: %s address(es); the complete candidate range is not confirmed."
+msgstr ""
+
+msgid "Checking settings…"
+msgstr ""
+
+msgid "Checking the trusted matching package for this router. No installation has started."
+msgstr ""
+
+msgid "Checking…"
+msgstr ""
+
+msgid "Compatibility component"
+msgstr ""
+
+msgid "Component"
+msgstr ""
+
+msgid "Component installation canceled"
+msgstr ""
+
+msgid "Component installation did not complete"
+msgstr ""
+
+msgid "Component installed and direct path proven"
+msgstr ""
+
+msgid "Component installed, confirming current direct path"
+msgstr ""
+
+msgid "Component installed, direct conditions not yet passed"
+msgstr ""
+
+msgid "Component installed, execution preflight failed"
+msgstr ""
+
+msgid "Component installed, rechecking direct conditions"
+msgstr ""
+
+msgid "Confirm installation"
+msgstr ""
+
+msgid "Direct path passed for the checked scope. No speed test was started."
+msgstr ""
+
+msgid "Direct-path compatibility component needed"
+msgstr ""
+
+msgid "Download size"
+msgstr ""
+
+msgid "Downloading compatible component"
+msgstr ""
+
+msgid "Get installation information"
+msgstr ""
+
+msgid "Getting installation information"
+msgstr ""
+
+msgid "Getting installation information…"
+msgstr ""
+
+msgid "Hide installation instructions"
+msgstr ""
+
+msgid "Incompatible version or architecture"
+msgstr ""
+
+msgid "Install compatible component"
+msgstr ""
+
+msgid "Install direct-path compatibility component?"
+msgstr ""
+
+msgid "Install task"
+msgstr ""
+
+msgid "Installation incomplete"
+msgstr ""
+
+msgid "Installation information unavailable"
+msgstr ""
+
+msgid "Installation request result unknown"
+msgstr ""
+
+msgid "Installation was not started"
+msgstr ""
+
+msgid "Installation will not actively restart the proxy or router. After installation, CFI will recheck direct conditions and will not automatically start a full speed test."
+msgstr ""
+
+msgid "Installed component version"
+msgstr ""
+
+msgid "Installed, execution preflight failed"
+msgstr ""
+
+msgid "Installing compatible component"
+msgstr ""
+
+msgid "Mark applicability"
+msgstr ""
+
+msgid "Matching component version"
+msgstr ""
+
+msgid "Native direct connection"
+msgstr ""
+
+msgid "No automatic installation is being claimed. In the router's native package manager, inspect the trusted feed and install only the matching package; do not ignore signature or architecture checks."
+msgstr ""
+
+msgid "No installation task is available to cancel."
+msgstr ""
+
+msgid "No percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues."
+msgstr ""
+
+msgid "No success is shown until the current path status is read back"
+msgstr ""
+
+msgid "No unapplied UCI changes detected; editor drafts must still be saved before installation"
+msgstr ""
+
+msgid "Not applicable to this unsupported path"
+msgstr ""
+
+msgid "Not needed for the current direct path"
+msgstr ""
+
+msgid "On-demand installation · %s"
+msgstr ""
+
+msgid "Only the confirmation token is sent; no UCI draft or package path is submitted."
+msgstr ""
+
+msgid "Package download and installation use the verified backend task; do not close the page to assume completion."
+msgstr ""
+
+msgid "Package format"
+msgstr ""
+
+msgid "Package manager exit code"
+msgstr ""
+
+msgid "Read from verified package metadata"
+msgstr ""
+
+msgid "Read installation task status"
+msgstr ""
+
+msgid "Read the current path status and execution preflight before relying on this component."
+msgstr ""
+
+msgid "Reading the real task state. Do not confirm another installation until the task is known."
+msgstr ""
+
+msgid "Ready for the checked scope"
+msgstr ""
+
+msgid "Recheck direct conditions"
+msgstr ""
+
+msgid "Reported by the router"
+msgstr ""
+
+msgid "Route detected; path not proven"
+msgstr ""
+
+msgid "Settings not applied. Save and apply all UCI changes before installing; LuCI Save and Apply remain available."
+msgstr ""
+
+msgid "Submitting installation confirmation"
+msgstr ""
+
+msgid "Submitting…"
+msgstr ""
+
+msgid "System"
+msgstr ""
+
+msgid "Task phase"
+msgstr ""
+
+msgid "The actual candidate scope is not confirmed yet. Wait for candidate scope confirmation before installing."
+msgstr ""
+
+msgid "The available package does not match the router component ABI. Do not force-install it."
+msgstr ""
+
+msgid "The backend rejected the installation request. Reload the page and try again."
+msgstr ""
+
+msgid "The backend task was canceled before the package transaction completed. Check the package state before retrying."
+msgstr ""
+
+msgid "The compatibility component is present, but the pinned CFST/HTTPS executables could not both apply and verify the packet mark. This is an execution/preflight failure, not proof that the package is absent."
+msgstr ""
+
+msgid "The component download failed. No successful installation is claimed; retry when the source is reachable."
+msgstr ""
+
+msgid "The component operation could not be completed. Read the current task and package state before retrying."
+msgstr ""
+
+msgid "The component operation failed. Inspect the technical code and package state before retrying."
+msgstr ""
+
+msgid "The component request timed out. Read the task status before retrying, because a timeout does not prove that the backend operation stopped."
+msgstr ""
+
+msgid "The component runtime directory or backend environment failed its safety checks. Automatic installation is disabled."
+msgstr ""
+
+msgid "The current Mark path has not passed static candidate verification. Installation is not recommended."
+msgstr ""
+
+msgid "The current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path."
+msgstr ""
+
+msgid "The current network needs this optional component to try the verified traffic-mark exemption. The backend will recheck the path and configuration before downloading."
+msgstr ""
+
+msgid "The downloaded package hash did not match the verified metadata. The package was rejected."
+msgstr ""
+
+msgid "The downloaded package signature is invalid. The package was rejected."
+msgstr ""
+
+msgid "The installation confirmation expired or was already used. Get the current package information and confirm again."
+msgstr ""
+
+msgid "The installation confirmation is no longer valid. Fetch current package information and start again."
+msgstr ""
+
+msgid "The installed or downloaded component version does not match the verified package. Check the version before retrying."
+msgstr ""
+
+msgid "The native package manager returned an error. Inspect its exit code and package state before retrying; CFI does not claim a rollback."
+msgstr ""
+
+msgid "The package architecture does not match this router. Installation was refused."
+msgstr ""
+
+msgid "The package is installed, but the current direct path or execution preflight has not passed. This is not a green direct-connection success."
+msgstr ""
+
+msgid "The package is installed. CFI is checking the actual execution and current path; direct success is not shown yet."
+msgstr ""
+
+msgid "The package manager finished, but the expected installed version could not be confirmed. Check the package state before retrying."
+msgstr ""
+
+msgid "The package manager, measurement or writer lock is busy. Wait for it to become idle before retrying."
+msgstr ""
+
+msgid "The package source signature could not be trusted. CFI will not offer an automatic installation from it."
+msgstr ""
+
+msgid "The path or configuration changed before installation. The task stopped without treating old evidence as current."
+msgstr ""
+
+msgid "The trusted package signing key or feed configuration is invalid. Automatic installation is disabled."
+msgstr ""
+
+msgid "The verified package source is unavailable. Check connectivity and use the manual instructions if needed; no installation was started."
+msgstr ""
+
+msgid "There is no trusted matching package for this system yet. Use the manual instructions or wait for a compatible release."
+msgstr ""
+
+msgid "There is not enough free space for the package and temporary download. Free space before retrying."
+msgstr ""
+
+msgid "This OpenWrt platform, package format or architecture is not supported by the verified component."
+msgstr ""
+
+msgid "This is not a direct-path success yet"
+msgstr ""
+
+msgid "Unable to cancel installation task"
+msgstr ""
+
+msgid "Unable to get installation information"
+msgstr ""
+
+msgid "Unable to open installation confirmation"
+msgstr ""
+
+msgid "Unable to read installation task status"
+msgstr ""
+
+msgid "Unable to refresh installation task"
+msgstr ""
+
+msgid "Unapplied UCI changes are present. Save and apply all settings before installing; CFI did not submit the editor draft."
+msgstr ""
+
+msgid "Unavailable / unproven"
+msgstr ""
+
+msgid "Unknown installation task state"
+msgstr ""
+
+msgid "Unsaved or unapplied changes are present; the path facts below are not for those drafts and component installation is disabled"
+msgstr ""
+
+msgid "Unverified"
+msgstr ""
+
+msgid "Verified feed base"
+msgstr ""
+
+msgid "Verifying installation package"
+msgstr ""
+
+msgid "Version"
+msgstr ""
+
+msgid "View installation instructions"
+msgstr ""
+
+msgid "Waiting for candidate scope"
+msgstr ""
+
+msgid "Waiting for candidate scope confirmation"
+msgstr ""
+
+msgid "Waiting for candidate scope confirmation. The actual candidate addresses are checked before measurement."
+msgstr ""
+
+msgid "Waiting for the package and measurement lock"
+msgstr ""
+
+msgid "Waiting to install compatible component"
+msgstr ""
+
+msgid "Yun signed software source"
+msgstr ""
+
+msgid "Check candidate range"
+msgstr ""
+
+msgid "Checking candidate range…"
+msgstr ""
+
+msgid "Candidate range check failed: %s"
+msgstr ""
+
+msgid "Size unknown"
+msgstr ""
+
+msgid "Candidate range check failed"
+msgstr "Candidate range check failed"
+
+msgid "Check candidate range again"
+msgstr "Check candidate range again"
+
+msgid "Checked %s against the stored scope. Recheck to confirm the current rules and routes."
+msgstr "Checked %s against the stored scope. Recheck to confirm the current rules and routes."
+
+msgid "Checking the candidate range reads the enabled candidate sources and inspects this router's rules and routes only. It does not run a speed test and installs nothing."
+msgstr "Checking the candidate range reads the enabled candidate sources and inspects this router's rules and routes only. It does not run a speed test and installs nothing."
+
+msgid "Direct conditions passed at the last check"
+msgstr "Direct conditions passed at the last check"
+
+msgid "Expired. Check the candidate range again before installing the optional component."
+msgstr "Expired. Check the candidate range again before installing the optional component."
+
+msgid "Explicit candidate range check"
+msgstr "Explicit candidate range check"
+
+msgid "Last candidate range check is out of date"
+msgstr "Last candidate range check is out of date"
+
+msgid "Last completed optimisation run"
+msgstr "Last completed optimisation run"
+
+msgid "Range checked at"
+msgstr "Range checked at"
+
+msgid "Range freshness"
+msgstr "Range freshness"
+
+msgid "Range identifier"
+msgstr "Range identifier"
+
+msgid "Range source"
+msgstr "Range source"
+
+msgid "The candidate range was last checked at %s. Check it again before installing the optional component."
+msgstr "The candidate range was last checked at %s. Check it again before installing the optional component."
+
+msgid "an earlier check"
+msgstr "an earlier check"
+
+msgid "an unknown time"
+msgstr "an unknown time"
+
+msgid "Candidate range not checked yet"
+msgstr ""
+
+msgid "Establish the candidate range first: the check reads the enabled candidate sources and inspects this router's rules and routes only. It does not run a speed test and installs nothing."
+msgstr ""
+
+msgid "That check was taken against another applied configuration. Check the candidate range again for the current settings."
+msgstr ""
+
+msgid "That check did not cover the whole candidate range, so it cannot prove the current path. Check again."
+msgstr ""
+
+msgid "That check has no usable time, so its freshness cannot be established. Check again."
+msgstr ""
+
+msgid "That check is dated in the future, so it cannot describe the current condition. Check again."
+msgstr ""
+
+msgid "That check is older than the freshness limit. Its result is history only; check again before relying on it."
+msgstr ""
+
+msgid "That check did not record the identity, mark or fingerprint its result depends on. Check again."
+msgstr ""
+
+msgid "The stored check result is damaged or has the wrong shape, so it is not evidence. Check again."
+msgstr ""

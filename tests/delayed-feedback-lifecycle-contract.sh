@@ -82,4 +82,58 @@ test "$(jq -r '.delayedRejected // 0' "$CFIP_RILL_QUALIFICATION_FILE")" = "$((be
 test ! -s "$CFIP_RUNTIME_REQUESTS"
 grep -Fq 'Rill delayed feedback suppressed: measurement_path_intervention' "$CFIP_LOG_FILE"
 
-echo 'Delayed feedback restart, expiry and path-intervention suppression contract passed'
+# C: the run-stage contract. Delayed feedback is now processed through one
+# reachable stage helper instead of a single call gated on a proven full pool:
+# a Reuse hit and a bypass-off run must reach it too, it must run at most once
+# per run, and it must save/restore the main measurement context.
+ENTRY="$ROOT/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2"
+run_start="$(grep -n '^run_v2()' "$ENTRY" | cut -d: -f1)"
+test -n "$run_start"
+# The engine calls the processor only through the helper.
+test "$(grep -c 'cfip_rill_process_pending_feedback' "$ENTRY")" = 1
+helper="$(awk '/^cfip_rill_feedback_stage\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$ENTRY")"
+test -n "$helper"
+
+# Behaviour: one call processes, a second call in the same run is a no-op, and
+# the main path/measurement context survives the (deliberately mutating) call.
+COUNTER="$TMP/feedback-calls"; : >"$COUNTER"
+(
+  set -euo pipefail
+  CFIP_DP_MODE=native CFIP_DP_FINGERPRINT=fp-main CFIP_DP_PROVEN=false CFIP_DP_SCOPE_JSON='["1.1.1.1"]'
+  cfip_log(){ :; }
+  cfip_rill_process_pending_feedback(){
+    printf 'x\n' >>"$COUNTER"
+    CFIP_DP_MODE=mark; CFIP_DP_FINGERPRINT=fb-only; CFIP_DP_PROVEN=true
+    CFIP_MEASUREMENT_CANDIDATES_FILE=/tmp/feedback-targets
+    return 0
+  }
+  eval "$helper"
+  # A bypass-off / unproven pool still reaches the stage.
+  cfip_rill_feedback_stage full-path
+  test "$(wc -l <"$COUNTER")" = 1
+  test "$CFIP_DP_MODE" = native
+  test "$CFIP_DP_FINGERPRINT" = fp-main
+  test "$CFIP_DP_PROVEN" = false
+  test "${CFIP_MEASUREMENT_CANDIDATES_FILE:-}" = ""
+  # At most once per run: a Reuse hit in the same run cannot process again.
+  cfip_rill_feedback_stage reuse-hit
+  test "$(wc -l <"$COUNTER")" = 1
+)
+
+# Reachability of the three policies.
+capture="$(awk -v s="$run_start" 'NR>s && /cfip_dp_capture authoritative/ {print NR; exit}' "$ENTRY")"
+full_call="$(awk -v s="$run_start" 'NR>s && /^[[:space:]]*cfip_rill_feedback_stage full-path/ {print NR; exit}' "$ENTRY")"
+scope_checked="$(awk -v s="$run_start" 'NR>s && /CFIP_MEASUREMENT_SCOPE_CHECKED=/ {print NR; exit}' "$ENTRY")"
+test -n "$capture"; test -n "$full_call"; test -n "$scope_checked"
+test "$full_call" -gt "$capture"
+test "$full_call" -gt "$scope_checked"
+# Full policy call must not sit inside a proven-pool guard any more.
+test "$(awk -v f="$full_call" 'NR<f && NR>f-8 && /CFIP_DP_PROVEN/ {c++} END{print c+0}' "$ENTRY")" = 0
+# Reuse policy: the stage runs in the Reuse success branch before it returns.
+reuse_call="$(awk -v s="$run_start" 'NR>s && /^[[:space:]]*cfip_rill_feedback_stage reuse-hit/ {print NR; exit}' "$ENTRY")"
+reuse_try="$(awk -v s="$run_start" 'NR>s && /cfip_reuse_try_current/ {print NR; exit}' "$ENTRY")"
+test -n "$reuse_call"; test -n "$reuse_try"
+test "$reuse_call" -gt "$reuse_try"
+test "$(awk -v c="$reuse_call" 'NR>c && NR<c+12 && /write_status false done "\$reuse_result"/ {n++} END{print n+0}' "$ENTRY")" = 1
+
+echo 'Delayed feedback restart, expiry, path-intervention suppression and run-stage timing contract passed'

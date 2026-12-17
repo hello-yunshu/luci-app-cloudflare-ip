@@ -48,6 +48,27 @@ EXCLUDED = {
     ),
 }
 
+# The simulation harness runs a real nftables network namespace and needs
+# passwordless sudo, tcpdump and nft; it is a local verification device, not a
+# CI job. Everything it certifies is stated in tests/simulation/README.md.
+SIMULATION = {
+    "tests/simulation/run.sh": "simulation harness entry point (local only)",
+    "tests/simulation/generate-fixtures.sh": "regenerates simulation fixtures with real nft",
+    "tests/simulation/layer-a-fixtures.sh": "simulation layer A (local only)",
+    "tests/simulation/layer-b-executor.sh": "simulation layer B (local only, needs root)",
+    "tests/simulation/layer-c-lifecycle.sh": "simulation layer C (local only)",
+    "tests/simulation/layer-d-kernel.sh": "simulation layer D (local only, needs netns)",
+    "tests/simulation/layer-d-inner.sh": "simulation layer D helper for the netns run",
+    "tests/simulation/fakes/dropper.sh": "simulation helper (start-stop-daemon stand-in)",
+    "tests/simulation/fakes/dropper-noop.sh": "simulation helper (negative dropper)",
+    "tests/simulation/fakes/dropper-fail.sh": "simulation helper (failing dropper)",
+    "tests/simulation/fakes/fake-cfst.sh": "simulation helper (CFST stand-in)",
+    "tests/simulation/fakes/make-cert.sh": "simulation helper (throwaway TLS material)",
+    "tests/simulation/fakes/services.py": "simulation helper (fake proxy/upstream)",
+    "tests/simulation/fakes/probe-client.py": "simulation helper (TLS probe client)",
+}
+EXCLUDED.update(SIMULATION)
+
 EXTS = (".sh", ".py", ".cjs")
 KEY = re.compile(r"^(?:- )?(run|with)\s*:\s*(.*)$")
 BLOCK = {"|", ">", "|-", ">-", "|+", ">+"}

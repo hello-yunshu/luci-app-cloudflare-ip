@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-16",
+  "environment": {
+    "vm": "isolated OpenWrt 25.12.6 x86_64 APK VM, SSH 12250 on the Ubuntu host",
+    "egress": "QEMU user NAT through Ubuntu 192.168.3.223 to the physical LAN; not a physical WAN/PPPoE test",
+    "dns": "Normal DNS returned fake-IP 198.18.0.73 for www.cloudflare.com; public tests pinned real addresses with curl --resolve",
+    "proxyChanges": "none for these public curl/executor checks",
+    "markPackage": "cloudflare-ip-mark-exec 3.1.0-r1 x86_64, locally cross-built, installed with apk add --allow-untrusted for isolated format/runtime validation"
+  },
+  "nativeHttps": [
+    {"ip": "104.16.123.96", "http": 200, "rc": 0},
+    {"ip": "104.16.124.96", "http": 200, "rc": 0},
+    {"ip": "172.67.75.19", "http": 200, "rc": 0}
+  ],
+  "nativeDownload": [
+    {"ip": "162.159.140.220", "host": "speed.cloudflare.com", "http": 200, "bytes": 10000000, "durationS": 2.402241, "speedBps": 4162925},
+    {"ip": "172.66.0.218", "host": "speed.cloudflare.com", "http": 200, "bytes": 10000000, "durationS": 2.365122, "speedBps": 4228229}
+  ],
+  "markExecutorOnly": {
+    "cfstPreflightRc": 0,
+    "curlHttps": {"rc": 0, "http": 200, "remoteIp": "104.16.123.96"},
+    "cfstTcp": {"rc": 0, "sent": 2, "received": 2, "lossPercent": 0.0, "averageLatencyMs": 15.73},
+    "boundary": "SO_MARK was set on the measurement socket, but this VM had no proven proxy mark-exemption route for that destination. These are executor/public reachability checks, not a Mark-only proxy path or full product speedtest."
+  },
+  "methodFailuresRetained": [
+    "Pinning www.cloudflare.com anycast addresses while requesting speed.cloudflare.com returned HTTP 403 error 1034. Those bytes are retained and were not counted as download success.",
+    "An initial curl adapter invocation used -o a path other than /dev/null and a split format argument; the fixed-purpose adapter rejected it. The corrected invocation succeeded."
+  ],
+  "notVerified": [
+    "Full CFI product run against public Cloudflare with trusted result publication",
+    "CFST built-in download-speed phase through the product",
+    "Physical WAN/PPPoE, IPv6 public reachability, multi-WAN or production-router path",
+    "Mark exemption through a real proxy for these public endpoints"
+  ]
+}

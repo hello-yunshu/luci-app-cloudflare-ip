@@ -1,0 +1,11 @@
+native	real-nft	OUTPUT filter chain without interception
+openclash_gid	real-nft	OpenClash-style meta skgid 65534 return before the redirect in a jumped chain
+passwall_uid	real-nft	PassWall-style meta skuid 65534 return before the redirect
+passwall2_mark_mask	real-nft	PassWall2-style masked mark exemption (mark & 0xff == 1) before the redirect
+homeproxy_multi_hook	real-nft	HomeProxy-style prerouting + route output mark + nat output redirect, socket-group exempt in every OUTPUT chain
+homeproxy_identity_both_hooks	real-nft	socket-group exemption present in both a filter OUTPUT chain and the nat OUTPUT chain
+homeproxy_ipv6	real-nft	IPv6-only nat OUTPUT redirect with a socket-group exemption
+homeproxy_tproxy_identity	real-nft	TPROXY in prerouting plus an OUTPUT redirect with a socket-group exemption
+homeproxy_tproxy	real-nft	TPROXY in prerouting and an OUTPUT redirect without any exemption
+unknown_cgroup_goto	real-nft	unmodelled meta cgroup condition that gotos an intercepting chain
+unknown_cgroup_mark	hand-written	unmodelled meta cgroup condition that rewrites the socket mark

@@ -58,11 +58,25 @@ global.document = { getElementById: () => null, querySelectorAll: selector =>
   selector === '#view .cbi-page-actions button' ? footerActions : [], head: new Node('head') };
 global.window = {};
 
+let enableCalls = [];
+let enableReply = null;
+let enableImpl = null;
+let confirmCalls = [];
+let confirmAccept = true;
+
 const utils = {
   loadSharedCSS(){},
   renderWithFooter: x => x,
   FOOTER_OPTIONS: {},
-  technicalDetails: error => global.E('details', {}, String(error))
+  technicalDetails: error => global.E('details', {}, String(error)),
+  callHostsEnable: value => {
+    enableCalls.push(value);
+    return Promise.resolve(enableImpl ? enableImpl(value) : { success: true });
+  },
+  confirmAction: (title, message, onConfirm, label) => {
+    confirmCalls.push({ title, message, label });
+    if (confirmAccept) onConfirm();
+  }
 };
 const INITIAL = ['a.cfi-gate.org=1', 'b.cfi-gate.org=2', 'c.cfi-gate.org=3'];
 
@@ -129,6 +143,11 @@ function assertDirty(rootNode, index = 0) {
 }
 
 async function setup(options = {}) {
+  enableCalls = [];
+  enableReply = null;
+  enableImpl = null;
+  confirmCalls = [];
+  confirmAccept = true;
   const bindings = options.bindings || INITIAL.slice();
   const staged = options.uciState || {
     'cf_ip.hosts.enabled': Object.prototype.hasOwnProperty.call(options, 'enabled') ? options.enabled : '1',
@@ -189,8 +208,23 @@ async function setup(options = {}) {
       calls.push({ method: 'sync' });
       return Promise.resolve(statusReply);
     };
+    if (def.method === 'hosts-enable') return input => {
+      calls.push({ method: 'enable', input });
+      return Promise.resolve().then(() => enableReply ? enableReply(input) : { success: true }).then(reply => {
+        if (reply && reply.success === true)
+          staged['cf_ip.hosts.enabled'] = String(input);
+        return reply;
+      });
+    };
     return () => Promise.resolve({});
   }};
+  enableImpl = input => Promise.resolve()
+    .then(() => typeof enableReply === 'function' ? enableReply(input) : (enableReply || { success: true }))
+    .then(reply => {
+      if (reply && reply.success === true)
+        staged['cf_ip.hosts.enabled'] = String(input);
+      return reply;
+    });
   const view = new Function('view','rpc','uci','ui','utils','E','_','document','window',source)(
     { extend: x => x }, rpc, uci, {}, utils, global.E, global._, global.document, global.window);
   footerActions.length = 0;
@@ -212,6 +246,12 @@ async function setup(options = {}) {
     setConfigure: reply => { configureReply = reply; },
     setStatus: reply => { statusReply = reply; },
     setStatusError: error => { statusError = error; },
+    toggleInput: () => rootNode.findAll(n => n.tag === 'input' && n.attrs.role === 'switch')[0],
+    setEnableReply: reply => { enableReply = reply; },
+    setEnableImpl: fn => { enableImpl = fn; },
+    setConfirm: value => { confirmAccept = value; },
+    enableCalls: () => enableCalls.slice(),
+    confirmCalls: () => confirmCalls.slice(),
     failReloadNext: () => { reloadFailures++; },
     uciLoads: () => uciLoads,
     uciUnloads: () => uciUnloads
@@ -653,6 +693,31 @@ async function setup(options = {}) {
     assert.match(statusText, new RegExp(formatTime(lastSuccessAt).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
 
+  // DNS detail codes are localized evidence, not raw backend identifiers.
+  {
+    const h = await setup({ status: {
+      state: 'synced', mappedKnown: true, mappings: [], enabled: true,
+      dnsIntegration: 'managed', dnsJailReadback: 'unknown', dnsRuntimeState: 'missing'
+    } });
+    const card = h.root.children[0];
+    const details = card.findAll(n => n.tag === 'details');
+    assert.ok(details.length > 0, 'diagnostic disclosure is rendered');
+    const detailText = text(details[details.length - 1]);
+    assert.match(detailText, /Namespace readback\s+Not confirmed/);
+    assert.doesNotMatch(detailText, /\bunknown\b/, 'raw unknown must not leak into diagnostics');
+
+    const refreshed = await setup({ enabled: '0', status: {
+      state: 'disabled', mappedKnown: true, mappings: [],
+      dnsIntegration: 'managed', dnsCleanupState: 'not_reported',
+      dnsJailReadback: 'future_dns_state', dnsProjectionPresent: false
+    } });
+    const refreshedCard = refreshed.root.children[0];
+    const refreshedDetails = refreshedCard.findAll(n => n.tag === 'details');
+    const refreshedText = text(refreshedDetails[refreshedDetails.length - 1]);
+    assert.match(refreshedText, /Namespace readback\s+Unknown/);
+    assert.match(refreshedText, /DNS cleanup\s+Not confirmed/);
+    assert.doesNotMatch(refreshedText, /future_dns_state|not_reported|\bunknown\b/);
+  }
   {
     const h = await setup();
     for (const [code, message] of [
@@ -690,6 +755,157 @@ async function setup(options = {}) {
     const evidence = text(mappedFor(rows(h.root)[0]));
     assert.match(evidence, /Application state unknown/);
     assert.match(evidence, /Mappings unreadable/);
+  }
+
+  // The top card is the single Hosts control entry: it reports saved-domain
+  // and live-mapping counts and never mutates unsaved domain drafts.
+  {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+    const bindings = ['a.cfi-gate.org=1', 'b.cfi-gate.org=2'];
+    const mappings = [
+      { domain: 'a.cfi-gate.org', ip: '104.16.1.1' },
+      { domain: 'a.cfi-gate.org', ip: '104.16.1.2' },
+      { domain: 'b.cfi-gate.org', ip: '104.16.1.3' }
+    ];
+    const h = await setup({ bindings, mappings, status: { state: 'synced', canSync: true, updatedAt: 1 } });
+    const card = h.root.children[0];
+    assert.match(card.attrs.class, /\bcfi-hosts-control-card\b/);
+    assert.match(text(card), /Mapping state/);
+    assert.match(text(card), /Local DNS check/);
+    assert.match(text(card), /Bound domains/);
+    assert.match(text(card), /Current mapping records/);
+    assert.match(text(card), /Last update:/);
+    assert.match(text(card), /\b2\b/, 'bound domains count saved rows only');
+    assert.match(text(card), /\b3\b/, 'mapping records count live IP-domain entries');
+
+    setName(rows(h.root)[0], 'draft.cfi-gate.org');
+    h.setConfirm(false);
+    const toggle = h.toggleInput();
+    assert.equal(toggle.checked, true);
+    toggle.checked = false;
+    await toggle.listeners.change();
+    await flush();
+    assert.equal(h.enableCalls().length, 0, 'cancelled disable must not call the RPC');
+    assert.equal(h.toggleInput().checked, true, 'cancelled disable keeps the switch on');
+    assert.equal(h.confirmCalls().length, 1);
+    assert.match(h.confirmCalls()[0].title, /Disable Hosts mappings\?/);
+    assert.match(h.confirmCalls()[0].message, /Unsaved domain edits are not applied/);
+    assert.deepEqual(domains(h.root), ['draft.cfi-gate.org', 'b.cfi-gate.org'],
+      'a switch action must not apply or drop the domain draft');
+
+    h.setConfirm(true);
+    h.setStatus({ success: true, state: 'disabled', mappedKnown: true, mappings: [], canSync: false, updatedAt: 2 });
+    h.toggleInput().checked = false;
+    await h.toggleInput().listeners.change();
+    await flush();
+    assert.deepEqual(h.enableCalls(), ['0']);
+    assert.equal(h.toggleInput().checked, false, 'switch follows the re-read saved configuration');
+    const compact = text(h.root.children[0]);
+    assert.match(compact, /Hosts mappings are disabled/);
+    assert.match(compact, /Domain configuration is kept/);
+    assert.doesNotMatch(compact, /Bound domains/, 'a clean disabled card collapses the statistics');
+    assert.deepEqual(domains(h.root), ['draft.cfi-gate.org', 'b.cfi-gate.org']);
+    assert.match(text(h.root), /Hosts mappings disabled\. CFI-managed mappings were removed/);
+  }
+
+  // Enabling uses the same RPC, re-reads UCI/status and reports a waiting
+  // result without starting a speed test.
+  {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+    const h = await setup({ enabled: '0', status: { state: 'disabled', mappedKnown: true, mappings: [], canSync: false } });
+    assert.equal(h.toggleInput().checked, false);
+    h.setStatus({ success: true, state: 'waiting', mappedKnown: true, mappings: [], canSync: false, updatedAt: 3 });
+    h.setEnableReply({ success: true, state: 'waiting' });
+    h.toggleInput().checked = true;
+    await h.toggleInput().listeners.change();
+    await flush();
+    assert.deepEqual(h.enableCalls(), ['1']);
+    assert.equal(h.toggleInput().checked, true);
+    assert.match(text(h.root.children[0]), /Waiting for result/);
+    assert.match(text(h.root), /Hosts mappings enabled\. The current result will be applied/);
+
+    // A failed RPC can still have committed the configuration. The switch must
+    // follow the fresh UCI readback rather than the click.
+    const failure = await setup({ enabled: '0', status: { state: 'disabled', mappedKnown: true, mappings: [], canSync: false } });
+    failure.setEnableReply({ success: false, error: 'busy' });
+    failure.toggleInput().checked = true;
+    await failure.toggleInput().listeners.change();
+    await flush();
+    assert.deepEqual(failure.enableCalls(), ['1']);
+    assert.equal(failure.toggleInput().checked, false, 'failed enable keeps the saved configuration visible');
+    assert.match(text(failure.root), /Unable to change the Hosts setting/);
+  }
+
+  // The switch is a track/thumb control, and an in-flight toggle owns the write
+  // contract: domain save/reset must not race it.
+  {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+    const h = await setup();
+    const track = h.root.findAll(n => n.tag === 'span' && String(n.attrs.class || '') === 'cfi-hosts-toggle-track')[0];
+    const thumb = h.root.findAll(n => n.tag === 'span' && String(n.attrs.class || '') === 'cfi-hosts-toggle-thumb')[0];
+    assert.ok(track && thumb, 'the Hosts switch must render a track and a thumb');
+    assert.ok(track.children.indexOf(thumb) >= 0, 'the thumb lives inside the track');
+
+    let release = null;
+    h.setEnableImpl(() => new Promise(resolve => { release = resolve; }));
+    const toggle = h.toggleInput();
+    toggle.checked = false;
+    toggle.listeners.change();
+    assert.equal(toggle.disabled, true, 'the switch is locked while its request is in flight');
+    assert.equal(toggle.getAttribute('aria-busy'), 'true', 'busy state is exposed to assistive technology');
+    assert.match(text(h.root.children[0]), /Disabling\.\.\./, 'busy text remains available to assistive technology');
+    const before = h.calls.filter(call => call.method === 'configure').length;
+    await h.save();
+    assert.equal(h.calls.filter(call => call.method === 'configure').length, before,
+      'a domain save must not start while the Hosts switch is in flight');
+    release({ success: true, state: 'disabled' });
+    await flush(); await flush();
+  }
+
+  // Phase3 D1: a zero-length array is not proof of cleanup unless UCI, the
+  // live block and applicable DNS/runtime state are all known-good.
+  {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+    async function disableWith(status, options = {}) {
+      const h = await setup({ enabled: '1', status: { state: 'synced', mappedKnown: true, mappings: [], canSync: false }, ...options });
+      h.setStatus({ success: true, state: 'disabled', canSync: false, ...status });
+      const toggle = h.toggleInput();
+      toggle.checked = false;
+      await toggle.listeners.change();
+      await flush();
+      return h;
+    }
+    let h = await disableWith({ mappings: [], mappedKnown: undefined });
+    assert.doesNotMatch(text(h.root), /CFI-managed mappings were removed/, 'missing mappedKnown must not claim cleanup');
+    assert.match(text(h.root), /could not be read|unknown|not confirmed/i);
+    assert.doesNotMatch(text(h.root.children[0]), /Hosts mappings are disabled/, 'unknown block cannot use clean compact card');
+
+    h = await disableWith({ mappings: [], mappedKnown: true, rolledBack: true, recoveryState: 'verified', error: 'hosts_readback_failed' });
+    assert.doesNotMatch(text(h.root), /CFI-managed mappings were removed/, 'rollback/restoration is not cleanup');
+    assert.match(text(h.root), /restored|rollback|failed/i);
+
+    h = await disableWith({ mappings: [], mappedKnown: true, dnsIntegration: 'managed', dnsDropinPresent: true,
+      dnsProjectionPresent: false, dnsRuntimeState: 'missing' });
+    assert.doesNotMatch(text(h.root), /CFI-managed mappings were removed/, 'remaining DNS drop-in/projection state blocks cleanup success');
+    assert.match(text(h.root), /DNS|projection|removal/i);
+
+    h = await disableWith({ mappings: [], mappedKnown: true, dnsIntegration: 'unmanaged',
+      dnsDropinPresent: false, dnsProjectionPresent: false, dnsRuntimeState: 'unavailable' });
+    assert.match(text(h.root), /CFI-managed mappings were removed from the Hosts file/, 'explicitly unmanaged DNS must not fail file cleanup');
+
+    h = await disableWith({ mappings: [{ domain: INITIAL[0].split('=')[0], ip: '104.16.9.9' }], mappedKnown: true });
+    assert.match(text(h.root), /still present/, 'actual residual mapping is reported');
+  }
+  {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+    const h = await setup({ enabled: '0', status: { state: 'disabled', mappedKnown: true, mappings: [], canSync: false } });
+    h.setEnableImpl(() => Promise.resolve({ success: true }));
+    h.toggleInput().checked = true;
+    await h.toggleInput().listeners.change();
+    await flush();
+    assert.equal(h.toggleInput().checked, false);
+    assert.doesNotMatch(text(h.root), /Hosts mappings enabled\./, 'requested enable is not a UCI readback');
+    assert.match(text(h.root), /could not be confirmed|still reports Hosts disabled|did not confirm|still disabled|read back/i);
   }
 
   console.log('PASS real hosts.js R4 errors, R7 identity, R8 readback, R9 counts/priority/DNS freshness, long-domain/IPv6 evidence and unknown state');

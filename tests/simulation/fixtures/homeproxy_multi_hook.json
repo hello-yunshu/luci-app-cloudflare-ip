@@ -1,0 +1,199 @@
+{
+  "nftables": [
+    {
+      "table": {
+        "family": "inet",
+        "name": "fw4"
+      }
+    },
+    {
+      "chain": {
+        "family": "inet",
+        "hook": "prerouting",
+        "name": "hp-prerouting",
+        "policy": "accept",
+        "prio": -150,
+        "table": "fw4",
+        "type": "filter"
+      }
+    },
+    {
+      "chain": {
+        "family": "inet",
+        "hook": "output",
+        "name": "hp-output-mark",
+        "policy": "accept",
+        "prio": -150,
+        "table": "fw4",
+        "type": "route"
+      }
+    },
+    {
+      "chain": {
+        "family": "inet",
+        "hook": "output",
+        "name": "hp-dstnat",
+        "policy": "accept",
+        "prio": -105,
+        "table": "fw4",
+        "type": "nat"
+      }
+    },
+    {
+      "rule": {
+        "chain": "hp-prerouting",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "meta": {
+                  "key": "skgid"
+                }
+              },
+              "op": "==",
+              "right": 65534
+            }
+          },
+          {
+            "counter": {
+              "bytes": 0,
+              "packets": 0
+            }
+          },
+          {
+            "accept": null
+          }
+        ],
+        "family": "inet",
+        "table": "fw4"
+      }
+    },
+    {
+      "rule": {
+        "chain": "hp-output-mark",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "meta": {
+                  "key": "skgid"
+                }
+              },
+              "op": "==",
+              "right": 65534
+            }
+          },
+          {
+            "counter": {
+              "bytes": 0,
+              "packets": 0
+            }
+          },
+          {
+            "return": null
+          }
+        ],
+        "family": "inet",
+        "table": "fw4"
+      }
+    },
+    {
+      "rule": {
+        "chain": "hp-output-mark",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "payload": {
+                  "field": "dport",
+                  "protocol": "tcp"
+                }
+              },
+              "op": "==",
+              "right": 443
+            }
+          },
+          {
+            "counter": {
+              "bytes": 0,
+              "packets": 0
+            }
+          },
+          {
+            "mangle": {
+              "key": {
+                "meta": {
+                  "key": "mark"
+                }
+              },
+              "value": 16
+            }
+          }
+        ],
+        "family": "inet",
+        "table": "fw4"
+      }
+    },
+    {
+      "rule": {
+        "chain": "hp-dstnat",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "meta": {
+                  "key": "skgid"
+                }
+              },
+              "op": "==",
+              "right": 65534
+            }
+          },
+          {
+            "counter": {
+              "bytes": 0,
+              "packets": 0
+            }
+          },
+          {
+            "return": null
+          }
+        ],
+        "family": "inet",
+        "table": "fw4"
+      }
+    },
+    {
+      "rule": {
+        "chain": "hp-dstnat",
+        "expr": [
+          {
+            "match": {
+              "left": {
+                "payload": {
+                  "field": "dport",
+                  "protocol": "tcp"
+                }
+              },
+              "op": "==",
+              "right": 443
+            }
+          },
+          {
+            "counter": {
+              "bytes": 0,
+              "packets": 0
+            }
+          },
+          {
+            "redirect": {
+              "port": 7892
+            }
+          }
+        ],
+        "family": "inet",
+        "table": "fw4"
+      }
+    }
+  ]
+}

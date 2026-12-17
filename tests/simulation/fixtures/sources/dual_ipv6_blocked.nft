@@ -1,0 +1,13 @@
+table ip fw4 {
+	chain output {
+		type nat hook output priority -105; policy accept;
+		meta skgid 65534 counter return
+		tcp dport 443 counter redirect to :7892
+	}
+}
+table ip6 fw6 {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		tcp dport 443 counter drop
+	}
+}

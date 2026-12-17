@@ -1,0 +1,31 @@
+== cloudflare-ip-mark-exec (aarch64_cortex-a53)
+#%SCHEMA: 676B6370
+# ADB block, size: 2412, compat: 0, ver: 0
+info:
+  name: cloudflare-ip-mark-exec
+  version: 3.1.0-r1
+  hashes: 1bc6810121ee704e2330512a4619356f3c679fcc
+  description: |
+    Optional executables used only when luci-app-cloudflare-ip proves that an existing output exemption matches a literal packet mark. Contains a patched CloudflareSpeedTest v2.3.5 and a restricted HTTPS measurement adapter. Installation alone does not enable Mark mode or modify firewall rules.
+  arch: aarch64_cortex-a53
+  license: GPL-3.0-only
+  origin: feeds/base/cloudflare-ip-mark
+  maintainer: yunshu
+  url: https://github.com/hello-yunshu/luci-app-cloudflare-ip
+  installed-size: 7720476
+  depends: # 2 items
+    - libc
+    - libcurl4
+  provides: # 2 items
+    - cfip-mark-exec-abi-1=3.1.0-r1
+    - cloudflare-ip-mark-exec-any
+paths: # 11 items
+  - acl:
+      mode: 0755
+      user: root
+      group: root
+  - name: lib
+    acl:
+      mode: 0755
+      user: root
+      group: root

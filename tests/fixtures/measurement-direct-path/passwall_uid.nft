@@ -1,0 +1,4 @@
+add table inet fw4
+add chain inet fw4 mangle_output { type nat hook output priority dstnat; policy accept; }
+add rule inet fw4 mangle_output meta skuid 65534 return
+add rule inet fw4 mangle_output meta l4proto tcp tcp dport 443 redirect to :12345

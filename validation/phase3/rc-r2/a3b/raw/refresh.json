@@ -1,0 +1,737 @@
+{
+  "runId": "rc2-a3b-refresh",
+  "at": "2026-12-16T20:20:10.109Z",
+  "base": "http://127.0.0.1:8082",
+  "steps": [
+    {
+      "label": "after-full-reload",
+      "at": "2026-12-16T20:20:53.641Z",
+      "markText": "",
+      "stateText": "✓\nDirect conditions passed at the last check\nChecked 2026/12/17 04:18:11 against the stored scope. Recheck to confirm the current rules and routes."
+    },
+    {
+      "label": "second-reload",
+      "at": "2026-12-16T20:21:33.608Z",
+      "markText": "",
+      "stateText": "✓\nDirect conditions passed at the last check\nChecked 2026/12/17 04:18:11 against the stored scope. Recheck to confirm the current rules and routes."
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "refresh-after-install-1440",
+      "file": "refresh-after-install-1440.png",
+      "sha256": "b1e4ab41c38944854b2eefc2c7c5cbb6d4ed65055bdb8e28a9c5087a001868a4",
+      "bytes": 209714
+    },
+    {
+      "name": "refresh-after-install-375",
+      "file": "refresh-after-install-375.png",
+      "sha256": "45dfbb866fa65fdfcbad1e564caf885a2226b22d3c037e9492641958d5f40d25",
+      "bytes": 188748
+    }
+  ],
+  "rpc": [
+    {
+      "at": "2026-12-16T20:20:45.387Z",
+      "data": {
+        "probeGuard": "mark",
+        "script_version": "3.1.0",
+        "package_version": "3.1.0-r1",
+        "env": {
+          "tar": true,
+          "jq": true,
+          "cfst_installed": false
+        },
+        "schemaVersion": 2,
+        "cfst_executor": null,
+        "running": false,
+        "enabled": false,
+        "active_run": false,
+        "phase": "idle",
+        "last_result": "unknown",
+        "best_ips": [],
+        "scheduleState": "disabled",
+        "configValid": null,
+        "configError": null,
+        "schedulingHealthy": true,
+        "migration": null,
+        "hostsHealth": null,
+        "measurementPath": {
+          "schemaVersion": 1,
+          "mode": "mark",
+          "reason": "path_proven_after_install",
+          "proven": true,
+          "detectedMechanism": "mark",
+          "identity": null,
+          "socketMark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "markAnalysis": {
+            "applicability": "candidate_verified",
+            "reasonCode": null,
+            "value": 100,
+            "mask": 4294967295,
+            "detected": true,
+            "candidates": [
+              {
+                "value": 100,
+                "mask": 4294967295,
+                "applicability": "verified",
+                "reasonCode": null,
+                "checkedCount": 1,
+                "totalCount": 1
+              }
+            ],
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true
+          },
+          "families": {
+            "ip4": {
+              "state": "direct",
+              "route": "direct"
+            }
+          },
+          "fingerprint": "0839fbc4afc85a518e7c44ffcfbb73265d752bdb97d47d897d3e8b1b5dc27747",
+          "evidence": "stored",
+          "evidenceAt": 1797452291,
+          "scopeId": "d84f46ff7c50073e03b3b085262991630fbb6b14322a1a55d6be6c4f09c440f4",
+          "ipType": "ipv4",
+          "bypassEnabled": true,
+          "checkedAt": 1797452291
+        },
+        "measurementPathCurrent": {
+          "schemaVersion": 1,
+          "mode": "mark",
+          "reason": "path_proven_after_install",
+          "proven": true,
+          "detectedMechanism": "mark",
+          "identity": null,
+          "socketMark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "markAnalysis": {
+            "applicability": "candidate_verified",
+            "reasonCode": null,
+            "value": 100,
+            "mask": 4294967295,
+            "detected": true,
+            "candidates": [
+              {
+                "value": 100,
+                "mask": 4294967295,
+                "applicability": "verified",
+                "reasonCode": null,
+                "checkedCount": 1,
+                "totalCount": 1
+              }
+            ],
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true
+          },
+          "families": {
+            "ip4": {
+              "state": "direct",
+              "route": "direct"
+            }
+          },
+          "fingerprint": "0839fbc4afc85a518e7c44ffcfbb73265d752bdb97d47d897d3e8b1b5dc27747",
+          "evidence": "stored",
+          "evidenceAt": 1797452291,
+          "scopeId": "d84f46ff7c50073e03b3b085262991630fbb6b14322a1a55d6be6c4f09c440f4",
+          "ipType": "ipv4",
+          "bypassEnabled": true,
+          "checkedAt": 1797452291
+        },
+        "measurementPathLastRun": {
+          "schemaVersion": 1,
+          "mode": "mark",
+          "reason": "socket_mark_exempt",
+          "proven": true,
+          "detectedMechanism": "mark",
+          "identity": null,
+          "socketMark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "markAnalysis": {
+            "applicability": "candidate_verified",
+            "reasonCode": "candidate_firewall_and_route_verified",
+            "value": 100,
+            "mask": 4294967295,
+            "candidates": [
+              {
+                "value": 100,
+                "mask": 4294967295,
+                "applicability": "verified",
+                "reasonCode": null,
+                "checkedCount": 1,
+                "totalCount": 1
+              }
+            ],
+            "checkedCount": 1,
+            "totalCount": 1,
+            "familyCounts": {
+              "ip4": 1
+            },
+            "scopeComplete": true,
+            "countUnit": "address-family-queries"
+          },
+          "families": {
+            "ip4": {
+              "state": "direct",
+              "route": "direct"
+            }
+          },
+          "fingerprint": "0839fbc4afc85a518e7c44ffcfbb73265d752bdb97d47d897d3e8b1b5dc27747",
+          "evidence": "live",
+          "evidenceAt": null,
+          "scopeId": null,
+          "ipType": "ipv4",
+          "bypassEnabled": true,
+          "checkedAt": 1797452291,
+          "source": "last_run"
+        },
+        "cfst_version": null,
+        "markCapability": {
+          "schemaVersion": 1,
+          "applicability": "candidate_verified",
+          "component": "installed",
+          "componentDetail": {
+            "state": "installed",
+            "installedVersion": "3.1.0-r1",
+            "executorAbi": "1",
+            "cfstVersion": "v2.3.5-cfi-mark"
+          },
+          "packageAvailability": "unknown",
+          "reasonCode": "path_proven_after_install",
+          "checkedScope": {
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true,
+            "addresses": [
+              "45.67.89.10"
+            ],
+            "scopeId": "d84f46ff7c50073e03b3b085262991630fbb6b14322a1a55d6be6c4f09c440f4",
+            "stale": false,
+            "checkedAt": 1797452291
+          },
+          "installedVersion": "3.1.0-r1",
+          "compatibleVersion": null,
+          "packageFormat": "ipk",
+          "architecture": "x86_64",
+          "openwrtRelease": "24.10.8",
+          "platformSupported": true,
+          "installEligible": false,
+          "package": null,
+          "manualInstructions": null,
+          "mark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "checkedAt": 1797452291
+        },
+        "markInstallTask": {
+          "schemaVersion": 1,
+          "taskId": "5f9ba2fc3e3970daa57dc734",
+          "phase": "complete",
+          "state": "done",
+          "startedAt": 1797452279,
+          "updatedAt": 1797452291,
+          "finishedAt": 1797452291,
+          "installed": true,
+          "pathProven": true,
+          "errorCode": null,
+          "cancelRequested": false,
+          "worker": {
+            "pid": 15581,
+            "bootId": "a0a2ef0c-7a5a-4747-8e97-fc9faef120b1",
+            "alive": true,
+            "startTicks": 181747
+          },
+          "confirmed": {
+            "version": "3.1.0-r1",
+            "sha256": "04d362aeb20d1940c5864c7ad94717fd768b1dedd8fdce305fea585e283f40e2",
+            "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+            "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+            "pathFingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+            "architecture": "x86_64",
+            "format": "ipk",
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d"
+          },
+          "installedVersion": "3.1.0-r1"
+        },
+        "markPath": {
+          "schemaVersion": 1,
+          "state": "ready",
+          "reasonCode": "path_proven_after_install",
+          "checkedAt": 1797452291,
+          "proven": true,
+          "scopeComplete": true,
+          "totalCount": 1,
+          "checkedCount": 1,
+          "addresses": [
+            "45.67.89.10"
+          ],
+          "config": {
+            "ipType": "ipv4",
+            "budget": 128,
+            "bypassEnabled": true
+          },
+          "path": {
+            "mode": "mark",
+            "reason": "socket_mark_exempt",
+            "fingerprint": "0839fbc4afc85a518e7c44ffcfbb73265d752bdb97d47d897d3e8b1b5dc27747"
+          },
+          "markApplicability": "candidate_verified",
+          "mark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "identity": {
+            "uid": null,
+            "gid": null,
+            "kind": null,
+            "detail": null
+          },
+          "families": {
+            "ip4": {
+              "state": "direct",
+              "route": "direct"
+            }
+          },
+          "proxy": {
+            "detected": true,
+            "analysis": {
+              "applicability": "candidate_verified",
+              "reasonCode": "candidate_firewall_and_route_verified",
+              "value": 100,
+              "mask": 4294967295,
+              "candidates": [
+                {
+                  "value": 100,
+                  "mask": 4294967295,
+                  "applicability": "verified",
+                  "reasonCode": null,
+                  "checkedCount": 1,
+                  "totalCount": 1
+                }
+              ],
+              "checkedCount": 1,
+              "totalCount": 1,
+              "familyCounts": {
+                "ip4": 1
+              },
+              "scopeComplete": true,
+              "countUnit": "address-family-queries"
+            }
+          },
+          "scopeId": null,
+          "component": {
+            "state": "installed",
+            "installedVersion": "3.1.0-r1",
+            "executorAbi": "1",
+            "cfstVersion": "v2.3.5-cfi-mark"
+          },
+          "measured": false,
+          "learningCommitted": false,
+          "published": false
+        },
+        "intelligence": {
+          "available": false
+        },
+        "measurementScope": [
+          "45.67.89.10"
+        ],
+        "measurementScopeTotal": 1,
+        "measurementScopeCheckedCount": 1,
+        "measurementScopeComplete": true,
+        "measurementScopePoolComplete": true,
+        "measurementScopeLimitedHistory": false,
+        "measurementScopeConfigMatches": true,
+        "measurementScopeSource": "path_check",
+        "measurementScopeCheckedAt": 1797452291,
+        "measurementScopeAgeSeconds": 150,
+        "measurementScopeStale": false,
+        "measurementScopeId": "d84f46ff7c50073e03b3b085262991630fbb6b14322a1a55d6be6c4f09c440f4",
+        "measurementScopeExplicitDiagnostic": true,
+        "measurementScopeReason": "",
+        "candidateScope": {
+          "schemaVersion": 1,
+          "source": "path_check",
+          "totalCount": 1,
+          "checkedCount": 1,
+          "poolComplete": true,
+          "scopeComplete": true,
+          "historyOnly": false,
+          "authoritativeIps": [
+            "45.67.89.10"
+          ],
+          "config": {
+            "ipType": "ipv4",
+            "budget": 128
+          },
+          "configMatches": true,
+          "checkedAt": 1797452291,
+          "stale": false,
+          "scopeId": "d84f46ff7c50073e03b3b085262991630fbb6b14322a1a55d6be6c4f09c440f4",
+          "reasonCode": ""
+        }
+      }
+    },
+    {
+      "at": "2026-12-16T20:21:28.690Z",
+      "data": {
+        "probeGuard": "mark",
+        "script_version": "3.1.0",
+        "package_version": "3.1.0-r1",
+        "env": {
+          "tar": true,
+          "jq": true,
+          "cfst_installed": false
+        },
+        "schemaVersion": 2,
+        "cfst_executor": null,
+        "running": false,
+        "enabled": false,
+        "active_run": false,
+        "phase": "idle",
+        "last_result": "unknown",
+        "best_ips": [],
+        "scheduleState": "disabled",
+        "configValid": null,
+        "configError": null,
+        "schedulingHealthy": true,
+        "migration": null,
+        "hostsHealth": null,
+        "measurementPath": {
+          "schemaVersion": 1,
+          "mode": "mark",
+          "reason": "path_proven_after_install",
+          "proven": true,
+          "detectedMechanism": "mark",
+          "identity": null,
+          "socketMark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "markAnalysis": {
+            "applicability": "candidate_verified",
+            "reasonCode": null,
+            "value": 100,
+            "mask": 4294967295,
+            "detected": true,
+            "candidates": [
+              {
+                "value": 100,
+                "mask": 4294967295,
+                "applicability": "verified",
+                "reasonCode": null,
+                "checkedCount": 1,
+                "totalCount": 1
+              }
+            ],
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true
+          },
+          "families": {
+            "ip4": {
+              "state": "direct",
+              "route": "direct"
+            }
+          },
+          "fingerprint": "0839fbc4afc85a518e7c44ffcfbb73265d752bdb97d47d897d3e8b1b5dc27747",
+          "evidence": "stored",
+          "evidenceAt": 1797452291,
+          "scopeId": "d84f46ff7c50073e03b3b085262991630fbb6b14322a1a55d6be6c4f09c440f4",
+          "ipType": "ipv4",
+          "bypassEnabled": true,
+          "checkedAt": 1797452291
+        },
+        "measurementPathCurrent": {
+          "schemaVersion": 1,
+          "mode": "mark",
+          "reason": "path_proven_after_install",
+          "proven": true,
+          "detectedMechanism": "mark",
+          "identity": null,
+          "socketMark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "markAnalysis": {
+            "applicability": "candidate_verified",
+            "reasonCode": null,
+            "value": 100,
+            "mask": 4294967295,
+            "detected": true,
+            "candidates": [
+              {
+                "value": 100,
+                "mask": 4294967295,
+                "applicability": "verified",
+                "reasonCode": null,
+                "checkedCount": 1,
+                "totalCount": 1
+              }
+            ],
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true
+          },
+          "families": {
+            "ip4": {
+              "state": "direct",
+              "route": "direct"
+            }
+          },
+          "fingerprint": "0839fbc4afc85a518e7c44ffcfbb73265d752bdb97d47d897d3e8b1b5dc27747",
+          "evidence": "stored",
+          "evidenceAt": 1797452291,
+          "scopeId": "d84f46ff7c50073e03b3b085262991630fbb6b14322a1a55d6be6c4f09c440f4",
+          "ipType": "ipv4",
+          "bypassEnabled": true,
+          "checkedAt": 1797452291
+        },
+        "measurementPathLastRun": {
+          "schemaVersion": 1,
+          "mode": "mark",
+          "reason": "socket_mark_exempt",
+          "proven": true,
+          "detectedMechanism": "mark",
+          "identity": null,
+          "socketMark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "markAnalysis": {
+            "applicability": "candidate_verified",
+            "reasonCode": "candidate_firewall_and_route_verified",
+            "value": 100,
+            "mask": 4294967295,
+            "candidates": [
+              {
+                "value": 100,
+                "mask": 4294967295,
+                "applicability": "verified",
+                "reasonCode": null,
+                "checkedCount": 1,
+                "totalCount": 1
+              }
+            ],
+            "checkedCount": 1,
+            "totalCount": 1,
+            "familyCounts": {
+              "ip4": 1
+            },
+            "scopeComplete": true,
+            "countUnit": "address-family-queries"
+          },
+          "families": {
+            "ip4": {
+              "state": "direct",
+              "route": "direct"
+            }
+          },
+          "fingerprint": "0839fbc4afc85a518e7c44ffcfbb73265d752bdb97d47d897d3e8b1b5dc27747",
+          "evidence": "live",
+          "evidenceAt": null,
+          "scopeId": null,
+          "ipType": "ipv4",
+          "bypassEnabled": true,
+          "checkedAt": 1797452291,
+          "source": "last_run"
+        },
+        "cfst_version": null,
+        "markCapability": {
+          "schemaVersion": 1,
+          "applicability": "candidate_verified",
+          "component": "installed",
+          "componentDetail": {
+            "state": "installed",
+            "installedVersion": "3.1.0-r1",
+            "executorAbi": "1",
+            "cfstVersion": "v2.3.5-cfi-mark"
+          },
+          "packageAvailability": "unknown",
+          "reasonCode": "path_proven_after_install",
+          "checkedScope": {
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true,
+            "addresses": [
+              "45.67.89.10"
+            ],
+            "scopeId": "d84f46ff7c50073e03b3b085262991630fbb6b14322a1a55d6be6c4f09c440f4",
+            "stale": false,
+            "checkedAt": 1797452291
+          },
+          "installedVersion": "3.1.0-r1",
+          "compatibleVersion": null,
+          "packageFormat": "ipk",
+          "architecture": "x86_64",
+          "openwrtRelease": "24.10.8",
+          "platformSupported": true,
+          "installEligible": false,
+          "package": null,
+          "manualInstructions": null,
+          "mark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "checkedAt": 1797452291
+        },
+        "markInstallTask": {
+          "schemaVersion": 1,
+          "taskId": "5f9ba2fc3e3970daa57dc734",
+          "phase": "complete",
+          "state": "done",
+          "startedAt": 1797452279,
+          "updatedAt": 1797452291,
+          "finishedAt": 1797452291,
+          "installed": true,
+          "pathProven": true,
+          "errorCode": null,
+          "cancelRequested": false,
+          "worker": {
+            "pid": 15581,
+            "bootId": "a0a2ef0c-7a5a-4747-8e97-fc9faef120b1",
+            "alive": true,
+            "startTicks": 181747
+          },
+          "confirmed": {
+            "version": "3.1.0-r1",
+            "sha256": "04d362aeb20d1940c5864c7ad94717fd768b1dedd8fdce305fea585e283f40e2",
+            "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+            "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+            "pathFingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+            "architecture": "x86_64",
+            "format": "ipk",
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d"
+          },
+          "installedVersion": "3.1.0-r1"
+        },
+        "markPath": {
+          "schemaVersion": 1,
+          "state": "ready",
+          "reasonCode": "path_proven_after_install",
+          "checkedAt": 1797452291,
+          "proven": true,
+          "scopeComplete": true,
+          "totalCount": 1,
+          "checkedCount": 1,
+          "addresses": [
+            "45.67.89.10"
+          ],
+          "config": {
+            "ipType": "ipv4",
+            "budget": 128,
+            "bypassEnabled": true
+          },
+          "path": {
+            "mode": "mark",
+            "reason": "socket_mark_exempt",
+            "fingerprint": "0839fbc4afc85a518e7c44ffcfbb73265d752bdb97d47d897d3e8b1b5dc27747"
+          },
+          "markApplicability": "candidate_verified",
+          "mark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "identity": {
+            "uid": null,
+            "gid": null,
+            "kind": null,
+            "detail": null
+          },
+          "families": {
+            "ip4": {
+              "state": "direct",
+              "route": "direct"
+            }
+          },
+          "proxy": {
+            "detected": true,
+            "analysis": {
+              "applicability": "candidate_verified",
+              "reasonCode": "candidate_firewall_and_route_verified",
+              "value": 100,
+              "mask": 4294967295,
+              "candidates": [
+                {
+                  "value": 100,
+                  "mask": 4294967295,
+                  "applicability": "verified",
+                  "reasonCode": null,
+                  "checkedCount": 1,
+                  "totalCount": 1
+                }
+              ],
+              "checkedCount": 1,
+              "totalCount": 1,
+              "familyCounts": {
+                "ip4": 1
+              },
+              "scopeComplete": true,
+              "countUnit": "address-family-queries"
+            }
+          },
+          "scopeId": null,
+          "component": {
+            "state": "installed",
+            "installedVersion": "3.1.0-r1",
+            "executorAbi": "1",
+            "cfstVersion": "v2.3.5-cfi-mark"
+          },
+          "measured": false,
+          "learningCommitted": false,
+          "published": false
+        },
+        "intelligence": {
+          "available": false
+        },
+        "measurementScope": [
+          "45.67.89.10"
+        ],
+        "measurementScopeTotal": 1,
+        "measurementScopeCheckedCount": 1,
+        "measurementScopeComplete": true,
+        "measurementScopePoolComplete": true,
+        "measurementScopeLimitedHistory": false,
+        "measurementScopeConfigMatches": true,
+        "measurementScopeSource": "path_check",
+        "measurementScopeCheckedAt": 1797452291,
+        "measurementScopeAgeSeconds": 194,
+        "measurementScopeStale": false,
+        "measurementScopeId": "d84f46ff7c50073e03b3b085262991630fbb6b14322a1a55d6be6c4f09c440f4",
+        "measurementScopeExplicitDiagnostic": true,
+        "measurementScopeReason": "",
+        "candidateScope": {
+          "schemaVersion": 1,
+          "source": "path_check",
+          "totalCount": 1,
+          "checkedCount": 1,
+          "poolComplete": true,
+          "scopeComplete": true,
+          "historyOnly": false,
+          "authoritativeIps": [
+            "45.67.89.10"
+          ],
+          "config": {
+            "ipType": "ipv4",
+            "budget": 128
+          },
+          "configMatches": true,
+          "checkedAt": 1797452291,
+          "stale": false,
+          "scopeId": "d84f46ff7c50073e03b3b085262991630fbb6b14322a1a55d6be6c4f09c440f4",
+          "reasonCode": ""
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{"label":"endpoints-ready","ok":true,"detail":"TLS endpoints on 127.0.0.1:7892, 127.0.0.1:443, 127.0.0.2:443, 127.0.0.9:9999"}
+{"label":"d1-gid0-redirect","ok":true,"detail":"service=cfip-proxy:7892 peer=[\"127.0.0.2\",443] certCN="}
+{"label":"d2-gid0-direct-127001","ok":true,"detail":"service=cfip-upstream:127.0.0.1 peer=[\"127.0.0.1\",443] certCN="}
+{"label":"d3-gid-exempt-same-address","ok":true,"detail":"service=cfip-upstream:127.0.0.2 peer=[\"127.0.0.2\",443] certCN="}
+{"label":"d4-late-chain-redirect","ok":true,"detail":"service=cfip-proxy:7892 peer=[\"127.0.0.9\",9999] certCN="}
+{"label":"d5-late-chain-exempt","ok":true,"detail":"service=cfip-upstream:127.0.0.9 peer=[\"127.0.0.9\",9999] certCN="}
+{"label":"redirect-invisible-to-getpeername","ok":true,"detail":"getpeername keeps the original destination: [\"127.0.0.2\",443]"}
+{"label":"bad-dropper-refused","ok":true,"detail":"rc=125 marker=absent"}
+{"label":"redirect-counters","ok":true,"detail":"redirected packets=2 exempted packets=4"}
+{"label":"resolver-live-ruleset","ok":true,"detail":"identity 0:65534 proven on the live ruleset"}
+{"label":"resolver-walk-proof","ok":true,"detail":"gid 0 intercepts, gid 65534 is direct"}
+{"label":"resolver-fingerprint","ok":true,"detail":"live counters did not change the path fingerprint"}
+{"label":"tls-endpoints-clean","ok":true,"detail":"all accepted connections completed TLS"}

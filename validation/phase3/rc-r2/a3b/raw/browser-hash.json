@@ -1,0 +1,1803 @@
+{
+  "schemaVersion": 2,
+  "runId": "rc2-a3b-browser-hash",
+  "testOnly": true,
+  "warning": "TEST_ONLY temporary signed feed and VM helper trust overrides; not the production Yun source and not release approval.",
+  "base": "http://127.0.0.1:8082",
+  "startedAt": "2026-12-16T20:16:19.574Z",
+  "viewports": {
+    "desktop": [
+      1440,
+      1000
+    ],
+    "mobile": [
+      375,
+      812
+    ]
+  },
+  "steps": [
+    {
+      "label": "needs-component",
+      "at": "2026-12-16T20:16:54.552Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Direct-path compatibility component needed\nThe current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path.\nGet installation information",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": true,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [
+        {
+          "text": "Get installation information",
+          "disabled": false
+        }
+      ],
+      "confirmButtons": [],
+      "taskStatus": null
+    },
+    {
+      "label": "confirm-modal-hash-variant",
+      "at": "2026-12-16T20:16:59.051Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Direct-path compatibility component needed\nThe current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": true,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [
+        {
+          "text": "Install compatible component",
+          "disabled": false
+        }
+      ],
+      "confirmButtons": [
+        {
+          "text": "Confirm installation",
+          "disabled": false
+        }
+      ],
+      "taskStatus": null
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:16:59.285Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [
+        {
+          "text": "Install compatible component",
+          "disabled": true
+        }
+      ],
+      "confirmButtons": [
+        {
+          "text": "Checking settings…",
+          "disabled": true
+        }
+      ],
+      "taskStatus": null
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:00.289Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [
+        {
+          "text": "Install compatible component",
+          "disabled": true
+        }
+      ],
+      "confirmButtons": [
+        {
+          "text": "Submitting…",
+          "disabled": true
+        }
+      ],
+      "taskStatus": null
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:01.292Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [
+        {
+          "text": "Install compatible component",
+          "disabled": true
+        }
+      ],
+      "confirmButtons": [
+        {
+          "text": "Submitting…",
+          "disabled": true
+        }
+      ],
+      "taskStatus": null
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:02.295Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Submitting installation confirmation\nOnly the confirmation token is sent; no UCI draft or package path is submitted.\nInstall compatible componentOn-demand installation · 2.9 MB",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [
+        {
+          "text": "Install compatible component",
+          "disabled": true
+        }
+      ],
+      "confirmButtons": [
+        {
+          "text": "Submitting…",
+          "disabled": true
+        }
+      ],
+      "taskStatus": null
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:03.297Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Waiting to install compatible component\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting to install compatible component\nCancel before package transaction",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [],
+      "confirmButtons": [
+        {
+          "text": "",
+          "disabled": true
+        }
+      ],
+      "taskStatus": "Waiting to install compatible component"
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:04.301Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Waiting to install compatible component\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting to install compatible component\nCancel before package transaction",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [],
+      "confirmButtons": [
+        {
+          "text": "",
+          "disabled": true
+        }
+      ],
+      "taskStatus": "Waiting to install compatible component"
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:05.304Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Waiting to install compatible component\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting to install compatible component\nCancel before package transaction",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [],
+      "confirmButtons": [
+        {
+          "text": "",
+          "disabled": true
+        }
+      ],
+      "taskStatus": "Waiting to install compatible component"
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:06.307Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [],
+      "confirmButtons": [
+        {
+          "text": "",
+          "disabled": true
+        }
+      ],
+      "taskStatus": "Waiting for the package and measurement lock"
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:07.311Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [],
+      "confirmButtons": [
+        {
+          "text": "",
+          "disabled": true
+        }
+      ],
+      "taskStatus": "Waiting for the package and measurement lock"
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:08.313Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [],
+      "confirmButtons": [
+        {
+          "text": "",
+          "disabled": true
+        }
+      ],
+      "taskStatus": "Waiting for the package and measurement lock"
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:09.317Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Waiting for the package and measurement lock\nNo percentage is shown unless the backend reports verified byte progress. You may leave this page; the backend task continues.\nWaiting for the package and measurement lock\nCancel before package transaction",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [],
+      "confirmButtons": [
+        {
+          "text": "",
+          "disabled": true
+        }
+      ],
+      "taskStatus": "Waiting for the package and measurement lock"
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:10.319Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [],
+      "confirmButtons": [
+        {
+          "text": "",
+          "disabled": true
+        }
+      ],
+      "taskStatus": null
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:11.324Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [],
+      "confirmButtons": [
+        {
+          "text": "",
+          "disabled": true
+        }
+      ],
+      "taskStatus": null
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:12.328Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": false,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [],
+      "confirmButtons": [
+        {
+          "text": "",
+          "disabled": true
+        }
+      ],
+      "taskStatus": null
+    },
+    {
+      "label": "hash-failure",
+      "at": "2026-12-16T20:17:13.331Z",
+      "url": "http://127.0.0.1:8082/cgi-bin/luci/admin/services/cf_ip/settings",
+      "title": "OpenWrt - LuCI",
+      "markText": "Component installation did not complete\nThe downloaded package hash did not match the verified metadata. The package was rejected. That check did not record the identity, mark or fingerprint its result depends on. Check again.\nInstall compatible componentRecheck direct conditionsOn-demand installation · 2.9 MB",
+      "modalText": "",
+      "alertText": "",
+      "bodyHasNeedsComponent": false,
+      "bodyHasHashFailure": true,
+      "bodyHasInstalled": false,
+      "bodyHasRecheckFailed": false,
+      "bodyHasPathPassed": false,
+      "installButtons": [
+        {
+          "text": "Install compatible component",
+          "disabled": false
+        }
+      ],
+      "confirmButtons": [
+        {
+          "text": "",
+          "disabled": true
+        }
+      ],
+      "taskStatus": null
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "needs-component-1440",
+      "path": "workspace/rc-r2/screenshots/rc/install/rc2-a3b-browser-hash/needs-component-1440.png",
+      "bytes": 212502,
+      "sha256": "48e1952089d88d6e0d59d0c28d3610243c85754d18656149d5ede7a68e97f13b",
+      "width": 1440,
+      "height": 1000,
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "testOnlyBanner": true,
+      "at": "2026-12-16T20:16:54.673Z"
+    },
+    {
+      "name": "confirm-modal-1440",
+      "path": "workspace/rc-r2/screenshots/rc/install/rc2-a3b-browser-hash/confirm-modal-1440.png",
+      "bytes": 217480,
+      "sha256": "aadc62d2fe617c41c87a0d827db1d2f74952a4901343921d9c28a70408a8903d",
+      "width": 1440,
+      "height": 1000,
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "testOnlyBanner": true,
+      "at": "2026-12-16T20:16:59.149Z"
+    },
+    {
+      "name": "confirm-modal-375",
+      "path": "workspace/rc-r2/screenshots/rc/install/rc2-a3b-browser-hash/confirm-modal-375.png",
+      "bytes": 200676,
+      "sha256": "451b5cd3a575606e46aeafd5e32255a64b9e6a46be5b6b6dc4baeb0aea6a8788",
+      "width": 375,
+      "height": 812,
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "testOnlyBanner": true,
+      "at": "2026-12-16T20:16:59.239Z"
+    },
+    {
+      "name": "hash-failed-1440",
+      "path": "workspace/rc-r2/screenshots/rc/install/rc2-a3b-browser-hash/hash-failed-1440.png",
+      "bytes": 221720,
+      "sha256": "4b754ee62c0a584799964deeb835e671b6479313250b18013e419c0d83912cc2",
+      "width": 1440,
+      "height": 1000,
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "testOnlyBanner": true,
+      "at": "2026-12-16T20:17:13.439Z"
+    },
+    {
+      "name": "hash-failed-375",
+      "path": "workspace/rc-r2/screenshots/rc/install/rc2-a3b-browser-hash/hash-failed-375.png",
+      "bytes": 192664,
+      "sha256": "4aef3d42b99710f3b6cd294573d178dab7b0b6f8a6e7830da817dbbc1d309aa7",
+      "width": 375,
+      "height": 812,
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "testOnlyBanner": true,
+      "at": "2026-12-16T20:17:13.538Z"
+    }
+  ],
+  "rpcTranscript": [
+    {
+      "at": "2026-12-16T20:16:20.564Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452180538"
+    },
+    {
+      "at": "2026-12-16T20:16:20.670Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452180616"
+    },
+    {
+      "at": "2026-12-16T20:16:20.738Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452180677"
+    },
+    {
+      "at": "2026-12-16T20:16:51.382Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452211325"
+    },
+    {
+      "at": "2026-12-16T20:16:51.415Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452211392"
+    },
+    {
+      "at": "2026-12-16T20:16:51.456Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452211383"
+    },
+    {
+      "at": "2026-12-16T20:16:51.771Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452211745"
+    },
+    {
+      "at": "2026-12-16T20:16:51.813Z",
+      "id": 4,
+      "rpc": "status",
+      "argKeys": [],
+      "args": {}
+    },
+    {
+      "at": "2026-12-16T20:16:51.870Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452211811"
+    },
+    {
+      "at": "2026-12-16T20:16:54.401Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452214396"
+    },
+    {
+      "at": "2026-12-16T20:16:54.732Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452214725"
+    },
+    {
+      "at": "2026-12-16T20:16:54.745Z",
+      "id": 10,
+      "rpc": "mark-info",
+      "argKeys": [],
+      "args": {}
+    },
+    {
+      "at": "2026-12-16T20:16:54.797Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452214742"
+    },
+    {
+      "at": "2026-12-16T20:16:58.561Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452218507"
+    },
+    {
+      "at": "2026-12-16T20:16:59.303Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452219292"
+    },
+    {
+      "at": "2026-12-16T20:16:59.328Z",
+      "id": 13,
+      "rpc": "mark-install",
+      "argKeys": [
+        "confirmationToken",
+        "confirmed"
+      ],
+      "args": {
+        "confirmed": true,
+        "confirmationToken": "[hex len=48]"
+      }
+    },
+    {
+      "at": "2026-12-16T20:16:59.379Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452219325"
+    },
+    {
+      "at": "2026-12-16T20:17:02.509Z",
+      "id": 14,
+      "rpc": "mark-task-status",
+      "argKeys": [],
+      "args": {}
+    },
+    {
+      "at": "2026-12-16T20:17:02.578Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452222508"
+    },
+    {
+      "at": "2026-12-16T20:17:04.978Z",
+      "id": 15,
+      "rpc": "mark-task-status",
+      "argKeys": [],
+      "args": {}
+    },
+    {
+      "at": "2026-12-16T20:17:04.984Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452224976"
+    },
+    {
+      "at": "2026-12-16T20:17:07.467Z",
+      "id": 16,
+      "rpc": "mark-task-status",
+      "argKeys": [],
+      "args": {}
+    },
+    {
+      "at": "2026-12-16T20:17:07.471Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452227465"
+    },
+    {
+      "at": "2026-12-16T20:17:09.942Z",
+      "id": 17,
+      "rpc": "status",
+      "argKeys": [],
+      "args": {}
+    },
+    {
+      "at": "2026-12-16T20:17:09.989Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452229935"
+    },
+    {
+      "at": "2026-12-16T20:17:12.829Z",
+      "status": 200,
+      "url": "http://127.0.0.1:8082/ubus/?1797452232780"
+    }
+  ],
+  "rpcResponses": [
+    {
+      "at": "2026-12-16T20:16:54.398Z",
+      "rpc": "status",
+      "status": 200,
+      "data": {
+        "probeGuard": "mark",
+        "script_version": "3.1.0",
+        "package_version": "3.1.0-r1",
+        "env": {
+          "tar": true,
+          "jq": true,
+          "cfst_installed": false
+        },
+        "schemaVersion": 2,
+        "cfst_executor": null,
+        "running": false,
+        "enabled": false,
+        "active_run": false,
+        "phase": "idle",
+        "last_result": "unknown",
+        "best_ips": [],
+        "scheduleState": "disabled",
+        "configValid": null,
+        "configError": null,
+        "schedulingHealthy": true,
+        "migration": null,
+        "hostsHealth": null,
+        "measurementPath": {
+          "schemaVersion": 1,
+          "mode": "mark",
+          "reason": "evidence_incomplete",
+          "proven": false,
+          "detectedMechanism": "mark",
+          "identity": null,
+          "socketMark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "markAnalysis": {
+            "applicability": "candidate_verified",
+            "reasonCode": null,
+            "value": 100,
+            "mask": 4294967295,
+            "detected": true,
+            "candidates": [
+              {
+                "value": 100,
+                "mask": 4294967295,
+                "applicability": "verified",
+                "reasonCode": null,
+                "checkedCount": 1,
+                "totalCount": 1
+              }
+            ],
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true
+          },
+          "families": {
+            "ip4": {
+              "state": "intercept",
+              "route": "pending"
+            }
+          },
+          "fingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+          "evidence": "stored_incomplete",
+          "evidenceAt": 1797452146,
+          "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+          "ipType": "ipv4",
+          "bypassEnabled": true,
+          "checkedAt": 1797452146
+        },
+        "measurementPathCurrent": {
+          "schemaVersion": 1,
+          "mode": "mark",
+          "reason": "evidence_incomplete",
+          "proven": false,
+          "detectedMechanism": "mark",
+          "identity": null,
+          "socketMark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "markAnalysis": {
+            "applicability": "candidate_verified",
+            "reasonCode": null,
+            "value": 100,
+            "mask": 4294967295,
+            "detected": true,
+            "candidates": [
+              {
+                "value": 100,
+                "mask": 4294967295,
+                "applicability": "verified",
+                "reasonCode": null,
+                "checkedCount": 1,
+                "totalCount": 1
+              }
+            ],
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true
+          },
+          "families": {
+            "ip4": {
+              "state": "intercept",
+              "route": "pending"
+            }
+          },
+          "fingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+          "evidence": "stored_incomplete",
+          "evidenceAt": 1797452146,
+          "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+          "ipType": "ipv4",
+          "bypassEnabled": true,
+          "checkedAt": 1797452146
+        },
+        "measurementPathLastRun": {
+          "schemaVersion": 1,
+          "mode": "unsupported",
+          "reason": "socket_mark_not_enforceable",
+          "proven": false,
+          "detectedMechanism": "mark",
+          "identity": null,
+          "socketMark": null,
+          "markAnalysis": {
+            "applicability": "candidate_verified",
+            "reasonCode": "candidate_firewall_and_route_verified",
+            "value": 100,
+            "mask": 4294967295,
+            "candidates": [
+              {
+                "value": 100,
+                "mask": 4294967295,
+                "applicability": "verified",
+                "reasonCode": null,
+                "checkedCount": 1,
+                "totalCount": 1
+              }
+            ],
+            "checkedCount": 1,
+            "totalCount": 1,
+            "familyCounts": {
+              "ip4": 1
+            },
+            "scopeComplete": true,
+            "countUnit": "address-family-queries"
+          },
+          "families": {
+            "ip4": {
+              "state": "intercept",
+              "route": "pending"
+            }
+          },
+          "fingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+          "evidence": "live",
+          "evidenceAt": null,
+          "scopeId": null,
+          "ipType": "ipv4",
+          "bypassEnabled": true,
+          "checkedAt": 1797452145,
+          "source": "last_run"
+        },
+        "cfst_version": null,
+        "markCapability": {
+          "schemaVersion": 1,
+          "applicability": "candidate_verified",
+          "component": "absent",
+          "componentDetail": {
+            "state": "absent",
+            "installedVersion": null,
+            "executorAbi": null,
+            "cfstVersion": null
+          },
+          "packageAvailability": "unknown",
+          "reasonCode": "evidence_incomplete",
+          "checkedScope": {
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true,
+            "addresses": [
+              "45.67.89.10"
+            ],
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+            "stale": false,
+            "checkedAt": 1797452146
+          },
+          "installedVersion": null,
+          "compatibleVersion": null,
+          "packageFormat": "ipk",
+          "architecture": "x86_64",
+          "openwrtRelease": "24.10.8",
+          "platformSupported": true,
+          "installEligible": false,
+          "package": null,
+          "manualInstructions": null,
+          "mark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "checkedAt": 1797452146
+        },
+        "markInstallTask": null,
+        "markPath": {
+          "schemaVersion": 1,
+          "state": "needs_component",
+          "reasonCode": "mark_static_applicable_component_absent",
+          "checkedAt": 1797452146,
+          "proven": false,
+          "scopeComplete": true,
+          "totalCount": 1,
+          "checkedCount": 1,
+          "addresses": [
+            "45.67.89.10"
+          ],
+          "config": {
+            "ipType": "ipv4",
+            "budget": 128,
+            "bypassEnabled": true
+          },
+          "path": {
+            "mode": "unsupported",
+            "reason": "socket_mark_not_enforceable",
+            "fingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8"
+          },
+          "markApplicability": "candidate_verified",
+          "mark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "identity": {
+            "uid": null,
+            "gid": null,
+            "kind": null,
+            "detail": null
+          },
+          "families": {
+            "ip4": {
+              "state": "intercept",
+              "route": "pending"
+            }
+          },
+          "proxy": {
+            "detected": true,
+            "analysis": {
+              "applicability": "candidate_verified",
+              "reasonCode": "candidate_firewall_and_route_verified",
+              "value": 100,
+              "mask": 4294967295,
+              "candidates": [
+                {
+                  "value": 100,
+                  "mask": 4294967295,
+                  "applicability": "verified",
+                  "reasonCode": null,
+                  "checkedCount": 1,
+                  "totalCount": 1
+                }
+              ],
+              "checkedCount": 1,
+              "totalCount": 1,
+              "familyCounts": {
+                "ip4": 1
+              },
+              "scopeComplete": true,
+              "countUnit": "address-family-queries"
+            }
+          },
+          "scopeId": null,
+          "component": {
+            "state": "absent",
+            "installedVersion": null,
+            "executorAbi": null,
+            "cfstVersion": null
+          },
+          "measured": false,
+          "learningCommitted": false,
+          "published": false,
+          "release": "24.10.8",
+          "architecture": "x86_64",
+          "format": "ipk"
+        },
+        "intelligence": {
+          "available": false
+        },
+        "measurementScope": [
+          "45.67.89.10"
+        ],
+        "measurementScopeTotal": 1,
+        "measurementScopeCheckedCount": 1,
+        "measurementScopeComplete": true,
+        "measurementScopePoolComplete": true,
+        "measurementScopeLimitedHistory": false,
+        "measurementScopeConfigMatches": true,
+        "measurementScopeSource": "path_check",
+        "measurementScopeCheckedAt": 1797452146,
+        "measurementScopeAgeSeconds": 65,
+        "measurementScopeStale": false,
+        "measurementScopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+        "measurementScopeExplicitDiagnostic": true,
+        "measurementScopeReason": "",
+        "candidateScope": {
+          "schemaVersion": 1,
+          "source": "path_check",
+          "totalCount": 1,
+          "checkedCount": 1,
+          "poolComplete": true,
+          "scopeComplete": true,
+          "historyOnly": false,
+          "authoritativeIps": [
+            "45.67.89.10"
+          ],
+          "config": {
+            "ipType": "ipv4",
+            "budget": 128
+          },
+          "configMatches": true,
+          "checkedAt": 1797452146,
+          "stale": false,
+          "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+          "reasonCode": ""
+        }
+      }
+    },
+    {
+      "at": "2026-12-16T20:16:58.509Z",
+      "rpc": "mark-info",
+      "status": 200,
+      "data": {
+        "schemaVersion": 1,
+        "checkedAt": 1797452216,
+        "packageAvailability": "available",
+        "trusted": true,
+        "compatible": true,
+        "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+        "scopeCheckedAt": 1797452146,
+        "package": {
+          "name": "cloudflare-ip-mark-exec",
+          "version": "3.1.0-r1",
+          "format": "ipk",
+          "architecture": "x86_64",
+          "release": "24.10.8",
+          "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "sizeBytes": 3017511,
+          "source": "yun-signed-feed",
+          "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64"
+        },
+        "pathFingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+        "manualInstructions": {
+          "package": "cloudflare-ip-mark-exec",
+          "feedBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+          "format": "ipk"
+        },
+        "success": true,
+        "confirmationToken": "[hex len=48]",
+        "installEligible": true,
+        "errorCode": null,
+        "markCapability": {
+          "schemaVersion": 1,
+          "applicability": "candidate_verified",
+          "component": "absent",
+          "componentDetail": {
+            "state": "absent",
+            "installedVersion": null,
+            "executorAbi": null,
+            "cfstVersion": null
+          },
+          "packageAvailability": "available",
+          "reasonCode": "candidate_firewall_and_route_verified",
+          "checkedScope": {
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true,
+            "addresses": [
+              "45.67.89.10"
+            ],
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+            "stale": false,
+            "checkedAt": 1797452146
+          },
+          "installedVersion": null,
+          "compatibleVersion": "3.1.0-r1",
+          "packageFormat": "ipk",
+          "architecture": "x86_64",
+          "openwrtRelease": "24.10.8",
+          "platformSupported": true,
+          "installEligible": true,
+          "package": {
+            "name": "cloudflare-ip-mark-exec",
+            "version": "3.1.0-r1",
+            "format": "ipk",
+            "architecture": "x86_64",
+            "release": "24.10.8",
+            "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "sizeBytes": 3017511,
+            "source": "yun-signed-feed",
+            "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64"
+          },
+          "manualInstructions": {
+            "package": "cloudflare-ip-mark-exec",
+            "feedBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+            "format": "ipk"
+          },
+          "mark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "checkedAt": 1797452146
+        }
+      }
+    },
+    {
+      "at": "2026-12-16T20:17:02.498Z",
+      "rpc": "mark-install",
+      "status": 200,
+      "data": {
+        "success": true,
+        "accepted": true,
+        "running": true,
+        "taskId": "7c6d0d99c263bef8f59e5861",
+        "phase": "queued"
+      }
+    },
+    {
+      "at": "2026-12-16T20:17:03.277Z",
+      "rpc": "mark-task-status",
+      "status": 200,
+      "data": {
+        "success": true,
+        "task": {
+          "schemaVersion": 1,
+          "taskId": "7c6d0d99c263bef8f59e5861",
+          "phase": "queued",
+          "state": "running",
+          "startedAt": 1797452221,
+          "updatedAt": 1797452221,
+          "finishedAt": null,
+          "installed": false,
+          "pathProven": false,
+          "errorCode": null,
+          "cancelRequested": false,
+          "worker": {
+            "pid": 14089,
+            "bootId": "a0a2ef0c-7a5a-4747-8e97-fc9faef120b1",
+            "alive": true,
+            "startTicks": 175901
+          },
+          "confirmed": {
+            "version": "3.1.0-r1",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+            "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+            "pathFingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+            "architecture": "x86_64",
+            "format": "ipk",
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d"
+          }
+        },
+        "markCapability": null
+      }
+    },
+    {
+      "at": "2026-12-16T20:17:05.767Z",
+      "rpc": "mark-task-status",
+      "status": 200,
+      "data": {
+        "success": true,
+        "task": {
+          "schemaVersion": 1,
+          "taskId": "7c6d0d99c263bef8f59e5861",
+          "phase": "waiting_lock",
+          "state": "running",
+          "startedAt": 1797452221,
+          "updatedAt": 1797452222,
+          "finishedAt": null,
+          "installed": false,
+          "pathProven": false,
+          "errorCode": null,
+          "cancelRequested": false,
+          "worker": {
+            "pid": 14089,
+            "bootId": "a0a2ef0c-7a5a-4747-8e97-fc9faef120b1",
+            "alive": true,
+            "startTicks": 175901
+          },
+          "confirmed": {
+            "version": "3.1.0-r1",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+            "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+            "pathFingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+            "architecture": "x86_64",
+            "format": "ipk",
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d"
+          }
+        },
+        "markCapability": null
+      }
+    },
+    {
+      "at": "2026-12-16T20:17:09.942Z",
+      "rpc": "mark-task-status",
+      "status": 200,
+      "data": {
+        "success": true,
+        "task": {
+          "schemaVersion": 1,
+          "taskId": "7c6d0d99c263bef8f59e5861",
+          "phase": "failed",
+          "state": "failed",
+          "startedAt": 1797452221,
+          "updatedAt": 1797452225,
+          "finishedAt": 1797452225,
+          "installed": false,
+          "pathProven": false,
+          "errorCode": "package_hash_mismatch",
+          "cancelRequested": false,
+          "worker": {
+            "pid": 14089,
+            "bootId": "a0a2ef0c-7a5a-4747-8e97-fc9faef120b1",
+            "alive": true,
+            "startTicks": 175901
+          },
+          "confirmed": {
+            "version": "3.1.0-r1",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+            "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+            "pathFingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+            "architecture": "x86_64",
+            "format": "ipk",
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d"
+          },
+          "managerRc": 0,
+          "retryable": false
+        },
+        "markCapability": {
+          "schemaVersion": 1,
+          "applicability": "candidate_verified",
+          "component": "absent",
+          "componentDetail": {
+            "state": "absent",
+            "installedVersion": null,
+            "executorAbi": null,
+            "cfstVersion": null
+          },
+          "packageAvailability": "available",
+          "reasonCode": "evidence_incomplete",
+          "checkedScope": {
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true,
+            "addresses": [
+              "45.67.89.10"
+            ],
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+            "stale": false,
+            "checkedAt": 1797452146
+          },
+          "installedVersion": null,
+          "compatibleVersion": "3.1.0-r1",
+          "packageFormat": "ipk",
+          "architecture": "x86_64",
+          "openwrtRelease": "24.10.8",
+          "platformSupported": true,
+          "installEligible": true,
+          "package": {
+            "name": "cloudflare-ip-mark-exec",
+            "version": "3.1.0-r1",
+            "format": "ipk",
+            "architecture": "x86_64",
+            "release": "24.10.8",
+            "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "sizeBytes": 3017511,
+            "source": "yun-signed-feed",
+            "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64"
+          },
+          "manualInstructions": {
+            "package": "cloudflare-ip-mark-exec",
+            "feedBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+            "format": "ipk"
+          },
+          "mark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "checkedAt": 1797452146
+        }
+      }
+    },
+    {
+      "at": "2026-12-16T20:17:12.782Z",
+      "rpc": "status",
+      "status": 200,
+      "data": {
+        "probeGuard": "mark",
+        "script_version": "3.1.0",
+        "package_version": "3.1.0-r1",
+        "env": {
+          "tar": true,
+          "jq": true,
+          "cfst_installed": false
+        },
+        "schemaVersion": 2,
+        "cfst_executor": null,
+        "running": false,
+        "enabled": false,
+        "active_run": false,
+        "phase": "idle",
+        "last_result": "unknown",
+        "best_ips": [],
+        "scheduleState": "disabled",
+        "configValid": null,
+        "configError": null,
+        "schedulingHealthy": true,
+        "migration": null,
+        "hostsHealth": null,
+        "measurementPath": {
+          "schemaVersion": 1,
+          "mode": "mark",
+          "reason": "evidence_incomplete",
+          "proven": false,
+          "detectedMechanism": "mark",
+          "identity": null,
+          "socketMark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "markAnalysis": {
+            "applicability": "candidate_verified",
+            "reasonCode": null,
+            "value": 100,
+            "mask": 4294967295,
+            "detected": true,
+            "candidates": [
+              {
+                "value": 100,
+                "mask": 4294967295,
+                "applicability": "verified",
+                "reasonCode": null,
+                "checkedCount": 1,
+                "totalCount": 1
+              }
+            ],
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true
+          },
+          "families": {
+            "ip4": {
+              "state": "intercept",
+              "route": "pending"
+            }
+          },
+          "fingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+          "evidence": "stored_incomplete",
+          "evidenceAt": 1797452146,
+          "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+          "ipType": "ipv4",
+          "bypassEnabled": true,
+          "checkedAt": 1797452146
+        },
+        "measurementPathCurrent": {
+          "schemaVersion": 1,
+          "mode": "mark",
+          "reason": "evidence_incomplete",
+          "proven": false,
+          "detectedMechanism": "mark",
+          "identity": null,
+          "socketMark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "markAnalysis": {
+            "applicability": "candidate_verified",
+            "reasonCode": null,
+            "value": 100,
+            "mask": 4294967295,
+            "detected": true,
+            "candidates": [
+              {
+                "value": 100,
+                "mask": 4294967295,
+                "applicability": "verified",
+                "reasonCode": null,
+                "checkedCount": 1,
+                "totalCount": 1
+              }
+            ],
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true
+          },
+          "families": {
+            "ip4": {
+              "state": "intercept",
+              "route": "pending"
+            }
+          },
+          "fingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+          "evidence": "stored_incomplete",
+          "evidenceAt": 1797452146,
+          "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+          "ipType": "ipv4",
+          "bypassEnabled": true,
+          "checkedAt": 1797452146
+        },
+        "measurementPathLastRun": {
+          "schemaVersion": 1,
+          "mode": "unsupported",
+          "reason": "socket_mark_not_enforceable",
+          "proven": false,
+          "detectedMechanism": "mark",
+          "identity": null,
+          "socketMark": null,
+          "markAnalysis": {
+            "applicability": "candidate_verified",
+            "reasonCode": "candidate_firewall_and_route_verified",
+            "value": 100,
+            "mask": 4294967295,
+            "candidates": [
+              {
+                "value": 100,
+                "mask": 4294967295,
+                "applicability": "verified",
+                "reasonCode": null,
+                "checkedCount": 1,
+                "totalCount": 1
+              }
+            ],
+            "checkedCount": 1,
+            "totalCount": 1,
+            "familyCounts": {
+              "ip4": 1
+            },
+            "scopeComplete": true,
+            "countUnit": "address-family-queries"
+          },
+          "families": {
+            "ip4": {
+              "state": "intercept",
+              "route": "pending"
+            }
+          },
+          "fingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+          "evidence": "live",
+          "evidenceAt": null,
+          "scopeId": null,
+          "ipType": "ipv4",
+          "bypassEnabled": true,
+          "checkedAt": 1797452145,
+          "source": "last_run"
+        },
+        "cfst_version": null,
+        "markCapability": {
+          "schemaVersion": 1,
+          "applicability": "candidate_verified",
+          "component": "absent",
+          "componentDetail": {
+            "state": "absent",
+            "installedVersion": null,
+            "executorAbi": null,
+            "cfstVersion": null
+          },
+          "packageAvailability": "available",
+          "reasonCode": "evidence_incomplete",
+          "checkedScope": {
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true,
+            "addresses": [
+              "45.67.89.10"
+            ],
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+            "stale": false,
+            "checkedAt": 1797452146
+          },
+          "installedVersion": null,
+          "compatibleVersion": "3.1.0-r1",
+          "packageFormat": "ipk",
+          "architecture": "x86_64",
+          "openwrtRelease": "24.10.8",
+          "platformSupported": true,
+          "installEligible": true,
+          "package": {
+            "name": "cloudflare-ip-mark-exec",
+            "version": "3.1.0-r1",
+            "format": "ipk",
+            "architecture": "x86_64",
+            "release": "24.10.8",
+            "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "sizeBytes": 3017511,
+            "source": "yun-signed-feed",
+            "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64"
+          },
+          "manualInstructions": {
+            "package": "cloudflare-ip-mark-exec",
+            "feedBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+            "format": "ipk"
+          },
+          "mark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "checkedAt": 1797452146
+        },
+        "markInstallTask": {
+          "schemaVersion": 1,
+          "taskId": "7c6d0d99c263bef8f59e5861",
+          "phase": "failed",
+          "state": "failed",
+          "startedAt": 1797452221,
+          "updatedAt": 1797452225,
+          "finishedAt": 1797452225,
+          "installed": false,
+          "pathProven": false,
+          "errorCode": "package_hash_mismatch",
+          "cancelRequested": false,
+          "worker": {
+            "pid": 14089,
+            "bootId": "a0a2ef0c-7a5a-4747-8e97-fc9faef120b1",
+            "alive": true,
+            "startTicks": 175901
+          },
+          "confirmed": {
+            "version": "3.1.0-r1",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+            "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+            "pathFingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+            "architecture": "x86_64",
+            "format": "ipk",
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d"
+          },
+          "managerRc": 0,
+          "retryable": false
+        },
+        "markPath": {
+          "schemaVersion": 1,
+          "state": "needs_component",
+          "reasonCode": "mark_static_applicable_component_absent",
+          "checkedAt": 1797452146,
+          "proven": false,
+          "scopeComplete": true,
+          "totalCount": 1,
+          "checkedCount": 1,
+          "addresses": [
+            "45.67.89.10"
+          ],
+          "config": {
+            "ipType": "ipv4",
+            "budget": 128,
+            "bypassEnabled": true
+          },
+          "path": {
+            "mode": "unsupported",
+            "reason": "socket_mark_not_enforceable",
+            "fingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8"
+          },
+          "markApplicability": "candidate_verified",
+          "mark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "identity": {
+            "uid": null,
+            "gid": null,
+            "kind": null,
+            "detail": null
+          },
+          "families": {
+            "ip4": {
+              "state": "intercept",
+              "route": "pending"
+            }
+          },
+          "proxy": {
+            "detected": true,
+            "analysis": {
+              "applicability": "candidate_verified",
+              "reasonCode": "candidate_firewall_and_route_verified",
+              "value": 100,
+              "mask": 4294967295,
+              "candidates": [
+                {
+                  "value": 100,
+                  "mask": 4294967295,
+                  "applicability": "verified",
+                  "reasonCode": null,
+                  "checkedCount": 1,
+                  "totalCount": 1
+                }
+              ],
+              "checkedCount": 1,
+              "totalCount": 1,
+              "familyCounts": {
+                "ip4": 1
+              },
+              "scopeComplete": true,
+              "countUnit": "address-family-queries"
+            }
+          },
+          "scopeId": null,
+          "component": {
+            "state": "absent",
+            "installedVersion": null,
+            "executorAbi": null,
+            "cfstVersion": null
+          },
+          "measured": false,
+          "learningCommitted": false,
+          "published": false,
+          "release": "24.10.8",
+          "architecture": "x86_64",
+          "format": "ipk"
+        },
+        "intelligence": {
+          "available": false
+        },
+        "measurementScope": [
+          "45.67.89.10"
+        ],
+        "measurementScopeTotal": 1,
+        "measurementScopeCheckedCount": 1,
+        "measurementScopeComplete": true,
+        "measurementScopePoolComplete": true,
+        "measurementScopeLimitedHistory": false,
+        "measurementScopeConfigMatches": true,
+        "measurementScopeSource": "path_check",
+        "measurementScopeCheckedAt": 1797452146,
+        "measurementScopeAgeSeconds": 83,
+        "measurementScopeStale": false,
+        "measurementScopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+        "measurementScopeExplicitDiagnostic": true,
+        "measurementScopeReason": "",
+        "candidateScope": {
+          "schemaVersion": 1,
+          "source": "path_check",
+          "totalCount": 1,
+          "checkedCount": 1,
+          "poolComplete": true,
+          "scopeComplete": true,
+          "historyOnly": false,
+          "authoritativeIps": [
+            "45.67.89.10"
+          ],
+          "config": {
+            "ipType": "ipv4",
+            "budget": 128
+          },
+          "configMatches": true,
+          "checkedAt": 1797452146,
+          "stale": false,
+          "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+          "reasonCode": ""
+        }
+      }
+    }
+  ],
+  "rpcErrors": [],
+  "taskStart": {
+    "success": true,
+    "accepted": true,
+    "running": true,
+    "taskId": "7c6d0d99c263bef8f59e5861",
+    "phase": "queued"
+  },
+  "taskStatus": [
+    {
+      "rpc": "mark-task-status",
+      "response": {
+        "success": true,
+        "task": {
+          "schemaVersion": 1,
+          "taskId": "7c6d0d99c263bef8f59e5861",
+          "phase": "queued",
+          "state": "running",
+          "startedAt": 1797452221,
+          "updatedAt": 1797452221,
+          "finishedAt": null,
+          "installed": false,
+          "pathProven": false,
+          "errorCode": null,
+          "cancelRequested": false,
+          "worker": {
+            "pid": 14089,
+            "bootId": "a0a2ef0c-7a5a-4747-8e97-fc9faef120b1",
+            "alive": true,
+            "startTicks": 175901
+          },
+          "confirmed": {
+            "version": "3.1.0-r1",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+            "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+            "pathFingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+            "architecture": "x86_64",
+            "format": "ipk",
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d"
+          }
+        },
+        "markCapability": null
+      }
+    },
+    {
+      "rpc": "mark-task-status",
+      "response": {
+        "success": true,
+        "task": {
+          "schemaVersion": 1,
+          "taskId": "7c6d0d99c263bef8f59e5861",
+          "phase": "waiting_lock",
+          "state": "running",
+          "startedAt": 1797452221,
+          "updatedAt": 1797452222,
+          "finishedAt": null,
+          "installed": false,
+          "pathProven": false,
+          "errorCode": null,
+          "cancelRequested": false,
+          "worker": {
+            "pid": 14089,
+            "bootId": "a0a2ef0c-7a5a-4747-8e97-fc9faef120b1",
+            "alive": true,
+            "startTicks": 175901
+          },
+          "confirmed": {
+            "version": "3.1.0-r1",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+            "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+            "pathFingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+            "architecture": "x86_64",
+            "format": "ipk",
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d"
+          }
+        },
+        "markCapability": null
+      }
+    },
+    {
+      "rpc": "mark-task-status",
+      "response": {
+        "success": true,
+        "task": {
+          "schemaVersion": 1,
+          "taskId": "7c6d0d99c263bef8f59e5861",
+          "phase": "failed",
+          "state": "failed",
+          "startedAt": 1797452221,
+          "updatedAt": 1797452225,
+          "finishedAt": 1797452225,
+          "installed": false,
+          "pathProven": false,
+          "errorCode": "package_hash_mismatch",
+          "cancelRequested": false,
+          "worker": {
+            "pid": 14089,
+            "bootId": "a0a2ef0c-7a5a-4747-8e97-fc9faef120b1",
+            "alive": true,
+            "startTicks": 175901
+          },
+          "confirmed": {
+            "version": "3.1.0-r1",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+            "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+            "pathFingerprint": "162133ddcd158a17b4eac1ac9a62a1da7044103ba65cf4286417f6cc49369ad8",
+            "architecture": "x86_64",
+            "format": "ipk",
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d"
+          },
+          "managerRc": 0,
+          "retryable": false
+        },
+        "markCapability": {
+          "schemaVersion": 1,
+          "applicability": "candidate_verified",
+          "component": "absent",
+          "componentDetail": {
+            "state": "absent",
+            "installedVersion": null,
+            "executorAbi": null,
+            "cfstVersion": null
+          },
+          "packageAvailability": "available",
+          "reasonCode": "evidence_incomplete",
+          "checkedScope": {
+            "checkedCount": 1,
+            "totalCount": 1,
+            "scopeComplete": true,
+            "addresses": [
+              "45.67.89.10"
+            ],
+            "scopeId": "03007a6f683baa7f5c3eeb52c71eb200dc768a962e7793f639bb2b836f69112d",
+            "stale": false,
+            "checkedAt": 1797452146
+          },
+          "installedVersion": null,
+          "compatibleVersion": "3.1.0-r1",
+          "packageFormat": "ipk",
+          "architecture": "x86_64",
+          "openwrtRelease": "24.10.8",
+          "platformSupported": true,
+          "installEligible": true,
+          "package": {
+            "name": "cloudflare-ip-mark-exec",
+            "version": "3.1.0-r1",
+            "format": "ipk",
+            "architecture": "x86_64",
+            "release": "24.10.8",
+            "filename": "cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "sizeBytes": 3017511,
+            "source": "yun-signed-feed",
+            "sourceBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64"
+          },
+          "manualInstructions": {
+            "package": "cloudflare-ip-mark-exec",
+            "feedBase": "https://192.168.1.2:8443/yun-openwrt-packages/24.10.8/x86_64",
+            "format": "ipk"
+          },
+          "mark": {
+            "value": 100,
+            "mask": 4294967295
+          },
+          "checkedAt": 1797452146
+        }
+      }
+    }
+  ],
+  "errors": [
+    {
+      "kind": "console",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "kind": "pageerror",
+      "text": "RPCError: RPC call to uci/get failed with error -32002: Access denied\n  at ClassConstructor.handleCallReply (http://127.0.0.1:8082/luci-static/resources/rpc.js?v=26.342.72844~3e7785d-1797451778:11:3)\n    at ClassConstructor.raise (http://127.0.0.1:8082/luci-static/resources/luci.js?v=26.342.72844~3e7785d-1797451778:147:3)\n    at ClassConstructor.handleCallReply (http://127.0.0.1:8082/luci-static/resources/rpc.js?v=26.342.72844~3e7785d-1797451778:11:3)"
+    }
+  ],
+  "phase": "hash",
+  "verdict": {
+    "status": "PASS",
+    "code": "hash_variant_rejected",
+    "reasons": [
+      "task 7c6d0d99c263bef8f59e5861 failed with package_hash_mismatch and installed nothing"
+    ]
+  },
+  "finishedAt": "2026-12-16T20:17:13.638Z"
+}

@@ -12,6 +12,7 @@ while (($#)); do [[ "$1" == -o ]] && { shift; out="$1"; }; shift; done
 cp "$CFST_FIXTURE" "$out"
 CFST
 chmod +x "$TMP/cfst/cfst"
+printf 'v2.3.5\n' >"$TMP/cfst/cfst_version.txt"
 export CFST_COUNT_FILE="$TMP/count" CFST_FIXTURE="$ROOT/tests/fixtures/cfst/mixed-normal.csv"
 CFIP_LIB_DIR="$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip" CFIP_WORK_DIR="$TMP" CFIP_RUNTIME_DIR="$TMP/runtime" CFIP_STATUS_DIR="$TMP/status" CFIP_LOG_FILE="$TMP/log" bash -c '
   source "$1/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2"

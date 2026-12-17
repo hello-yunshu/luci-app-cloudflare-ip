@@ -1,0 +1,9 @@
+TEST_ONLY — NOT PRODUCTION YUN — NOT RELEASE APPROVAL
+
+Every screenshot and raw record in this evidence set was produced on the isolated
+HomeProxy QEMU VM using a temporary HTTPS feed, a test usign key, and (where noted
+in install-results.json) VM-only compatibility injections. Raw files retain their
+original bytes; this notice and install-results.json apply the prominent TEST_ONLY
+classification to the whole set. Do not present this as an unmodified-product
+one-click installation PASS, a production signature-source validation, a proxy
+data-plane pass, or a full CFST/speed-test result.

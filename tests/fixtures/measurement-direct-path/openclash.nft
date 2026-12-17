@@ -1,0 +1,11 @@
+add table inet fw4
+add chain inet fw4 mangle_output { type route hook output priority mangle; policy accept; }
+add chain inet fw4 openclash_mangle_output { type nat hook output priority -105; policy accept; }
+add chain inet fw4 openclash_proxy
+add chain inet fw4 openclash_proxy6
+add rule inet fw4 mangle_output counter
+add rule inet fw4 openclash_mangle_output meta skgid 65534 counter return
+add rule inet fw4 openclash_mangle_output meta nfproto ipv4 jump openclash_proxy
+add rule inet fw4 openclash_mangle_output meta nfproto ipv6 jump openclash_proxy6
+add rule inet fw4 openclash_proxy meta l4proto tcp tcp dport 443 redirect to :7892
+add rule inet fw4 openclash_proxy6 meta l4proto tcp tcp dport 443 redirect to :7892

@@ -19,12 +19,15 @@ class MapStub {
     render() {}
 }
 const noop = () => {};
-const settings = new Function('view', 'form', 'uci', 'utils', '_', 'L', source)(
+function E(tag, attrs, children) {
+    return { tag, attrs, children: [], appendChild(child) { this.children.push(child); }, replaceChildren(...kids) { this.children = kids; }, addEventListener: noop };
+}
+const settings = new Function('view', 'form', 'uci', 'utils', '_', 'L', 'E', source)(
     { extend: v => v }, { Map: MapStub, DynamicList }, { get: noop },
-    { loadSharedCSS: noop, createHandleSave: noop, createHandleSaveApply: noop, renderWithFooter: noop },
-    v => v, { toArray: v => Array.isArray(v) ? v : v ? [v] : [] });
+    { loadSharedCSS: noop, createHandleSave: noop, createHandleSaveApply: noop, renderWithFooter: noop, callStatus: () => Promise.resolve({}) },
+    v => v, { toArray: v => Array.isArray(v) ? v : v ? [v] : [] }, E);
 settings.render();
-assert.equal(options.find(o => o.title === 'Hosts mappings' && o.key === 'enabled').default, '1');
+assert.equal(options.some(o => o.title === 'Hosts mappings'), false, 'the Settings page must not expose the Hosts switch');
 const defaults = fs.readFileSync(path.join(__dirname, '../package/luci-app-cloudflare-ip/root/etc/config/cf_ip'), 'utf8');
 assert.match(defaults, /config hosts 'hosts'\s+option enabled '1'/);
 const field = options.find(o => o.title === 'Speed Test');

@@ -1,0 +1,6 @@
+table ip6 fw4
+chain output {
+	type nat hook output priority -100; policy accept;
+	meta skgid 65534 return
+	tcp dport 443 redirect to :7892
+}

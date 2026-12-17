@@ -1,0 +1,13 @@
+layers:
+  a fixtures   PASS layer A: 17/17 checks passed
+  b executor   PASS layer B: 9/9 checks passed
+  c lifecycle  PASS layer C: 6/6 checks passed
+  d kernel     PASS layer D: all checks passed (13 checks)
+
+overall: PASS
+finished: 2026-12-14T17:55:25Z
+
+simulated: OpenClash/PassWall/PassWall2/HomeProxy packages are not installed;
+their rulesets are real nft dumps, the proxy/upstream/CFST/Hosts writers are local stand-ins.
+real: nftables behaviour and socket-group identity drops in layer D, the resolver and publication gates.
+still hardware-only: integration with the installed proxy packages, WAN/PPPoE policy routing, LuCI visuals.

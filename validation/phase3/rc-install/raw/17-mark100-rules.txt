@@ -1,0 +1,10 @@
+189-
+190-	chain homeproxy_redirect_lanac {
+191:		meta mark 0x00000064 counter packets 0 bytes 0 return
+192-		counter packets 208 bytes 9152 goto homeproxy_redirect
+193-	}
+194-
+195-	chain homeproxy_redirect {
+196:		meta mark 0x00000064 counter packets 108 bytes 6480 return
+197-		ip daddr @homeproxy_wan_proxy_addr_v4 counter packets 0 bytes 0 goto homeproxy_redirect_proxy_port
+198-		ip daddr @homeproxy_local_addr_v4 counter packets 297 bytes 14492 return

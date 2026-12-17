@@ -1,0 +1,1 @@
+PASS direct-path resolver: native/identity/uid/mark/combined, masks, goto, both hooks, scopes, families, fail-closed and change detection

@@ -1,0 +1,12 @@
+{
+  "openwrtVersion": "24.10.8",
+  "package": "cloudflare-ip-mark-exec",
+  "packageArch": "x86_64",
+  "packageFormat": "ipk",
+  "packageSha256": "04d362aeb20d1940c5864c7ad94717fd768b1dedd8fdce305fea585e283f40e2",
+  "packageVersion": "3.1.0",
+  "sdkTag": "x86-64-v24.10.8",
+  "sourceRef": "06488134b41c8119611041dbfef7e35760a01a10",
+  "subtarget": "64",
+  "target": "x86"
+}
