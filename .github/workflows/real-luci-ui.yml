@@ -115,7 +115,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y fontconfig fonts-noto-cjk
           fc-list :lang=zh family | grep -qi 'Noto Sans CJK'
-          npm install --prefix "$RUNNER_TEMP/ui" --no-audit --no-fund playwright@1.55.0
+          npm install --prefix "$RUNNER_TEMP/ui" --no-audit --no-fund playwright@1.66.0
           # The runner's Chrome moves independently of the pinned Playwright
           # build; a mismatch makes the login form unactionable. Use the browser
           # that belongs to the pinned Playwright release instead.
