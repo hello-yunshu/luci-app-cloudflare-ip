@@ -67,10 +67,17 @@ jobs:
       - name: Install real runtime tools inside OpenWrt
         run: |
           set -euo pipefail
+          # Keep the LuCI that belongs to the image. Upgrading luci-base inside a
+          # 24.10.8 rootfs pulled a newer JS-rendered login page whose assets do
+          # not line up with the image, so the gate failed before reaching any
+          # CFI view. Only install what is missing.
           docker exec cfip-ui-gate sh -c '
             opkg update
-            opkg install bash jq curl tar luci-base luci-theme-bootstrap uhttpd rpcd
+            for package in bash jq curl tar luci-base luci-theme-bootstrap uhttpd rpcd; do
+              opkg list-installed "$package" >/dev/null 2>&1 || opkg install "$package"
+            done
             for command in bash jq curl; do command -v "$command" >/dev/null; done
+            opkg list-installed luci-base
           '
       - name: Compile the selected real LuCI catalog
         run: |
