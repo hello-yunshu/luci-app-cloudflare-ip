@@ -65,11 +65,14 @@ docker exec "$CONTAINER" sh -c "
 	uci -q get rpcd.@login[0] >/dev/null 2>&1 || uci add rpcd login >/dev/null
 	uci set rpcd.@login[0].username='root'
 	# No password option: rpcd then verifies the system credential written to
-	# /etc/shadow below and still applies this entry's wildcard ACLs.
+	# /etc/shadow below. The read/write lists are ACL *group names*, so the
+	# package group has to be named explicitly; a literal '*' grants nothing.
 	uci -q delete rpcd.@login[0].read
-	uci add_list rpcd.@login[0].read='*'
+	uci add_list rpcd.@login[0].read='luci-base'
+	uci add_list rpcd.@login[0].read='luci-app-cloudflare-ip'
 	uci -q delete rpcd.@login[0].write
-	uci add_list rpcd.@login[0].write='*'
+	uci add_list rpcd.@login[0].write='luci-base'
+	uci add_list rpcd.@login[0].write='luci-app-cloudflare-ip'
 	uci commit rpcd
 	/etc/init.d/rpcd restart >/dev/null 2>&1
 	/etc/init.d/uhttpd restart >/dev/null 2>&1
@@ -77,7 +80,7 @@ docker exec "$CONTAINER" sh -c "
 
 # Report the ACL that the running rpcd actually serves, so a later Access denied
 # is attributable to the session and not to the page.
-docker exec "$CONTAINER" sh -c 'uci -q show rpcd 2>&1 | head -n 6' || true
+docker exec "$CONTAINER" sh -c 'uci -q show rpcd 2>&1' || true
 
 # Report what the daemon actually exposes so a /ubus 404 is attributable.
 docker exec "$CONTAINER" sh -c 'ubus list 2>&1 | head -n 5; uci -q get uhttpd.main.ubus_prefix 2>&1' || true
