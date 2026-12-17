@@ -1,5 +1,3 @@
-> 适用：3.x Hosts Only；`3.1.0` RC 的测量直连、按需组件和故障状态以实际安装包及本页第 12 节为准。v2.7.2-4 及更早版本的界面/行为以对应历史版本文档为准，候选包发布状态以 Release 清单为准。
-
 # 故障排查
 
 按“症状 → 只读检查 → 下一步 → 恢复条件”定位。先区分四件事：**CFST 初筛、真实 HTTPS 资格、可信结果保存、Hosts/DNS/客户端生效**。前一步成功不代表后一步成功。
@@ -11,7 +9,7 @@
 | 没有插件菜单，或残留已废弃的 OpenClash/PassWall 入口 | 先正常刷新一次；CFI 页面会清理自己的旧菜单缓存。仍异常时再看菜单排障 | [菜单或服务状态异常](#14-菜单rpc-或服务状态异常) |
 | 点了测速，提示 CFST 不可用 | 在概览查看测速核心是否已安装 | [CFST 安装问题](#1-没有-cfst无法运行或安装包不匹配) |
 | 跑完没有合格 IP | 检查 **基本设置 → 验证域名**，确认路由器能访问对应站点 | [候选验证失败](#2-候选全部失败或没有合格-ip) |
-| 设置页显示“等待候选范围确认”“暂无法确认直连”或“需要直连兼容组件” | 展开诊断详情区分范围未定、未知规则、缺少组件和预检失败；确认代理/防火墙规则后点 **重新检查**。该操作不启动测速，也不改规则；只有明确需要组件时才获取安装信息 | [测量直连层](Proxy-Integration#10-测量路径干预与代理使用的关系) · [Mark 安装](Proxy-Integration#106-mark-组件安装升级与卸载) |
+| 设置页显示“等待候选范围确认”“暂无法确认直连”或“需要直连兼容组件” | 展开诊断详情区分范围未定、未知规则、缺少组件和预检失败；确认代理/防火墙规则后点 **重新检查**。该操作不启动测速，也不改规则；只有明确需要组件时才获取安装信息 | [测量直连层](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md#10-测量路径干预与代理使用的关系) · [Mark 安装](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md#106-mark-组件安装升级与卸载) |
 | Hosts 显示未应用或只应用一部分 | 在 Hosts 页顶部卡片查看映射状态与异常提示，再展开诊断详情 | [数量不足](#4-没有新的可信结果或结果数量不足) · [域名冲突](#5-部分或全部-hosts-冲突) |
 | Hosts 已写入，但 DNS 返回别的地址 | 确认出问题的设备实际使用的是哪个 DNS | [DNS 检查](#6-dns-结果不一致或尚未验证) |
 | 代理还是连旧 IP | 看节点的连接地址填的是直接 IP 还是 Hosts 别名 | [代理仍用旧 IP](#7-更新后节点仍旧-ip) |
@@ -86,7 +84,7 @@ IPv6 改用 `-6`。若 CFST 就无候选，重点查过严的 `tll/tl`、机房�
 
 **只读检查：** 看当前阶段、时间上限、输入数、CFST 候选数和探测指标；再用 `uptime`、`free`（若有）及 LuCI 进程/负载页观察资源。确认是否同时有手动任务和定时任务、下载测试数是否很大、是否配置了很多验证域名。
 
-**下一步：** 先区分“网络慢”和“路由器并发过高”。低性能设备可逐项小幅降低 CFST 线程、Ping 次数、下载 IP 数/秒数或 HTTPS 探测并发；若日志明确是探测超时，再小幅增加单域名超时或测量时间上限。每次只改一项，不要同时提高预算、线程、并发和下载时长。参数含义见 [测试参数与优选策略](Test-Settings)。
+**下一步：** 先区分“网络慢”和“路由器并发过高”。低性能设备可逐项小幅降低 CFST 线程、Ping 次数、下载 IP 数/秒数或 HTTPS 探测并发；若日志明确是探测超时，再小幅增加单域名超时或测量时间上限。每次只改一项，不要同时提高预算、线程、并发和下载时长。参数含义见 [测试参数与优选策略](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Test-Settings.md)。
 
 **恢复条件：** 任务在测量/恢复时限内结束，状态不再停在 `running`，没有新的资源耗尽或连续超时；候选数量仍能满足实际需要。放宽超时后若只是更久地失败，应回到网络或路径检查。
 
@@ -119,7 +117,7 @@ sed -n '/# BEGIN CFI MANAGED HOSTS/,/# END CFI MANAGED HOSTS/p' /etc/hosts
 
 冲突指 CFI 托管块**之外**已有同名映射。CFI 不会覆盖它，也不会把冲突域名计入 DNS 通过样本。部分成功表示无冲突别名可按计划处理，冲突别名保留外部条目；全部冲突时不会强行接管。
 
-**下一步：** 为 CFI 选择独立、正确的别名，或通过外部条目的实际维护者/软件协调同一名称。不要手工删除不明来源的外部记录，也不要删除 CFI 恢复记录来“消除”冲突。若提示托管标记损坏、块所有权不明、外部编辑、并发修改或回滚失败，停止反复写入，按 [升级与恢复](Upgrade-and-Recovery) 检查备份和恢复恢复记录。
+**下一步：** 为 CFI 选择独立、正确的别名，或通过外部条目的实际维护者/软件协调同一名称。不要手工删除不明来源的外部记录，也不要删除 CFI 恢复记录来“消除”冲突。若提示托管标记损坏、块所有权不明、外部编辑、并发修改或回滚失败，停止反复写入，按 [升级与恢复](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Upgrade-and-Recovery.md) 检查备份和恢复恢复记录。
 
 **恢复条件：** 冲突名称已由其维护者明确处理，下一次同步不再列出冲突；相关行显示实际映射数量。`partial` 的所有原因均消除后，才可能转为完整写入。
 
@@ -140,7 +138,7 @@ cf-ip-auto --hosts-status | jq '{dnsState,dnsCheckedDomains,dnsTotalDomains,dnsC
 
 **下一步：** 确认实际 DNS 链：dnsmasq 是否读取 `/etc/hosts`，是否由 MosDNS、OpenClash、其他转发器、上游缓存或虚拟 IP（fake-IP） 接管。CFI 3.0.0-r2 在受管的唯一 OpenWrt dnsmasq 实例上使用独立 conf-dir 投影，日常更新只需 SIGHUP；它不会统一刷新 MosDNS、OpenClash 或其他 DNS 缓存。
 
-若主机 `/etc/hosts` 已更新而 `/proc/<pid>/root/etc/hosts` 仍旧，且 mountinfo 出现 `/etc/hosts//deleted`，这是 ujail 持有旧单文件 inode 的典型迹象。不要把“每次优选后重启 dnsmasq”当长期方案，也不要直接照搬临时补丁。升级到包含目录投影的版本并执行一次 **Sync current optimized result**，让 CFI 首次安装 drop-in；该首次切换可能重启一次 dnsmasq，进行前应确认家庭网络可接受短暂 DNS 中断。之后日常更新不应改变 dnsmasq PID。`dnsJailReadback=stale`、多个 dnsmasq 实例或 `unmanaged` 时，保留证据并按实际拓扑处理，不要删除其他插件的 conf 文件或盲目重启路由器。详见 [Hosts 与 DNS](Hosts-and-DNS#61-openwrt-2512-ujail-与-etchosts-旧-inode) 和 [代理配合](Proxy-Integration)。
+若主机 `/etc/hosts` 已更新而 `/proc/<pid>/root/etc/hosts` 仍旧，且 mountinfo 出现 `/etc/hosts//deleted`，这是 ujail 持有旧单文件 inode 的典型迹象。不要把“每次优选后重启 dnsmasq”当长期方案，也不要直接照搬临时补丁。升级到包含目录投影的版本并执行一次 **Sync current optimized result**，让 CFI 首次安装 drop-in；该首次切换可能重启一次 dnsmasq，进行前应确认家庭网络可接受短暂 DNS 中断。之后日常更新不应改变 dnsmasq PID。`dnsJailReadback=stale`、多个 dnsmasq 实例或 `unmanaged` 时，保留证据并按实际拓扑处理，不要删除其他插件的 conf 文件或盲目重启路由器。详见 [Hosts 与 DNS](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Hosts-and-DNS.md#61-openwrt-2512-ujail-与-etchosts-旧-inode) 和 [代理配合](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md)。
 
 **恢复条件：** 同一映射版本下，抽样的 A/AAAA 记录与托管地址一致，状态变为抽样通过；或你已明确确认由其他解析链负责并自行完成验证。抽样通过仍不保证每个客户端都使用该映射。
 
@@ -186,7 +184,7 @@ logread 2>/dev/null | grep -Ei 'cf_ip|migration|backup' | tail -n 100
 
 **下一步：** 旧 `passwall` / `passwall2` / `openclash` / `homeproxy` 模式退役时，即使迁移成功，原来启用的计划也会暂停一次。CFI 不修改第三方代理配置。请自行确认节点连接域名与真实验证目标，再到概览点击 **Confirm and resume**，或到基本设置显式启用。暂停通知由 `/etc/cf_ip/migration.json` 保存，但**不需要也不应手工删除**：重复迁移不会因为看到 `enabled=1` 就提前清除它，只有启动校验、cron 安装和初始状态写入成功后，init 才会清除。启动失败时通知保留。原本禁用的计划不会被打开。
 
-混合非法 Hosts token、超过 32 个唯一域名、异常历史 count 等会使无损迁移中止并恢复 UCI 快照；旧字段和现有托管块保留。此时不要手工删除旧字段冒充迁移成功，应按 [升级与恢复](Upgrade-and-Recovery) 修正报告项或使用备份流程。旧 APK 第一次升级还需独立预检，后续 hook 无法追溯保护；完整步骤也在该文档。
+混合非法 Hosts token、超过 32 个唯一域名、异常历史 count 等会使无损迁移中止并恢复 UCI 快照；旧字段和现有托管块保留。此时不要手工删除旧字段冒充迁移成功，应按 [升级与恢复](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Upgrade-and-Recovery.md) 修正报告项或使用备份流程。旧 APK 第一次升级还需独立预检，后续 hook 无法追溯保护；完整步骤也在该文档。
 
 **恢复条件：** 迁移成功日志给出备份目录，新 `binding` 列表可完整读回，旧字段仅在成功后移除；随后由你显式启用并完成一次有效运行。若迁移拒绝，原配置与映射保持可核对状态本身就是保护结果。
 
@@ -205,7 +203,7 @@ cat /usr/share/rill/runtime-channel 2>/dev/null || true
 
 **下一步：** 不安装运行环境也可继续使用原生模式。需要 Rill 时，通过页面或可信统一源安装与系统匹配的正式版 `rill-runtime`。旧 `rill-runtime-preview` 不会被自动卸载；它与其他共享消费者可能冲突，应先评估再由你显式移除。包管理器忙时等待其结束。正式版包仍使用 legacy `preview` **协议**，这不等于安装了预览版包。
 
-辅助模式需要有效资格、新鲜/未过期证据和每轮安全门；默认最少 30 个归因反馈样本，按 6 小时一次运行估算约十天，但这只是估算，不是收益承诺。自适应测量的观察模式和保护模式与 Rill 是两套机制，保护模式不足不代表 Rill 故障。不要为了提前开放而伪造样本或反复重置学习状态。详见 [智能优选](Intelligent-Optimization)。
+辅助模式需要有效资格、新鲜/未过期证据和每轮安全门；默认最少 30 个归因反馈样本，按 6 小时一次运行估算约十天，但这只是估算，不是收益承诺。自适应测量的观察模式和保护模式与 Rill 是两套机制，保护模式不足不代表 Rill 故障。不要为了提前开放而伪造样本或反复重置学习状态。详见 [智能优选](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Intelligent-Optimization.md)。
 
 **恢复条件：** 运行环境渠道为正式版、自检可完成、当前生效模式符合请求；资格不足时明确回退原生模式且没有候选发布失败。只有对应资格和安全门实际通过，辅助模式或保护模式才可能生效。
 
@@ -221,7 +219,7 @@ cf-ip-auto --status | jq '{reusePolicy,speedtestCompleted,last_result,error,best
 
 **下一步：** `validated_current_ip` 表示现有地址复验通过；`configuration_changed` 对应验证域名、地址族、TCP/HTTP 协议或来源策略变化；达到 `max_full_optimize_interval`、当前数量不足、最近失败或质量回退会重新完整优化。Hosts/DNS 警告本身不会使可信候选失效。
 
-若原因是路径干预或证据无效，本次会停止且不进入 CFST 兜底；先处理第 12 项。不要通过删除 `reuse-policy.json`、状态或学习文件强迫刷新。诊断时可临时关闭复用做一次对照，之后恢复；阈值与默认值见 [测试参数与优选策略](Test-Settings)。
+若原因是路径干预或证据无效，本次会停止且不进入 CFST 兜底；先处理第 12 项。不要通过删除 `reuse-policy.json`、状态或学习文件强迫刷新。诊断时可临时关闭复用做一次对照，之后恢复；阈值与默认值见 [测试参数与优选策略](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Test-Settings.md)。
 
 **恢复条件：** 普通质量回退后完整优化产出新结果；到期回退后重新计算完整优化时间；路径/证据问题则需先获得可信测量证据，再完成复验或完整运行。
 
@@ -271,7 +269,7 @@ command -v ip >/dev/null && ip route show table all 2>/dev/null | head -n 80 || 
 
 **只读检查：** `cf-ip-auto --publisher-status`，再核对 `cf_ip.lan.enabled`、`bind_address`、`port` 和 LuCI 状态。`0.0.0.0`、公网地址绑定会被拒绝；端口范围为 `1024–65535`，默认 `12345`。
 
-**下一步：** 只在可信 LAN 启用，使用自动检测或明确的 LAN 绑定，并确认发布器所需的 uhttpd 运行时及端口占用。不要为了排障暴露到公网，也不要在 nginx/lighttpd 系统上盲目再装一套 Web 服务。多文件一致性与 generation 校验见 [高级与 LAN](Advanced-and-LAN)。
+**下一步：** 只在可信 LAN 启用，使用自动检测或明确的 LAN 绑定，并确认发布器所需的 uhttpd 运行时及端口占用。不要为了排障暴露到公网，也不要在 nginx/lighttpd 系统上盲目再装一套 Web 服务。多文件一致性与 generation 校验见 [高级与 LAN](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Advanced-and-LAN.md)。
 
 **恢复条件：** 发布器状态成功，从同一可信 LAN 能完成本地 HTTP 读回；Hosts 是否写入与此独立，LAN 输出存在也不表示已有客户端消费它。
 
@@ -292,21 +290,20 @@ logread 2>/dev/null | grep -Ei 'rpcd|cf_ip|cf-ip' | tail -n 80
 
 **恢复条件：** 能重新读取 `status` / `hosts-status`，菜单和设置页显示与 UCI 一致；若涉及升级或包数据库异常，则以对应恢复流程的验证结果为准。
 
-需要升级、回滚、ENOSPC、opkg/apk 状态或首装预检时，直接使用 [升级与恢复](Upgrade-and-Recovery)，不要在故障中途强制覆盖软件包。
+需要升级、回滚、ENOSPC、opkg/apk 状态或首装预检时，直接使用 [升级与恢复](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Upgrade-and-Recovery.md)，不要在故障中途强制覆盖软件包。
 
-## 3.1.0 第二阶段：新增状态与处理
+## 新增状态与处理
 
 - **规则语义不确定（`rule_semantics_uncertain`）**：防火墙里存在无法判定是否会影响测量流量的规则（未知条件跳转、Mark 写入、取反或部分候选豁免等）。CFI 会停止发布。用只读方式检查 `nft list ruleset` 与 `iptables-save -t nat`，确认没有影响本机 HTTPS 的 REDIRECT/TPROXY；不要为了“让它通过”而删除不理解的规则。
 - **直连条件已通过但历史运行被阻断**：设置页主状态只代表当前条件；折叠的“诊断详情”里的最近一次测量是历史证据，二者不一致是正常的。需要重新确认当前条件时使用“重新检查”。
 - **PPPoE 用户看到“出口不可用”**：确认默认路由的 `dev` 是 `pppoe-wan`/`pppN` 还是 TUN/WireGuard。普通 PPPoE 已按正常出口处理；若仍失败，检查是否有策略路由把测量流量送入隧道。
-- **Mark-only 代理显示“需要组件”或“不支持”**：先区分“静态 Mark 路径已验证且只缺执行包”和“规则/路由/执行条件无法证明”。前者可在核对 release、架构、ABI 与 Yun 签名源后按需安装固定包；后者即使安装也不能保证解决，不应反复重装。可以改用已证明的 Native/Identity 模式，或关闭“绕过代理”接受普通测量语义（不宣称直连）。安装与卸载边界见 [Mark 组件生命周期](Proxy-Integration#106-mark-组件安装升级与卸载)。
+- **Mark-only 代理显示“需要组件”或“不支持”**：先区分“静态 Mark 路径已验证且只缺执行包”和“规则/路由/执行条件无法证明”。前者可在核对 release、架构、ABI 与 Yun 签名源后按需安装固定包；后者即使安装也不能保证解决，不应反复重装。可以改用已证明的 Native/Identity 模式，或关闭“绕过代理”接受普通测量语义（不宣称直连）。安装与卸载边界见 [Mark 组件生命周期](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md#106-mark-组件安装升级与卸载)。
 - **身份 GID 不能照抄**：65534、9911、9912 只是 OpenClash、PassWall、PassWall2 特定上游实现的专用线索，不是通用高 UID/GID 白名单；版本、安装脚本、账户用途、实际规则或路由不符时不会使用。`root + GID` 仍保留 root 能力，不是降权沙箱。
 - **Hosts 开关与保存互斥**：开关请求未完成时保存按钮不会执行，等待状态刷新后再操作；不要连续点击开关。
 
-## 3.1.0 RC 收尾：首次安装如何获得安装资格
+## 第一次测速前提示缺少 Mark，怎么办？
 
-- **全新安装 + Mark-only 网络没有可选 IP**：先点设置页的“检查候选范围”（或“重新检查”）。这个动作只准备候选范围并做静态规则/路由分析，不测速、不发布结果。完成后页面会给出待组件诊断（`needs_component`），包含完整检查范围、配置基准、时间与路径指纹，安装按钮才可用。
-- **不要用测试开关伪造首次安装**：`TEST_ONLY` 或手工写状态文件不会产生可信范围，安装资格必须以引擎真实检查出的范围为准。
-- **安装结束后不会自动全量测速**：安装只完成取样客户端就位；需要结果时再手动运行一次完整体检测试。
-- **检查后网络恢复成 Native/Identity**：直接显示“直连可用/不需要组件”，上一轮安装失败的错误不会覆盖当前状态。
-- **状态读取变慢**：状态页只是展示，授权测速与安装各自会重新核对路径；不要用延长 RPC 超时来“解决”慢，先看是否有大量候选导致单次状态检查变长。
+1. 在设置页点击 **检查候选范围**。这一步只检查当前网络条件，不会开始测速或更新 Hosts。
+2. 如果显示 Native 或 Identity 可用，直接手动测速即可。如果提示需要组件，按[安装说明](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md#106-mark-组件安装升级与卸载)核对固件、架构和签名源。
+3. 安装后查看复检结果。若显示已安装但复检失败，先检查代理模式和路由变化，再点击 **重新检查**，无需反复安装。
+4. 复检通过后回到概览，点击 **立即测速**。安装组件不会自动更新优选结果。

@@ -1,10 +1,8 @@
 # Hosts 域名绑定与 DNS
 
-> 适用：3.0.0 Hosts Only，含 `3.0.0-r2` 的 dnsmasq/ujail 修复。`v2.7.2-4` 及更早版本的代理节点写法只适用于对应历史版本；未发布的候选包以实际安装版本为准。
-
 ## 第一次绑定
 
-先完成一次[手动测速](Getting-Started)，确认已有通过验证的 IP。然后打开 **Hosts** 页，在顶部的 **Hosts 映射** 卡片启用 Hosts 并等待状态刷新。
+先完成一次[手动测速](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Getting-Started.md)，确认已有通过验证的 IP。然后打开 **Hosts** 页，在顶部的 **Hosts 映射** 卡片启用 Hosts 并等待状态刷新。
 
 Hosts 的启用开关现在只在 Hosts 页出现，设置页不再提供第二个入口。停用会移除 CFI 托管的映射，但保留已配置的域名；重新启用后会再次应用兼容的可信结果。定时优选与 Hosts 映射是独立功能，关闭定时优选不会停用 Hosts。
 
@@ -16,7 +14,7 @@ Hosts 的启用开关现在只在 Hosts 页出现，设置页不再提供第二�
 
 删除绑定时，直接删掉相应行后保存。删掉所有行并保存会清理 CFI 管理的全部映射。文件中由其他工具或手工维护的条目会保留。
 
-DNS 返回旧地址或不同地址时，先查[故障排查](Troubleshooting)。需要代理使用这个名称时，继续看[代理软件配合](Proxy-Integration)。
+DNS 返回旧地址或不同地址时，先查[故障排查](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Troubleshooting.md)。需要代理使用这个名称时，继续看[代理软件配合](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md)。
 
 ## 1. 共享池与逐域名数量
 
@@ -63,7 +61,7 @@ CFI 每轮优选产生一个共享、已排序的可信地址池。Hosts 页的�
   - 全部被阻挡：显示未应用/外部冲突，而不是“部分写入成功”。
 - **等待当前结果**：没有兼容的可信快照时，不允许用旧全局池随意重建；删除已移除域名等安全清理仍可能执行。
 - **映射未知**：Hosts 文件不可读、结构损坏、所有权不明或发生并发修改时，不把“读不到”显示成“零条映射”，也不会盲目清空。
-- **回滚状态**：`verified` 表示回滚已读回验证；`failed` 表示回滚失败或存在冲突；`unknown` 表示无法确认。此时不要假定文件保持原样，应保留恢复记录并按 [升级与恢复](Upgrade-and-Recovery) 检查。
+- **回滚状态**：`verified` 表示回滚已读回验证；`failed` 表示回滚失败或存在冲突；`unknown` 表示无法确认。此时不要假定文件保持原样，应保留恢复记录并按 [升级与恢复](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Upgrade-and-Recovery.md) 检查。
 
 ## 5. DNS 状态应该怎样读
 
@@ -105,11 +103,11 @@ OpenWrt 25.12 的 dnsmasq 可能运行在 ujail 中。若 jail 对 `/etc/hosts` 
 5. 不修改 `/etc/config/dhcp`，不重启 OpenClash，不改防火墙或 DNS 转发链。重启后 CFI 启动对账会重建 `/tmp` 中丢失的运行时投影；由于 dnsmasq 的 `/tmp` conf-dir 与 drop-in 也会随重启消失，**每次路由器重启后的首次恢复可能需要再加载一次 drop-in 并重启 dnsmasq**，这不属于日常优选重启。若启动时 dnsmasq 尚未生成 conf-dir，CFI 会安排一次有界的延迟重试；无法识别多个 dnsmasq 实例、非标准配置或不可读路径时，会显示未验证/不支持，而不是猜测修改。
 6. 关闭 Hosts 或卸载 CFI 时只删除上述 CFI drop-in 与 `cf_ip-hosts/` 数据，并恢复 dnsmasq 原有直接 Hosts 加载方式。仅停止 CFI 定时任务不会删除 Hosts。
 
-如果状态显示 `dnsIntegration=unmanaged/multiple_instances`、投影缺失或 daemon namespace readback 为 `stale`，说明当前环境未满足自动管理条件。此时不要反复重启 dnsmasq；先保留状态并按[故障排查](Troubleshooting)确认实际 DNS 拓扑。
+如果状态显示 `dnsIntegration=unmanaged/multiple_instances`、投影缺失或 daemon namespace readback 为 `stale`，说明当前环境未满足自动管理条件。此时不要反复重启 dnsmasq；先保留状态并按[故障排查](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Troubleshooting.md)确认实际 DNS 拓扑。
 
 排查时先确认“谁收到了查询”，再检查对应缓存。`nslookup` 只证明它向指定解析器得到了什么答案。代理内部 DNS 缓存、虚拟 IP（fake-IP） 映射、已有长连接、连接池和上游缓存都可能继续使用旧地址。
 
-具体软件的字段和上游依据见 [代理配合](Proxy-Integration)。
+具体软件的字段和上游依据见 [代理配合](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md)。
 
 ## 7. 安全回退
 
@@ -119,9 +117,9 @@ OpenWrt 25.12 的 dnsmasq 可能运行在 ujail 中。若 jail 对 `/etc/hosts` 
 4. 异常时先恢复代理原连接配置；需要清理 CFI 映射时，通过 Hosts 页明确删除对应行或全部行并保存。
 5. 不要删除不理解的 `hosts-transaction`、preimage 或 refresh 恢复记录，也不要为了“快速恢复”清空整个 `/etc/hosts`。
 
-更多症状见 [排障](Troubleshooting)。
+更多症状见 [排障](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Troubleshooting.md)。
 
-## 3.1.0 第二阶段：Hosts 控制卡片与开关
+## Hosts 控制卡片与开关
 
 - 顶部卡片右侧是轨道+滑块的滑动开关，只反映**已提交**的 `hosts.enabled`；停用会先弹出确认，取消时不调用 RPC。
 - 启用/停用、域名保存、手动同步共用同一写操作互斥：开关请求进行中不能保存或同步，保存进行中也不能切换；不会出现“切换中保存”的竞争。

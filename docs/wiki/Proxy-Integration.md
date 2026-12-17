@@ -1,6 +1,6 @@
 # 让代理节点使用优选 IP
 
-适用于 3.x Hosts Only（含 `3.0.0-r2` 与当前 3.1.0 RC 开发线）。请先完成[第一次测速](Getting-Started)，并保留一个已经能正常连接的节点。本例只适用于**原节点本身就通过 Cloudflare 接入**，并且能用优选 IP 到达同一项服务的情况。2.x 及更早的 PassWall/OpenClash 自动节点写入教程只适用于对应历史版本；CFI 3.x 不会自动修改这些客户端。
+适用于 3.1.0。请先完成[第一次测速](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Getting-Started.md)，并保留一个已经能正常连接的节点。本例只适用于**原节点本身就通过 Cloudflare 接入**，并且能用优选 IP 到达同一项服务的情况。2.x 及更早的 PassWall/OpenClash 自动节点写入教程只适用于对应历史版本；CFI 3.x 不会自动修改这些客户端。
 
 ## 先看懂它怎么生效
 
@@ -25,7 +25,7 @@ CFI 测速并验证 → 将优选 IP 写入本地域名表
 
 ## 跟着做一次
 
-1. 在 **Hosts** 页顶部的 Hosts 映射卡片启用 Hosts，再在同一页添加 `cf-a.home.arpa`，数量填 **1**，保存后查看实际映射。已有测速结果时，也可以在 **手动同步** 中点击 **同步当前优选结果**。停用 Hosts 只会移除 CFI 托管的映射，域名配置会保留。 [绑定操作详解](Hosts-and-DNS#第一次绑定)
+1. 在 **Hosts** 页顶部的 Hosts 映射卡片启用 Hosts，再在同一页添加 `cf-a.home.arpa`，数量填 **1**，保存后查看实际映射。已有测速结果时，也可以在 **手动同步** 中点击 **同步当前优选结果**。停用 Hosts 只会移除 CFI 托管的映射，域名配置会保留。 [绑定操作详解](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Hosts-and-DNS.md#第一次绑定)
 2. 在代理软件中复制原节点，命名为 **优选测试**。按下面对应软件的例子改这份副本。先保留原节点供随时切回。
 3. 选中 **优选测试**，发起一次新连接。在代理软件的日志或连接详情里找**连接节点的 IP**，和 CFI 页面显示的映射对照。网页能打开、路由器能查到别名，分别只能说明业务可访问、这次名称查询成功。还要确认软件确实选了测试节点，以及连接节点用的 IP 与 CFI 一致。
 
@@ -62,7 +62,7 @@ CFI 测速并验证 → 将优选 IP 写入本地域名表
 | 测试节点能打开网页，日志也显示连接节点的 IP 与 CFI 一致 | 这次新连接已使用优选 IP。以例子来说，日志里连接节点的 IP 应为 `192.0.2.20`。 |
 | CFI 下一次换了 IP，代理还在用旧地址 | 例如新映射变为 `192.0.2.21`，节点仍填 `cf-a.home.arpa`。让代理建立新连接，再看是否连到新 IP。还用旧 IP 时检查代理自己的解析缓存和连接复用。 |
 
-任何一步无法确认时，都可以先切回原节点。测试结束后若要撤销，删除测试副本，并在 CFI 的 **Hosts** 页删除该测试绑定后保存。 [更多排障](Troubleshooting) · [完整回退步骤](#9-完整回退)
+任何一步无法确认时，都可以先切回原节点。测试结束后若要撤销，删除测试副本，并在 CFI 的 **Hosts** 页删除该测试绑定后保存。 [更多排障](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Troubleshooting.md) · [完整回退步骤](#9-完整回退)
 
 ## 技术参考
 
@@ -112,7 +112,7 @@ done
 
 输出用于识别 `--no-hosts`、`--addn-hosts`、配置文件和 ujail 包装。不要直接向不明 PID 发送信号，也不要重启整个路由器。
 
-CFI 3.0.0-r2 在唯一受管的 OpenWrt dnsmasq `conf-dir` 中使用独立 drop-in 和目录 Hosts 投影，以规避 ujail 对 `/etc/hosts` 的旧 inode 绑定。首次启用可能需要一次 dnsmasq 重启；日常更新向真实 dnsmasq 进程发送 `SIGHUP`，不重启 OpenClash。它不接管 MosDNS、OpenClash 或其他 DNS 缓存，也不保证多个 dnsmasq 实例或非标准配置可被自动管理。详见 [Hosts 与 DNS](Hosts-and-DNS#61-openwrt-2512-ujail-与-etchosts-旧-inode)。
+CFI 3.0.0-r2 在唯一受管的 OpenWrt dnsmasq `conf-dir` 中使用独立 drop-in 和目录 Hosts 投影，以规避 ujail 对 `/etc/hosts` 的旧 inode 绑定。首次启用可能需要一次 dnsmasq 重启；日常更新向真实 dnsmasq 进程发送 `SIGHUP`，不重启 OpenClash。它不接管 MosDNS、OpenClash 或其他 DNS 缓存，也不保证多个 dnsmasq 实例或非标准配置可被自动管理。详见 [Hosts 与 DNS](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Hosts-and-DNS.md#61-openwrt-2512-ujail-与-etchosts-旧-inode)。
 
 CFI 的“本地 DNS 抽样通过”也有范围：依赖 `/etc/resolv.conf` 首选服务器为回环地址、`nslookup` 可用等条件；默认最多抽样 8 个有实际映射的域名，并分别比较存在的 A/AAAA 期望。它不是每个域名、每个客户端、每个代理核心的全量验证。旧映射的抽样结果会在映射变化后失效。
 
@@ -331,7 +331,7 @@ MosDNS 的 `cache` 插件会缓存 DNS 应答，`lazy_cache_ttl` 还可能在过
 3. **移除 CFI 测试别名**：在 CFI Hosts 页删除 `cf-a.home.arpa` 所在行并保存。明确删除全部行只清理 CFI 托管块；在 Hosts 页顶部卡片停用 Hosts 也会移除 CFI 自有映射并保留域名配置。
 4. **检查外部条目**：若存在 CFI 块之外的同名 hosts 记录，它不是 CFI 写入的，不要删除不明行；由其配置所有者处理。
 5. **重新建立授权测试连接**：确认原节点恢复。不要把重启路由器或清空所有缓存当作默认回退步骤。
-6. 若出现“回滚未确认”“映射状态未知”、托管块标记损坏或恢复记录冲突，停止反复保存和手工删除，转到 [排障](Troubleshooting) 与升级恢复文档，先保护现场。
+6. 若出现“回滚未确认”“映射状态未知”、托管块标记损坏或恢复记录冲突，停止反复保存和手工删除，转到 [排障](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Troubleshooting.md) 与升级恢复文档，先保护现场。
 
 ## 10. 测量路径干预与代理使用的关系
 
@@ -399,57 +399,22 @@ OpenClash 的 GID **65534**、PassWall 的 **9911**、PassWall2 的 **9912** 是
 
 ### 10.5 已验证与未验证范围
 
-以下 runId 只标识所列隔离环境中的受控产品运行，**不是正式发布资产或公网测速结论**。最终软件候选已定为 `8eb9c6f4127fbed787273fa98b214282fee0e204`，CI run `49677621869` attempt 1 的 34/34 job 成功且 `releaseEligible=true`；资格清单为 `validation/phase3/rc-release-8eb9c6f/qualification.json`（仓库内证据，manifest SHA256 `00c5560d773d64f1179e20d76612cd619b8d191ec2b2d61b8f3901d6b4e9bbab`）。这仍不是 main 合并、Tag/Release、线上 feed 发布或所有代理/设备的验收；下列旧 runId 不得改标为该最终 SHA 的整包运行。
-
-**本轮 RC：无 Mark 的 Identity / 只读证据**
-
-| 环境 | 已证实结果 | 不能外推的边界 |
-| --- | --- | --- |
-| PassWall 26.12.13 + Xray 26.11.9 | 移除 Mark 执行器后，标准 CFST 的真实 `run_v2` 完整产品函数流程 **PASS**，runId `1797357994-1020-32367`；`identity/identity_exempt proven=true uid=0 gid=9911`，`kind=root-group-exemption role=passwall`，scope 1/1；CFST 1/1、HTTPS 200、`remoteIp=10.0.2.2`，决策/结果/事务成功，前后路径检查与 9911 计数增加相符 | 仅隔离代理 VM 和代表模式。RFC1918 `10.0.2.2` 池由测试注入，后续 scope/CFST/HTTPS/决策/事务走真实产品代码；使用受控 TLS，**不是公网 Cloudflare、下载速度或所有模式证明**。普通 root 对照受上游状态限制，未宣称普通 HTTPS 200。该 VM resolver 早于最后两处 scope/文本回退小改，之后未再跑一次完整 VM 产品流程；也不是最终整合 SHA 的整包验收 |
-| PassWall2 26.12.1 + Xray | Mark 执行器保持缺失且未调用，真实 `run_v2` 完整受控产品流程 **PASS**，runId `1797359518-9358-23185`；`0:9912`、`root-group-exemption role=passwall2`，CFST 1/1、HTTPS 200/`10.0.2.2`，决策/结果/事务成功；9912 计数增加而 redirect 计数未在身份测量段增加 | 仅代表该隔离安装与 REDIRECT 路径。同样只有 RFC1918 池注入和受控 TLS，**非公网/下载测速**。`v2ray-geosite` 当时未安装；该 Xray 测试不依赖它，但不能据此宣称带 geosite 的安装或解析流程已验证。原运行的候选范围状态投影曾受 BusyBox `sort -o` 输出影响；后续已修复并在保留池上归一化通过，原记录不回写、不改标为完整 |
-| OpenClash 0.48.002 | 本轮新 resolver 只读检查 **PASS**：`identity/openclash_exempt_identity proven=true uid=0 gid=65534`，直接路由与指纹已记录 | **本轮完整 CFST/HTTPS 产品运行 NOT RUN**。下方历史完整流程仍属于其原证据代际，不能改标成本轮结果，也不覆盖所有 OpenClash/Mihomo 核心和模式 |
-| Native、身份安全选择与执行顺序 | 自动化覆盖规则派生身份、未知/特权身份拒绝、候选路由失败后继续、Native/Identity 使用标准客户端及 Mark 最后选择等契约。25.12.6 隔离 VM 经真实 NAT 固定真实 CF anycast 地址完成 3 次 HTTPS 200，并从 `speed.cloudflare.com` 下载两个 10,000,000 B 对象，HTTP 200、约 4.16/4.23 MB/s | 公网测试是单个 x86_64 QEMU/NAT 环境、标准 curl，不是完整 CFI 优选发布、CFST 产品下载阶段、物理 WAN/PPPoE 或 IPv6 证明。普通 DNS 的 fake-IP 已排除；误用 www anycast 请求 speed 主机的 403 记录保留，不计成功 |
-| HomeProxy | 仍是 **Mark-only 代表**，不是本轮 Identity 成功案例 | 不根据品牌推定存在安全 UID/GID 豁免；当前结论以下方历史 Mark 代表证据和实际规则为准 |
-
-**第三阶段历史真实结果：单独保留，不冒充本轮无 Mark 路径**
-
-| 范围 | 历史结论与限制 |
-| --- | --- |
-| Mark netns / OpenWrt 预检 | 可选执行包在隔离 Linux netns 与 OpenWrt 24.10.8/musl 完成真实 CFST/HTTPS、IPv4/IPv6、错误 Mark 和权限不足等验证；这不是四目标安装矩阵或公网下载证明 |
-| OpenClash 历史完整流程 | mihomo v1.19.35 本机代理模式曾完成 GID 65534 身份豁免、真实 HTTPS/CFST 与前后指纹检查；属于第三阶段历史证据，早期 PassWall2/OpenClash 还存在权威 scope 与实际目标不完全相同的限制 |
-| PassWall2 历史 Mark | 26.12.1 + Xray 特定 REDIRECT 曾验证 Mark 255 直连、普通/错误 Mark 254 进代理及真实 HTTPS/CFST；同一轮也观察到 GID 9912，但当时最终选择是 Mark，不能改写为本轮 Identity runId |
-| HomeProxy 历史 Mark | 26.300.08316 + sing-box 1.12.22 的特定 `redirect_tproxy`/global 模式曾验证 Mark 100 直连、普通流量进入 redirect、精确 scope HTTPS/CFST 与前后指纹；其他模式未覆盖 |
-| PassWall 历史 Mark | 26.12.13 + Xray 26.11.9 特定 REDIRECT 曾验证 Mark 255/255、普通 HTTPS 经 redirect、真实 CFST 1/1；Xray 25.1.30 因 `unknown config id: tunnel` 不兼容该生成配置。其他核心/模式未覆盖 |
-| TUN、VPN、多 WAN、IPv6 复杂拓扑 | **尚未验证**，按 `Unsupported` 或待确认保守处理 |
-| 临时防火墙规则方案 | **明确不支持**，未作为默认路径 |
-
-如果页面显示“暂无法建立可信直连路径”或“等待候选范围确认”，先查看当前状态与概览中的原因，不要只按品牌重装组件：
-
-- `candidate_scope_pending` / `scope_incomplete`：实际候选范围尚未确定或不完整。先完成合法候选池对应的权威检查；此时不声称一定需要 Mark，也不自动下载或安装。
-- `local_output_interception_unresolved`：本机 OUTPUT 链重定向了测量流量，但没有找到适用且可证明的 UID/GID 豁免。检查代理软件的“本机代理/透明代理”设置，或改用仍保留安全身份豁免的运行模式。
-- `socket_mark_not_enforceable`：可能存在 Mark 豁免，但当前没有可用执行能力，或预检未通过。只有完整 scope 的静态 Mark 路径已验证且组件确实缺失时，才获取匹配组件；已安装、权限不足、路径未知或策略路由无法解释时，不应盲目重装。也可改用已证明的 Identity 或关闭本机透明代理后测量；仅有 Mark 检测值不代表可执行直连。
-- `legacy_iptables_interception`：检测到旧 xtables 本机重定向。CFI 不修改这些规则，请自行调整代理软件或豁免测量身份。
-- `family_unusable`：所选地址族没有可用直连路由，可先只测另一侧。
-- `measurement_path_changed`：测速期间规则变化，本轮结果已丢弃；确认代理稳定后重试。
-
-无法确认时，不要把测速结果当作直连质量证据，也不要为了跑分关闭安全控制。CFI 只在你拥有或获授权的网络中辅助判断，不绕过组织强制实施的网络安全控制。
+3.1.0 候选版曾在 OpenWrt 24.10.8 x86_64 的隔离环境中运行 HomeProxy 与 sing-box，分别检查普通流量和带 Mark 的流量，并用受控 HTTPS 端点完成测速。这个结果不能预测公网速度，也不能保证其他代理模式或固件使用相同规则。[查看测试环境和限制](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/validation/phase3/RC-3.1.0-R2-REPORT.md)
 
 ### 10.6 Mark 组件安装、升级与卸载
 
-固定包名是 `cloudflare-ip-mark-exec`，主包不硬依赖它。RC 目标矩阵和证据层级如下；**“在矩阵中”不等于“四种目标都已构建、安装或实际执行”**：
+如果当前检查显示 Native 或 Identity 可用，无需安装。仅当页面提示需要 Mark 时，核对设备与下表。主包支持的架构多于这个可选组件。
 
-| OpenWrt / 架构 | 格式 | 当前可写入文档的验证边界 |
+| 固件 | 格式 | Mark 架构 |
 | --- | --- | --- |
-| 24.10.8 / x86_64 | IPK | 最终本地包 `04d362ae…f40e2`（3,017,511 B）通过元数据、ABI、provides 与双 compat 核验；已在隔离 HomeProxy VM 安装并回读。完整安装事务/真实代理 Mark 路径仍以该 VM 的专项证据为准；历史 Mark 数据面见上表 |
-| 24.10.8 / aarch64_cortex-a53 | IPK | 最终本地包 `7e6fa9b7…45284c`（2,772,892 B）完成同类构建与包内核验；实际安装、预检和运行 **NOT_RUN** |
-| 25.12.6 / x86_64 | APK | 最终本地包 `174a0c3b…3d6bed`（3,310,678 B）已在隔离 VM 真实 `apk add`，版本/双 compat 回读成功；CFST `--cfip-preflight` rc=0、curl 公网 HTTPS 200、CFST 公网 TCP 2/2。**这是执行组件验证，不是代理豁免或完整产品测速证明** |
-| 25.12.6 / aarch64_cortex-a53 | APK | 最终本地包 `b90c59d4…a4160db`（2,992,119 B）完成构建与包内核验；目标机安装/运行 **NOT_RUN**，不宣称支持所有 ARM64 或其他 CPU |
+| OpenWrt 24.10.8 | IPK | x86_64、aarch64_cortex-a53 |
+| OpenWrt 25.12.6 | APK | x86_64、aarch64_cortex-a53 |
 
-四个包均为 `3.1.0-r1`、provides `cfip-mark-exec-abi-1`，双 compat 均为 `executorAbi:1` / `cfstVersion:v2.3.5-cfi-mark`。上述四个 SHA256 与 `8eb9c6f` / run `49677621869` attempt 1 的 CI 资格字节完全一致；完整 provenance、主包哈希和大小以同 run 的 `qualification.json` 与 `validation/phase3/rc-release-8eb9c6f/SHA256SUMS` 为准。**CI 资格不等于 CI 已在四种目标机执行，也不是正式 Release 或线上 feed 签名证明**；aarch64 仍为 NOT_RUN。安装器只查询设备精确 `DISTRIB_RELEASE` / `DISTRIB_ARCH` 对应目录，不把 24.10.8 包替代为 24.10.5 或其他架构；无精确匹配即不提供自动安装。
+安装器只查询设备精确 `DISTRIB_RELEASE` / `DISTRIB_ARCH` 对应目录，不把 24.10.8 包替代为 24.10.5 或其他架构；无精确匹配即不提供自动安装。
 
 自动安装信息只在用户主动点击后查询固定的 **Yun 签名源**，并要求 release、架构、包格式、ABI 匹配，源已配置且系统信任有效。IPK 索引与包使用固定 usign 公钥验证；APK 的 Mark 索引、fetch 和包校验只使用固定 Yun 公钥与固定 Yun 仓库，系统其他仓库/密钥仅用于安装本地包时解析普通依赖。普通状态页轮询不会反复联网查包。未知规则、待确认范围、无匹配包、源不可信或平台不支持时，只显示原因和手动说明，不提供“强制安装即可解决”的暗示。
 
-**当前线上 Yun feed 的 24.10.8/x86_64 索引尚无 Mark 包，25.12 线上索引也不能视为已发布。** 因而正式 Release 准入与 feed 更新完成前，一键安装不能标为生产可用；CI 软件资格通过不会自动改变线上 feed。临时测试密钥/测试源的演练必须标为 `TEST_ONLY`，不能替代正式签名链。
+请核对 [Yun 签名源](https://github.com/hello-yunshu/yun-openwrt-packages/blob/main/docs/INSTALL.md)中与你的固件和架构匹配的实时索引。若缺包或签名校验失败，先解决软件源问题，再重新检查。
 
 手动安装同样先核对系统与可信源，再按包管理器二选一：
 
@@ -463,8 +428,7 @@ apk update && apk add cloudflare-ip-mark-exec
 
 不要使用 `--force-depends`、`--allow-untrusted` 或忽略架构/ABI 的参数，不要安装任意 URL、任意本地路径或第三方同名包。升级时仍只指定固定包名：IPK 用 `opkg upgrade cloudflare-ip-mark-exec`，APK 用 `apk upgrade cloudflare-ip-mark-exec`；卸载对应使用 `opkg remove cloudflare-ip-mark-exec` 或 `apk del cloudflare-ip-mark-exec`，不要连带删除主包、CFI 数据或其他代理软件。安装、升级或卸载组件都不会重启代理/路由器，不会自动开始完整测速，也不会提交设置页未应用的 UCI 草稿。安装成功只说明包事务完成；必须回读版本并通过实际执行预检与当前路径检查，才可能使用 Mark。
 
-组件由原生包管理器独立升级和卸载，主包升级不会自动卸载它。卸载后点击“重新检查”并查看当前真实状态：Native/Identity 可用时回到标准客户端；若 Mark 仍是唯一可行路径，则会再次显示需要组件、预检失败或 unsupported。第三阶段 x86_64 IPK 曾完成真实卸载/重装与预检恢复，本轮最终 x86_64 APK/IPK 也完成安装与执行回读；但这不代表四目标、生产签名 feed、完整一键事务及升级生命周期均已全部通过。最终候选 `8eb9c6f` 的同版本 CI run/attempt、六包哈希和资格绑定已经完成并通过离线 release-preflight；但仍不得写成“四架构全部可用”或“线上一键安装已发布”，因为 aarch64 目标机、生产签名 feed 和未修改整包的一键生命周期尚未完成。
-
+组件由原生包管理器独立升级和卸载，主包升级不会自动卸载它。卸载后点击“重新检查”并查看当前真实状态：Native/Identity 可用时回到标准客户端；若 Mark 仍是唯一可行路径，则会再次显示需要组件、预检失败或 unsupported。
 
 ## 11. 版本与资料边界
 
@@ -473,13 +437,11 @@ apk update && apk add cloudflare-ip-mark-exec
 - 滚动文档不一定对应实际二进制；插件字段取决于版本、协议和核心，HomeProxy 必须记录本机包版本，sing-box 1.12/1.14 等迁移也可能使旧示例失效；
 - 虚拟 IP（fake-IP）、缓存、节点专用解析器和系统 Hosts 的优先级由实际配置共同决定。
 
-第三阶段与本轮 RC 的真实代理证据均来自隔离环境，未操作真实代理账户或订阅，也未覆盖上述全部组合。各轮版本、模式、runId、证据代际和限制见 [10.5](#105-已验证与未验证范围)；历史 Mark/Identity 成功不得互相改写，也不得冒充最终整合 SHA 的整包验收。若界面或生成配置与本文不同，以对应版本官方源码、文档和日志为准；无法核实时保留原状，并到 [排障](Troubleshooting) 收集脱敏证据。
+继续阅读：[快速开始](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Getting-Started.md) · [Hosts 与 DNS](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Hosts-and-DNS.md) · [排障](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Troubleshooting.md)。
 
-继续阅读：[快速开始](Getting-Started) · [Hosts 与 DNS](Hosts-and-DNS) · [排障](Troubleshooting)。
+## 测量直连的判定边界
 
-## 3.1.0 第二阶段：测量直连的判定边界
-
-早期第二阶段首先实现了防火墙中**已经存在**的进程身份豁免。当前 RC 的完整选择顺序已由 [10.1](#101-直连机制) 更新为 Native → 安全 Identity → 按需 Mark → 待确认 / unsupported；下列早期判定边界继续有效：
+检查顺序见 [直连机制](#101-直连机制)。
 
 - 只有能完整证明的规则才放行。未知条件上的 `jump`/`goto`、Mark 写入、无法建模的动作，以及 `ip daddr !=` 取反、多个目的条件、IPv6 前缀和“仅部分候选命中”的豁免，都会保守返回 `uncertain`，不会因为“看不懂”而当作不拦截。
 - 某个候选被豁免不代表整个候选池安全。只有覆盖本次候选范围的豁免才被接受；否则停止发布，保留上一份可信结果。

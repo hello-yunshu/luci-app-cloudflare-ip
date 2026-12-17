@@ -1,5 +1,3 @@
-> 适用：3.x Hosts Only；`3.1.0` RC 的测量直连与可选 Mark 行为以实际安装包及本页更新段落为准。v2.7.2-4 及更早版本的界面/行为以对应历史版本文档为准，候选包发布状态以 Release 清单为准。
-
 # 测试参数与优选策略
 
 这一页解释“一次优选为什么慢、为什么候选少、为什么没有重新跑 CFST”。先记住这条顺序：
@@ -11,7 +9,7 @@
 
 **CFST 延迟、下载速度和真实 HTTPS 资格不是一回事。** 初筛很快，不代表目标域名可用；HTTPS 验证通过，也不代表代理节点、特定业务或客户端连接一定达到同样质量。
 
-首次使用建议先看 [入门指南](Getting-Started)，Hosts 名称与验证域名的区别见 [Hosts 与 DNS](Hosts-and-DNS)。本页所有“调整起点”都是保守的经验做法，不是实测最优解或产品承诺。
+首次使用建议先看 [入门指南](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Getting-Started.md)，Hosts 名称与验证域名的区别见 [Hosts 与 DNS](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Hosts-and-DNS.md)。本页所有“调整起点”都是保守的经验做法，不是实测最优解或产品承诺。
 
 ## 1. 先分清四个名字
 
@@ -68,9 +66,9 @@
 - 默认开启；它只控制测量直连层，不是代理类型选择器。
 - 开启时，CFI 在候选池就绪后分析本机 OUTPUT 规则，按 **Native → 安全 UID/GID Identity → 按需 Mark** 选择；CFST、HTTPS 验证、Reuse、Adaptive 和 Rill 主动测量都走同一执行上下文。UID/GID 必须有实际规则和专用用途依据，不能把 65534、9911、9912 或任意高数值当成通用白名单；`root + GID` 也不是降权沙箱。
 - Mark 执行器 `cloudflare-ip-mark-exec` 是独立可选包，主包不硬依赖、不默认下载。普通状态轮询不查包；只有用户主动获取安装信息，才查询固定 Yun 签名源。未知规则、候选 scope 未定、无匹配包或 ABI/签名/架构不符时不诱导安装。安装不重启代理/路由器、不自动开始完整测速，也不提交未应用的 UCI 草稿。
-- 无法建立可信直连路径（例如旧 xtables 重定向、无法可靠判定或 Mark 条件不足）时，本轮停止发布并保留上一份结果，不会把网络问题算成 IP 质量下降。缺包只有在静态 Mark 路径已验证且匹配组件可用时才是可安装条件；详见 [Mark 组件生命周期](Proxy-Integration#106-mark-组件安装升级与卸载)。
+- 无法建立可信直连路径（例如旧 xtables 重定向、无法可靠判定或 Mark 条件不足）时，本轮停止发布并保留上一份结果，不会把网络问题算成 IP 质量下降。缺包只有在静态 Mark 路径已验证且匹配组件可用时才是可安装条件；详见 [Mark 组件生命周期](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md#106-mark-组件安装升级与卸载)。
 - 关闭后使用普通套接字，仍清除代理环境变量并验证 HTTPS 目标；透明代理可能影响结果。
-- 该开关不会停止代理、改写代理节点或添加防火墙规则；候选来源下载、CFST/Rill Runtime 更新和 LAN 发布也不因此改走直连。原因码与兼容范围见 [Proxy Integration](Proxy-Integration#10-测量路径干预与代理使用的关系)。
+- 该开关不会停止代理、改写代理节点或添加防火墙规则；候选来源下载、CFST/Rill Runtime 更新和 LAN 发布也不因此改走直连。原因码与兼容范围见 [Proxy Integration](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md#10-测量路径干预与代理使用的关系)。
 - 开关下方的状态区展示当前直连机制、IPv4/IPv6 就绪情况、最近检查时间和诊断原因。**重新检查**只调用只读状态接口，不启动测速；显示“设置尚未应用”时先保存并应用，再重新检查。状态区分“本机直连条件已通过”和“本轮测量已有证据”，不要混为一谈。
 
 ## 4. CFST 初筛、机房和下载测试
@@ -160,7 +158,7 @@ CFST 参数由脚本转换为 `-n`、`-t`、`-dn`、`-dt`、`-tll`，HTTPing 时
 ## 8. Rill 与自适应测量
 
 - **不安装 Rill 运行环境也能完整使用原生模式优选。** Rill 不是 CFST、HTTPS 验证或 Hosts 写入的前提。
-- Rill 默认关闭，模式默认 `shadow`。观察模式只观察；辅助模式还要求正式版运行环境、有效资格和每轮安全门，失败会回退原生模式。详见 [智能优选](Intelligent-Optimization)。
+- Rill 默认关闭，模式默认 `shadow`。观察模式只观察；辅助模式还要求正式版运行环境、有效资格和每轮安全门，失败会回退原生模式。详见 [智能优选](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Intelligent-Optimization.md)。
 - 自适应测量默认开启且为 `shadow`，独立于 Rill。观察模式记录反事实审计，不改变正式探测顺序；保护模式只有在新鲜、完整、真实审计证据合格后才可能生效。
 - 页面里的 “回放估算的探测节省量” 是回放估算，不是已经节省的路由器时间或一定提升的速度。
 - 资格不足时不必强开辅助模式或保护模式，也不要手工伪造反馈或反复重置学习状态。
@@ -172,11 +170,11 @@ CFST 参数由脚本转换为 `-n`、`-t`、`-dn`、`-dt`、`-tll`，HTTPing 时
 3. 每别名数量没有超过共享池；候选不足时接受真实数量。
 4. 没有为了排障关闭证书校验、引入无关代理或盲目放宽所有延迟阈值。
 5. 保存并应用后，分别查看候选结果、Hosts 写入和 DNS 抽样，不把它们混为一个状态。
-6. 需要排错时保留日志和状态，按 [故障排查](Troubleshooting) 的只读步骤定位。
+6. 需要排错时保留日志和状态，按 [故障排查](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Troubleshooting.md) 的只读步骤定位。
 
-升级、回滚和 LAN 输出分别见 [升级与恢复](Upgrade-and-Recovery) 与 [高级与 LAN](Advanced-and-LAN)。代理客户端如何使用别名见 [代理配合](Proxy-Integration)。
+升级、回滚和 LAN 输出分别见 [升级与恢复](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Upgrade-and-Recovery.md) 与 [高级与 LAN](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Advanced-and-LAN.md)。代理客户端如何使用别名见 [代理配合](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md)。
 
-## 3.1.0 第二阶段：当前条件与历史证据
+## 当前条件与历史证据
 
 设置页“绕过代理”下方只显示**当前**条件摘要（代理环境、直连机制、IPv4、IPv6）；当前无法证明直连时显示“暂无法建立可信直连路径”，不会用上一次成功记录覆盖。折叠的“诊断详情”里会注明最近一次实际运行的机制和时间，并明确它不是当前条件的证据。
 

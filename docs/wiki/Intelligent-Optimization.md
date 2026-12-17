@@ -1,7 +1,5 @@
 # 原生模式、复用旧 IP 与智能优选
 
-> 适用：3.0.0 Hosts Only；`3.0.0-r2` 及以后包含本轮修复。功能、版本和阈值以实际安装包为准；v2.x 历史说明只适用于对应旧版本。
-
 这四者不是四个必须同时开启的“加速器”：
 
 | 功能 | 解决的问题 | 是否必需 | 是否改变最终候选 |
@@ -26,7 +24,7 @@
 
 Rill 不能绕过真实目标验证，也不能突破原生模式的候选质量过滤和安全范围。路径干预、必需证据无效时，本轮不写新的正负奖励或资格证据，并保留旧可信结果。
 
-新手应先用默认参数和原生模式跑通，再考虑智能功能。参数见 [测速参数](Test-Settings)。
+新手应先用默认参数和原生模式跑通，再考虑智能功能。参数见 [测速参数](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Test-Settings.md)。
 
 ## 2. 复用旧 IP：为什么跳过了完整测速
 
@@ -52,7 +50,7 @@ Hosts/DNS/LAN 发布警告本身不会使可信候选变成“网络质量失败
 - **`rill-runtime` 正式版包**：独立可选的统一运行环境，CFI 与其他共享消费者使用同一路径和 channel 标记。
 - **`rill-runtime-preview` 旧包**：可能被报告为 `legacy-preview` 迁移冲突。CFI 不会自动卸载它；与其他消费者确认后，需要管理员明确移除，再安装正式版。
 
-当前分支的兼容矩阵要求 **正式版渠道**，最低版本见随包 `rill-runtime-compat.json`，本基线为 **1.5.6**。不要只凭“版本号较新”判断兼容，也不要把旧预览版包当成正式版。具体下载源、OpenWrt 版本和 CPU 架构以 [Rill 运行环境 Releases](https://github.com/hello-yunshu/rill-openwrt-packages/releases) 与 [运行时兼容文档](RUNTIME_COMPATIBILITY.md) 为准。
+当前分支的兼容矩阵要求 **正式版渠道**，最低版本见随包 `rill-runtime-compat.json`，本基线为 **1.5.6**。不要只凭“版本号较新”判断兼容，也不要把旧预览版包当成正式版。具体下载源、OpenWrt 版本和 CPU 架构以 [Rill 运行环境 Releases](https://github.com/hello-yunshu/rill-openwrt-packages/releases) 与 [运行时兼容文档](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/RUNTIME_COMPATIBILITY.md) 为准。
 
 正式版包仍可能使用名为 `preview-serve` / `org.rill.preview.*` 的**协议表面**。`packageChannel=stable` 与 `protocolChannel=preview` 不矛盾；不要把协议字段误判为安装了预览版软件包。
 
@@ -122,4 +120,4 @@ Hosts/DNS/LAN 发布警告本身不会使可信候选变成“网络质量失败
 4. 自适应测量可保持默认观察模式，理解审计与估算后再考虑保护模式；
 5. 不为“AI”“节省比例”或固定样本数牺牲证据质量，不修改资格公式和安全门。
 
-状态异常时转到 [排障](Troubleshooting)；参数含义见 [测速参数](Test-Settings)。
+状态异常时转到 [排障](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Troubleshooting.md)；参数含义见 [测速参数](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Test-Settings.md)。

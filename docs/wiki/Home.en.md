@@ -1,31 +1,31 @@
 # CFI Wiki — English start
 
-[简体中文首页](Home)
+[简体中文首页](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Home.md)
 
-> **Release status:** the 3.0.0 line is **Hosts Only**. This documentation covers current 3.x source and the `3.0.0-r2` fixes; check the Release and qualification pages for actual publication/validation status. `v2.7.2-4` and earlier proxy-node guides are historical and do not describe 3.x behavior.
+[Stable 3.1.0](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.1.0-1) · [Installation and first run](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/README.en.md)
 
 CFI benchmarks Cloudflare IPs on OpenWrt and verifies them against real HTTPS targets. It can map the leading addresses of one shared ranked pool to names in the local Hosts file, or publish results independently over LAN. It is not a proxy, DNS server, load balancer, or speed guarantee.
 
 ## Read in English
 
-- [Installation and quick start](../../README.en.md) — repository guide and package formats.
-- [Configuration reference](REFERENCE.md) — technical reference, currently Chinese.
-- [Runtime compatibility](RUNTIME_COMPATIBILITY.md) — Stable Rill Runtime and legacy Preview conflicts.
-- [LAN result protocol](LAN_RESULT_PROTOCOL.md).
-- [Rollback and recovery](ROLLBACK_AND_RECOVERY.md) — includes independent first-old-APK preflight.
+- [Installation and quick start](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/README.en.md) — repository guide and package formats.
+- [Configuration reference](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/REFERENCE.md) — technical reference, currently Chinese.
+- [Runtime compatibility](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/RUNTIME_COMPATIBILITY.md) — Stable Rill Runtime and legacy Preview conflicts.
+- [LAN result protocol](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/LAN_RESULT_PROTOCOL.md).
+- [Rollback and recovery](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/ROLLBACK_AND_RECOVERY.md) — includes independent first-old-APK preflight.
 
 ## Full Chinese user guide
 
 The detailed Wiki is currently in Chinese. These pages use GitHub Wiki links:
 
-1. [安装与快速开始](Getting-Started)
-2. [Hosts 域名绑定与 DNS](Hosts-and-DNS)
-3. [OpenClash / Mihomo / PassWall / HomeProxy 配合](Proxy-Integration)
-4. [测速参数](Test-Settings)
-5. [Native / Rill / Adaptive / Reuse](Intelligent-Optimization)
-6. [常见问题](Troubleshooting)
-7. [升级、备份与恢复](Upgrade-and-Recovery)
-8. [LAN 发布与高级功能](Advanced-and-LAN)
+1. [安装与快速开始](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Getting-Started.md)
+2. [Hosts 域名绑定与 DNS](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Hosts-and-DNS.md)
+3. [OpenClash / Mihomo / PassWall / HomeProxy 配合](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md)
+4. [测速参数](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Test-Settings.md)
+5. [Native / Rill / Adaptive / Reuse](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Intelligent-Optimization.md)
+6. [常见问题](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Troubleshooting.md)
+7. [升级、备份与恢复](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Upgrade-and-Recovery.md)
+8. [LAN 发布与高级功能](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Advanced-and-LAN.md)
 
 No empty machine-translated stubs are published as English guides. Browser translation may help, but field names should be checked against the actual LuCI interface.
 

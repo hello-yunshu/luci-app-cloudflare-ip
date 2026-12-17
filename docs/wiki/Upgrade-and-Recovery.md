@@ -1,8 +1,6 @@
 # 升级、备份与恢复
 
-> 适用：3.0.0 Hosts Only，包括 `3.0.0-r1 → 3.0.0-r2` 与 `2.7.2 → 3.x`。`v3.0.0-2` 的发布状态和实机资格以 Release/qualification 清单为准；本文不表示候选包已经发布。
-
-完整、已核实的运维流程在仓库文档 [ROLLBACK_AND_RECOVERY.md](ROLLBACK_AND_RECOVERY.md)。本页只给普通用户决策顺序，不重新实现包迁移或事务系统。
+完整、已核实的运维流程在仓库文档 [ROLLBACK_AND_RECOVERY.md](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/ROLLBACK_AND_RECOVERY.md)。本页只给普通用户决策顺序，不重新实现包迁移或事务系统。
 
 ## 1. 升级前先确认版本和备份
 
@@ -41,7 +39,7 @@
 4. 检查未决 `txn-*`。发现任何未决旧代理事务时，**停止升级**，保留恢复记录和旧包，按旧版恢复说明处理。
 5. 保持旧运行停止，完成同一 APK 的校验和安装；检查与安装之间不要重新启动 CFI 或手动同步。
 
-可复制的完整命令、SHA-256 校验和 `apk extract` 示例见 [第一次旧 APK 升级前的独立检查](ROLLBACK_AND_RECOVERY.md) 中“第一次旧 APK 升级”一节。
+可复制的完整命令、SHA-256 校验和 `apk extract` 示例见 [第一次旧 APK 升级前的独立检查](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/ROLLBACK_AND_RECOVERY.md) 中“第一次旧 APK 升级”一节。
 
 后续已安装检查的版本中，恢复记录会在明确 CFI 包事务或保守的 `apk upgrade` / `apk fix` 边界触发阻断；普通无关 `apk add nano` 不应仅因全局检查被拦截。检查命令参数的规则不是所有 APK 操作的万能保证，升级前仍应主动执行升级前检查。
 
@@ -76,7 +74,7 @@ Hosts 自有事务与旧代理 `txn-*` 是不同层次。常见文件位于 `/et
 
 CFI 只接受正式版 `rill-runtime` channel。旧 `rill-runtime-preview` 不会被自动卸载，可能显示迁移冲突并使 Rill 停用，但原生模式优选仍可用。
 
-按 [运行时兼容性](RUNTIME_COMPATIBILITY.md) 明确移除旧预览版，再安装匹配的正式版包。安装运行环境不等于启用 Rill，也不等于开启辅助模式。
+按 [运行时兼容性](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/RUNTIME_COMPATIBILITY.md) 明确移除旧预览版，再安装匹配的正式版包。安装运行环境不等于启用 Rill，也不等于开启辅助模式。
 
 ## 7. 何时不应继续升级
 
@@ -86,4 +84,4 @@ CFI 只接受正式版 `rill-runtime` channel。旧 `rill-runtime-preview` 不�
 - 磁盘空间不足、配置无法无损读取，或升级备份不可用；
 - 期望通过升级解决 DNS/代理缓存问题，但尚未确认解析链。
 
-先保留证据并按 [排障](Troubleshooting) 定位。生产路由器上的停机、重启、DNS 刷新和防火墙操作应由了解现场影响的管理员执行。
+先保留证据并按 [排障](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Troubleshooting.md) 定位。生产路由器上的停机、重启、DNS 刷新和防火墙操作应由了解现场影响的管理员执行。

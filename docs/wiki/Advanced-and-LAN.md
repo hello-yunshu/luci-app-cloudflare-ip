@@ -1,7 +1,5 @@
 # 局域网结果发布与高级功能
 
-> 适用：3.0.0 Hosts Only；`3.0.0-r2` 及以后包含本轮修复。v2.7.2-4 及更早版本的界面/代理节点行为以对应历史版本文档为准，候选包发布状态以 Release 清单为准。
-
 ## 1. 局域网结果发布有什么用
 
 LAN Publisher 是独立的只读结果输出。它把当前可信优选 IP/结果提供给局域网内的其他工具，**不负责把地址写入任何代理节点，也不保证已有消费者会自动使用**。
@@ -28,7 +26,7 @@ Hosts 关闭时仍可使用 LAN；LAN 关闭也不影响优选和 Hosts。
 
 ## 3. 输出与协议
 
-当前参考实现提供以下路径（以实际安装版本和 [LAN_RESULT_PROTOCOL.md](LAN_RESULT_PROTOCOL.md) 为准）：
+当前参考实现提供以下路径（以实际安装版本和 [LAN_RESULT_PROTOCOL.md](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/LAN_RESULT_PROTOCOL.md) 为准）：
 
 ```text
 /ip.txt
@@ -52,7 +50,7 @@ Hosts 关闭时仍可使用 LAN；LAN 关闭也不影响优选和 Hosts。
 - 镜像只改变下载来源，不会提高候选质量，也不应绕过哈希/身份校验；
 - 详细日志可能包含域名、地址或路径，公开分享前先脱敏。
 
-每项含义见 [测速参数](Test-Settings) 和 [技术参考](REFERENCE.md)。
+每项含义见 [测速参数](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Test-Settings.md) 和 [技术参考](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/REFERENCE.md)。
 
 ## 5. 诊断入口与有用证据
 
@@ -76,11 +74,11 @@ Hosts 关闭时仍可使用 LAN；LAN 关闭也不影响优选和 Hosts。
 - 不提供 TPROXY、策略路由等复杂防火墙万能识别或修复；
 - 不自动停服、修改防火墙或绕过组织网络控制。
 
-测量路径检查只覆盖现有轻量解析器能够可靠判断的 OUTPUT REDIRECT/DNAT 与地址排除。复杂 TPROXY、策略路由、未知集合、IPv6 表达式等可能保持“未知/可能干预”；没有发现规则也不等于证明端到端路径绝对直连。相关说明见 [代理配合](Proxy-Integration) 和 [排障](Troubleshooting)。
+测量路径检查只覆盖现有轻量解析器能够可靠判断的 OUTPUT REDIRECT/DNAT 与地址排除。复杂 TPROXY、策略路由、未知集合、IPv6 表达式等可能保持“未知/可能干预”；没有发现规则也不等于证明端到端路径绝对直连。相关说明见 [代理配合](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md) 和 [排障](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Troubleshooting.md)。
 
 ## 7. 相关技术文档
 
-- [配置与排错参考](REFERENCE.md)
-- [LAN 结果协议](LAN_RESULT_PROTOCOL.md)
-- [Rill 运行时兼容](RUNTIME_COMPATIBILITY.md)
-- [回滚与恢复](ROLLBACK_AND_RECOVERY.md)
+- [配置与排错参考](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/REFERENCE.md)
+- [LAN 结果协议](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/LAN_RESULT_PROTOCOL.md)
+- [Rill 运行时兼容](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/RUNTIME_COMPATIBILITY.md)
+- [回滚与恢复](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/ROLLBACK_AND_RECOVERY.md)
