@@ -6,6 +6,7 @@ PORT="${2:-18080}"
 LANG_CODE="${CFIP_UI_LANG:-en}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG="$ROOT/package/luci-app-cloudflare-ip"
+TMP_IPK="$(mktemp -t cfip-ui-base-XXXXXX.ipk)"
 
 for command in docker; do
 	command -v "$command" >/dev/null || { echo "missing host command: $command" >&2; exit 1; }
@@ -21,6 +22,20 @@ docker exec "$CONTAINER" sh -c '
 		/www/luci-static/resources/view/cloudflare-ip \
 		/www/luci-static/resources/cloudflare-ip
 '
+
+# Register the package the way a device does: opkg runs the postinst and rpcd
+# picks the shipped ACL up natively. The published release ipk is used only to
+# create that state; the working tree is copied over it immediately below, so
+# the assertions still run against the code under test.
+RELEASE_IPK_URL="${CFIP_UI_BASE_IPK_URL:-https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.1.0-1/luci-app-cloudflare-ip_3.1.0-r1_all.ipk}"
+if curl -fsSL --max-time 60 -o "$TMP_IPK" "$RELEASE_IPK_URL"; then
+	docker exec "$CONTAINER" mkdir -p /tmp/pkg
+	docker cp "$TMP_IPK" "$CONTAINER:/tmp/pkg/base.ipk"
+	docker exec "$CONTAINER" sh -c 'opkg install --force-depends /tmp/pkg/base.ipk 2>&1 | tail -n 3'
+	echo "native install: opkg installed the package control scripts and ACL"
+else
+	echo "native install skipped: unable to fetch the reference ipk" >&2
+fi
 
 docker cp "$PKG/htdocs/luci-static/resources/view/cloudflare-ip/." "$CONTAINER:/www/luci-static/resources/view/cloudflare-ip/"
 docker cp "$PKG/htdocs/luci-static/resources/cloudflare-ip/." "$CONTAINER:/www/luci-static/resources/cloudflare-ip/"
