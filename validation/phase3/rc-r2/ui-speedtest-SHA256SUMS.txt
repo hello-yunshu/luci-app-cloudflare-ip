@@ -1,8 +1,0 @@
-8abb6bd0e5f93d0da050f39fde88fbc53ba4b068d120da51404dad7029a3db7d  validation/phase3/rc-r2/a3a/screenshots/speedtest-desktop-before.png
-3beb0fbf15fc94f068766f936b283b645c482dbe25bfd196a04cefc8152c997e  validation/phase3/rc-r2/a3a/screenshots/speedtest-desktop-final.png
-12ad683b6756eab9f746a63f0a5b70fab5ca27081643a1f505b5746569ba6ad9  validation/phase3/rc-r2/a3a/screenshots/speedtest-desktop-running.png
-aa2d28eb4571d5c9c3ae773c0fc8526f55a2f4e566c96f85ab7337c3bef4017a  validation/phase3/rc-r2/a3a/screenshots/speedtest-mobile-final.png
-67ba6d0e4ad1528cd3b02232e72086da6a739547de5146a18694a493f8e70a76  validation/phase3/rc-r2/a3b/screenshots/speedtest-desktop-before.png
-68e6037ac04013e359ac2b369c0b78cf97c410f6e408752d5fcc68c1403c453b  validation/phase3/rc-r2/a3b/screenshots/speedtest-desktop-final.png
-988acc877338b83e18570fab0bac365d0efd042cf28eaddcc56b744822fa2bcd  validation/phase3/rc-r2/a3b/screenshots/speedtest-desktop-running.png
-3b6610150d1ceb6020404bc60003bfa1dbbfb8dfc5d8363d6a1f51299e1dbc89  validation/phase3/rc-r2/a3b/screenshots/speedtest-mobile-final.png

@@ -19,10 +19,11 @@ __pycache__/
 # not incidental local patch files.
 !package/cloudflare-ip-mark/src/*.patch
 !validation/phase3/mark-prototype/*.patch
-!validation/phase3/screenshots/aurora-fixed-*.png
-!validation/phase3/screenshots/rc/*.png
-!validation/phase3/screenshots/rc/install/*.png
-!validation/phase3/screenshots/rc/failures/*.png
+# Generated validation output lives in CI artifacts or local workspaces.
+/validation/**/screenshots/
+/validation/**/raw/
+/validation/phase3/rc-r2/downstream/
+/validation/phase3/rc-r2/ui-speedtest-SHA256SUMS.txt
 .env
 .env.*
 !.env.example

@@ -1,1 +1,0 @@
-{"success":true,"runId":"1797247833-7923-18455","best_ips":["1.1.1.100"],"measurement_input_count":1,"eligible":1,"requested":1,"degraded":false,"speedtestCompleted":true,"hostsSaved":true,"hostsApplied":false,"hostsApplyState":"no_targets","recoveryState":"not_required","last_result":"success","warning":null}

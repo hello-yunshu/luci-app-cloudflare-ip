@@ -1,7 +1,0 @@
-Package: cloudflare-ip-mark-exec
-Version: 3.1.0-r1
-Depends: libc, libcurl4
-Provides: cfip-mark-exec-abi-1
-Status: install user installed
-Architecture: x86_64
-Installed-Time: 1797367422

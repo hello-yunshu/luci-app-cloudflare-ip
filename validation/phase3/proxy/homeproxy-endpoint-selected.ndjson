@@ -1,5 +1,0 @@
-{"at": 1797332265.696, "body": "CFI-CONTROLLED-TLS", "peer": "127.0.0.1:49478", "request": "GET /hp-mark-socks-control HTTP/1.1", "service": "cfi-controlled"}
-{"at": 1797332440.341, "body": "CFI-CONTROLLED-TLS", "peer": "127.0.0.1:56592", "request": "GET /hp-mark HTTP/1.1", "service": "cfi-controlled"}
-{"at": 1797332440.423, "body": "CFI-CONTROLLED-TLS", "peer": "127.0.0.1:56608", "request": "GET /hp-executor-mark HTTP/1.1", "service": "cfi-controlled"}
-{"at": 1797332451.812, "body": "CFI-CONTROLLED-TLS", "peer": "127.0.0.1:50912", "request": "HEAD /hp-cfst HTTP/1.1", "service": "cfi-controlled"}
-{"at": 1797332452.078, "body": "CFI-CONTROLLED-TLS", "peer": "127.0.0.1:50914", "request": "HEAD /hp-cfst HTTP/1.1", "service": "cfi-controlled"}

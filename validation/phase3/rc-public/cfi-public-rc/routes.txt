@@ -1,3 +1,0 @@
-default via 10.0.2.2 dev eth1  src 10.0.2.15
-10.0.2.0/24 dev eth1 scope link  src 10.0.2.15
-192.168.1.0/24 dev br-lan scope link  src 192.168.1.1

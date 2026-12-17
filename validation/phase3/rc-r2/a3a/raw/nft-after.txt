@@ -1,9 +1,0 @@
-table inet fw4 {
-	chain homeproxy_redirect {
-		meta mark 0x00000064 counter packets 57 bytes 3420 return
-		ip daddr @homeproxy_wan_proxy_addr_v4 counter packets 0 bytes 0 goto homeproxy_redirect_proxy_port
-		ip daddr @homeproxy_local_addr_v4 counter packets 8 bytes 368 return
-		ip daddr @homeproxy_wan_direct_addr_v4 counter packets 0 bytes 0 return
-		counter packets 13 bytes 604 goto homeproxy_redirect_proxy_port
-	}
-}

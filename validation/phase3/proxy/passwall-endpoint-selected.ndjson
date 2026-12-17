@@ -1,7 +1,0 @@
-{"at": 1797336410.555, "body": "CFI-CONTROLLED-TLS", "peer": "127.0.0.1:37756", "request": "GET /pw-mark-socks-control HTTP/1.1", "service": "cfi-controlled"}
-{"at": 1797336441.357, "body": "CFI-CONTROLLED-TLS", "peer": "127.0.0.1:41832", "request": "GET /pw-ordinary HTTP/1.1", "service": "cfi-controlled"}
-{"at": 1797336441.453, "body": "CFI-CONTROLLED-TLS", "peer": "127.0.0.1:41848", "request": "GET /pw-mark HTTP/1.1", "service": "cfi-controlled"}
-{"at": 1797336441.544, "body": "CFI-CONTROLLED-TLS", "peer": "127.0.0.1:56842", "request": "GET /pw-executor-mark HTTP/1.1", "service": "cfi-controlled"}
-{"at": 1797336441.734, "body": "CFI-CONTROLLED-TLS", "peer": "127.0.0.1:56852", "request": "HEAD /pw-cfst HTTP/1.1", "service": "cfi-controlled"}
-{"at": 1797336442.202, "body": "CFI-CONTROLLED-TLS", "peer": "127.0.0.1:56860", "request": "HEAD /pw-cfst HTTP/1.1", "service": "cfi-controlled"}
-{"at": 1797336527.772, "body": "CFI-CONTROLLED-TLS", "peer": "127.0.0.1:34810", "request": "GET /pw-final-path-check HTTP/1.1", "service": "cfi-controlled"}

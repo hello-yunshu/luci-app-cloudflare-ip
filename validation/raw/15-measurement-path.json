@@ -1,1 +1,0 @@
-{"schemaVersion":1,"mode":"identity","reason":"identity_exempt","proven":true,"detectedMechanism":"identity","identity":{"uid":0,"gid":65534},"families":{"ip4":{"state":"intercept","route":"direct"}},"fingerprint":"2ec95fbffb1df8ef96a4d9a0f4a84bff097b218f3097f5763a6bb1ee35d4443b","ipType":"ipv4","bypassEnabled":true,"checkedAt":1797247684}
