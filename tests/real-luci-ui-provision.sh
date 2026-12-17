@@ -53,6 +53,7 @@ docker exec "$CONTAINER" sh -c "
 		/usr/bin/cf-ip-auto /usr/libexec/rpcd/cf_ip /www/luci-static/resources/cloudflare-ip/utils.js
 	uci set uhttpd.main.listen_http='127.0.0.1:$PORT'
 	uci set uhttpd.main.listen_https=''
+	uci set uhttpd.main.ubus_prefix='/ubus'
 	uci set luci.main.mediaurlbase='/luci-static/bootstrap'
 	uci set luci.main.lang='$LANG_CODE'
 	uci commit uhttpd
@@ -61,6 +62,9 @@ docker exec "$CONTAINER" sh -c "
 	/etc/init.d/rpcd restart >/dev/null 2>&1
 	/etc/init.d/uhttpd restart >/dev/null 2>&1
 "
+
+# Report what the daemon actually exposes so a /ubus 404 is attributable.
+docker exec "$CONTAINER" sh -c 'ubus list 2>&1 | head -n 5; uci -q get uhttpd.main.ubus_prefix 2>&1' || true
 
 : "${CFIP_UI_PASSWORD:?set a disposable password for the isolated UI container}"
 if command -v openssl >/dev/null && HASH="$(openssl passwd -6 -salt cfi-ui "$CFIP_UI_PASSWORD" 2>/dev/null)"; then
