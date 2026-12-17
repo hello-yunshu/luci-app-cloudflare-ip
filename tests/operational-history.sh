@@ -47,3 +47,20 @@ printf '%s\n' '{broken' >"$CFIP_OPERATIONAL_HISTORY_FILE"
 cfip_operational_history_json >/dev/null
 test -n "$(find "$CFIP_STATUS_DIR" -name 'operational-history.json.quarantine.*' -print)"
 echo 'Operational history bounded/quarantine/rolling/reuse-failure contracts passed'
+
+# Legacy misses cannot downgrade the new scheduler. Independent failures remain.
+jq -n '{schemaVersion:1,records:[range(20)|{completed:true,result:"success",auditRun:true,
+    winnerRecall:0,topNRecall:0,severeMiss:1,adaptiveQualificationState:"degraded"}]}' >"$CFIP_OPERATIONAL_HISTORY_FILE"
+cfip_operational_rollup_json | jq -e '.comparableAuditCount==0 and .severeMissRate==null and
+    .adaptiveRegression==false and .sampleCounts.runOutcome==20' >/dev/null
+jq -n '{schemaVersion:1,state:"degraded",reasonCodes:["adaptive_regression"],
+    rolling:{meaningful:true,windowSize:20,comparableAuditCount:20,auditMeaningful:true,severeMissRate:0.35}}' >"$CFIP_OPERATIONAL_STATE_FILE"
+cp "$CFIP_OPERATIONAL_STATE_FILE" "$TMP/legacy"
+cfip_operational_apply_guardrails
+test "$CFIP_OPERATIONAL_GUARDRAIL_APPLIED" = false
+cmp "$TMP/legacy" "$CFIP_OPERATIONAL_STATE_FILE"
+jq '.rolling.runFailureMeaningful=true|.rolling.runFailureRate=0.5' "$TMP/legacy" >"$CFIP_OPERATIONAL_STATE_FILE"
+test "$(cfip_operational_state_json | jq -r .state)" = degraded
+cfip_operational_record_item true success '' | jq -e '.schedulerVersion==2' >/dev/null
+jq '.records |= map(.schedulerVersion=2)' "$CFIP_OPERATIONAL_HISTORY_FILE" >"$TMP/current"
+cfip_operational_rollup_json "$(cat "$TMP/current")" | jq -e '.comparableAuditCount==20 and .severeMissRate==1' >/dev/null

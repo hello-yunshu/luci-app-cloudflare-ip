@@ -12,7 +12,7 @@ cfip_adaptive_state_json | jq -e '.schedulerVersion==2 and .qualificationState==
 jq -n '[range(1;13)|{ip:("192.0.2."+tostring),cfstRank:.}]' >"$tmp/input"
 cfip_adaptive_write_plan "$tmp/input" "$tmp/cold"
 jq -e '.selectedK==9 and (.explorationIps|length)==1 and (.selectedIps|unique|length)==9' "$tmp/cold"
-jq 'map(.+{historyLastSeen:999999,historyEWMA:(if .cfstRank==12 then 50 else 2000 end)})' "$tmp/input" >"$tmp/warm"
+jq 'map(.+{historyLastSuccess:999999,historyLastSeen:999999,historyEWMA:(if .cfstRank==12 then 50 else 2000 end)})' "$tmp/input" >"$tmp/warm"
 cfip_adaptive_write_plan "$tmp/warm" "$tmp/plan"
 jq -e '.selectedK==8 and .adaptiveOrder[0]=="192.0.2.12" and (.explorationIps|length)==1' "$tmp/plan"
 CFIP_ADAPTIVE_NOW=2000000 cfip_adaptive_write_plan "$tmp/warm" "$tmp/stale"
@@ -28,3 +28,12 @@ done
 jq -n '{schemaVersion:1,schedulerVersion:2,lastContextFingerprint:"ctx"}' >"$CFIP_ADAPTIVE_STATE_FILE"
 jq '[. + {contextFingerprint:"ctx"}, . + {contextFingerprint:"ctx",schedulerVersion:1}]' "$tmp/audit" >"$CFIP_ADAPTIVE_EVIDENCE_FILE"
 cfip_adaptive_status_json | jq -e '.evidenceWindowSize==1 and .aggregate.sampleCount==1 and .aggregate.winnerRecall==0'
+
+# A recent failure updates lastSeen but cannot refresh a stale latency sample.
+cfip_rill_history_json() {
+    printf '%s\n' '{"192.0.2.1":{"lastSeen":999999,"lastSuccess":1,"ewmaTotalMs":10,"consecutiveFailures":2}}'
+}
+cfip_adaptive_enrich_preprobe "$tmp/input" "$tmp/failed"
+cfip_adaptive_orders_json "$tmp/failed" | jq -e '
+  first(.scoredCandidates[]|select(.cfstRank==1)) |
+  .hasRecentLatency==false and .historyConsecutiveFailures==2 and .adaptiveScore<20' >/dev/null
