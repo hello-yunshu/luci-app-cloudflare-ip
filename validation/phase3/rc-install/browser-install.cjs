@@ -31,6 +31,7 @@ const results = {
   rpcResponses: [],
   rpcErrors: [],
   taskStart: null,
+  markInfo: null,
   taskStatus: [],
   errors: []
 };
@@ -64,50 +65,89 @@ function expectedPackage() {
   };
 }
 
-// The tampered-package run is a separate real run. Its evidence is read from
-// disk and must contain the task that actually failed on the hash mismatch;
-// nothing is assumed because a previous script said so.
-function readHashEvidence() {
-  const explicit = process.env.CFIP_HASH_EVIDENCE;
-  const candidates = [];
-  if (explicit) {
-    candidates.push(explicit);
-  } else {
-    const runs = path.resolve(__dirname, 'raw/runs');
-    if (fs.existsSync(runs)) {
-      for (const dir of fs.readdirSync(runs)) candidates.push(path.join(runs, dir, 'browser-results.partial.json'));
-    }
+// The tampered-package run is a separate real run, bound to this one by an
+// explicit same-batch manifest. Directory order and file mtime are never used:
+// an older successful batch must not be reusable for a newer candidate.
+const RUNS_ROOT = path.resolve(__dirname, 'raw/runs');
+const BATCH_MANIFEST = process.env.CFIP_BATCH_MANIFEST
+  ? path.resolve(process.env.CFIP_BATCH_MANIFEST) : null;
+
+function readBatchManifest() {
+  if (!BATCH_MANIFEST) {
+    return { present: false, file: null, reason: 'CFIP_BATCH_MANIFEST is not set, so no batch can prove the negative run' };
   }
-  const files = candidates.filter(file => { try { return fs.existsSync(file); } catch (e) { return false; } })
-    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
-  let fallback = { present: false, file: candidates[0] || null };
-  for (const file of files) {
-    let document = null;
-    try { document = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { continue; }
-    if (!document || document.phase !== 'hash') continue;
-    const statuses = Array.isArray(document.taskStatus) ? document.taskStatus : [];
-    const startId = document.taskStart ? String(document.taskStart.taskId || '') : '';
-    for (let index = statuses.length - 1; index >= 0; index -= 1) {
-      const task = statuses[index] && statuses[index].response && statuses[index].response.task;
-      if (!task) continue;
-      if (startId && String(task.taskId || '') !== startId) continue;
-      return {
-        present: true,
-        file,
-        runId: document.runId || null,
-        phase: task.phase,
-        errorCode: task.errorCode || '',
-        installed: task.installed === true,
-        installedVersion: task.installedVersion || null
-      };
-    }
-    fallback = { present: false, file };
+  let document = null;
+  try {
+    document = JSON.parse(fs.readFileSync(BATCH_MANIFEST, 'utf8'));
+  } catch (error) {
+    return { present: false, file: BATCH_MANIFEST, reason: `the batch manifest is not readable JSON: ${error.message}` };
   }
-  return fallback;
+  return { present: true, file: BATCH_MANIFEST, manifest: document };
 }
 
-async function mark(label, page, extra = {}) {
-  const state = await page.evaluate(() => {
+// Read exactly the run named by the manifest. A missing file is NOT_RUN for
+// that run, never a reason to fall back to another directory.
+function readHashEvidence(batch) {
+  const manifest = batch && batch.present ? batch.manifest : null;
+  const negative = manifest && manifest.runs && manifest.runs.negative;
+  const runId = negative && typeof negative.runId === 'string' ? negative.runId.replace(/[^A-Za-z0-9._-]/g, '_') : '';
+  if (!runId) {
+    return { present: false, file: batch ? batch.file : null, reason: 'the batch manifest did not name a negative run' };
+  }
+  const file = path.join(RUNS_ROOT, runId, 'browser-results.partial.json');
+  let document = null;
+  try {
+    document = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    return { present: false, file, runId, reason: `the negative run ${runId} left no readable result: ${error.message}` };
+  }
+  if (String(document.runId || '') !== runId) {
+    return { present: false, file, runId, reason: `the negative run file belongs to ${document.runId || '(none)'}, not ${runId}` };
+  }
+  if (document.phase !== 'hash') {
+    return { present: false, file, runId, reason: `run ${runId} is a ${document.phase || '(none)'} run, not a hash-variant run` };
+  }
+  const start = document.taskStart && typeof document.taskStart === 'object' ? document.taskStart : {};
+  const startId = String(start.taskId || (start.response && start.response.taskId) || '');
+  const statuses = Array.isArray(document.taskStatus) ? document.taskStatus : [];
+  return {
+    present: true,
+    file,
+    runId,
+    taskId: startId,
+    taskStart: start,
+    taskStatus: statuses.filter(entry => entry && entry.response && entry.response.task && String(entry.response.task.taskId || '') === startId)
+  };
+}
+
+// Phase 1 records the identity of the run that produced the rejected package.
+// Phase 2 must be pointed at this file through CFIP_BATCH_MANIFEST; it never
+// searches for a "latest" run.
+function writeBatchEntry(taskId) {
+  const pkg = expectedPackage();
+  const entry = {
+    schemaVersion: 1,
+    createdBy: 'validation/phase3/rc-install/browser-install.cjs',
+    createdAt: new Date().toISOString(),
+    candidateSha: process.env.CFIP_CANDIDATE_SHA || '',
+    guest: {
+      image: process.env.CFIP_GUEST_IMAGE || '',
+      release: process.env.CFIP_GUEST_RELEASE || '',
+      arch: process.env.CFIP_GUEST_ARCH || 'x86_64'
+    },
+    trustRoot: { kind: 'TEST_ONLY', publicKeySha256: process.env.CFIP_TEST_TRUST_SHA256 || '' },
+    package: { name: pkg.package, version: pkg.version, format: pkg.format, sha256: pkg.sha256 },
+    tampered: {
+      digest: process.env.CFIP_TAMPERED_INDEX_DIGEST || '',
+      declaredSha256: process.env.CFIP_TAMPERED_SHA256 || ''
+    },
+    runs: { negative: { runId: RUN_ID, taskId: String(taskId || '') } }
+  };
+  fs.writeFileSync(path.join(RAW, 'batch-entry.json'), `${JSON.stringify(entry, null, 2)}\n`);
+  return entry;
+}
+
+async function mark(label, page, extra = {}) {  const state = await page.evaluate(() => {
     const clean = s => (s || '').replace(/[0-9a-f]{48}/gi, '[TOKEN_REDACTED]').trim();
     const modal = document.querySelector('#modal_overlay, .modal');
     return {
@@ -330,6 +370,7 @@ async function main() {
         }
         const record = { at: new Date().toISOString(), rpc, status: response.status(), data };
         results.rpcResponses.push(record);
+        if (rpc === 'mark-info') results.markInfo = data;
         if (rpc === 'mark-install') results.taskStart = data;
         if (rpc === 'mark-task-status') results.taskStatus.push({ rpc, response: data });
         try { fs.appendFileSync(path.join(RAW, 'ubus-responses.ndjson'), `${JSON.stringify(record)}\n`); } catch (e) {}
@@ -373,13 +414,22 @@ async function main() {
       if (results.verdict.status !== 'PASS') {
         throw new Error(`hash variant verdict ${results.verdict.status}: ${results.verdict.reasons.join('; ')}`);
       }
+      results.batchEntry = writeBatchEntry(results.taskStart && results.taskStart.taskId);
+      console.log('BATCH_ENTRY', JSON.stringify({ file: path.join(RAW, 'batch-entry.json'), taskId: results.batchEntry.runs.negative.taskId }));
       console.log('PHASE1_DONE');
       return;
     }
 
-    // Success-only pass: the tampered-package run is a real, separate run whose
-    // evidence is read back from disk. It is never assumed.
-    results.hashEvidence = readHashEvidence();
+    // Success-only pass: the tampered-package run is a real, separate run bound
+    // by an explicit manifest. It is never discovered by mtime or assumed.
+    const batchDocument = readBatchManifest();
+    results.batchManifest = {
+      file: batchDocument.file,
+      present: batchDocument.present,
+      error: batchDocument.present ? null : batchDocument.reason
+    };
+    results.hashEvidence = readHashEvidence(batchDocument);
+    console.log('HASH_EVIDENCE', JSON.stringify({ present: results.hashEvidence.present, runId: results.hashEvidence.runId, taskId: results.hashEvidence.taskId }));
     results.verdict = { status: 'NOT_RUN', code: 'install_not_reached', reasons: ['installation was not attempted'] };
     await mark('post-hash-retry-needs-component', page);
     await openConfirm(page);
@@ -402,6 +452,16 @@ async function main() {
     // The page text is one input, never the verdict: the task identity, the real
     // contract terminal, the installed version, pathProven, the checked range and
     // the package-manager readback all have to agree.
+    // The positive run completes the manifest with its own task identity; the
+    // manifest itself carries the guest, candidate, digest and trust root.
+    const positiveTaskId = String((results.taskStart && results.taskStart.taskId) || '');
+    results.batch = batchDocument.present
+      ? Object.assign({}, batchDocument.manifest, {
+        runs: Object.assign({}, batchDocument.manifest.runs, {
+          positive: { runId: RUN_ID, taskId: positiveTaskId }
+        })
+      })
+      : null;
     results.verdict = decideInstallOutcome({
       phase: 'success',
       expected: expectedPackage(),
@@ -409,6 +469,8 @@ async function main() {
       taskStatus: results.taskStatus,
       ui: results.steps,
       hashEvidence: results.hashEvidence,
+      batch: results.batch,
+      markInfo: results.markInfo,
       rpcErrors: results.rpcErrors
     });
     console.log('INSTALL_VERDICT', JSON.stringify(results.verdict));
