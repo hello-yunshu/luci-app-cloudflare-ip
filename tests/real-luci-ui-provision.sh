@@ -79,8 +79,10 @@ for attempt in 1 2 3 4 5 6 7 8 9 10; do
 		asset_failures=0
 		for asset in /luci-static/resources/luci.js /luci-static/bootstrap/cascade.css \
 			/cgi-bin/luci/admin/translations/$LANG_CODE; do
-			code="$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT$asset" 2>/dev/null || true)"
-			echo "asset $asset -> $code"
+			probe="$(curl -sS --max-time 3 -o /tmp/cfip-asset -w '%{http_code} %{content_type} %{size_download}' \
+				"http://127.0.0.1:$PORT$asset" 2>/dev/null || true)"
+			echo "asset $asset -> $probe | $(head -c 60 /tmp/cfip-asset 2>/dev/null | tr '\n' ' ')"
+			code="${probe%% *}"
 			case "$asset" in
 				/luci-static/resources/luci.js) [ "$code" = 200 ] || asset_failures=1 ;;
 			esac

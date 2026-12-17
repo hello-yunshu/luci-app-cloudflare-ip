@@ -367,6 +367,30 @@ async function run() {
 		scenario('sources-rpc-error-visible', 'PASS', 'explicit error + Retry; no empty save/apply bar');
 
 		report.consoleErrors = consoleErrors;
+	} catch (error) {
+		/* Capture why the page did not reach the asserted view: the container's
+		 * LuCI can serve every asset with a 200 while the document still ends up
+		 * unstyled and inert. Recording stylesheet rules and resource transfers
+		 * separates "asset missing" from "asset served wrong". */
+		const state = await page.evaluate(() => ({
+			url: location.href,
+			title: document.title,
+			bodyClass: document.body ? document.body.className : null,
+			innerText: document.body ? document.body.innerText.slice(0, 400) : null,
+			styleSheets: Array.from(document.styleSheets).map(sheet => {
+				let rules = -1;
+				try { rules = sheet.cssRules.length; } catch (e) { rules = -2; }
+				return { href: sheet.href, rules };
+			}),
+			resources: performance.getEntriesByType('resource').slice(0, 40).map(entry => ({
+				name: entry.name, transferSize: entry.transferSize, duration: Math.round(entry.duration)
+			}))
+		})).catch(evaluateError => ({ evaluateError: evaluateError.message }));
+		state.consoleErrors = consoleErrors;
+		state.browserErrors = browserErrors.slice(0, 10);
+		fs.writeFileSync(path.join(evidence, 'failure-state.json'), JSON.stringify(state, null, 2) + '\n');
+		await page.screenshot({ path: path.join(evidence, 'failure-state.png'), fullPage: true }).catch(() => {});
+		throw error;
 	} finally {
 		try {
 			dockerExec('if [ -f /tmp/cf_ip.disabled ]; then mv /tmp/cf_ip.disabled /usr/libexec/rpcd/cf_ip; /etc/init.d/rpcd restart >/dev/null 2>&1; fi');
