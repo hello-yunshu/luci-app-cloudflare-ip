@@ -68,7 +68,7 @@ docker exec "$CONTAINER" sh -c "
 	# /etc/shadow. A stock device gives root a wildcard session; this container
 	# image ships an empty ACL, so grant the same breadth through a group that
 	# only exists here. The package's own ACL file is untouched.
-	echo 'eyJ1aS1nYXRlLXJvb3QiOiB7ImRlc2NyaXB0aW9uIjogImNvbnRhaW5lci1vbmx5IHdpbGRjYXJkIGZvciB0aGUgZGlzcG9zYWJsZSBVSSBzZXNzaW9uIiwgInJlYWQiOiB7InVidXMiOiAiKiIsICJ1Y2kiOiAiKiIsICJmaWxlIjogeyIqIjogWyIqIl19fSwgIndyaXRlIjogeyJ1YnVzIjogIioiLCAidWNpIjogIioifX19' | base64 -d > /usr/share/rpcd/acl.d/zz-ui-gate-root.json
+	echo '{\"ui-gate-root\": {\"description\": \"container-only wildcard for the disposable UI session\", \"read\": {\"ubus\": \"*\", \"uci\": \"*\", \"file\": {\"*\": [\"*\"]}}, \"write\": {\"ubus\": \"*\", \"uci\": \"*\"}}}' > /usr/share/rpcd/acl.d/zz-ui-gate-root.json
 	uci -q delete rpcd.@login[0].read
 	uci add_list rpcd.@login[0].read='ui-gate-root'
 	uci -q delete rpcd.@login[0].write
