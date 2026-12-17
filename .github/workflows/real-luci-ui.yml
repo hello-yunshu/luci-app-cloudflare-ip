@@ -73,9 +73,8 @@ jobs:
           # CFI view. Only install what is missing.
           docker exec cfip-ui-gate sh -c '
             opkg update
-            for package in bash jq curl tar luci-base luci-theme-bootstrap uhttpd rpcd; do
-              opkg list-installed "$package" >/dev/null 2>&1 || opkg install "$package"
-            done
+            opkg install bash jq curl tar uhttpd rpcd
+            opkg list-installed luci-base >/dev/null 2>&1 || opkg install luci-base luci-theme-bootstrap
             for command in bash jq curl; do command -v "$command" >/dev/null; done
             opkg list-installed luci-base
           '
