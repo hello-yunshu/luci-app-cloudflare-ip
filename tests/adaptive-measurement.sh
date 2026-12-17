@@ -38,7 +38,7 @@ cmp "$tmp/input.json" "$tmp/shadow.json"
 test "$(cfip_adaptive_effective_mode)" = shadow
 
 export CFIP_ADAPTIVE_MEASUREMENT_MODE=guarded
-jq -cn '{schemaVersion:1,qualificationState:"qualified",freshAt:1000,contextFingerprint:"ctx",schedulerVersion:1,featureContractVersion:1}' | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
+jq -cn '{schemaVersion:1,qualificationState:"qualified",freshAt:1000,contextFingerprint:"ctx",schedulerVersion:2,featureContractVersion:1}' | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
 cfip_adaptive_prepare_probe_input "$tmp/input.json" "$tmp/guarded.json" "$tmp/guarded-plan.json"
 test "$(jq 'length' "$tmp/guarded.json")" = 2
 test "$(jq -r '[.[].family]|sort|join(",")' "$tmp/guarded.json")" = "ipv4,ipv6"
@@ -74,7 +74,7 @@ test "$(jq -r '.adaptiveFallback' "$tmp/fallback-metrics.json")" = true
 test "$(jq 'length' "$tmp/fallback.json")" = 4
 
 CFIP_ADAPTIVE_AUDIT_INTERVAL=2
-jq -n '{schemaVersion:1,runCount:0,lastContextFingerprint:"ctx",qualificationState:"insufficient",schedulerVersion:1,featureContractVersion:1}' | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
+jq -n '{schemaVersion:1,runCount:0,lastContextFingerprint:"ctx",qualificationState:"insufficient",schedulerVersion:2,featureContractVersion:1}' | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
 CFIP_RUN_ID=cadence-1; if cfip_adaptive_note_run; then exit 1; fi
 CFIP_RUN_ID=cadence-2; cfip_adaptive_note_run
 test "$(jq -r '.runCount' "$CFIP_ADAPTIVE_STATE_FILE")" = 2
@@ -98,7 +98,7 @@ test "$(jq -r '.appliedCandidateRecall' "$tmp/audit.json")" = 1
 test "$(jq -r '.transactionApplied' "$tmp/audit.json")" = true
 
 for i in 1 2 3; do
-    jq -n --argjson at "$((1000+i))" '{fullAudit:true,auditComplete:true,auditCensored:false,at:$at,contextFingerprint:"ctx",schedulerVersion:1,featureContractVersion:1,winnerRecall:1,topNRecall:1,severeMiss:0,eligibleInsufficiencyRate:0,probeSavings:0.3}' >"$tmp/audit.json"
+    jq -n --argjson at "$((1000+i))" '{fullAudit:true,auditComplete:true,auditCensored:false,at:$at,contextFingerprint:"ctx",schedulerVersion:2,featureContractVersion:1,winnerRecall:1,topNRecall:1,severeMiss:0,eligibleInsufficiencyRate:0,probeSavings:0.3}' >"$tmp/audit.json"
     cfip_adaptive_record_audit "$tmp/audit.json"
 done
 test "$(jq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = qualified
@@ -110,7 +110,7 @@ test "$(cfip_adaptive_qualification_is_usable; echo $?)" != 0
 test "$(cfip_adaptive_effective_mode)" = shadow
 test "$(jq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = stale
 
-jq -n '{fullAudit:true,auditComplete:true,auditCensored:false,at:1201,contextFingerprint:"ctx",schedulerVersion:1,featureContractVersion:1,winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,eligibleInsufficiencyRate:0.1,probeSavings:0.3}' >"$tmp/negative.json"
+jq -n '{fullAudit:true,auditComplete:true,auditCensored:false,at:1201,contextFingerprint:"ctx",schedulerVersion:2,featureContractVersion:1,winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,eligibleInsufficiencyRate:0.1,probeSavings:0.3}' >"$tmp/negative.json"
 cfip_adaptive_record_audit "$tmp/negative.json"
 test "$(jq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = insufficient
 

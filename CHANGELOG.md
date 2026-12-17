@@ -1,6 +1,16 @@
 # Changelog
 
-## 3.1.0 — 测量直连能力（开发线，尚未发布）
+## 3.2.0 — 自适应测量 v2（开发中）
+
+- 调度器结合近 7 天的 HTTPS 延迟、失败记录、网段与机房成功率排序。近期样本不足时扩大部分小候选池的探测范围。默认观察模式仍完整验证候选。
+- 修复小批量探索名额取整为零的问题。保留优先候选后，按配置比例向上取整分配探索名额。
+- 区分漏选和严重漏选。漏选仍降低第一名召回率。替代 IP 的 HTTPS 总耗时增加至少 50 毫秒且慢至少 20%，或缺少可比较数据时，计为严重漏选。
+- 修复状态页审计汇总为空的问题。升级后保留旧记录，按新版调度器和当前测量环境重新积累资格样本。保护模式重新达标前执行全量验证。
+- 沿用 Rill Runtime 1.9.0-r1 集成基线，最低兼容版本保持 1.5.6。
+
+## 3.1.0 — 测量直连能力（2026-12-17 发布）
+
+以下为 3.1.0 各开发阶段的记录，正式版见 [v3.1.0-1](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.1.0-1)。
 
 - 新增统一的 Measurement Direct Path 层（`usr/libexec/cf-ip/direct-path.sh`）：在测量前用 `nft -j list ruleset` 的结构化结果判断本机 OUTPUT 链是否会影响候选地址的 HTTPS/TCP 流量，优先复用防火墙中已经存在的进程身份豁免，而不是假设某个固定 GID 或链名。
 - 直连结果分为 `native` / `identity` / `mark` / `combined` / `unsupported` / `disabled`，并记录 `proven` 与具体原因（如 `socket_mark_not_enforceable`、`local_output_interception_unresolved`）。无法建立可信直连路径时停止发布新结果，保留上一份可信结果与 Hosts 映射。

@@ -61,7 +61,7 @@ third="$(run_one)"
 test "$(jq -r '.effectiveAdaptiveMode' "$third/probe-metrics.json")" = guarded
 test "$(jq 'length' "$third/adaptive-probe-input.json")" -lt 3
 
-jq -n '{fullAudit:true,auditComplete:true,auditCensored:false,at:2000,contextFingerprint:"",schedulerVersion:1,featureContractVersion:1,winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,eligibleInsufficiencyRate:0,probeSavings:0.3}' >"$TMP/negative.json"
+jq -n '{fullAudit:true,auditComplete:true,auditCensored:false,at:2000,contextFingerprint:"",schedulerVersion:2,featureContractVersion:1,winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,eligibleInsufficiencyRate:0,probeSavings:0.3}' >"$TMP/negative.json"
 CFIP_ADAPTIVE_NOW=2000 cfip_adaptive_record_audit "$TMP/negative.json"
 fourth="$(run_one)"
 test "$(jq -r '.effectiveAdaptiveMode' "$fourth/probe-metrics.json")" = shadow
@@ -320,6 +320,12 @@ CFIP_REUSE_ENABLED=false
 cfip_reuse_try_current() { return 1; }
 cfip_probe_one() {
     jq -cn --arg ip "$1" '{success:true,pathEvidence:"connected-address",pathInterventionSuspected:false,remoteIp:$ip,expectedIp:$ip,errorClass:"none",curlExit:0,httpCode:200}'
+}
+# Keep the firewall inventory test independent of the host routing table.
+ip() {
+    if [[ "$1 $2 $3" == "-4 rule show" ]]; then echo "32766: from all lookup main"; return 0; fi
+    [[ "$1 $2 $3" == "-4 route get" ]] || return 1
+    printf '%s via 192.0.2.1 dev eth0 src 192.0.2.2\n' "$4"
 }
 s2_cfst_calls=0
 run_cfst() {

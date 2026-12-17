@@ -50,7 +50,7 @@ Hosts/DNS/LAN 发布警告本身不会使可信候选变成“网络质量失败
 - **`rill-runtime` 正式版包**：独立可选的统一运行环境，CFI 与其他共享消费者使用同一路径和 channel 标记。
 - **`rill-runtime-preview` 旧包**：可能被报告为 `legacy-preview` 迁移冲突。CFI 不会自动卸载它；与其他消费者确认后，需要管理员明确移除，再安装正式版。
 
-当前分支的兼容矩阵要求 **正式版渠道**，最低版本见随包 `rill-runtime-compat.json`，本基线为 **1.5.6**。不要只凭“版本号较新”判断兼容，也不要把旧预览版包当成正式版。具体下载源、OpenWrt 版本和 CPU 架构以 [Rill 运行环境 Releases](https://github.com/hello-yunshu/rill-openwrt-packages/releases) 与 [运行时兼容文档](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/RUNTIME_COMPATIBILITY.md) 为准。
+当前分支的兼容矩阵要求 **正式版渠道**，最低支持 **1.5.6**，当前集成验证锁定 **1.9.0-r1**。不要只凭“版本号较新”判断兼容，也不要把旧预览版包当成正式版。具体下载源、OpenWrt 版本和 CPU 架构以 [Rill 运行环境 Releases](https://github.com/hello-yunshu/rill-openwrt-packages/releases) 与 [运行时兼容文档](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/RUNTIME_COMPATIBILITY.md) 为准。
 
 正式版包仍可能使用名为 `preview-serve` / `org.rill.preview.*` 的**协议表面**。`packageChannel=stable` 与 `protocolChannel=preview` 不矛盾；不要把协议字段误判为安装了预览版软件包。
 
@@ -90,6 +90,10 @@ Hosts/DNS/LAN 发布警告本身不会使可信候选变成“网络质量失败
 - **Off**：关闭自适应审计/调度。
 - **观察模式**：记录完整审计和反事实选择，不改变生产探测顺序。
 - **保护模式**：只有新鲜、完整、兼容且达到召回率、安全性和节省条件的真实审计证据才允许生效；资格不足、证据损坏、探测失败或扩展无法满足要求时回退完整原生模式流程。
+
+调度器 v2 结合 CFST 排名和近 7 天的 HTTPS 延迟、失败记录、网段及机房成功率。候选池不超过 32 个、计划至少探测 8 个且不到一半候选有近期延迟时，计划数量可提高到候选数的 80%（向下取整，受配置上限约束）。例如 12 个候选会从 8 个扩大到 9 个。有剩余名额时，正探索比例向上取整。升级后重新累积资格证据。
+
+漏掉第一名仍计入召回率。审计用保留候选中原生排名最好的 IP 与全量第一名比较 HTTPS 总耗时，增加至少 50 毫秒且至少慢 20% 时记为严重漏选。缺少可比较结果时按严重漏选处理。
 
 默认 `adaptive_measurement_enabled=1`、模式 `shadow`、审计周期 `20` 次运行（以随包 UCI 为准）。页面中的 **回放估算的探测节省量** 是根据审计回放估算的探测节省，**不是实际已经节省的时间，也不是网络提速**。
 
