@@ -64,17 +64,15 @@ docker exec "$CONTAINER" sh -c "
 	# never renders. Assert the entry rather than assuming the image has it.
 	uci -q get rpcd.@login[0] >/dev/null 2>&1 || uci add rpcd login >/dev/null
 	uci set rpcd.@login[0].username='root'
-	# No password option change: rpcd keeps verifying the system credential from
-	# /etc/shadow. A stock device gives root a wildcard session; this container
-	# image ships an empty ACL, so grant the same breadth through a group that
-	# only exists here. The package's own ACL file is untouched.
-	cat > /usr/share/rpcd/acl.d/zz-ui-gate-root.json <<'ACL'
-{"ui-gate-root": {"description": "container-only wildcard for the disposable UI session", "read": {"ubus": "*", "uci": "*", "file": {"*": ["*"]}}, "write": {"ubus": "*", "uci": "*"}}}
-ACL
+	# No password option: rpcd then verifies the system credential written to
+	# /etc/shadow below. The read/write lists are ACL *group names*, so the
+	# package group has to be named explicitly; a literal '*' grants nothing.
 	uci -q delete rpcd.@login[0].read
-	uci add_list rpcd.@login[0].read='ui-gate-root'
+	uci add_list rpcd.@login[0].read='luci-base'
+	uci add_list rpcd.@login[0].read='luci-app-cloudflare-ip'
 	uci -q delete rpcd.@login[0].write
-	uci add_list rpcd.@login[0].write='ui-gate-root'
+	uci add_list rpcd.@login[0].write='luci-base'
+	uci add_list rpcd.@login[0].write='luci-app-cloudflare-ip'
 	uci commit rpcd
 	/etc/init.d/rpcd restart >/dev/null 2>&1
 	/etc/init.d/uhttpd restart >/dev/null 2>&1
