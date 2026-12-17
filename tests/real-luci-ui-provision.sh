@@ -73,6 +73,22 @@ docker exec "$CONTAINER" sh -c "sed -i 's|^root:[^:]*:|root:$HASH:|' /etc/shadow
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
 	status="$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/cgi-bin/luci/" 2>/dev/null || true)"
 	if [ "$status" = 200 ] || [ "$status" = 302 ] || [ "$status" = 403 ]; then
+		# A page that only shows its loader means the static stack is broken.
+		# Report the asset status codes so that failure names the missing file
+		# instead of timing out on an invisible login form.
+		asset_failures=0
+		for asset in /luci-static/resources/luci.js /luci-static/bootstrap/cascade.css \
+			/cgi-bin/luci/admin/translations/$LANG_CODE; do
+			code="$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT$asset" 2>/dev/null || true)"
+			echo "asset $asset -> $code"
+			case "$asset" in
+				/luci-static/resources/luci.js) [ "$code" = 200 ] || asset_failures=1 ;;
+			esac
+		done
+		if [ "$asset_failures" -ne 0 ]; then
+			echo "LuCI static assets are not served from the container" >&2
+			exit 1
+		fi
 		echo "provisioned $CONTAINER on 127.0.0.1:$PORT lang=$LANG_CODE"
 		exit 0
 	fi

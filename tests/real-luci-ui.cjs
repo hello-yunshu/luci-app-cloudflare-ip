@@ -31,6 +31,10 @@ const container = arg('container', process.env.CFIP_UI_CONTAINER || 'cfip-ui-gat
 const password = arg('password', process.env.CFIP_UI_PASSWORD);
 if (!password) throw new Error('CFIP_UI_PASSWORD or --password is required for the isolated UI container');
 const language = process.env.CFIP_UI_LANG || 'en';
+// Browser-side failures (missing assets, thrown scripts) explain an unusable
+// login form better than the DOM snapshot alone, so they are collected at
+// module scope and reported with the failure.
+const browserErrors = [];
 const copy = language === 'zh_cn' ? {
 	refreshSources: '刷新来源', clearLogs: '清除日志', cancel: '取消',
 	candidateCount: 'CFST 候选 IP 数量', refreshSuccess: '来源已刷新，候选池已准备。未保存的编辑已保留。',
@@ -121,7 +125,7 @@ async function login(page) {
 		if (!loginUsable(state)) {
 			fs.writeFileSync(path.join(evidence, 'login-page.html'), await page.content().catch(() => ''));
 			await page.screenshot({ path: path.join(evidence, 'login-page.png'), fullPage: true }).catch(() => {});
-			throw new Error('login form is not usable: ' + JSON.stringify(state));
+			throw new Error('login form is not usable: ' + JSON.stringify(state) + '; browser=' + JSON.stringify(browserErrors.slice(0, 10)));
 		}
 		await user.fill('root');
 		await pass.fill(password);
@@ -152,6 +156,11 @@ async function run() {
 	page.on('console', message => {
 		if (message.type() === 'error')
 			consoleErrors.push(message.text());
+	});
+	page.on('pageerror', error => browserErrors.push(`pageerror: ${error.message}`));
+	page.on('requestfailed', request => {
+		const failure = request.failure();
+		browserErrors.push(`requestfailed: ${request.url()} ${failure ? failure.errorText : ''}`.trim());
 	});
 
 	try {
