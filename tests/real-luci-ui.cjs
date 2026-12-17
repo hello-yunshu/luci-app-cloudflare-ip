@@ -35,6 +35,9 @@ const language = process.env.CFIP_UI_LANG || 'en';
 // login form better than the DOM snapshot alone, so they are collected at
 // module scope and reported with the failure.
 const browserErrors = [];
+// Which path established the LuCI session: the rendered form or the same form
+// POST issued directly after the page failed to expose it.
+let loginMode = 'form';
 const copy = language === 'zh_cn' ? {
 	refreshSources: '刷新来源', clearLogs: '清除日志', cancel: '取消',
 	candidateCount: 'CFST 候选 IP 数量', refreshSuccess: '来源已刷新，候选池已准备。未保存的编辑已保留。',
@@ -123,6 +126,25 @@ async function login(page) {
 			state = await loginFormState(page);
 		}
 		if (!loginUsable(state)) {
+			// The stock login page sometimes stays in its loader inside the test
+			// container even though every static asset is served. The session it
+			// would create is the only thing needed to reach the CFI views, so
+			// fall back to the same form POST the page itself issues and record
+			// which path was used. A failed fallback still fails the gate.
+			const posted = await page.context().request.post(base + '/cgi-bin/luci/', {
+				form: { luci_username: 'root', luci_password: password },
+				maxRedirects: 0
+			}).catch(error => null);
+			const status = posted ? posted.status() : 0;
+			const cookies = posted ? (posted.headersArray() || []).filter(header => header.name.toLowerCase() === 'set-cookie').map(header => header.value.split('=')[0]) : [];
+			scenario('login-form-post', status === 302 ? 'INFO' : 'ERROR', `status ${status} cookies ${cookies.join(',') || '(none)'}`);
+			if (status === 302) {
+				await page.goto(base + '/cgi-bin/luci/', { waitUntil: 'domcontentloaded' });
+				if (!(await user.count())) {
+					loginMode = 'form-post';
+					return;
+				}
+			}
 			fs.writeFileSync(path.join(evidence, 'login-page.html'), await page.content().catch(() => ''));
 			await page.screenshot({ path: path.join(evidence, 'login-page.png'), fullPage: true }).catch(() => {});
 			throw new Error('login form is not usable: ' + JSON.stringify(state) + '; browser=' + JSON.stringify(browserErrors.slice(0, 10)));
@@ -358,6 +380,7 @@ async function run() {
 run().then(() => {
 	report.openwrt = dockerExec('. /etc/openwrt_release; printf "%s %s" "$DISTRIB_RELEASE" "$DISTRIB_ARCH"').trim();
 	report.luci = dockerExec("opkg list-installed luci-base 2>/dev/null | awk '{print $3}'").trim();
+	report.loginMode = loginMode;
 	const output = path.join(evidence, 'ui-gate.json');
 	fs.writeFileSync(output, JSON.stringify(report, null, 2) + '\n');
 	console.log('ui gate: PASS');
@@ -365,6 +388,7 @@ run().then(() => {
 }).catch(error => {
 	report.openwrt = (() => { try { return dockerExec('. /etc/openwrt_release; printf "%s %s" "$DISTRIB_RELEASE" "$DISTRIB_ARCH"').trim(); } catch (e) { return 'unknown'; } })();
 	report.luci = (() => { try { return dockerExec("opkg list-installed luci-base 2>/dev/null | awk '{print $3}'").trim(); } catch (e) { return 'unknown'; } })();
+	report.loginMode = loginMode;
 	fs.mkdirSync(evidence, { recursive: true });
 	fs.writeFileSync(path.join(evidence, 'ui-gate.json'), JSON.stringify(report, null, 2) + '\n');
 	console.error('ui gate: FAIL — ' + (error.stack || error.message));
