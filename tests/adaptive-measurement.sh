@@ -40,10 +40,10 @@ test "$(cfip_adaptive_effective_mode)" = shadow
 export CFIP_ADAPTIVE_MEASUREMENT_MODE=guarded
 jq -n --argjson at "$CFIP_ADAPTIVE_NOW" --arg ctx "$CFIP_ADAPTIVE_CONTEXT_FINGERPRINT" \
     --argjson scheduler "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson n "${CFIP_ADAPTIVE_MIN_EVIDENCE:-50}" '
-    [range(1;$n)|{at:($at-.),fullAudit:true,auditComplete:true,auditCensored:false,contextFingerprint:$ctx,
+    [range(1;$n)|{runId:("seed-"+tostring),at:($at-.),fullAudit:true,auditComplete:true,auditCensored:false,contextFingerprint:$ctx,
       schedulerVersion:$scheduler,featureContractVersion:1,winnerRecall:1,topNRecall:1,severeMiss:0,
       eligibleInsufficiencyRate:0,probeSavings:0.25}]' >"$CFIP_ADAPTIVE_EVIDENCE_FILE"
-jq --argjson at "$CFIP_ADAPTIVE_NOW" '.[0]+{at:$at}' "$CFIP_ADAPTIVE_EVIDENCE_FILE" >"$tmp/seed"
+jq --argjson at "$CFIP_ADAPTIVE_NOW" '.[0]+{at:$at,runId:"seed-current"}' "$CFIP_ADAPTIVE_EVIDENCE_FILE" >"$tmp/seed"
 cfip_adaptive_record_audit "$tmp/seed"
 cfip_adaptive_prepare_probe_input "$tmp/input.json" "$tmp/guarded.json" "$tmp/guarded-plan.json"
 test "$(jq 'length' "$tmp/guarded.json")" = 2
@@ -105,7 +105,7 @@ test "$(jq -r '.appliedCandidateRecall' "$tmp/audit.json")" = 1
 test "$(jq -r '.transactionApplied' "$tmp/audit.json")" = true
 
 for i in 1 2 3; do
-    jq -n --argjson at "$((1000+i))" '{fullAudit:true,auditComplete:true,auditCensored:false,at:$at,contextFingerprint:"ctx",schedulerVersion:3,featureContractVersion:1,winnerRecall:1,topNRecall:1,severeMiss:0,eligibleInsufficiencyRate:0,probeSavings:0.3}' >"$tmp/audit.json"
+    jq -n --argjson at "$((1000+i))" '{runId:($at|tostring),fullAudit:true,auditComplete:true,auditCensored:false,at:$at,contextFingerprint:"ctx",schedulerVersion:3,featureContractVersion:1,winnerRecall:1,topNRecall:1,severeMiss:0,eligibleInsufficiencyRate:0,probeSavings:0.3}' >"$tmp/audit.json"
     CFIP_ADAPTIVE_NOW=$((1000+i))
     cfip_adaptive_record_audit "$tmp/audit.json"
 done
@@ -118,7 +118,7 @@ test "$(cfip_adaptive_qualification_is_usable; echo $?)" != 0
 test "$(cfip_adaptive_effective_mode)" = shadow
 test "$(jq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = stale
 
-jq -n '{fullAudit:true,auditComplete:true,auditCensored:false,at:1201,contextFingerprint:"ctx",schedulerVersion:3,featureContractVersion:1,winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,eligibleInsufficiencyRate:0.1,probeSavings:0.3}' >"$tmp/negative.json"
+jq -n '{runId:"negative",fullAudit:true,auditComplete:true,auditCensored:false,at:1201,contextFingerprint:"ctx",schedulerVersion:3,featureContractVersion:1,winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,eligibleInsufficiencyRate:0.1,probeSavings:0.3}' >"$tmp/negative.json"
 cfip_adaptive_record_audit "$tmp/negative.json"
 test "$(jq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = insufficient
 

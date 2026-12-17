@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-export CFIP_STATUS_DIR="$tmp" CFIP_ADAPTIVE_NOW=1000000 CFIP_IP_COUNT=2
+export CFIP_STATUS_DIR="$tmp" CFIP_ADAPTIVE_NOW=1000000 CFIP_IP_COUNT=2 CFIP_RUN_ID=history CFIP_ADAPTIVE_CONTEXT_FINGERPRINT=ctx
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/common.sh"
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/adaptive-measurement.sh"
 

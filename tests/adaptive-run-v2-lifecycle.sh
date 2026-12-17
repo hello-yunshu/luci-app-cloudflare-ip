@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"
+TMP="$(cd "$TMP" && pwd -P)"
 trap 'rc=$?; if ((rc != 0)); then cat "$TMP/log" 2>/dev/null || true; fi; rm -rf "$TMP"; exit "$rc"' EXIT
 mkdir -p "$TMP/bin"
 printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$TMP/bin/uci"; chmod +x "$TMP/bin/uci"
@@ -10,6 +11,8 @@ export CFIP_LIB_DIR="$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip
 mkdir -p "$CFIP_STATUS_DIR" "$CFIP_RUNTIME_DIR" "$CFIP_INIT_DIR"
 export CFIP_VALIDATE_CANDIDATE_JSON='{"cf_ip.main.enabled":"1","cf_ip.main.validation_domains":"one.example","cf_ip.main.ip_count":"1","cf_ip.main.ip_type":"ipv4","cf_ip.main.speedtest_protocol":"tcp","cf_ip.main.measurement_timeout":"20","cf_ip.main.candidate_budget":"100","cf_ip.main.probe_top_count":"3","cf_ip.main.probe_concurrency":"1","cf_ip.main.probe_timeout":"1","cf_ip.main.probe_batch_size":"1","cf_ip.main.max_probe_count":"3","cf_ip.main.source_policy":"balanced","cf_ip.main.reuse_enabled":"0","cf_ip.main.cron_interval":"1h","cf_ip.main.adaptive_measurement_enabled":"1","cf_ip.main.adaptive_measurement_mode":"shadow","cf_ip.main.adaptive_target_ratio_percent":"50","cf_ip.main.adaptive_min_probe_count":"1","cf_ip.main.adaptive_exploration_ratio_percent":"0","cf_ip.main.adaptive_min_evidence":"1","cf_ip.main.adaptive_evidence_window":"2","cf_ip.main.adaptive_evaluation_max_age_seconds":"604800","cf_ip.main.adaptive_audit_interval":"2","cf_ip.main.adaptive_max_probe_count":"3","cf_ip.main.adaptive_expansion_batch_size":"1","cf_ip.rill.enabled":"0","cf_ip.rill.mode":"shadow"}'
 
+# Keep the disabled learner's state under a private, uncreated subdirectory.
+CFIP_VALIDATE_CANDIDATE_JSON="$(jq -c --arg path "$CFIP_STATUS_DIR/learner/state.json" '.["cf_ip.rill.state_file"]=$path' <<<"$CFIP_VALIDATE_CANDIDATE_JSON")"
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2"
 ensure_cfst() { :; }
 cfip_prepare_candidate_pool() {
@@ -21,7 +24,7 @@ run_cfst() { printf '%s\n' '[{"ip":"1.1.1.1","family":"ipv4","cfstRank":1},{"ip"
 cfip_rill_probe_priority() { cp "$1" "$2"; }
 probe_fixture() { jq 'map(. + {eligible:true,lossRate:0,downloadMBps:20,probes:[{errorClass:"none"}],probeSummary:{probeCount:1,successCount:1,totalMs:40,ttfbMs:20}})' "$1" >"$2"; }
 eval "$(declare -f load_config | sed '1s/load_config/original_load_config/')"
-load_config() { original_load_config "$@"; [[ "${CFIP_TEST_FORCE_HOSTS:-0}" == 1 ]] && CFIP_HOSTS_ENABLED=true || true; }
+load_config() { original_load_config "$@" || return 1; [[ "${CFIP_TEST_FORCE_HOSTS:-0}" == 1 ]] && CFIP_HOSTS_ENABLED=true || true; }
 cfip_probe_candidates() { probe_fixture "$1" "$2"; }
 cfip_probe_candidates_batched() { probe_fixture "$1" "$2"; }
 cfip_rill_update_history() { :; }
@@ -62,7 +65,7 @@ test "$(jq -r '.effectiveAdaptiveMode' "$third/probe-metrics.json")" = guarded
 test "$(jq 'length' "$third/adaptive-probe-input.json")" -lt 3
 
 jq '. + {winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,runId:"negative"}' "$second/adaptive-audit.json" >"$TMP/negative.json"
-CFIP_ADAPTIVE_NOW="$(date +%s)" cfip_adaptive_record_audit "$TMP/negative.json"
+CFIP_ADAPTIVE_CONTEXT_FINGERPRINT="$(jq -r .contextFingerprint "$second/adaptive-audit.json")" CFIP_ADAPTIVE_NOW="$(date +%s)" cfip_adaptive_record_audit "$TMP/negative.json"
 fourth="$(run_one)"
 test "$(jq -r '.effectiveAdaptiveMode' "$fourth/probe-metrics.json")" = shadow
 test "$(jq 'length' "$fourth/adaptive-probe-input.json")" = 3

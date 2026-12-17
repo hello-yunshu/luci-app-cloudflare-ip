@@ -35,10 +35,10 @@ cfip_probe_one() {
 }
 jq -n --argjson at "$CFIP_ADAPTIVE_NOW" --arg ctx "$CFIP_ADAPTIVE_CONTEXT_FINGERPRINT" \
     --argjson scheduler "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson n "${CFIP_ADAPTIVE_MIN_EVIDENCE:-50}" '
-    [range(1;$n)|{at:($at-.),fullAudit:true,auditComplete:true,auditCensored:false,contextFingerprint:$ctx,
+    [range(1;$n)|{runId:("seed-"+tostring),at:($at-.),fullAudit:true,auditComplete:true,auditCensored:false,contextFingerprint:$ctx,
       schedulerVersion:$scheduler,featureContractVersion:1,winnerRecall:1,topNRecall:1,severeMiss:0,
       eligibleInsufficiencyRate:0,probeSavings:0.25}]' >"$CFIP_ADAPTIVE_EVIDENCE_FILE"
-jq --argjson at "$CFIP_ADAPTIVE_NOW" '.[0]+{at:$at}' "$CFIP_ADAPTIVE_EVIDENCE_FILE" >"$tmp/seed"
+jq --argjson at "$CFIP_ADAPTIVE_NOW" '.[0]+{at:$at,runId:"seed-current"}' "$CFIP_ADAPTIVE_EVIDENCE_FILE" >"$tmp/seed"
 cfip_adaptive_record_audit "$tmp/seed"
 cfip_adaptive_prepare_probe_input "$tmp/raw" "$tmp/subset" "$tmp/plan"
 test "$CFIP_ADAPTIVE_EFFECTIVE_MODE" = guarded

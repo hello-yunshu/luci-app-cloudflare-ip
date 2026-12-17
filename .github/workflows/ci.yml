@@ -273,6 +273,8 @@ jobs:
           bash tests/adaptive-measurement.sh
           bash tests/adaptive-history.sh
           bash tests/adaptive-freshness.sh
+          bash tests/adaptive-identity.sh
+          bash tests/adaptive-live-status.sh
           bash tests/adaptive-replay.sh
           bash tests/adaptive-expansion-multi-batch.sh
           bash tests/adaptive-expansion-unique-count.sh

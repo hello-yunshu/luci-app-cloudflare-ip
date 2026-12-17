@@ -193,7 +193,7 @@ cfip_operational_apply_guardrails() {
     CFIP_OPERATIONAL_GUARDRAIL_APPLIED=false
     case "$state" in
         warning)
-            CFIP_ADAPTIVE_AUDIT_INTERVAL=10
+            if (( ${CFIP_ADAPTIVE_AUDIT_INTERVAL:-20} > 10 )); then CFIP_ADAPTIVE_AUDIT_INTERVAL=10; fi
             CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL=3600
             CFIP_OPERATIONAL_GUARDRAIL_APPLIED=true
             ;;

@@ -160,6 +160,10 @@ load_config() {
     uci_assign CFIP_ADAPTIVE_EVIDENCE_WINDOW cf_ip.main.adaptive_evidence_window 100
     uci_assign CFIP_ADAPTIVE_EVALUATION_MAX_AGE_SECONDS cf_ip.main.adaptive_evaluation_max_age_seconds 604800
     uci_assign CFIP_ADAPTIVE_AUDIT_INTERVAL cf_ip.main.adaptive_audit_interval 20
+    uci_assign CFIP_ADAPTIVE_AUDITS_PER_INTERVAL cf_ip.main.adaptive_audits_per_interval 1
+    [[ "$CFIP_ADAPTIVE_AUDIT_INTERVAL" =~ ^[1-9][0-9]{0,3}$ && "$CFIP_ADAPTIVE_AUDITS_PER_INTERVAL" =~ ^[1-9][0-9]{0,3}$ ]] &&
+        ((CFIP_ADAPTIVE_AUDITS_PER_INTERVAL <= CFIP_ADAPTIVE_AUDIT_INTERVAL && CFIP_ADAPTIVE_AUDIT_INTERVAL <= 1000)) ||
+        { cfip_json_error "invalid adaptive audit cadence"; CFIP_UCI_CACHE_ACTIVE=false; return 1; }
     uci_assign CFIP_ADAPTIVE_MAX_PROBE_COUNT cf_ip.main.adaptive_max_probe_count 60
     uci_assign CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE cf_ip.main.adaptive_expansion_batch_size 8
     CFIP_BUILTIN_SOURCES="$(cfip_configured_builtin_sources)"
@@ -206,6 +210,10 @@ load_config() {
     fi
     if [[ "$CFIP_IP_COUNT" =~ ^[1-9][0-9]*$ && "$CFIP_PROBE_TOP_COUNT" =~ ^[1-9][0-9]*$ ]] && ((CFIP_PROBE_TOP_COUNT < CFIP_IP_COUNT)); then CFIP_PROBE_TOP_COUNT="$CFIP_IP_COUNT"; fi
     validate_config "${1:-run}" || rc=$?
+    CFIP_ADAPTIVE_CONTEXT_FINGERPRINT=""
+    if ((rc==0)); then
+        CFIP_ADAPTIVE_CONTEXT_FINGERPRINT="$(cfip_adaptive_context_fingerprint 2>/dev/null)" || CFIP_ADAPTIVE_CONTEXT_FINGERPRINT=""
+    fi
     CFIP_UCI_CACHE=(); CFIP_UCI_CACHE_ACTIVE=false; CFIP_UCI_VALUE=""
     return "$rc"
 }
@@ -1222,7 +1230,7 @@ run_v2() {
     CFIP_PHASE=probing
     write_status true "$CFIP_PHASE" "$CFIP_LAST_RESULT" ""
     cfip_rill_probe_priority "$CFIP_CANDIDATES_FILE" "$CFIP_PROBE_INPUT_FILE" || cp "$CFIP_CANDIDATES_FILE" "$CFIP_PROBE_INPUT_FILE"
-    CFIP_ADAPTIVE_CONTEXT_FINGERPRINT="$(cfip_rill_context_fingerprint 2>/dev/null || printf '')"; CFIP_ADAPTIVE_NOW="$(date +%s)"
+    CFIP_ADAPTIVE_NOW="$(date +%s)"
     CFIP_ADAPTIVE_EFFECTIVE_MODE="$(cfip_adaptive_effective_mode)"; CFIP_ADAPTIVE_AUDIT_DUE=false
     # Off is a hard no-side-effect mode: it does not advance audit cadence or
     # create qualification evidence. Shadow still records a plan, but keeps
@@ -1447,6 +1455,7 @@ cfip_current_hosts_health_json() {
 }
 
 cmd_status(){
+    local live_adaptive='{"available":false,"effectiveMode":"off","qualificationState":"insufficient"}'
     local version="" metadata work_dir cfst_installed=false schedule="unknown" schedule_expr="" migration hosts_health enabled config_valid="" config_error="" validation_output scope_ips="" last_run_direct="null" mark_capability="null" mark_task="null" mark_path="null" mark_path_scope=""
     if ! command -v uci >/dev/null 2>&1 || ! uci -q show cf_ip.main >/dev/null 2>&1; then
         schedule="unknown"
@@ -1462,7 +1471,8 @@ cmd_status(){
         # A present crontab line does not prove the next --run can pass
         # semantic validation. Run the same read-only config load in a
         # subshell so status variables and UCI cache remain untouched.
-        if validation_output="$(load_config run 2>/dev/null)"; then
+        if validation_output="$(load_config run 2>/dev/null && CFIP_ADAPTIVE_READONLY=true cfip_adaptive_status_json)"; then
+            live_adaptive="$validation_output"
             config_valid=true
         else
             config_valid=false
@@ -1564,12 +1574,12 @@ cmd_status(){
     case "${CFIP_DP_MODE:-}" in
         native|identity|mark) current_executor="$(cfip_cfst_executor_json "$CFIP_DP_MODE" 2>/dev/null || printf null)" ;;
     esac
-    metadata="$(jq -cn --arg guard "$(cfip_dp_legacy_mode)" --arg script "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" \
+    metadata="$(jq -cn --argjson adaptive "$live_adaptive" --arg guard "$(cfip_dp_legacy_mode)" --arg script "$SCRIPT_VERSION" --arg packageVersion "$SCRIPT_VERSION-r$PACKAGE_RELEASE" \
       --argjson directPath "$(cfip_dp_json_from_globals)" --argjson cfstExecutor "$current_executor" \
       --argjson tar "$(command -v tar >/dev/null 2>&1 && printf true || printf false)" \
       --argjson jq "$(command -v jq >/dev/null 2>&1 && printf true || printf false)" \
       --argjson cfst "$cfst_installed" \
-      '{probeGuard:$guard,directPath:$directPath,script_version:$script,package_version:$packageVersion,env:{tar:$tar,jq:$jq,cfst_installed:$cfst}}')" || return 1
+      '{adaptiveMeasurement:$adaptive,probeGuard:$guard,directPath:$directPath,script_version:$script,package_version:$packageVersion,env:{tar:$tar,jq:$jq,cfst_installed:$cfst}}')" || return 1
     local measurement_risk=null
     if [[ -f "$CFIP_TXN_RESULT_FILE" ]] && jq -e '.reason=="measurement_path_intervention" or .reason=="measurement_path_rule_intervention"' "$CFIP_TXN_RESULT_FILE" >/dev/null 2>&1; then
         measurement_risk="$(jq -c '{state:"suspected",reason:.reason,directPathProven:false}' "$CFIP_TXN_RESULT_FILE" 2>/dev/null || printf null)"

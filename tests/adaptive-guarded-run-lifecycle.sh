@@ -22,7 +22,7 @@ cfip_adaptive_make_audit_record "$tmp/plan.json" "$tmp/native.json" "$tmp/full.j
 test "$(jq -r '.auditComplete' "$tmp/censored.json")" = false
 test "$(jq -r '.auditCensored' "$tmp/censored.json")" = true
 ! cfip_adaptive_record_audit "$tmp/censored.json"
-jq -n '{fullAudit:true,at:1002,auditComplete:true,auditCensored:false,contextFingerprint:"ctx",schedulerVersion:1,featureContractVersion:1,winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,eligibleInsufficiencyRate:0,probeSavings:0.3}' >"$tmp/negative.json"
+jq -n '{runId:"negative",fullAudit:true,at:1002,auditComplete:true,auditCensored:false,contextFingerprint:"ctx",schedulerVersion:1,featureContractVersion:1,winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,eligibleInsufficiencyRate:0,probeSavings:0.3}' >"$tmp/negative.json"
 cfip_adaptive_record_audit "$tmp/negative.json"
 test "$(jq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = insufficient
 test "$(CFIP_ADAPTIVE_NOW=1002 cfip_adaptive_effective_mode)" = shadow
