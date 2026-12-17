@@ -93,27 +93,6 @@ docker exec "$CONTAINER" sh -c "
 	/etc/init.d/uhttpd restart >/dev/null 2>&1
 "
 
-# Even after a native opkg install the container image gives the root session no
-# usable uci ACL, so the view still dies on uci/get -32002. A stock device grants
-# root a wildcard session; reproduce that breadth with a group that exists only
-# inside this disposable container. The package's own ACL file stays untouched.
-TMP_ACL="$(mktemp -t cfip-ui-acl-XXXXXX.json)"
-cat > "$TMP_ACL" <<'ACL'
-{"ui-gate-root": {"description": "container-only wildcard for the disposable UI session", "read": {"ubus": "*", "uci": "*", "file": {"*": ["*"]}}, "write": {"ubus": "*", "uci": "*"}}}
-ACL
-docker cp "$TMP_ACL" "$CONTAINER:/usr/share/rpcd/acl.d/zz-ui-gate-root.json"
-rm -f "$TMP_ACL"
-docker exec "$CONTAINER" sh -c '
-	set -eu
-	uci -q delete rpcd.@login[0].read
-	uci add_list rpcd.@login[0].read="ui-gate-root"
-	uci -q delete rpcd.@login[0].write
-	uci add_list rpcd.@login[0].write="ui-gate-root"
-	uci commit rpcd
-	/etc/init.d/rpcd restart >/dev/null 2>&1
-	/etc/init.d/uhttpd restart >/dev/null 2>&1
-'
-
 # Report the ACL that the running rpcd actually serves, so a later Access denied
 # is attributable to the session and not to the page.
 docker exec "$CONTAINER" sh -c 'uci -q show rpcd 2>&1' || true
