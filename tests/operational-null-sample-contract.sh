@@ -22,7 +22,7 @@ test "$(jq -r '.meaningfulByMetric.fallback' <<<"$rollup")" = false
 test "$(jq -r '.sampleCounts.expansion' <<<"$rollup")" = 0
 test "$(jq -r '.expansionRunRate' <<<"$rollup")" = null
 
-enough="$(jq -n '{schemaVersion:1,records:[range(0;5) as $i | {completed:true,result:"success",fallbackUsed:($i==0),expansionCount:$i,reuseAttempted:true,reuseResult:(if ($i%2)==0 then "success" else "validation_failure" end),schedulerVersion:2,auditRun:true,winnerRecall:1,topNRecall:1,severeMiss:0}]}')"
+enough="$(jq -n '{schemaVersion:1,records:[range(0;5) as $i | {completed:true,result:"success",fallbackUsed:($i==0),expansionCount:$i,reuseAttempted:true,reuseResult:(if ($i%2)==0 then "success" else "validation_failure" end),schedulerVersion:3,auditRun:true,auditComplete:true,auditCensored:false,winnerRecall:1,topNRecall:1,severeMiss:0}]}')"
 rollup="$(cfip_operational_rollup_json "$enough")"
 test "$(jq -r '.sampleCounts.fallback' <<<"$rollup")" = 5
 test "$(jq -r '.fallbackRate' <<<"$rollup")" = 0.2

@@ -8,7 +8,7 @@ source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/common.sh"
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/adaptive-measurement.sh"
 
 echo '{"schemaVersion":1,"schedulerVersion":1,"qualificationState":"qualified"}' >"$CFIP_ADAPTIVE_STATE_FILE"
-cfip_adaptive_state_json | jq -e '.schedulerVersion==2 and .qualificationState=="insufficient"'
+cfip_adaptive_state_json | jq -e '.schedulerVersion==3 and .qualificationState=="insufficient"'
 jq -n '[range(1;13)|{ip:("192.0.2."+tostring),cfstRank:.}]' >"$tmp/input"
 cfip_adaptive_write_plan "$tmp/input" "$tmp/cold"
 jq -e '.selectedK==9 and (.explorationIps|length)==1 and (.selectedIps|unique|length)==9' "$tmp/cold"
@@ -25,7 +25,7 @@ for ms in 110 160 null; do
     jq -e --argjson ms "$ms" '.winnerRecall==0 and .auditComplete and .severeMiss==(if $ms==110 then 0 else 1 end) and .qualityDeltaToFullWinner==(if $ms then $ms-100 else null end)' "$tmp/audit"
 done
 
-jq -n '{schemaVersion:1,schedulerVersion:2,lastContextFingerprint:"ctx"}' >"$CFIP_ADAPTIVE_STATE_FILE"
+jq -n '{schemaVersion:1,schedulerVersion:3,lastContextFingerprint:"ctx"}' >"$CFIP_ADAPTIVE_STATE_FILE"
 jq '[. + {contextFingerprint:"ctx"}, . + {contextFingerprint:"ctx",schedulerVersion:1}]' "$tmp/audit" >"$CFIP_ADAPTIVE_EVIDENCE_FILE"
 cfip_adaptive_status_json | jq -e '.evidenceWindowSize==1 and .aggregate.sampleCount==1 and .aggregate.winnerRecall==0'
 

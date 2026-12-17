@@ -61,8 +61,8 @@ third="$(run_one)"
 test "$(jq -r '.effectiveAdaptiveMode' "$third/probe-metrics.json")" = guarded
 test "$(jq 'length' "$third/adaptive-probe-input.json")" -lt 3
 
-jq -n '{fullAudit:true,auditComplete:true,auditCensored:false,at:2000,contextFingerprint:"",schedulerVersion:2,featureContractVersion:1,winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,eligibleInsufficiencyRate:0,probeSavings:0.3}' >"$TMP/negative.json"
-CFIP_ADAPTIVE_NOW=2000 cfip_adaptive_record_audit "$TMP/negative.json"
+jq '. + {winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,runId:"negative"}' "$second/adaptive-audit.json" >"$TMP/negative.json"
+CFIP_ADAPTIVE_NOW="$(date +%s)" cfip_adaptive_record_audit "$TMP/negative.json"
 fourth="$(run_one)"
 test "$(jq -r '.effectiveAdaptiveMode' "$fourth/probe-metrics.json")" = shadow
 test "$(jq 'length' "$fourth/adaptive-probe-input.json")" = 3

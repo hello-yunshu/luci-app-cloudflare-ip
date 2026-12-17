@@ -11,7 +11,8 @@ jq -n '{candidateCount:2,selectedK:1,selectedIps:["192.0.2.1"],adaptiveOrder:["1
 jq -n '[{ip:"192.0.2.1",eligible:true,probes:[{errorClass:"none"}],probeSummary:{probeCount:1,successCount:1,totalMs:10,ttfbMs:5},lossRate:0},{ip:"192.0.2.2",eligible:true,probes:[{errorClass:"none"}],probeSummary:{probeCount:1,successCount:1,totalMs:20,ttfbMs:5},lossRate:0}]' >"$tmp/full.json"
 jq -n '[{ip:"192.0.2.1",nativeRank:1},{ip:"192.0.2.2",nativeRank:2}]' >"$tmp/native.json"
 for seq in 1 2; do
-    CFIP_RUN_ID="full-$seq" CFIP_ADAPTIVE_NOW="$((1000+seq))" cfip_adaptive_make_audit_record "$tmp/plan.json" "$tmp/native.json" "$tmp/full.json" "$tmp/audit.json"
+    CFIP_ADAPTIVE_NOW="$((1000+seq))"
+    CFIP_RUN_ID="full-$seq" cfip_adaptive_make_audit_record "$tmp/plan.json" "$tmp/native.json" "$tmp/full.json" "$tmp/audit.json"
     cfip_adaptive_record_audit "$tmp/audit.json"
 done
 test "$(jq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = qualified
@@ -21,7 +22,7 @@ cfip_adaptive_make_audit_record "$tmp/plan.json" "$tmp/native.json" "$tmp/full.j
 test "$(jq -r '.auditComplete' "$tmp/censored.json")" = false
 test "$(jq -r '.auditCensored' "$tmp/censored.json")" = true
 ! cfip_adaptive_record_audit "$tmp/censored.json"
-jq -n '{fullAudit:true,auditComplete:true,auditCensored:false,contextFingerprint:"ctx",schedulerVersion:1,featureContractVersion:1,winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,eligibleInsufficiencyRate:0,probeSavings:0.3}' >"$tmp/negative.json"
+jq -n '{fullAudit:true,at:1002,auditComplete:true,auditCensored:false,contextFingerprint:"ctx",schedulerVersion:1,featureContractVersion:1,winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,eligibleInsufficiencyRate:0,probeSavings:0.3}' >"$tmp/negative.json"
 cfip_adaptive_record_audit "$tmp/negative.json"
 test "$(jq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = insufficient
 test "$(CFIP_ADAPTIVE_NOW=1002 cfip_adaptive_effective_mode)" = shadow

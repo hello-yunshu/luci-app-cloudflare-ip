@@ -33,7 +33,13 @@ cfip_probe_one() {
     echo "$1" >>"$tmp/calls"
     jq -c --argjson rank "${1##*.}" '.[]|select(.[0]==$rank)|{success:(.[9]!=null),totalMs:.[9],ttfbMs:.[10],connectMs:1,tlsMs:1}' "$fixture"
 }
-cfip_adaptive_default_state_json | jq '.qualificationState="qualified"|.contextFingerprint="replay"|.freshAt=1797522100' >"$CFIP_ADAPTIVE_STATE_FILE"
+jq -n --argjson at "$CFIP_ADAPTIVE_NOW" --arg ctx "$CFIP_ADAPTIVE_CONTEXT_FINGERPRINT" \
+    --argjson scheduler "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson n "${CFIP_ADAPTIVE_MIN_EVIDENCE:-50}" '
+    [range(1;$n)|{at:($at-.),fullAudit:true,auditComplete:true,auditCensored:false,contextFingerprint:$ctx,
+      schedulerVersion:$scheduler,featureContractVersion:1,winnerRecall:1,topNRecall:1,severeMiss:0,
+      eligibleInsufficiencyRate:0,probeSavings:0.25}]' >"$CFIP_ADAPTIVE_EVIDENCE_FILE"
+jq --argjson at "$CFIP_ADAPTIVE_NOW" '.[0]+{at:$at}' "$CFIP_ADAPTIVE_EVIDENCE_FILE" >"$tmp/seed"
+cfip_adaptive_record_audit "$tmp/seed"
 cfip_adaptive_prepare_probe_input "$tmp/raw" "$tmp/subset" "$tmp/plan"
 test "$CFIP_ADAPTIVE_EFFECTIVE_MODE" = guarded
 jq -e '.selectedK==9 and all(.candidates[];has("lossRate")|not)' "$tmp/plan" >/dev/null
@@ -46,3 +52,11 @@ jq -e --slurpfile raw "$tmp/raw" 'all(.[]; del(.eligible,.probeSummary,.probes) 
 cfip_native_rank "$tmp/results" "$tmp/ranked"
 jq -e '.[0:2]|map(.cfstRank)==[12,10]' "$tmp/ranked" >/dev/null
 echo "Guarded replay retained both winners with 9 of 12 probes"
+
+# Default cadence only audits multiples of 20. Those runs must not always
+# choose the first excluded address when the score gap is small.
+for seq in 20 40 60 80 100 120 140 160 180 200; do
+    CFIP_ADAPTIVE_RUN_SEQUENCE="$seq" cfip_adaptive_write_plan "$tmp/raw" "$tmp/rotation"
+    jq -r '.explorationIps[0]' "$tmp/rotation" >>"$tmp/explored"
+done
+test "$(sort -u "$tmp/explored" | wc -l)" -ge 2

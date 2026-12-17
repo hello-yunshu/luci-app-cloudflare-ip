@@ -61,6 +61,20 @@ test "$CFIP_OPERATIONAL_GUARDRAIL_APPLIED" = false
 cmp "$TMP/legacy" "$CFIP_OPERATIONAL_STATE_FILE"
 jq '.rolling.runFailureMeaningful=true|.rolling.runFailureRate=0.5' "$TMP/legacy" >"$CFIP_OPERATIONAL_STATE_FILE"
 test "$(cfip_operational_state_json | jq -r .state)" = degraded
-cfip_operational_record_item true success '' | jq -e '.schedulerVersion==2' >/dev/null
-jq '.records |= map(.schedulerVersion=2)' "$CFIP_OPERATIONAL_HISTORY_FILE" >"$TMP/current"
+cfip_operational_record_item true success '' | jq -e '.schedulerVersion==3' >/dev/null
+jq '.records |= map(.schedulerVersion=3 | .auditComplete=true | .auditCensored=false)' "$CFIP_OPERATIONAL_HISTORY_FILE" >"$TMP/current"
 cfip_operational_rollup_json "$(cat "$TMP/current")" | jq -e '.comparableAuditCount==20 and .severeMissRate==1' >/dev/null
+
+# An old adaptive-only alarm may outlive all audits in the rolling window.
+jq '.rolling.comparableAuditCount=0' "$TMP/legacy" >"$CFIP_OPERATIONAL_STATE_FILE"
+cfip_operational_state_json | jq -e '.state=="healthy" and .reasonCodes==[]' >/dev/null
+jq '.reasonCodes+=["candidate_regression"]|.rolling.comparableAuditCount=0' "$TMP/legacy" >"$CFIP_OPERATIONAL_STATE_FILE"
+cfip_operational_state_json | jq -e '.state=="degraded" and .reasonCodes==["candidate_regression"]' >/dev/null
+
+# The audit is diagnostic only. Retain the run outcome, never its recall.
+jq '.auditComplete=false | .auditCensored=true | .severeMiss=1' "$TMP/audit.json" >"$TMP/censored"
+CFIP_ADAPTIVE_AUDIT_FILE="$TMP/censored"
+item="$(cfip_operational_record_item true success '')"
+history="$(jq -n --argjson item "$item" '{records:[range(5)|$item]}')"
+cfip_operational_rollup_json "$history" | jq -e '.comparableAuditCount==0 and .auditMeaningful==false
+  and .severeMissRate==null and .sampleCounts.runOutcome==5' >/dev/null
