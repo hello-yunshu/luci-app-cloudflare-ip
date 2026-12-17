@@ -109,20 +109,20 @@ jobs:
           printf 'CFIP_UI_PASSWORD=%s\n' "$password" >> "$GITHUB_ENV"
       - name: Provision the current working tree into real LuCI
         run: CFIP_UI_LANG='${{ inputs.language || 'en' }}' bash tests/real-luci-ui-provision.sh cfip-ui-gate 18080
-      - name: Install Playwright bindings and use runner Chrome
+      - name: Install Playwright and its pinned Chromium
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y fontconfig fonts-noto-cjk
           fc-list :lang=zh family | grep -qi 'Noto Sans CJK'
           npm install --prefix "$RUNNER_TEMP/ui" --no-audit --no-fund playwright@1.55.0
-          browser="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"
-          if [ -z "$browser" ]; then
-            echo 'No Chrome executable on runner; browser setup required' >&2
-            exit 1
-          fi
-          echo "PLAYWRIGHT_EXECUTABLE=$browser" >> "$GITHUB_ENV"
-          "$browser" --version
+          # The runner's Chrome moves independently of the pinned Playwright
+          # build; a mismatch makes the login form unactionable. Use the browser
+          # that belongs to the pinned Playwright release instead.
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/pw-browsers" \
+            "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install chromium
+          echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/pw-browsers" >> "$GITHUB_ENV"
+          find "$RUNNER_TEMP/pw-browsers" -maxdepth 1 -mindepth 1 -printf '%f\n'
       - name: Run real LuCI interaction assertions
         run: |
           set -euo pipefail

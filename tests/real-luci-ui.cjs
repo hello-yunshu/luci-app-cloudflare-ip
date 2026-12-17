@@ -66,12 +66,65 @@ function scenario(name, status, details) {
 	console.log(`${status} ${name}${details ? ' — ' + details : ''}`);
 }
 
+async function loginFormState(page) {
+	return page.evaluate(() => {
+		const visible = element => {
+			if (!element) return null;
+			const rect = element.getBoundingClientRect();
+			const style = getComputedStyle(element);
+			return {
+				width: Math.round(rect.width),
+				height: Math.round(rect.height),
+				display: style.display,
+				visibility: style.visibility,
+				disabled: Boolean(element.disabled),
+				readOnly: Boolean(element.readOnly)
+			};
+		};
+		return {
+			url: location.href,
+			title: document.title,
+			readyState: document.readyState,
+			user: visible(document.querySelector('input[name="luci_username"]')),
+			pass: visible(document.querySelector('input[name="luci_password"]')),
+			form: visible(document.querySelector('form')),
+			bodyClass: document.body ? document.body.className : null,
+			htmlBytes: document.documentElement.outerHTML.length
+		};
+	}).catch(error => ({ error: String(error) }));
+}
+
+function loginUsable(state) {
+	const usable = field => Boolean(field) && !field.disabled && !field.readOnly &&
+		field.width > 0 && field.height > 0 && field.visibility !== 'hidden';
+	return Boolean(state) && usable(state.user) && usable(state.pass);
+}
+
 async function login(page) {
 	await page.goto(base + '/cgi-bin/luci/', { waitUntil: 'domcontentloaded' });
 	const user = page.locator('input[name="luci_username"]');
+	const pass = page.locator('input[name="luci_password"]');
 	if (await user.count()) {
+		// The provisioning step restarts uhttpd; a navigation that lands during
+		// that window can render a partially initialised login page. Wait for a
+		// usable form, reload once with the state recorded, and only then fail
+		// with the page dump so the cause is visible instead of guessed.
+		let state = await loginFormState(page);
+		for (let attempt = 0; attempt < 3 && !loginUsable(state); attempt += 1) {
+			if (attempt === 1) {
+				scenario('login-form-retry', 'INFO', JSON.stringify(state));
+				await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+			}
+			await page.waitForTimeout(1500);
+			state = await loginFormState(page);
+		}
+		if (!loginUsable(state)) {
+			fs.writeFileSync(path.join(evidence, 'login-page.html'), await page.content().catch(() => ''));
+			await page.screenshot({ path: path.join(evidence, 'login-page.png'), fullPage: true }).catch(() => {});
+			throw new Error('login form is not usable: ' + JSON.stringify(state));
+		}
 		await user.fill('root');
-		await page.locator('input[name="luci_password"]').fill(password);
+		await pass.fill(password);
 		const submit = page.locator('button:has-text("Login"), input[type="submit"]');
 		if (await submit.count()) {
 			await Promise.all([
@@ -81,7 +134,7 @@ async function login(page) {
 		} else {
 			await Promise.all([
 				page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
-				page.locator('input[name="luci_password"]').press('Enter')
+				pass.press('Enter')
 			]);
 		}
 	}
