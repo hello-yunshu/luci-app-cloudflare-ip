@@ -348,7 +348,9 @@ cfip_rill_context_guard() {
         if jq -e '.contextMigrated==true' <<<"$meta" >/dev/null 2>&1; then
             local repair_state repair_q
             repair_q="$(cfip_rill_qualification_json)" || return 1
-            if ! jq -e '.qualificationRevalidationRequired==true' <<<"$repair_q" >/dev/null 2>&1; then
+            # A completed re-verification is final: it must not be downgraded
+            # again on the next guard run (that loop kept Assisted off forever).
+            if jq -e '(.qualificationRevalidationRequired!=true) and ((.revalidationCompletedAt|type)!="number")' <<<"$repair_q" >/dev/null 2>&1; then
                 repair_state="$(jq -r '.state // "cold"' <<<"$repair_q")"
                 case "$repair_state" in
                     guarded-assisted|shadow-qualified)
@@ -416,7 +418,7 @@ cfip_rill_context_guard() {
     meta="$(cat "$CFIP_RILL_STATE_META_FILE" 2>/dev/null || printf '{}')"
     at="$(date +%s)"
     jq --arg fp "$fingerprint" --arg previous "$stored" --arg scope "$scope" --argjson context "$context" --argjson schema "$CFIP_RILL_CONTEXT_SCHEMA_VERSION" --argjson at "$at" \
-      '. + {contextSchemaVersion:$schema,contextFingerprint:$fp,currentContextFingerprint:$fp,contextSummary:$context,previousContextFingerprint:$previous,contextChanged:true,contextChangedAt:$at,contextChangeScope:$scope,contextTransitionPending:false,resetRequired:false,resetReason:"context_changed"}' <<<"$meta" | cfip_atomic_write "$CFIP_RILL_STATE_META_FILE"
+      '. + {contextSchemaVersion:$schema,contextFingerprint:$fp,currentContextFingerprint:$fp,contextSummary:$context,previousContextFingerprint:$previous,contextChanged:true,contextChangedAt:$at,contextChangeScope:$scope,contextTransitionPending:false,resetRequired:false,resetReason:"context_changed",contextMigrated:false,contextMigratedAt:null,contextMigration:null}' <<<"$meta" | cfip_atomic_write "$CFIP_RILL_STATE_META_FILE"
 }
 
 cfip_rill_prepare_state() {
@@ -1012,7 +1014,11 @@ cfip_rill_record_qualification() {
         # about the learner's health. Keeping it in the rolling window restores
         # the error-rate gate: without it `recentWindowErrors` stayed 0 and a
         # Runtime that kept failing never downgraded the qualification.
-        training_window="$(jq -cn --argjson w "$training_window" --arg outcome "$candidate_outcome" --arg id "$decision_id" --arg lineage "$lineage" --arg fp "$context_fp" --arg action "$runtime_action" --argjson gen "$state_generation" --argjson delayed "$delayed" --argjson reward "${reward:-null}" '($w+[{evidenceType:"feedback_error",decisionId:(if $id=="" then null else $id end),stateLineage:(if $lineage=="" then null else $lineage end),contextFingerprint:(if $fp=="" then null else $fp end),modelGeneration:2,stateGeneration:$gen,runtimeSelectedActionId:(if $action=="" then null else $action end),candidateOutcome:$outcome,attributed:false,delayed:$delayed,error:true,reward:$reward,at:(now|floor)}])[-64:]')"
+        #
+        # Retries of the same decision share one row: a transient outage of N
+        # attempts is one failing sample, not N, so a 40-sample window is not
+        # pushed from 5% to 12.5% by retrying a single payload.
+        training_window="$(jq -cn --argjson w "$training_window" --arg outcome "$candidate_outcome" --arg id "$decision_id" --arg lineage "$lineage" --arg fp "$context_fp" --arg action "$runtime_action" --argjson gen "$state_generation" --argjson delayed "$delayed" --argjson reward "${reward:-null}" '($w+[{evidenceType:"feedback_error",decisionId:(if $id=="" then null else $id end),stateLineage:(if $lineage=="" then null else $lineage end),contextFingerprint:(if $fp=="" then null else $fp end),modelGeneration:2,stateGeneration:$gen,runtimeSelectedActionId:(if $action=="" then null else $action end),candidateOutcome:$outcome,attributed:false,delayed:$delayed,error:true,reward:$reward,at:(now|floor)}] | if $id!="" then ([.[]|select(.error==true and .decisionId==$id)]|.[0:-1]) as $dup | . - $dup else . end)[-64:]')"
     fi
     if [[ "$status" == accepted && -n "$outcome_file" && -s "$outcome_file" ]]; then
         native_reward="$(jq -r '.nativeCounterfactualReward // .nativeReward // empty' "$outcome_file" 2>/dev/null || true)"
@@ -1952,7 +1958,7 @@ cfip_rill_process_pending_feedback() {
             fi
         fi
         if declare -F cfip_probe_records_path_blocked >/dev/null 2>&1 && cfip_probe_records_path_blocked "$tmp_outcome"; then
-            cfip_rill_record_delayed_counter delayedRejected
+            cfip_rill_pending_censor "$item_decision" measurement_path_intervention
             cfip_log "Rill delayed feedback suppressed: measurement_path_intervention"
             rm -f "$tmp_decision" "$tmp_outcome"
             continue
@@ -1960,13 +1966,13 @@ cfip_rill_process_pending_feedback() {
         stored_measurement="$(jq -c '.measurementContext // .outcome.measurementContext // empty' <<<"$item")"
         if [[ -n "$domains" ]]; then current_measurement="$(jq -c '.measurementContext // empty' "$tmp_outcome")"; fi
         if [[ -n "$stored_measurement" && -n "$current_measurement" ]] && ! cfip_rill_measurement_contexts_comparable "$stored_measurement" "$current_measurement"; then
-            cfip_rill_record_delayed_counter delayedRejected
+            cfip_rill_pending_censor "$item_decision" measurement_context_changed
             cfip_log "Rill delayed feedback rejected: measurement_context_changed"
             rm -f "$tmp_decision" "$tmp_outcome"; continue
         fi
         if [[ "${CFIP_BYPASS_PROXY:-1}" != 0 && -n "$stored_measurement" ]]; then
             jq -e '.authorityAvailable != true or (.trustedDirect==true and (.pathFingerprint|type=="string") and (.pathFingerprint|length)>0)' <<<"$stored_measurement" >/dev/null 2>&1 || {
-                cfip_rill_record_delayed_counter delayedRejected
+                cfip_rill_pending_censor "$item_decision" untrusted_original_measurement
                 cfip_log "Rill delayed feedback rejected: untrusted_original_measurement"
                 rm -f "$tmp_decision" "$tmp_outcome"; continue; }
         fi

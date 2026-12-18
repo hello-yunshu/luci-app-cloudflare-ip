@@ -16,6 +16,10 @@
 - 队列丢弃不再静默：到期记为 `expired`（`feedbackExpired` 有真实递增路径），上下文/代次/分区/观测缺失与被屏蔽的 host 结果记为 `censored`，重复消费记为 `duplicateSuppressed`，同时保留 delayed 轴计数。
 - `learningState` 按上次实际执行模式与实时健康派生：资格合格但上一轮回退原生、Runtime 不健康或资源紧张时显示「暂时使用原生选址」，不再误报「智能选址已生效」。
 - 安全候选范围受 `safe_top_k`（默认 3）限制属于设计行为，低于请求 IP 数时写入一条去重日志说明原生结果补齐，避免看起来像静默停用。
+- 迁移与合格判定修正：guard 的修复分支排除已写入 `revalidationCompletedAt` 的情况，重新认证通过后不会再被下一轮 guard 降级；真实上下文变化时清除 `contextMigrated` 标记，重建资格后可正常恢复合格，不会被旧标记永久拒绝。
+- 反馈错误行按决策合并（同一 payload 的多次重试只记一条），避免瞬时故障把 40 条窗口的错误率推到 12.5%；队列剩余三条丢弃路径（测量路径干预、测量上下文变化、原始测量不可信）也改为 `censored` 计数。
+- LuCI 不再重复派生学习状态，改由状态接口单一来源输出，避免两套判定漂移。
+- 新增 `tests/rill-feedback-dead-letter.sh`；`rill-context-migration-atomic.sh` 增加指纹写入失败注入、重新认证后再跑 guard、真实上下文变化后重新合格三段用例。
 - 纠正口径：有效反馈的「expired」现在有真实递增来源；本轮收紧的是证据校验与训练错误率健康门，资格门槛数值未下调；真实 Runtime 验证使用 `rill-openwrt-packages` v1.9.0-r1 包内二进制（x86_64 7.8 MB，构建源 `stable-main-14fabff`），不是 GitHub Release 直下的大体积产物。
 
 - Rill 只调整安全范围内的顺序，剩余名额按原生排名补齐。缺少有效决策时保留原生结果，不再将回退显示为高置信度辅助。

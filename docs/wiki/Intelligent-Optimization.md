@@ -175,8 +175,9 @@ option adaptive_evaluation_max_age_seconds '2592000'
 | `tests/rill-context-migration-atomic.sh` | 迁移两步之间中断、旧顺序半迁移修复、重复执行幂等且不重置重新认证基线 |
 | `tests/rill-learning-state-derivation.sh` | 按上次实际模式与实时健康派生五状态，资格合格但已回退时不显示 assisted |
 | `tests/rill-qualification-rolling.sh` | 拒绝反馈不训练、Runtime 错误进入滚动窗口并触发错误率降级 |
+| `tests/rill-feedback-dead-letter.sh` | 重试预算耗尽的反馈进入 dead-letter、计数一次且后续写入不丢失 |
 
 `tests/rill-guarded-assisted.sh`、`tests/rill-decision-confidence.sh` 已同步到新契约：安全范围外的 Runtime 选择只观察不宣称辅助。
 
-口径说明：仓库共有 61 个 `rill-*.sh`。其中 56 个可在无真实 Runtime 的快速套件中运行；另外 5 个需要真实 Linux 二进制或长时运行（`rill-context-requalification-lifecycle.sh`、`rill-feedback-integration.sh`、`rill-real-runtime-attribution.sh`、`rill-real-runtime-autonomy.sh`、`rill-real-runtime-full-lifecycle.sh`），在 CI 中由独立的 runtime job 执行。本轮真实 Runtime 验证使用 `rill-openwrt-packages` v1.9.0-r1 包内二进制（x86_64 7.8 MB，构建源 `stable-main-14fabff`），与本文件第 53 行的集成基线一致。
+口径说明：仓库共有 62 个 `rill-*.sh`。其中 57 个可在无真实 Runtime 的快速套件中运行；另外 5 个需要真实 Linux 二进制或长时运行：`rill-real-runtime-attribution.sh`、`rill-real-runtime-autonomy.sh`、`rill-real-runtime-full-lifecycle.sh`、`rill-feedback-integration.sh` 在独立的 runtime job 执行，`rill-context-requalification-lifecycle.sh` 在主 job 的慢速用例中执行。本轮真实 Runtime 验证使用 `rill-openwrt-packages` v1.9.0-r1 包内二进制（x86_64 7.8 MB，构建源 `stable-main-14fabff`），与本文件第 53 行的集成基线一致。
 

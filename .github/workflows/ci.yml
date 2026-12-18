@@ -157,6 +157,7 @@ jobs:
           bash tests/rill-guarded-assisted.sh
           bash tests/rill-safe-candidate-evidence.sh
           bash tests/rill-feedback-attribution.sh
+          bash tests/rill-feedback-dead-letter.sh
           bash tests/rill-long-run-200.sh
           bash tests/rill-recovery-window-identity.sh
           bash tests/rill-context-migration-v2.sh

@@ -147,6 +147,12 @@ test "$(qual .validFeedback)" = 2
 test "$(qual .feedbackRuntimeError)" = 1
 test "$(qual .errors)" = 1
 test "$(qual .feedbackAccepted)" = 2
+# Retrying the same decision must not multiply the error row: one failing
+# sample stays one row, so a transient outage cannot push the error rate up.
+rc=0; cfip_rill_feedback "$decision" "$outcome" || rc=$?
+test "$rc" -ne 0
+test "$(qual .feedbackRuntimeError)" = 2
+test "$(jq -r '[.trainingWindow[]|select(.error==true)]|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 1
 
 # 9. The host result is blocked (publication failed), so the observation cannot
 # support attribution: censored, no request, no training, but visible.
@@ -158,7 +164,7 @@ cfip_rill_feedback "$decision" "$outcome" || test $? -eq 13
 test "$(count_requests)" = "$before"
 test "$(qual .validFeedback)" = 2
 test "$(qual .feedbackCensored)" = 1
-test "$(qual .feedbackAttempted)" = 9
+test "$(qual .feedbackAttempted)" = 10
 # Two accepted samples plus the Runtime error row from case 8, which counts as
 # a health signal but never as training evidence.
 test "$(jq -r '.trainingWindow|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 3

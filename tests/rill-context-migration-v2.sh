@@ -64,6 +64,10 @@ test "$(jq -r .validFeedback "$CFIP_RILL_QUALIFICATION_FILE")" = 92
 # `cfip_rill_qualified` must not lock a migrated device out forever.
 jq -e '(.revalidationCompletedAt|type)=="number"' "$CFIP_RILL_QUALIFICATION_FILE" >/dev/null
 cfip_rill_qualified
+# Another guard run must not downgrade the just re-verified model again.
+CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
+cfip_rill_qualified
+test "$(jq -r .state "$CFIP_RILL_QUALIFICATION_FILE")" = shadow-qualified
 
 # 3. A real measurement-path change (bypass now disabled) still quarantines.
 seed_device

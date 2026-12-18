@@ -56,6 +56,21 @@ CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
 jq -e '.contextMigrated==true and .contextFingerprint!=null' "$CFIP_RILL_STATE_META_FILE" >/dev/null
 assert_not_qualified "crash between writes"
 
+# 1b. The fingerprint write fails (target is not writable): the migration must
+#     abort with the qualification already downgraded and the old fingerprint
+#     still stored, so the next run retries instead of inheriting the model.
+seed_device
+meta_before="$(cat "$CFIP_RILL_STATE_META_FILE")"
+mkdir -p "$TMP/ro" && chmod 500 "$TMP/ro"
+rc=0
+CFIP_RILL_STATE_META_FILE="$TMP/ro/meta.json" \
+  cfip_rill_migrate_context_v2 "$meta_before" "$current_fp" "$(CFIP_BYPASS_PROXY=1 cfip_rill_context_json)" "$legacy_fp" 2>/dev/null || rc=$?
+test "$rc" -ne 0
+jq -e '.state=="shadow" and .qualificationRevalidationRequired==true' "$CFIP_RILL_QUALIFICATION_FILE" >/dev/null
+jq -e --arg fp "$legacy_fp" '.contextFingerprint==$fp and .contextMigrated!=true' "$CFIP_RILL_STATE_META_FILE" >/dev/null
+CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
+assert_not_qualified "failed fingerprint write"
+
 # 2. Old write order: meta already carries the v2 fingerprint while the
 #    qualification is still guarded-assisted. The guard must repair it instead
 #    of early-returning on the matching fingerprint.
@@ -80,5 +95,39 @@ CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
 test "$(jq -r '.revalidationBaselineAt' "$CFIP_RILL_QUALIFICATION_FILE")" = "$baseline"
 cmp "$TMP/meta.repaired" "$CFIP_RILL_STATE_META_FILE"
 jq -e '.qualificationRevalidationRequired==true and .state=="shadow"' "$CFIP_RILL_QUALIFICATION_FILE" >/dev/null
+
+# 4. Once re-verification completed, later guard runs must keep the model
+#    qualified. Downgrading it again would loop forever and Assisted would
+#    never be used.
+seed_device
+CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
+completed="$(date +%s)"
+jq --argjson at "$completed" '. + {state:"shadow-qualified",qualificationRevalidationRequired:false,revalidationCompletedAt:$at}' \
+  "$CFIP_RILL_QUALIFICATION_FILE" > "$TMP/q.done" && mv "$TMP/q.done" "$CFIP_RILL_QUALIFICATION_FILE"
+cfip_rill_qualified
+CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
+CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
+cfip_rill_qualified
+test "$(jq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" = shadow-qualified
+test "$(jq -r '.revalidationCompletedAt' "$CFIP_RILL_QUALIFICATION_FILE")" = "$completed"
+test "$(jq -r '.qualificationRevalidationRequired' "$CFIP_RILL_QUALIFICATION_FILE")" = false
+
+# 5. A real context change must clear the migration marker; otherwise a
+#    re-qualified model would be rejected forever with no marker to expire.
+seed_device
+CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
+jq -e '.contextMigrated==true' "$CFIP_RILL_STATE_META_FILE" >/dev/null
+CFIP_BYPASS_PROXY=0 cfip_rill_context_guard
+jq -e '.contextMigrated!=true and .contextChangeScope=="measurement_path"' "$CFIP_RILL_STATE_META_FILE" >/dev/null
+# Re-learning on the new measurement path reaches a healthy qualification.
+jq -n --argjson at "$(date +%s)" '
+  {state:"shadow-qualified",validFeedback:40,attributedFeedback:40,feedbackAttempted:40,feedbackAccepted:40,
+   qualificationRevalidationRequired:false,revalidationBaselineAt:null,revalidationCompletedAt:null,
+   trainingWindow:[range(1;41)|{decisionId:("new-"+tostring),attributed:true,delayed:true,error:false,reward:0.5,at:$at}],
+   evaluationWindow:[range(1;11)|{decisionId:("new-e"+tostring),comparisonResult:"win",rewardDelta:0.2,at:$at}],
+   evaluationHealth:"healthy",evaluationFreshAt:$at}' > "$CFIP_RILL_QUALIFICATION_FILE"
+CFIP_BYPASS_PROXY=0 cfip_rill_context_guard
+cfip_rill_qualified
+test "$(jq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" = shadow-qualified
 
 echo 'Interrupted Rill context migration is atomic and self-repairing'
