@@ -100,7 +100,7 @@ jobs:
           # luci-base together with ucode/theme is what keeps the pair aligned.
           docker exec cfip-ui-gate sh -c '
             opkg update
-            opkg install bash jq curl tar jsonfilter usign uhttpd rpcd \
+            opkg install bash jq curl tar jsonfilter usign uhttpd uhttpd-mod-ubus rpcd \
               luci luci-base luci-theme-bootstrap \
               ucode ucode-mod-fs ucode-mod-ubus ucode-mod-uci ucode-mod-rtnl \
               ucode-mod-uloop ucode-mod-socket ucode-mod-log
