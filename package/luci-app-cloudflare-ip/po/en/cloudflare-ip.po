@@ -361,12 +361,7 @@ msgstr "Deterministic Early Stop"
 msgid "Rill Runtime"
 msgstr "Rill Runtime"
 
-msgid "Rill Runtime Consumer"
-msgstr "Rill Runtime Consumer"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:76
-msgid "Enable Rill Intelligence"
-msgstr "Enable Rill Intelligence"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:77
 msgid "Enable the optional Rill consumer. Native ranking remains authoritative when Rill is disabled or unavailable."
@@ -387,9 +382,6 @@ msgstr "Off"
 msgid "Shadow"
 msgstr "Shadow"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:84
-msgid "Assisted (qualification-gated)"
-msgstr "Assisted (qualification-gated)"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:85
 msgid "Assisted is qualification-gated and uses only the Native safe envelope; any Runtime problem falls back to Native."
@@ -516,13 +508,7 @@ msgstr "None"
 msgid "last error"
 msgstr "last error"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:130
-msgid "Current Authority"
-msgstr "Current Authority"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
-msgid "Guarded Assisted"
-msgstr "Guarded Assisted"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
 msgid "Native"
@@ -1607,9 +1593,6 @@ msgstr "Selected: %d"
 msgid "Selection"
 msgstr "Selection"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Shadow records counterfactual evidence without changing production probe order. Guarded is enabled only after fresh, complete, real audit evidence."
-msgstr "Shadow records counterfactual evidence without changing production probe order. Guarded is enabled only after fresh, complete, real audit evidence."
 
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
@@ -2214,8 +2197,6 @@ msgstr "Refreshes the trusted unified feed package index. Runtime is optional; C
 msgid "Install Rill Runtime"
 msgstr "Install Rill Runtime"
 
-msgid "Install the optional Rill Preview Runtime? CFI Native mode will remain available."
-msgstr "Install the optional Rill Preview Runtime? CFI Native mode will remain available."
 
 msgid "Runtime package action completed. Reloading status."
 msgstr "Runtime package action completed. Reloading status."
@@ -2232,8 +2213,6 @@ msgstr "Installs only the package-managed Preview Runtime for this router releas
 msgid "Update Rill Runtime"
 msgstr "Update Rill Runtime"
 
-msgid "Update the shared Rill Preview Runtime? Other installed consumers will be checked before changes."
-msgstr "Update the shared Rill Preview Runtime? Other installed consumers will be checked before changes."
 
 msgid "Unable to update Rill Runtime."
 msgstr "Unable to update Rill Runtime."

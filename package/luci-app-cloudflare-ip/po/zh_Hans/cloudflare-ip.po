@@ -382,12 +382,7 @@ msgstr "确定性提前停止"
 msgid "Rill Runtime"
 msgstr "Rill 运行环境"
 
-msgid "Rill Runtime Consumer"
-msgstr "Rill 运行环境接入"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:76
-msgid "Enable Rill Intelligence"
-msgstr "启用 Rill 智能"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:77
 msgid ""
@@ -410,9 +405,6 @@ msgstr "关闭"
 msgid "Shadow"
 msgstr "影子模式"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:84
-msgid "Assisted (qualification-gated)"
-msgstr "辅助模式（需通过资格校验）"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:85
 msgid ""
@@ -543,13 +535,7 @@ msgstr "无"
 msgid "last error"
 msgstr "最近错误"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:130
-msgid "Current Authority"
-msgstr "当前决策权"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
-msgid "Guarded Assisted"
-msgstr "受保护 辅助模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
 msgid "Native"
@@ -1678,9 +1664,6 @@ msgstr "已选 %d 项"
 msgid "Selection"
 msgstr "选择"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Shadow records counterfactual evidence without changing production probe order. Guarded is enabled only after fresh, complete, real audit evidence."
-msgstr "影子模式记录反事实证据，但不改变生产探测顺序。只有在新鲜、完整、真实的审计证据之后才会启用受保护模式。"
 
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
@@ -2282,8 +2265,6 @@ msgstr "刷新可信统一软件源的软件包索引。运行环境为可选项
 msgid "Install Rill Runtime"
 msgstr "安装 Rill 运行环境"
 
-msgid "Install the optional Rill Preview Runtime? CFI Native mode will remain available."
-msgstr "要安装可选的 Rill Preview 运行环境吗？CFI 原生模式仍可使用。"
 
 msgid "Runtime package action completed. Reloading status."
 msgstr "运行环境软件包操作已完成，正在刷新状态。"
@@ -2300,8 +2281,6 @@ msgstr "仅为此路由器版本和架构安装由软件包管理的 Preview 运
 msgid "Update Rill Runtime"
 msgstr "更新 Rill 运行环境"
 
-msgid "Update the shared Rill Preview Runtime? Other installed consumers will be checked before changes."
-msgstr "要更新共享的 Rill Preview 运行环境吗？更改前会检查其他已安装的使用方。"
 
 msgid "Unable to update Rill Runtime."
 msgstr "无法更新 Rill 运行环境。"

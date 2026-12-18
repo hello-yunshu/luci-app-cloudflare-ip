@@ -389,8 +389,14 @@ function rillGuidance(status, manager, preference) {
 		recovering: _('Rill is recovering automatically. The original ranking stays in use until recovery is verified.'),
 		attention: _('Rill needs attention. Open advanced diagnostics for details; learning data is kept.')
 	};
-	if (info.learningState && learningSentences[info.learningState])
-		return learningSentences[info.learningState];
+	// Never claim assistance that did not happen: the last executed mode and the
+	// live health beat a stale qualification flag.
+	var learningState = info.learningState;
+	var lastMode = (status.decision || {}).effectiveMode;
+	if (learningState === 'assisted' && (info.healthHealthy === false || (lastMode && lastMode !== 'assisted')))
+		learningState = 'native';
+	if (learningState && learningSentences[learningState])
+		return learningSentences[learningState];
 	if (reason === 'rill_unavailable_or_error')
 		return _('Rill returned no usable ranking. CFI used the original results and will retry automatically.');
 	if (preference === 'shadow')

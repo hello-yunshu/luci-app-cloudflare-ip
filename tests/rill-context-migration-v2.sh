@@ -60,6 +60,10 @@ done
 test "$(jq -r .qualificationRevalidationRequired "$CFIP_RILL_QUALIFICATION_FILE")" = false
 test "$(jq -r .state "$CFIP_RILL_QUALIFICATION_FILE")" = shadow-qualified
 test "$(jq -r .validFeedback "$CFIP_RILL_QUALIFICATION_FILE")" = 92
+# Re-verification completed: the retained model is usable again. The hardened
+# `cfip_rill_qualified` must not lock a migrated device out forever.
+jq -e '(.revalidationCompletedAt|type)=="number"' "$CFIP_RILL_QUALIFICATION_FILE" >/dev/null
+cfip_rill_qualified
 
 # 3. A real measurement-path change (bypass now disabled) still quarantines.
 seed_device

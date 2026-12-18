@@ -6,11 +6,17 @@
 
 - 决策身份与反馈对象分离：`decisionId` 与 Runtime 的 `selectedActionId` 保持不可变绑定，另记 `runtimeSelectedActionId`、`runtimeTopScoredActionId`、`authorityActionId`（CFI 最终首选）和 `actionScope`。自动模式只把通过安全检查的候选交给 Runtime 决策，避免安全过滤事后改写选择后产生 `stateMismatch`。
 - 反馈归因收紧：实际观测 IP 与 Runtime 决策动作不一致时记为 `attribution_failed` 并屏蔽，不发送请求、不计入有效反馈、不惩罚原始决策。`validFeedback` 只统计 Runtime 明确接受且成功归因的样本，新增 attempted/accepted/rejected/expired/censored/attributionFailed/runtimeError/duplicateSuppressed 计数。按 `decisionId` + 模型代次 + 状态代次建立幂等台账，重试、重启和重复消费不会重复训练；永久拒绝直接终止，可重试故障按退避重试，耗尽后移入 dead-letter 保留诊断。
-- 安全候选证据统一：缺失、`null`、非数字、负数、非有限值、明显越界的丢包率/吞吐量/连接/握手/首字节/总耗时视为证据不足，不再以 `0` 默认值当作“最快”。Rill Assisted、Adaptive Guarded 共用同一规则；无安全候选时恢复原生排序，且不把未实际参与的决策显示为 assisted/high。保留多 IP 自动补齐与原始候选元数据。
+- 安全候选证据收紧：缺失、`null`、非数字、负数、非有限值、明显越界的丢包率/吞吐量/连接/握手/首字节/总耗时视为证据不足，不再以 `0` 默认值当作“最快”。该校验用于 Rill 的安全候选范围与 assisted 发布前复核；Adaptive Guarded 仍是独立的预探测机制，不复用该校验器，也不是 Rill 的安全候选来源。无安全候选时恢复原生排序，且不把未实际参与的决策显示为 assisted/high。保留多 IP 自动补齐与原始候选元数据。
 - 隔离恢复按 `decisionId`、血缘、环境指纹、模型代次和状态代次关联滚动窗口；允许合法的未完成延迟反馈存在，区分窗口自然淘汰、证据缺失与数据损坏；旧版匿名记录走严格保守的兼容路径。恢复前备份、失败可回滚、重复执行幂等，不删除有效模型、历史记录或待处理反馈。
 - 新增环境指纹 schema v2 升级迁移：3.0.0-r2 升级且测量路径等价时保留模型、历史、证据和待处理反馈，仅将 Assisted/Guarded 资格降为 Shadow，并要求迁移后的接受样本与可比较评估重新验证；代理路径真实变化仍按测量环境变化隔离。
 - LuCI 主页面新增「正在学习 / 智能选址已生效 / 暂时使用原生选址 / 正在自动恢复 / 需要处理」简明状态，高级诊断展示接受、拒绝、屏蔽等真实反馈计数；同步中英文翻译。
 - 新增测试：`rill-safe-candidate-evidence.sh`、`rill-feedback-attribution.sh`、`rill-long-run-200.sh`、`rill-recovery-window-identity.sh`、`rill-context-migration-v2.sh`、`rill-real-runtime-attribution.sh`、`rill-real-runtime-autonomy.sh`；更新 `rill-guarded-assisted.sh`、`rill-decision-confidence.sh`、`rill-qualification-rolling.sh` 以覆盖新契约。
+- 环境指纹迁移改为原子顺序：先降资格（Shadow + 重新认证基线），再提交新指纹。两步之间中断只会停在“未迁移”或“已完整迁移且需重新认证”，旧顺序留下的半迁移文件在下次 guard 运行时自动修复；`cfip_rill_qualified` 增加“重新认证未完成即不可用”的硬约束。
+- 反馈 Runtime 错误重新进入滚动窗口（`error:true`、`attributed:false`），恢复 `training_errors`/错误率健康门与对应的降级用例；有效训练样本仍只统计 accepted。
+- 队列丢弃不再静默：到期记为 `expired`（`feedbackExpired` 有真实递增路径），上下文/代次/分区/观测缺失与被屏蔽的 host 结果记为 `censored`，重复消费记为 `duplicateSuppressed`，同时保留 delayed 轴计数。
+- `learningState` 按上次实际执行模式与实时健康派生：资格合格但上一轮回退原生、Runtime 不健康或资源紧张时显示「暂时使用原生选址」，不再误报「智能选址已生效」。
+- 安全候选范围受 `safe_top_k`（默认 3）限制属于设计行为，低于请求 IP 数时写入一条去重日志说明原生结果补齐，避免看起来像静默停用。
+- 纠正口径：有效反馈的「expired」现在有真实递增来源；本轮收紧的是证据校验与训练错误率健康门，资格门槛数值未下调；真实 Runtime 验证使用 `rill-openwrt-packages` v1.9.0-r1 包内二进制（x86_64 7.8 MB，构建源 `stable-main-14fabff`），不是 GitHub Release 直下的大体积产物。
 
 - Rill 只调整安全范围内的顺序，剩余名额按原生排名补齐。缺少有效决策时保留原生结果，不再将回退显示为高置信度辅助。
 - 对已隔离旧快照并重新学习的设备，按模型代次、运行环境、决策和反馈核验新模型。通过后备份并重建资格记录，保留模型和原配置。

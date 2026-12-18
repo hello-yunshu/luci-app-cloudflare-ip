@@ -379,12 +379,7 @@ msgstr ""
 msgid "Rill Runtime"
 msgstr ""
 
-msgid "Rill Runtime Consumer"
-msgstr ""
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:76
-msgid "Enable Rill Intelligence"
-msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:77
 msgid ""
@@ -407,9 +402,6 @@ msgstr ""
 msgid "Shadow"
 msgstr ""
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:84
-msgid "Assisted (qualification-gated)"
-msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:85
 msgid ""
@@ -538,13 +530,7 @@ msgstr ""
 msgid "last error"
 msgstr ""
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:130
-msgid "Current Authority"
-msgstr ""
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
-msgid "Guarded Assisted"
-msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
 msgid "Native"
@@ -1672,9 +1658,6 @@ msgstr ""
 msgid "Selection"
 msgstr ""
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Shadow records counterfactual evidence without changing production probe order. Guarded is enabled only after fresh, complete, real audit evidence."
-msgstr ""
 
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
@@ -2279,8 +2262,6 @@ msgstr ""
 msgid "Install Rill Runtime"
 msgstr ""
 
-msgid "Install the optional Rill Preview Runtime? CFI Native mode will remain available."
-msgstr ""
 
 msgid "Runtime package action completed. Reloading status."
 msgstr ""
@@ -2297,8 +2278,6 @@ msgstr ""
 msgid "Update Rill Runtime"
 msgstr ""
 
-msgid "Update the shared Rill Preview Runtime? Other installed consumers will be checked before changes."
-msgstr ""
 
 msgid "Unable to update Rill Runtime."
 msgstr ""

@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Interrupted context-migration transaction.
+#
+# The migration writes the qualification downgrade before the new fingerprint.
+# A crash between the two writes must restart as "not migrated" (and migrate
+# again), never as "v2 fingerprint + untouched Assisted/Guarded qualification".
+# A half-migrated file left by the previous (meta-first) order must be repaired
+# on the next guard run.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+export CFIP_STATUS_DIR="$TMP" CFIP_RILL_STATE="$TMP/state.json" CFIP_RILL_ENABLED=true CFIP_RILL_MODE=assisted
+export CFIP_TARGET_DOMAINS=one.example CFIP_LOG_FILE="$TMP/log" CFIP_RILL_MIN_FEEDBACK_SAMPLES=10
+source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/common.sh"
+source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/candidate-rill.sh"
+
+legacy_context='{"cfColoRestriction":"","ipType":"ipv4","normalizedTargetDomains":["one.example"],"speedtestProtocol":"tcp"}'
+legacy_fp="$(printf '%s' "$legacy_context" | sha256sum | awk '{print $1}')"
+current_fp="$(CFIP_BYPASS_PROXY=1 cfip_rill_context_fingerprint)"
+
+seed_device() {
+  rm -f "$TMP"/state.json "$TMP"/rill-qualification.json "$TMP"/rill-history.json "$TMP"/rill-evidence.json "$TMP"/rill-state-meta.json*
+  printf '%s\n' '{"formatVersion":1,"partitions":[]}' > "$CFIP_RILL_STATE"
+  jq -n '
+    {state:"guarded-assisted",validFeedback:80,attributedFeedback:80,feedbackAttempted:80,feedbackAccepted:80,
+     trainingWindow:[range(1;81)|{decisionId:("legacy-"+tostring),attributed:true,delayed:true,error:false,reward:0.5,at:1}],
+     evaluationWindow:[range(1;81)|{decisionId:("legacy-"+tostring),comparisonResult:"win",rewardDelta:0.2,at:1}],
+     evaluationHealth:"healthy",evaluationFreshAt:(now|floor)}' > "$CFIP_RILL_QUALIFICATION_FILE"
+  printf '%s\n' '{"203.0.113.1":{"successCount":5}}' > "$CFIP_RILL_HISTORY_FILE"
+  printf '%s\n' '[]' > "$CFIP_RILL_EVIDENCE_FILE"
+  jq -n --arg fp "$legacy_fp" --argjson ctx "$legacy_context" '
+    {lineageId:("a"*64),featureSchemaVersion:2,contextFingerprint:$fp,currentContextFingerprint:$fp,
+     contextSummary:$ctx,contextChanged:false,resetRequired:false,at:(now|floor)}' > "$CFIP_RILL_STATE_META_FILE"
+}
+
+# Every accepted end state must keep the qualification unusable until Shadow
+# re-verification proves it again.
+assert_not_qualified() {
+  local label="$1"
+  jq -e '.qualificationRevalidationRequired==true and .validFeedback==80' "$CFIP_RILL_QUALIFICATION_FILE" >/dev/null || {
+    echo "$label: revalidation flag missing or history was dropped" >&2; exit 1; }
+  test "$(jq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" = shadow
+  test "$(jq -r .contextFingerprint "$CFIP_RILL_STATE_META_FILE")" = "$current_fp"
+  if cfip_rill_qualified; then echo "$label: migrated qualification was inherited" >&2; exit 1; fi
+}
+
+# 1. Crash after the qualification downgrade and before the fingerprint write.
+#    The next run must migrate again and end in the complete state.
+seed_device
+CFIP_BYPASS_PROXY=1 cfip_rill_downgrade_qualification_for_migration "$current_fp" "$legacy_fp" "$(date +%s)"
+jq -e --arg fp "$legacy_fp" '.contextFingerprint==$fp and .contextMigrated!=true' "$CFIP_RILL_STATE_META_FILE" >/dev/null
+jq -e '.state=="shadow" and .qualificationRevalidationRequired==true' "$CFIP_RILL_QUALIFICATION_FILE" >/dev/null
+CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
+jq -e '.contextMigrated==true and .contextFingerprint!=null' "$CFIP_RILL_STATE_META_FILE" >/dev/null
+assert_not_qualified "crash between writes"
+
+# 2. Old write order: meta already carries the v2 fingerprint while the
+#    qualification is still guarded-assisted. The guard must repair it instead
+#    of early-returning on the matching fingerprint.
+seed_device
+jq --arg fp "$current_fp" --arg previous "$legacy_fp" --argjson ctx "$(CFIP_BYPASS_PROXY=1 cfip_rill_context_json)" '
+  . + {contextSchemaVersion:2,contextFingerprint:$fp,currentContextFingerprint:$fp,contextSummary:$ctx,
+       previousContextFingerprint:$previous,contextMigrated:true,contextMigratedAt:(now|floor)}' \
+  "$CFIP_RILL_STATE_META_FILE" > "$TMP/meta.half" && mv "$TMP/meta.half" "$CFIP_RILL_STATE_META_FILE"
+jq -e '.state=="guarded-assisted" and .qualificationRevalidationRequired==null' "$CFIP_RILL_QUALIFICATION_FILE" >/dev/null
+# The audited half-migrated file must never be usable, even before the guard
+# runs: the v2 fingerprint plus an unrevalidated qualification fails closed.
+if cfip_rill_qualified; then echo "half migration was accepted before repair" >&2; exit 1; fi
+CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
+assert_not_qualified "half migration repair"
+
+# 3. Repeated guard runs are no-ops: the revalidation baseline is preserved so a
+#    restart cannot restart the re-verification clock.
+baseline="$(jq -r '.revalidationBaselineAt' "$CFIP_RILL_QUALIFICATION_FILE")"
+cp "$CFIP_RILL_STATE_META_FILE" "$TMP/meta.repaired"
+CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
+CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
+test "$(jq -r '.revalidationBaselineAt' "$CFIP_RILL_QUALIFICATION_FILE")" = "$baseline"
+cmp "$TMP/meta.repaired" "$CFIP_RILL_STATE_META_FILE"
+jq -e '.qualificationRevalidationRequired==true and .state=="shadow"' "$CFIP_RILL_QUALIFICATION_FILE" >/dev/null
+
+echo 'Interrupted Rill context migration is atomic and self-repairing'

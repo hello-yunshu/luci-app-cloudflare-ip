@@ -44,6 +44,13 @@ CFIP_RUN_ID=expiry-child bash -c '
     "[{dueAt:0,expiresAt:1,modelGeneration:2,featureSchemaHash:\$schema,decision:\$decision,outcome:\$outcome}]" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
   cfip_rill_process_pending_feedback
   test "$(jq -r .delayedExpired "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+  # An item that expired before delivery is a real, visible outcome: it feeds
+  # the feedback lifecycle too, not only the delayed-queue counter.
+  test "$(jq -r .feedbackExpired "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+  test "$(jq -r .feedbackAttempted "$CFIP_RILL_QUALIFICATION_FILE")" = 2
+  # The accepted sample from the first child is the only valid feedback.
+  test "$(jq -r .validFeedback "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+  test "$(jq -r .trainingWindow\|length "$CFIP_RILL_QUALIFICATION_FILE")" = 1
 ' _ "$ROOT"
 # R3: a refreshed delayed observation that discovers path intervention is
 # rejected without sending feedback. The original successful outcome must not

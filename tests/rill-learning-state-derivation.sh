@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# learningState reflects what actually happened, not only the qualification.
+#
+# A qualified model that fell back to Native last run, an unhealthy Runtime, a
+# resource-pressure pause or an explicit Observe-only choice must never be
+# reported as "Smart selection is active".
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+export CFIP_STATUS_DIR="$TMP" CFIP_RILL_ENABLED=true CFIP_RILL_MODE=assisted CFIP_LOG_FILE="$TMP/log"
+export CFIP_RILL_QUALIFICATION_FILE="$TMP/qualification.json" CFIP_RILL_STATE_META_FILE="$TMP/meta.json"
+export CFIP_RILL_STATE="$TMP/state.json" CFIP_RILL_EVIDENCE_FILE="$TMP/evidence.json"
+export CFIP_RILL_RUNTIME="$TMP/rill-runtime-stub"
+: > "$CFIP_RILL_RUNTIME"; chmod +x "$CFIP_RILL_RUNTIME"
+export CFIP_RILL_SCHEMA_FILE="$ROOT/package/luci-app-cloudflare-ip/root/usr/share/cf-ip/candidate-rill-feature-schema-v2.json"
+source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/common.sh"
+source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/candidate-rill.sh"
+CFIP_STATUS_FILE="$TMP/status.json"
+
+STUB_HEALTHY=true; STUB_STATUS=healthy; STUB_PRESSURE=false
+cfip_rill_runtime_channel() { printf 'stable'; }
+cfip_rill_runtime_call() {
+    local request="$1" schema="$2" id
+    id="$(jq -r '.requestId' <<<"$request")"
+    jq -cn --arg id "$id" --arg schema "$schema" \
+      '{requestId:$id,apiVersion:3,runtimeIdentity:{name:"rill-runtime",version:"1.9.0"},response:{kind:"handshake",capabilities:["org.rill.preview.decide","org.rill.preview.feedback"],featureSchemaHash:$schema,handlerApiVersion:2,channel:"stable"},stateGeneration:3,modelGeneration:2}'
+}
+cfip_rill_health_json() {
+    jq -cn --arg status "$STUB_STATUS" --argjson healthy "$STUB_HEALTHY" \
+      '{response:{kind:"health",status:$status,healthy:$healthy,reasonCodes:(if $healthy then [] else ["unhealthy"] end)}}'
+}
+cfip_rill_inspect_json() {
+    if [[ "$STUB_PRESSURE" == true ]]; then
+        printf '%s\n' '{"resourceUtilization":{"stateBytes":95,"pendingDecisions":1,"completedDecisions":1},"resourceProfile":{"maxModelStateBytes":100,"maxPendingDecisions":64,"maxCompletedDecisions":64}}'
+    else
+        printf '%s\n' '{}'
+    fi
+}
+
+seed() {
+    rm -f "$TMP/qualification.json" "$TMP/meta.json" "$TMP/status.json"
+    jq -n '{state:"shadow-qualified",validFeedback:40,attributedFeedback:40,feedbackAttempted:40,feedbackAccepted:40,
+            trainingWindow:[range(1;41)|{decisionId:("d-"+tostring),attributed:true,delayed:true,error:false,reward:0.5,at:(now|floor)}],
+            evaluationWindow:[range(1;11)|{decisionId:("e-"+tostring),comparisonResult:"win",rewardDelta:0.2,at:(now|floor)}],
+            evaluationHealth:"healthy",evaluationFreshAt:(now|floor)}' > "$CFIP_RILL_QUALIFICATION_FILE"
+    jq -n '{lineageId:("a"*64),contextFingerprint:"x",resetRequired:false,contextTransitionPending:false}' > "$CFIP_RILL_STATE_META_FILE"
+}
+set_last_mode() {
+    jq -n --arg mode "$1" '{decision:{effectiveMode:$mode}}' > "$CFIP_STATUS_FILE"
+}
+state_of() { cfip_rill_status_json | jq -r .learningState; }
+
+# 1. Healthy and the last run really was assisted.
+seed; set_last_mode assisted; CFIP_RILL_MODE=assisted
+test "$(state_of)" = assisted
+
+# 2. Qualified, but the last run fell back to Native: never claim assisted.
+seed; set_last_mode native; CFIP_RILL_MODE=assisted
+test "$(state_of)" = native
+test "$(cfip_rill_status_json | jq -r .learningReason)" = last_run_not_assisted
+
+# 3. No run recorded yet: nothing has proven assistance.
+seed; rm -f "$CFIP_STATUS_FILE"; CFIP_RILL_MODE=assisted
+test "$(state_of)" = native
+
+# 4. Runtime unhealthy: Native regardless of the last run.
+seed; set_last_mode assisted; STUB_HEALTHY=false; STUB_STATUS=degraded; CFIP_RILL_MODE=assisted
+test "$(state_of)" = native
+test "$(cfip_rill_status_json | jq -r .learningReason)" = runtime_unhealthy
+STUB_HEALTHY=true; STUB_STATUS=healthy
+
+# 5. Resource pressure: Native, with the pause reason.
+seed; set_last_mode assisted; STUB_PRESSURE=true
+test "$(state_of)" = native
+test "$(cfip_rill_status_json | jq -r .learningReason)" = resource_pressure
+STUB_PRESSURE=false
+
+# 6. Observe only: the configured mode wins over a previous assisted run.
+seed; set_last_mode assisted; CFIP_RILL_MODE=shadow
+test "$(state_of)" = observe
+
+# 7. Not qualified: learning, even when the last run was assisted.
+jq '.state="learning"' "$CFIP_RILL_QUALIFICATION_FILE" > "$TMP/q" && mv "$TMP/q" "$CFIP_RILL_QUALIFICATION_FILE"
+set_last_mode assisted; CFIP_RILL_MODE=assisted
+test "$(state_of)" = learning
+
+# 8. A quarantined snapshot that can be verified is recovering, not attention.
+seed; set_last_mode native
+jq '. + {resetRequired:true,resetReason:"invalid_or_legacy_snapshot"}' "$CFIP_RILL_STATE_META_FILE" > "$TMP/m" && mv "$TMP/m" "$CFIP_RILL_STATE_META_FILE"
+test "$(state_of)" = recovering
+
+echo 'Rill learningState derives from the actual mode and live health'

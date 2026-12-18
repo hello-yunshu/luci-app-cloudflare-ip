@@ -69,7 +69,7 @@ CFI 在完整测速时自动检查学习证据、运行环境和资源状态。�
 
 「当前状态」显示上次运行结果或需要处理的问题。版本、候选比较、资格、运行历史和调参选项都在高级诊断中。自适应测量独立于 Rill，开启自动模式不改变探测数量或审计频率配置。
 
-`safe_top_k` 默认 `3`，只是允许辅助的原生模式头部范围，不是“Rill 可以选择任意 IP”。`min_feedback_samples` 默认 `30`；在每 6 小时一次、且样本都能有效归因的理想条件下约为十天。**这只是时间估算，不是固定训练期、收益承诺或“十天后一定合格”。** 资格还受评价完整性、中位数/回归信号、训练新鲜度、上下文和其他门槛影响。
+`safe_top_k` 默认 `3`，只是允许辅助的原生模式头部范围，不是“Rill 可以选择任意 IP”。当通过证据校验的候选少于请求的 `ip_count` 时会写入一条去重日志，剩余名额仍由原生排名补齐，这不是 Rill 被静默停用。`min_feedback_samples` 默认 `30`；在每 6 小时一次、且样本都能有效归因的理想条件下约为十天。**这只是时间估算，不是固定训练期、收益承诺或“十天后一定合格”。** 资格还受评价完整性、中位数/回归信号、训练新鲜度、上下文和其他门槛影响。
 
 Rill 只对通过额外检查的候选排序。需要 4 个地址而安全范围只有 3 个时，剩余名额按原生排名去重补齐。原生合格地址本身不足时不会补入未通过验证的地址。缺失、损坏或不完整的排序结果会触发原生回退。没有安全候选时仅观察。
 
@@ -155,7 +155,7 @@ option adaptive_evaluation_max_age_seconds '2592000'
 2. 需要时使用复用减少重复完整测速；
 3. 想观察 Rill 时先观察模式，查看真实资格和回退，再决定是否辅助模式；
 4. 自适应测量可保持默认观察模式，理解审计与估算后再考虑保护模式；
-5. 不为“AI”“节省比例”或固定样本数牺牲证据质量，不修改资格公式和安全门。
+5. 不为“AI”“节省比例”或固定样本数牺牲证据质量。3.2.0 没有下调任何资格门槛，只收紧了证据校验（缺失/非法/越界指标不再按 `0` 参与比较）并恢复了训练错误率健康门；这两项都会让降级更容易发生，而不是更少。
 
 状态异常时转到 [排障](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Troubleshooting.md)；参数含义见 [测速参数](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Test-Settings.md)。
 
@@ -172,6 +172,11 @@ option adaptive_evaluation_max_age_seconds '2592000'
 | `tests/rill-context-migration-v2.sh` | 3.0.0-r2 指纹升级、分层保留与 Shadow 重新认证、真实路径变化隔离 |
 | `tests/rill-real-runtime-attribution.sh <bin>` | 真实 Runtime 的 scoped decide、探索动作与评分第一名不同、动作绑定、动作不一致拒绝、重复确认与超时 |
 | `tests/rill-real-runtime-autonomy.sh <bin>` | 真实 Runtime 的冷启动→辅助→降级→恢复与不可用回退完整生命周期 |
+| `tests/rill-context-migration-atomic.sh` | 迁移两步之间中断、旧顺序半迁移修复、重复执行幂等且不重置重新认证基线 |
+| `tests/rill-learning-state-derivation.sh` | 按上次实际模式与实时健康派生五状态，资格合格但已回退时不显示 assisted |
+| `tests/rill-qualification-rolling.sh` | 拒绝反馈不训练、Runtime 错误进入滚动窗口并触发错误率降级 |
 
-`tests/rill-guarded-assisted.sh`、`tests/rill-decision-confidence.sh`、`tests/rill-qualification-rolling.sh` 已同步到新契约：拒绝的反馈不再延长训练窗口或撤销资格，安全范围外的 Runtime 选择只观察不宣称辅助。
+`tests/rill-guarded-assisted.sh`、`tests/rill-decision-confidence.sh` 已同步到新契约：安全范围外的 Runtime 选择只观察不宣称辅助。
+
+口径说明：仓库共有 61 个 `rill-*.sh`。其中 56 个可在无真实 Runtime 的快速套件中运行；另外 5 个需要真实 Linux 二进制或长时运行（`rill-context-requalification-lifecycle.sh`、`rill-feedback-integration.sh`、`rill-real-runtime-attribution.sh`、`rill-real-runtime-autonomy.sh`、`rill-real-runtime-full-lifecycle.sh`），在 CI 中由独立的 runtime job 执行。本轮真实 Runtime 验证使用 `rill-openwrt-packages` v1.9.0-r1 包内二进制（x86_64 7.8 MB，构建源 `stable-main-14fabff`），与本文件第 53 行的集成基线一致。
 

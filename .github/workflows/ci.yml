@@ -160,6 +160,8 @@ jobs:
           bash tests/rill-long-run-200.sh
           bash tests/rill-recovery-window-identity.sh
           bash tests/rill-context-migration-v2.sh
+          bash tests/rill-context-migration-atomic.sh
+          bash tests/rill-learning-state-derivation.sh
           bash tests/rill-auto-fallback.sh
           bash tests/rill-verified-recovery.sh
           bash tests/rill-assisted-authority-fallback.sh

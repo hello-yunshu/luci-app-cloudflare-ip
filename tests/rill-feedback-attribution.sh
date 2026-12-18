@@ -148,4 +148,21 @@ test "$(qual .feedbackRuntimeError)" = 1
 test "$(qual .errors)" = 1
 test "$(qual .feedbackAccepted)" = 2
 
+# 9. The host result is blocked (publication failed), so the observation cannot
+# support attribution: censored, no request, no training, but visible.
+printf accept > "$FAKE_MODE"
+before="$(count_requests)"
+write_decision run-host-blocked 1.1.1.1
+jq -cn --arg action 1.1.1.1 '{candidateOutcome:"success",hostOutcome:"blocked",reward:0.5,observedIp:$action,decisionActionId:$action}' > "$outcome"
+cfip_rill_feedback "$decision" "$outcome" || test $? -eq 13
+test "$(count_requests)" = "$before"
+test "$(qual .validFeedback)" = 2
+test "$(qual .feedbackCensored)" = 1
+test "$(qual .feedbackAttempted)" = 9
+# Two accepted samples plus the Runtime error row from case 8, which counts as
+# a health signal but never as training evidence.
+test "$(jq -r '.trainingWindow|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 3
+test "$(jq -r '[.trainingWindow[]|select(.error==true and .attributed==false)]|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+test "$(jq -r '.feedbackLedger["run-host-blocked"].status' "$CFIP_RILL_QUALIFICATION_FILE")" = censored
+
 echo 'Rill feedback attribution, classification and idempotency contract passed'

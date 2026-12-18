@@ -610,7 +610,7 @@ build_decision() {
     else
         confidence_level=low; confidence_reasons='["native_authority"]'
     fi
-    jq -n --arg runId "$CFIP_RUN_ID" --arg requestedMode "$CFIP_RILL_MODE" --arg effectiveMode "$effective" --arg reason "$reason" --arg decisionId "$decision_id" --arg selectedActionId "$selected_action_id" --arg rillSelectedActionId "$rill_selected_action_id" --arg rillTopScoredId "$rill_top_scored_id" --arg authorityActionId "$authority_id" --arg actionScope "$action_scope" --argjson feedbackEligible "$feedback_eligible" --arg confidenceLevel "$confidence_level" --argjson confidenceReasons "$confidence_reasons" --argjson nativeOrder "$native_order" --argjson selectedOrder "$selected_order" --argjson rillOrder "$rill_order" --argjson generation "$generation" --argjson safeCount "$safe_count" --argjson agreement "$agreement" --argjson top3Overlap "$top3_overlap" '{schemaVersion:3,runId:$runId,decisionId:(if $decisionId=="" then null else $decisionId end),runtimeDecisionId:(if $decisionId=="" then null else $decisionId end),selectedActionId:(if $selectedActionId=="" then null else $selectedActionId end),runtimeSelectedActionId:(if $selectedActionId=="" then null else $selectedActionId end),rillSelectedActionId:(if $rillSelectedActionId=="" then null else $rillSelectedActionId end),runtimeTopScoredActionId:(if $rillTopScoredId=="" then null else $rillTopScoredId end),authorityActionId:(if $authorityActionId=="" then null else $authorityActionId end),cfiSelectedActionId:(if $authorityActionId=="" then null else $authorityActionId end),observedActionId:null,feedbackEligible:$feedbackEligible,actionScope:$actionScope,requestedMode:$requestedMode,effectiveMode:$effectiveMode,fallbackReason:(if $reason=="" then null else $reason end),generation:$generation,rillOrder:$rillOrder,nativeOrder:$nativeOrder,selectedOrder:$selectedOrder,safeEnvelopeSize:$safeCount,nativeRillTop1Agreement:$agreement,rillTop3Overlap:$top3Overlap,confidenceLevel:$confidenceLevel,confidenceReasons:$confidenceReasons,shadowInvariant:($effectiveMode!="shadow" or $selectedOrder==($nativeOrder[0:($selectedOrder|length)]))}' | cfip_atomic_write "$CFIP_DECISION_FILE"
+    jq -n --arg runId "$CFIP_RUN_ID" --arg requestedMode "$CFIP_RILL_MODE" --arg effectiveMode "$effective" --arg reason "$reason" --arg decisionId "$decision_id" --arg selectedActionId "$selected_action_id" --arg rillSelectedActionId "$rill_selected_action_id" --arg rillTopScoredId "$rill_top_scored_id" --arg authorityActionId "$authority_id" --arg actionScope "$action_scope" --argjson feedbackEligible "$feedback_eligible" --arg confidenceLevel "$confidence_level" --argjson confidenceReasons "$confidence_reasons" --argjson nativeOrder "$native_order" --argjson selectedOrder "$selected_order" --argjson rillOrder "$rill_order" --argjson generation "$generation" --argjson safeCount "$safe_count" --argjson agreement "$agreement" --argjson top3Overlap "$top3_overlap" '{schemaVersion:3,runId:$runId,decisionId:(if $decisionId=="" then null else $decisionId end),runtimeDecisionId:(if $decisionId=="" then null else $decisionId end),selectedActionId:(if $selectedActionId=="" then null else $selectedActionId end),runtimeSelectedActionId:(if $selectedActionId=="" then null else $selectedActionId end),rillSelectedActionId:(if $rillSelectedActionId=="" then null else $rillSelectedActionId end),runtimeTopScoredActionId:(if $rillTopScoredId=="" then null else $rillTopScoredId end),authorityActionId:(if $authorityActionId=="" then null else $authorityActionId end),cfiSelectedActionId:(if $authorityActionId=="" then null else $authorityActionId end),feedbackEligible:$feedbackEligible,actionScope:$actionScope,requestedMode:$requestedMode,effectiveMode:$effectiveMode,fallbackReason:(if $reason=="" then null else $reason end),generation:$generation,rillOrder:$rillOrder,nativeOrder:$nativeOrder,selectedOrder:$selectedOrder,safeEnvelopeSize:$safeCount,nativeRillTop1Agreement:$agreement,rillTop3Overlap:$top3Overlap,confidenceLevel:$confidenceLevel,confidenceReasons:$confidenceReasons,shadowInvariant:($effectiveMode!="shadow" or $selectedOrder==($nativeOrder[0:($selectedOrder|length)]))}' | cfip_atomic_write "$CFIP_DECISION_FILE"
 }
 
 select_assisted_candidates() {
@@ -1093,6 +1093,7 @@ cfip_rill_feedback_stage() {
 
 run_v2() {
     local reuse_allowed=true
+    local safe_envelope=0
     CFIP_RUN_ENTERED=false; CFIP_RUN_STATUS_CAPTURED=false; CFIP_ERROR=""
     # The delayed feedback stage runs at most once per run, so the guard has to
     # be cleared when a run starts. Leaving it set would starve every later run
@@ -1382,6 +1383,17 @@ run_v2() {
            cfip_rill_safe_candidates_json "$CFIP_NATIVE_FILE" "$CFIP_RILL_SAFE_TOP_K" >"${CFIP_RILL_FILE}.safe" 2>/dev/null &&
            [[ "$(jq 'length' "${CFIP_RILL_FILE}.safe" 2>/dev/null || printf 0)" -gt 0 ]]; then
             CFIP_ASSISTED_SAFE_FILE="${CFIP_RILL_FILE}.safe"
+            safe_envelope="$(jq 'length' "$CFIP_ASSISTED_SAFE_FILE")"
+            if ((safe_envelope < CFIP_IP_COUNT)); then
+                # A narrow envelope is by design (only the Native head can be
+                # assisted), but it must never look like a silent failure: the
+                # request keeps its full Native width and Rill only decides
+                # among the validated candidates.
+                cfip_log_once rill_safe_envelope "shortfall:${safe_envelope}/${CFIP_IP_COUNT}" \
+                    "Rill safe envelope covers ${safe_envelope} of ${CFIP_IP_COUNT} requested addresses (safe_top_k=${CFIP_RILL_SAFE_TOP_K}); Native results fill the rest"
+            else
+                cfip_log_reset rill_safe_envelope
+            fi
         else
             rm -f "${CFIP_RILL_FILE}.safe"
         fi

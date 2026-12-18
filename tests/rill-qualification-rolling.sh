@@ -35,4 +35,18 @@ test "$(jq -r '.window|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 40
 test "$(jq -r '.validFeedback' "$CFIP_RILL_QUALIFICATION_FILE")" = 40
 test "$(jq -r '.feedbackRejected' "$CFIP_RILL_QUALIFICATION_FILE")" = 5
 test "$(jq -r '.errors' "$CFIP_RILL_QUALIFICATION_FILE")" = 0
-echo 'Rill rolling qualification and rejected-feedback isolation contract passed'
+
+# A Runtime failure is not a training sample, but it must stay a health signal.
+# Enough failures inside the rolling window have to raise the error rate, make
+# training health insufficient and downgrade the qualification, while leaving
+# validFeedback untouched.
+for _ in $(seq 1 4); do
+  cfip_rill_record_qualification success false false true 0.7 "" runtime_error "{\"decisionId\":\"runtime-error-$_\"}"
+done
+test "$(jq -r '.trainingWindow|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 44
+test "$(jq -r '.validFeedback' "$CFIP_RILL_QUALIFICATION_FILE")" = 40
+test "$(jq -r '.feedbackRuntimeError' "$CFIP_RILL_QUALIFICATION_FILE")" = 4
+test "$(jq -r '.recentWindowErrors' "$CFIP_RILL_QUALIFICATION_FILE")" = 4
+test "$(jq -r '.trainingHealth' "$CFIP_RILL_QUALIFICATION_FILE")" = insufficient
+test "$(jq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" = shadow
+echo 'Rill rolling qualification, rejected isolation and error-rate downgrade contract passed'
