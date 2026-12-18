@@ -155,8 +155,10 @@ async function measure(page, theme) {
     const logControls = location.pathname.endsWith('/logs') && main && main.querySelector('.cfi-log-controls');
     const logOutput = location.pathname.endsWith('/logs') && main && main.querySelector('#log-area');
     const hostsPage = location.pathname.endsWith('/hosts');
-    const hostsDomainInput = hostsPage && main && main.querySelector('#cfi-hosts-domains');
-    const hostsIpCount = hostsPage && main && main.querySelector('#cfi-hosts-ip-count');
+    const hostsRoot = hostsPage && main && main.querySelector('.cbi-hosts-page');
+    const hostsBindingTable = hostsPage && main && main.querySelector('.cfi-hosts-binding-table');
+    const hostsToggle = hostsPage && main && main.querySelector('.cfi-hosts-toggle-input');
+    const hostsBindingRows = hostsBindingTable ? hostsBindingTable.querySelectorAll('tbody tr').length : 0;
     const hostsActions = hostsPage && main && main.querySelectorAll('.cbi-page-actions');
     const hostsButtons = hostsPage && main ? Array.from(main.querySelectorAll('.cbi-page-actions button')).map(button => button.textContent.trim()) : [];
     const hostsSyncButton = hostsPage && main && main.querySelector('.cfi-hosts-sync-button');
@@ -256,8 +258,10 @@ async function measure(page, theme) {
       diagnosticsSectionGap,
       diagnosticsLoaded,
       logControlsGap,
-      hostsDomainInput: !!hostsDomainInput,
-      hostsIpCount: !!hostsIpCount,
+      hostsPageRoot: !!hostsRoot,
+      hostsBindingTable: !!hostsBindingTable,
+      hostsToggle: !!hostsToggle,
+      hostsBindingRows,
       hostsActionBars: hostsActions ? hostsActions.length : 0,
       hostsButtons,
       hostsSyncTextFits,
@@ -362,7 +366,7 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
                 failures.push('overview-controls-and-service-information-too-close');
               if (name === 'sources' && (!metrics.customSourcesEmptyStateWidthRatio || metrics.customSourcesEmptyStateWidthRatio < 0.9))
                 failures.push('custom-sources-empty-state-does-not-span-table');
-              if (name === 'hosts' && (!metrics.hostsDomainInput || !metrics.hostsIpCount || metrics.hostsActionBars !== 1 || !metrics.hostsButtons.some(button => /Save|保存/.test(button)) || !metrics.hostsButtons.some(button => /Reset|重置/.test(button))))
+              if (name === 'hosts' && (!metrics.hostsPageRoot || !metrics.hostsBindingTable || !metrics.hostsToggle || metrics.hostsBindingRows < 1 || metrics.hostsActionBars !== 1 || !metrics.hostsButtons.some(button => /Save|保存/.test(button)) || !metrics.hostsButtons.some(button => /Reset|重置/.test(button))))
                 failures.push('hosts-controls-or-single-action-bar-missing');
               if (name === 'hosts' && !metrics.hostsSyncTextFits) failures.push('hosts-sync-button-text-clipped');
               if (name === 'logs' && !metrics.diagnosticsLoaded) failures.push('rill-diagnostics-not-loaded-after-section-activation');
@@ -451,7 +455,7 @@ report.browser = { version: browser.version(), playwrightVersion: require('playw
               if (name === 'overview' && !metrics.overviewNativeRows) failures.push('overview-tables-missing-native-luci-row-classes');
               if (name === 'sources' && (!metrics.customSourcesEmptyStateWidthRatio || metrics.customSourcesEmptyStateWidthRatio < 0.9))
                 failures.push('custom-sources-empty-state-does-not-span-table');
-              if (name === 'hosts' && (!metrics.hostsDomainInput || !metrics.hostsIpCount || metrics.hostsActionBars !== 1 || !metrics.hostsButtons.some(button => /Save|保存/.test(button)) || !metrics.hostsButtons.some(button => /Reset|重置/.test(button))))
+              if (name === 'hosts' && (!metrics.hostsPageRoot || !metrics.hostsBindingTable || !metrics.hostsToggle || metrics.hostsBindingRows < 1 || metrics.hostsActionBars !== 1 || !metrics.hostsButtons.some(button => /Save|保存/.test(button)) || !metrics.hostsButtons.some(button => /Reset|重置/.test(button))))
                 failures.push('hosts-controls-or-single-action-bar-missing');
               if (name === 'hosts' && !metrics.hostsSyncTextFits) failures.push('hosts-sync-button-text-clipped');
               if (metrics.darkMode !== theme.darkMode)

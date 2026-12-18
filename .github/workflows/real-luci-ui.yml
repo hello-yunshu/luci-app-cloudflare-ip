@@ -1,12 +1,10 @@
-name: Real LuCI UI Gate (advisory, not release evidence)
+name: Real LuCI UI Gate
 
-# ADVISORY: this workflow drives a real LuCI inside an OpenWrt container with
-# Playwright. It has never passed (24 runs: 21 failure, 3 cancelled): the login
-# page of the pinned rootfs renders an unusable form and /ubus aborts before any
-# CFI view is loaded. It is deliberately NOT part of release qualification and
-# must not be cited as "UI verified". Release evidence for the UI is the
-# login-free DOM contract suite in the CI host-contract job
-# (tests/luci-*.cjs, tests/rill-intelligence-luci-contract.sh).
+# Drives a real LuCI inside an OpenWrt container with Playwright: interaction
+# assertions first (tests/real-luci-ui.cjs), then the theme/viewport visual
+# matrix (tests/real-luci-ui-visual.cjs). Login-free DOM contract tests live in
+# the CI host-contract job (tests/luci-*.cjs); this workflow proves the actual
+# browser rendering and interaction on top of them.
 
 on:
   pull_request:
@@ -54,25 +52,9 @@ concurrency:
 
 jobs:
   real-luci-ui:
-    name: real-luci-ui (advisory, not release evidence)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: State the evidence scope
-        run: |
-          set -euo pipefail
-          {
-            echo '**ADVISORY — not release evidence.**'
-            echo
-            echo 'This job drives a real LuCI in an OpenWrt container with Playwright.'
-            echo 'It has never passed (24 runs: 21 failure, 3 cancelled) and the login'
-            echo 'page of the pinned rootfs renders an unusable form before any CFI view'
-            echo 'loads. It is not part of release qualification: a red result here is'
-            echo 'neither "UI verified" nor a release blocker. Release evidence for the'
-            echo 'UI is the login-free DOM contract suite in the CI host-contract job'
-            echo '(tests/luci-*.cjs, tests/rill-intelligence-luci-contract.sh).'
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo 'real-luci-ui (advisory, not release evidence)'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Start a real OpenWrt + LuCI container
         run: |

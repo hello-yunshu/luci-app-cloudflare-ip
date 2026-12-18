@@ -39,12 +39,14 @@ const copy = language === 'zh_cn' ? {
 	refreshSources: '刷新来源', clearLogs: '清除日志', cancel: '取消',
 	candidateCount: 'CFST 候选 IP 数量', refreshSuccess: '来源已刷新，候选池已准备。未保存的编辑已保留。',
 	refreshFailure: '无法刷新来源。', registryError: '无法加载来源注册表', retry: '重试',
-	hostsTitle: 'Hosts', hostsToggle: '启用 Hosts 域名优选', hostDomains: '目标域名', hostSaved: 'Hosts 配置已保存。'
+	hostsTitle: 'Hosts', addDomain: '添加域名', hostSavedPrefix: 'Hosts 配置已保存',
+	disableHosts: '确认停用'
 } : {
 	refreshSources: 'Refresh Sources', clearLogs: 'Clear Logs', cancel: 'Cancel',
 	candidateCount: 'CFST Candidate IP Count', refreshSuccess: 'Sources refreshed; candidate pool prepared. Unsaved edits were kept.',
 	refreshFailure: 'Unable to refresh sources.', registryError: 'Unable to load source registry', retry: 'Retry',
-	hostsTitle: 'Hosts', hostsToggle: 'Enable Hosts Domain Optimization', hostDomains: 'Target domains', hostSaved: 'Hosts configuration saved.'
+	hostsTitle: 'Hosts', addDomain: 'Add domain', hostSavedPrefix: 'Hosts configuration saved',
+	disableHosts: 'Disable Hosts'
 };
 if (!['en', 'zh_cn'].includes(language)) throw new Error('Unsupported CFIP_UI_LANG: ' + language);
 const sha = arg('sha', process.env.CFIP_UI_SHA || execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim());
@@ -68,6 +70,58 @@ const report = {
 function scenario(name, status, details) {
 	report.scenarios.push({ name, status, details });
 	console.log(`${status} ${name}${details ? ' — ' + details : ''}`);
+}
+
+async function pollDocker(script, expected, attempts = 40, delay = 250) {
+	let value = '';
+	for (let attempt = 0; attempt < attempts; attempt++) {
+		value = dockerExec(script).trim();
+		if (value === expected)
+			return value;
+		await new Promise(resolve => setTimeout(resolve, delay));
+	}
+	throw new Error(`container value did not reach ${JSON.stringify(expected)}: ${JSON.stringify(value)} (${script})`);
+}
+
+/* A failed step must explain itself: which route, which view loaded, which
+ * elements exist, which requests failed and what the browser logged. Without
+ * this, a timeout on one selector is indistinguishable from a broken view. */
+async function pageDiagnostics(page, consoleErrors, browserErrors, failedRequests) {
+	const dom = await page.evaluate(() => {
+		const main = document.getElementById('maincontent');
+		const view = document.getElementById('view');
+		const nodes = main ? Array.from(main.querySelectorAll('[id]')) : [];
+		const classSet = new Set();
+		(main ? main.querySelectorAll('[class]') : []).forEach(node => {
+			String(node.className || '').split(/\s+/).forEach(name => { if (name) classSet.add(name); });
+		});
+		const table = main && main.querySelector('.cfi-hosts-binding-table');
+		return {
+			url: location.href,
+			title: document.title,
+			readyState: document.readyState,
+			hasMain: !!main,
+			hasView: !!view,
+			hasHostsPage: !!(main && main.querySelector('.cbi-hosts-page')),
+			hasBindingTable: !!table,
+			bindingTableRows: table ? table.querySelectorAll('tbody tr').length : null,
+			dataRows: table ? table.querySelectorAll('tbody tr.cbi-section-table-row').length : null,
+			hasHostsToggle: !!(main && main.querySelector('.cfi-hosts-toggle-input')),
+			hasPageActions: !!(main && main.querySelector('.cbi-page-actions')),
+			ids: nodes.map(node => node.id).slice(0, 120),
+			classes: Array.from(classSet).slice(0, 160),
+			alerts: main ? Array.from(main.querySelectorAll('.alert-message')).map(node => (node.textContent || '').trim()).filter(Boolean).slice(0, 20) : [],
+			text: main ? (main.innerText || '').trim().slice(0, 2500) : (document.body ? (document.body.innerText || '').trim().slice(0, 2500) : ''),
+			html: main ? main.innerHTML.slice(0, 16000) : ''
+		};
+	}).catch(error => ({ error: String(error) }));
+	return {
+		url: dom.url || page.url(),
+		consoleErrors: consoleErrors.slice(0, 30),
+		browserErrors: browserErrors.slice(0, 30),
+		failedRequests: failedRequests.slice(0, 30),
+		dom
+	};
 }
 
 async function loginFormState(page) {
@@ -163,71 +217,127 @@ async function run() {
 		browserErrors.push(`requestfailed: ${request.url()} ${failure ? failure.errorText : ''}`.trim());
 	});
 
+	const failedRequests = [];
+	page.on('response', response => {
+		if (response.status() >= 400)
+			failedRequests.push(`${response.status()} ${response.request().method()} ${response.url()}`);
+	});
+
 	try {
-		await login(page);
+		try {
+			await login(page);
 
-		/* Hosts is reachable while disabled; edits persist without writing mappings. */
-		await page.goto(base + '/cgi-bin/luci/admin/services/cf_ip/hosts', { waitUntil: 'domcontentloaded' });
-		await page.getByRole('heading', { name: copy.hostsTitle }).waitFor({ timeout: 30000 });
-		const hostsInput = page.locator('#cfi-hosts-domains');
-		await hostsInput.waitFor({ timeout: 10000 });
-		const originalHosts = await hostsInput.inputValue();
-		await hostsInput.fill('unsaved.example.org');
-		await page.locator('.cbi-page-actions .cbi-button-reset').first().click();
-		if (await hostsInput.inputValue() !== originalHosts)
-			throw new Error('Hosts reset did not restore the saved draft');
-		await hostsInput.fill('cfi-ui-gate-codex.org');
-		await page.locator('.cbi-page-actions .cbi-button-save').first().click();
-		await page.getByText(copy.hostSaved, { exact: true }).waitFor({ timeout: 30000 });
-		const persistedHosts = dockerExec('uci -q get cf_ip.hosts.domains || true').trim().split(/\s+/).filter(Boolean);
-		if (!persistedHosts.includes('cfi-ui-gate-codex.org'))
-			throw new Error('Hosts domain list was not persisted to UCI');
-		if (!(await page.getByRole('button', { name: /Sync current optimized result|同步现有优选结果/ }).isDisabled()))
-			throw new Error('Hosts manual sync should be disabled while Hosts is off or no result is available');
-		await page.screenshot({ path: path.join(evidence, sha + '-hosts-disabled.png') });
-		scenario('hosts-disabled-page-and-save', 'PASS', 'route reachable; domain list persisted in UCI; sync disabled');
+			/* Hosts renders a real domain-binding table; a draft can be added, discarded
+			 * by Reset and saved to UCI. The table must show the saved row, not just
+			 * return HTTP 200. */
+			await page.goto(base + '/cgi-bin/luci/admin/services/cf_ip/hosts', { waitUntil: 'domcontentloaded' });
+			await page.locator('.cbi-hosts-page').waitFor({ timeout: 30000 });
+			const bindingTable = page.locator('.cfi-hosts-binding-table');
+			await bindingTable.waitFor({ timeout: 15000 });
+			const tableRows = bindingTable.locator('tbody tr');
+			await tableRows.first().waitFor({ timeout: 15000 });
+			const dataRows = bindingTable.locator('tbody tr.cbi-section-table-row');
+			const initialRowCount = await tableRows.count();
+			const initialDataRows = await dataRows.count();
+			if (initialRowCount < 1)
+				throw new Error('Hosts binding table rendered no rows');
+			const addDomainButton = page.locator('.cbi-hosts-page button.cbi-button-add');
+			await addDomainButton.waitFor({ timeout: 10000 });
+			await addDomainButton.click();
+			const domainInput = bindingTable.locator('tbody tr.cbi-section-table-row .cfi-hosts-domain input.cbi-input-text').first();
+			await domainInput.waitFor({ timeout: 10000 });
+			const rowsAfterAdd = await dataRows.count();
+			if (rowsAfterAdd !== initialDataRows + 1)
+				throw new Error(`Add domain did not add one row: before=${initialDataRows}, after=${rowsAfterAdd}`);
+			await domainInput.fill('unsaved.example.org');
+			if (await domainInput.inputValue() !== 'unsaved.example.org')
+				throw new Error('Hosts domain input did not accept the draft');
+			const pageActions = page.locator('.cbi-page-actions');
+			await pageActions.first().waitFor({ timeout: 15000 });
+			await pageActions.locator('.cbi-button-reset').first().click();
+			await page.waitForFunction(() => !Array.from(document.querySelectorAll('.cfi-hosts-binding-table tbody tr.cbi-section-table-row input'))
+				.some(node => node.value === 'unsaved.example.org'), null, { timeout: 10000 });
+			const rowsAfterReset = await dataRows.count();
+			if (rowsAfterReset !== initialDataRows)
+				throw new Error(`Hosts reset did not discard the unsaved draft: before=${initialDataRows}, after=${rowsAfterReset}`);
+			/* Add the domain again and save it through the footer action. */
+			await addDomainButton.click();
+			await domainInput.waitFor({ timeout: 10000 });
+			await domainInput.fill('cfi-ui-gate-codex.org');
+			const countSelect = bindingTable.locator('tbody tr.cbi-section-table-row .cfi-hosts-count select').first();
+			await countSelect.selectOption('1');
+			await pageActions.locator('.cbi-button-save').first().click();
+			await page.locator('.alert-message').filter({ hasText: copy.hostSavedPrefix }).first().waitFor({ timeout: 30000 });
+			const persistedHosts = dockerExec('uci -q get cf_ip.hosts.binding || true').trim().split(/\s+/).filter(Boolean);
+			if (!persistedHosts.includes('cfi-ui-gate-codex.org=1'))
+				throw new Error('Hosts domain binding was not persisted to UCI: ' + JSON.stringify(persistedHosts));
+			await dataRows().first().waitFor({ timeout: 10000 });
+			const renderedRows = await dataRows().count();
+			const renderedDomain = await dataRows().first().locator('.cfi-hosts-domain input').inputValue();
+			const renderedCount = await dataRows().first().locator('.cfi-hosts-count select').inputValue();
+			if (renderedRows !== 1 || renderedDomain !== 'cfi-ui-gate-codex.org' || renderedCount !== '1')
+				throw new Error('Hosts table did not render the saved binding: ' + JSON.stringify({ renderedRows, renderedDomain, renderedCount }));
+			const syncDisabled = await page.locator('#cfi-hosts-sync').evaluate(el => el.disabled === true);
+			if (!syncDisabled)
+				throw new Error('Hosts manual sync should be disabled while no compatible result is available');
+			await page.screenshot({ path: path.join(evidence, sha + '-hosts-disabled.png') });
+			scenario('hosts-table-row-and-save', 'PASS',
+				`table rows rendered=${renderedRows} (initialRows=${initialRowCount}, initialDataRows=${initialDataRows}, afterReset=${rowsAfterReset}); UCI binding=${persistedHosts.join(' ')}; sync disabled`);
 
-		/* The basic-settings control must enable and disable Hosts independently. */
-		await page.goto(base + '/cgi-bin/luci/admin/services/cf_ip/settings', { waitUntil: 'domcontentloaded' });
-		const hostsFlag = page.locator('.cbi-value').filter({ hasText: copy.hostsToggle }).locator('input[type="checkbox"]');
-		await hostsFlag.waitFor({ timeout: 30000 });
-		const applySettings = page.locator('.cbi-button-apply').first();
-		const saveSettings = page.locator('.cbi-button-save').first();
-		await hostsFlag.check();
-		/* Reset must discard the draft without touching system Hosts. */
-		await page.locator('.cbi-button-reset').first().click();
-		await page.waitForTimeout(800);
-		if (await hostsFlag.isChecked())
-			throw new Error('Reset did not restore the saved Hosts toggle');
-		if (dockerExec('uci -q get cf_ip.hosts.enabled || true').trim() !== '0')
-			throw new Error('Reset applied the Hosts toggle');
-		await hostsFlag.check();
-		/* Plain Save must only stage the form; Hosts changes on confirm/apply. */
-		await saveSettings.click();
-		await page.waitForTimeout(1200);
-		const stagedHostsEnabled = dockerExec('uci -q get cf_ip.hosts.enabled || true').trim();
-		if (stagedHostsEnabled !== '0')
-			throw new Error('Plain Save applied the Hosts toggle before Save & Apply');
-		await applySettings.click();
-		await page.waitForFunction(() => document.readyState === 'complete', { timeout: 30000 });
-		let hostsEnabled = '';
-		for (let attempt = 0; attempt < 40; attempt++) {
-			hostsEnabled = dockerExec('uci -q get cf_ip.hosts.enabled || true').trim();
-			if (hostsEnabled === '1') break;
-			await page.waitForTimeout(250);
-		}
-		if (hostsEnabled !== '1') throw new Error('Hosts settings toggle did not enable the backend feature');
-		await page.goto(base + '/cgi-bin/luci/admin/services/cf_ip/settings', { waitUntil: 'domcontentloaded' });
-		await hostsFlag.uncheck();
-		await applySettings.click();
-		await page.waitForFunction(() => document.readyState === 'complete', { timeout: 30000 });
-		for (let attempt = 0; attempt < 40; attempt++) {
-			hostsEnabled = dockerExec('uci -q get cf_ip.hosts.enabled || true').trim();
-			if (hostsEnabled === '0') break;
-			await page.waitForTimeout(250);
-		}
-		if (hostsEnabled !== '0') throw new Error('Hosts settings toggle did not disable the backend feature');
-		scenario('settings-hosts-enable-disable', 'PASS', 'Reset and plain Save staged without side effects; Save & Apply persisted both values; no DNS result available');
+			/* The Hosts control card switch persists to UCI immediately. Disabling
+			 * opens a LuCI confirmation; cancelling it has no side effects. */
+			const toggleTrack = page.locator('.cbi-hosts-page .cfi-hosts-toggle-track');
+			const toggleInput = page.locator('.cbi-hosts-page .cfi-hosts-toggle-input');
+			await toggleTrack.waitFor({ timeout: 15000 });
+			let hostsEnabled = dockerExec('uci -q get cf_ip.hosts.enabled || true').trim();
+			if (!['0', '1'].includes(hostsEnabled))
+				throw new Error('unexpected initial cf_ip.hosts.enabled: ' + JSON.stringify(hostsEnabled));
+			if ((await toggleInput.isChecked()) !== (hostsEnabled === '1'))
+				throw new Error('Hosts switch does not reflect UCI cf_ip.hosts.enabled=' + hostsEnabled);
+			const disableModal = page.locator('#modal_overlay .modal[role="dialog"]');
+			const confirmDisable = async () => {
+				await disableModal.waitFor({ timeout: 10000 });
+				await page.locator('#modal_overlay .modal button').filter({ hasText: copy.disableHosts }).first().click();
+			};
+			const cancelDisable = async () => {
+				await disableModal.waitFor({ timeout: 10000 });
+				await page.locator('#modal_overlay .modal button').filter({ hasText: copy.cancel }).first().click();
+				await page.waitForTimeout(400);
+			};
+			const waitToggleState = async checked => {
+				await page.waitForFunction(value => {
+					const input = document.querySelector('.cbi-hosts-page .cfi-hosts-toggle-input');
+					return input && input.checked === value && !input.disabled;
+				}, checked, { timeout: 20000 });
+			};
+			if (hostsEnabled === '1') {
+				await toggleTrack.click();
+				await cancelDisable();
+				if (dockerExec('uci -q get cf_ip.hosts.enabled || true').trim() !== '1' || !(await toggleInput.isChecked()))
+					throw new Error('cancelling the disable confirmation changed UCI or the switch');
+				await toggleTrack.click();
+				await confirmDisable();
+				await pollDocker('uci -q get cf_ip.hosts.enabled || true', '0');
+				await waitToggleState(false);
+				scenario('hosts-toggle-confirm-cancel-and-disable', 'PASS', 'cancel kept uci=1 and the switch on; confirm disabled uci=0; switch reflects readback');
+				await toggleTrack.click();
+				await pollDocker('uci -q get cf_ip.hosts.enabled || true', '1');
+				await waitToggleState(true);
+				scenario('hosts-toggle-enable', 'PASS', 'enable persisted uci=1; switch reflects readback');
+			} else {
+				await toggleTrack.click();
+				await pollDocker('uci -q get cf_ip.hosts.enabled || true', '1');
+				await waitToggleState(true);
+				await toggleTrack.click();
+				await cancelDisable();
+				if (dockerExec('uci -q get cf_ip.hosts.enabled || true').trim() !== '1' || !(await toggleInput.isChecked()))
+					throw new Error('cancelling the disable confirmation changed UCI or the switch');
+				await toggleTrack.click();
+				await confirmDisable();
+				await pollDocker('uci -q get cf_ip.hosts.enabled || true', '0');
+				await waitToggleState(false);
+				scenario('hosts-toggle-enable-confirm-cancel-and-disable', 'PASS', 'enable persisted uci=1; cancel kept uci=1; confirm disabled uci=0');
+			}
 
 		/* Scenario 1: real RPC refresh must not discard a typed draft. */
 		await page.goto(base + '/cgi-bin/luci/admin/services/cf_ip/sources', { waitUntil: 'domcontentloaded' });
@@ -345,6 +455,43 @@ async function run() {
 		scenario('sources-rpc-error-visible', 'PASS', 'explicit error + Retry; no empty save/apply bar');
 
 		report.consoleErrors = consoleErrors;
+		report.failedRequests = failedRequests;
+		} catch (error) {
+			/* Capture raw evidence while the page is still open: URL, loaded
+			 * view, real ids/classes, host-table row counts, console errors and
+			 * failed requests. Written to the artifact and printed to the log. */
+			report.consoleErrors = consoleErrors;
+			report.browserErrors = browserErrors;
+			report.failedRequests = failedRequests;
+			const diagnostics = await pageDiagnostics(page, consoleErrors, browserErrors, failedRequests);
+			report.diagnostics = diagnostics;
+			fs.mkdirSync(evidence, { recursive: true });
+			fs.writeFileSync(path.join(evidence, 'failure-diagnostics.json'), JSON.stringify(diagnostics, null, 2) + '\n');
+			if (diagnostics.dom && diagnostics.dom.html)
+				fs.writeFileSync(path.join(evidence, 'failure-dom.html'), diagnostics.dom.html);
+			console.error('ui gate diagnostics: ' + JSON.stringify({
+				url: diagnostics.url,
+				consoleErrors: diagnostics.consoleErrors,
+				browserErrors: diagnostics.browserErrors,
+				failedRequests: diagnostics.failedRequests,
+				dom: diagnostics.dom ? {
+					title: diagnostics.dom.title,
+					hasMain: diagnostics.dom.hasMain,
+					hasView: diagnostics.dom.hasView,
+					hasHostsPage: diagnostics.dom.hasHostsPage,
+					hasBindingTable: diagnostics.dom.hasBindingTable,
+					bindingTableRows: diagnostics.dom.bindingTableRows,
+					dataRows: diagnostics.dom.dataRows,
+					hasHostsToggle: diagnostics.dom.hasHostsToggle,
+					hasPageActions: diagnostics.dom.hasPageActions,
+					ids: diagnostics.dom.ids,
+					classes: diagnostics.dom.classes,
+					alerts: diagnostics.dom.alerts,
+					text: diagnostics.dom.text
+				} : diagnostics.dom
+			}, null, 2));
+			throw error;
+		}
 	} finally {
 		try {
 			dockerExec('if [ -f /tmp/cf_ip.disabled ]; then mv /tmp/cf_ip.disabled /usr/libexec/rpcd/cf_ip; /etc/init.d/rpcd restart >/dev/null 2>&1; fi');
@@ -367,6 +514,10 @@ run().then(() => {
 	report.luci = (() => { try { return dockerExec("opkg list-installed luci-base 2>/dev/null | awk '{print $3}'").trim(); } catch (e) { return 'unknown'; } })();
 	fs.mkdirSync(evidence, { recursive: true });
 	fs.writeFileSync(path.join(evidence, 'ui-gate.json'), JSON.stringify(report, null, 2) + '\n');
+	if (report.consoleErrors && report.consoleErrors.length)
+		console.error('console errors: ' + JSON.stringify(report.consoleErrors.slice(0, 10)));
+	if (report.failedRequests && report.failedRequests.length)
+		console.error('failed requests: ' + JSON.stringify(report.failedRequests.slice(0, 10)));
 	console.error('ui gate: FAIL — ' + (error.stack || error.message));
 	process.exit(1);
 });

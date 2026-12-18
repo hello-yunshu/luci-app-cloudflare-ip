@@ -260,6 +260,7 @@ jobs:
           node tests/luci-runtime-management-contract.cjs
           node tests/luci-view-bindings.cjs
           node tests/luci-runtime-action-busy.cjs
+          node tests/luci-ui-gate-contract.cjs
           node tests/rill-runtime-update-timeout.cjs
           node tests/luci-raw-error-contract.cjs
           bash tests/legacy-self-update-disabled.sh
