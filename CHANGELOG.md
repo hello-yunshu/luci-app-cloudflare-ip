@@ -25,7 +25,7 @@
 - 运行环境缺失、被关闭或不可执行时，到期的待处理反馈不再被静默丢弃：计入 `feedbackCensored` 与 `delayedRejected` 两轴，原因记为 `runtime_unavailable`。
 - `censored` 原因写入结构化证据：`feedbackEvents[].reason` 与 `feedbackLedger[].reason` 记录 `host_outcome_*`、`context_fingerprint_changed`、`runtime_unavailable` 等实际原因，不再只留一条日志。
 - 真实 Runtime 验证留痕：在 `docs/verification/rill-runtime-1.9.0/` 保存 v1.9.0-r1 包内二进制的校验值与 4 个真实用例（attribution、full-lifecycle、feedback-integration、autonomy）的原始输出。
-- 验证范围说明：浏览器级 UI E2E 未覆盖。「Real LuCI UI Gate」工作流改为 advisory（任务名与结论标明 not release evidence），历史 24 次运行零成功（21 次失败、3 次取消），且不是合并必需检查；界面相关证据来自 CI 必过 job `host-contract` 中的免登录 DOM/契约测试（`tests/luci-*.cjs`、`tests/rill-intelligence-luci-contract.sh`）。本文档中的界面行为不代表已在真实浏览器中验证。
+- 验证范围说明：浏览器级 UI E2E 已覆盖。`Real LuCI UI Gate` 在真实 OpenWrt 24.10.8 + LuCI 26.342 容器与 Playwright 中通过：交互断言 7/7（Hosts 表格新增/重置/保存并渲染已保存行、UCI 绑定、开关确认/取消与回读、来源刷新保留草稿、日志模态框、减少动态效果、RPC 错误态），以及 6 个主题 × 27 种视口 × 7 个页面（含根别名）共 1602/1602 项视觉矩阵全部通过。失败时门禁会打印当前 DOM 关键节点、console 错误与失败请求；Hosts 与 Candidate Sources 页补齐了 LuCI 26.x 不再自动注入的页面标题。
 
 - Rill 只调整安全范围内的顺序，剩余名额按原生排名补齐。缺少有效决策时保留原生结果，不再将回退显示为高置信度辅助。
 - 对已隔离旧快照并重新学习的设备，按模型代次、运行环境、决策和反馈核验新模型。通过后备份并重建资格记录，保留模型和原配置。
