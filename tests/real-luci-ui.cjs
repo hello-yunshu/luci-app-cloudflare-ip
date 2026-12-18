@@ -271,10 +271,10 @@ async function run() {
 			const persistedHosts = dockerExec('uci -q get cf_ip.hosts.binding || true').trim().split(/\s+/).filter(Boolean);
 			if (!persistedHosts.includes('cfi-ui-gate-codex.org=1'))
 				throw new Error('Hosts domain binding was not persisted to UCI: ' + JSON.stringify(persistedHosts));
-			await dataRows().first().waitFor({ timeout: 10000 });
-			const renderedRows = await dataRows().count();
-			const renderedDomain = await dataRows().first().locator('.cfi-hosts-domain input').inputValue();
-			const renderedCount = await dataRows().first().locator('.cfi-hosts-count select').inputValue();
+			await dataRows.first().waitFor({ timeout: 10000 });
+			const renderedRows = await dataRows.count();
+			const renderedDomain = await dataRows.first().locator('.cfi-hosts-domain input').inputValue();
+			const renderedCount = await dataRows.first().locator('.cfi-hosts-count select').inputValue();
 			if (renderedRows !== 1 || renderedDomain !== 'cfi-ui-gate-codex.org' || renderedCount !== '1')
 				throw new Error('Hosts table did not render the saved binding: ' + JSON.stringify({ renderedRows, renderedDomain, renderedCount }));
 			const syncDisabled = await page.locator('#cfi-hosts-sync').evaluate(el => el.disabled === true);
