@@ -41,11 +41,22 @@ patch or version substitution was applied.
 
 Runs
 ----
-command                                                                    rc  transcript
-bash tests/rill-real-runtime-attribution.sh     <runtime-wrapper>   0   rill-real-runtime-attribution.log
-bash tests/rill-real-runtime-full-lifecycle.sh  <runtime-wrapper>   0   rill-real-runtime-full-lifecycle.log
-bash tests/rill-feedback-integration.sh         <runtime-wrapper>   0   rill-feedback-integration.log
-bash tests/rill-real-runtime-autonomy.sh        <runtime-wrapper>   0   rill-real-runtime-autonomy.log
+Each transcript below is the complete stdout+stderr of one run, captured with
+`> <name>.log 2>&1` and committed unchanged (the tests are quiet on success, so
+the files are small; a failure would have printed its diagnostics into the same
+file).
+
+command                                                                    rc  bytes  transcript
+bash tests/rill-real-runtime-attribution.sh     <runtime-wrapper>   0   93     rill-real-runtime-attribution.log
+bash tests/rill-real-runtime-full-lifecycle.sh  <runtime-wrapper>   0   105    rill-real-runtime-full-lifecycle.log
+bash tests/rill-feedback-integration.sh         <runtime-wrapper>   0   67     rill-feedback-integration.log
+bash tests/rill-real-runtime-autonomy.sh        <runtime-wrapper>   0   131    rill-real-runtime-autonomy.log
+
+The four runs were re-executed for the committed HEAD after the first attempt
+was discovered to be untracked (`.gitignore` `*.log`), with the same artifact
+checksums listed above and `rill-runtime --version` = "rill-runtime 1.9.0".
+Verify with: `git ls-files docs/verification/rill-runtime-1.9.0` (metadata.txt,
+protocol-transcript.ndjson and the four .log files).
 
 Final line of each transcript
 -----------------------------

@@ -25,6 +25,7 @@
 - 运行环境缺失、被关闭或不可执行时，到期的待处理反馈不再被静默丢弃：计入 `feedbackCensored` 与 `delayedRejected` 两轴，原因记为 `runtime_unavailable`。
 - `censored` 原因写入结构化证据：`feedbackEvents[].reason` 与 `feedbackLedger[].reason` 记录 `host_outcome_*`、`context_fingerprint_changed`、`runtime_unavailable` 等实际原因，不再只留一条日志。
 - 真实 Runtime 验证留痕：在 `docs/verification/rill-runtime-1.9.0/` 保存 v1.9.0-r1 包内二进制的校验值与 4 个真实用例（attribution、full-lifecycle、feedback-integration、autonomy）的原始输出。
+- 验证范围说明：本版本没有浏览器级 UI E2E 覆盖。「Real LuCI UI Gate」工作流历史 24 次运行零成功（21 次失败、3 次取消），且不是合并必需检查；因此本文档与发布说明中出现的界面行为均来自代码与契约测试，不代表已在真实浏览器中验证。
 
 - Rill 只调整安全范围内的顺序，剩余名额按原生排名补齐。缺少有效决策时保留原生结果，不再将回退显示为高置信度辅助。
 - 对已隔离旧快照并重新学习的设备，按模型代次、运行环境、决策和反馈核验新模型。通过后备份并重建资格记录，保留模型和原配置。
