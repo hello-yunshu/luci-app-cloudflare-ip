@@ -12,6 +12,15 @@ const { execFileSync } = require('child_process');
 const { chromium } = require('playwright');
 
 const base = process.env.CFIP_UI_BASE || 'http://127.0.0.1:18080';
+const root = path.resolve(__dirname, '..');
+/* The visual gate checks that the browser loaded the stylesheet the shipped
+ * utils.js asks for. Read the cache-busting token from the source instead of
+ * hardcoding it: a stale expected token fails every row even though the page
+ * loaded the current CSS. */
+const utilsSource = fs.readFileSync(path.join(root, 'package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js'), 'utf8');
+const sharedCssUiToken = (utilsSource.match(/cloudflare-ip\.css'\)\s*\+\s*'\?v=@PKG_FULL_VERSION@&ui=([a-z0-9-]+)'/) || [])[1];
+if (!sharedCssUiToken)
+  throw new Error('cloudflare-ip.css ui cache-busting token not found in utils.js');
 const container = process.env.CFIP_UI_CONTAINER || 'cfip-ui-gate';
 const password = process.env.CFIP_UI_PASSWORD;
 if (!password) throw new Error('CFIP_UI_PASSWORD is required for the isolated UI container');
@@ -90,7 +99,7 @@ async function login(page) {
   if (await page.locator('input[name="luci_password"]').count()) throw new Error('LuCI login failed');
 }
 async function measure(page, theme) {
-  return page.evaluate(media => {
+  return page.evaluate(({ media, uiToken }) => {
     const root = document.documentElement;
     const main = document.querySelector('#maincontent');
     const text = main ? (main.innerText || '').trim() : '';
@@ -205,7 +214,7 @@ async function measure(page, theme) {
     const footerMark = footer && footer.querySelector('.ys-tool-footer-mark');
     const footerSocial = footer && footer.querySelector('.ys-tool-footer-link.github');
     const footerLabel = footerSocial && footerSocial.querySelector('.ys-tool-footer-link-label');
-    const footerCssFresh = links.some(el => (el.href || '').includes('cloudflare-ip.css') && (el.href || '').includes('ui=cfi-native-hosts-footer-2'));
+    const footerCssFresh = links.some(el => (el.href || '').includes('cloudflare-ip.css') && (el.href || '').includes('ui=' + uiToken));
     const footerMarkHeight = footerMark ? footerMark.getBoundingClientRect().height : null;
     const footerSocialRect = footerSocial && footerSocial.getBoundingClientRect();
     const footerLabelRect = footerLabel && footerLabel.getBoundingClientRect();
@@ -226,6 +235,12 @@ async function measure(page, theme) {
         // stacked mobile cell with its own data-title label.
         if (el.closest('.cfi-source-status-table > thead')) return false;
         const css = getComputedStyle(el);
+        // Accessibility-only (sr-only) nodes are intentionally clipped to 1px
+        // and are not visible text: the Hosts toggle label and collapsed table
+        // headers use this pattern. They must not be reported as truncation.
+        if (css.clip === 'rect(0px, 0px, 0px, 0px)' || css.clipPath === 'inset(50%)' ||
+            (css.position === 'absolute' && css.width === '1px' && css.height === '1px' && css.overflow === 'hidden'))
+          return false;
         return css.whiteSpace === 'nowrap' &&
           el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 2 &&
           !el.closest('.cbi-dropdown') && !el.closest('#tabmenu');
@@ -277,7 +292,7 @@ async function measure(page, theme) {
       visibleTabLinks: tabLinkMetrics.filter(link => link.visible).length,
       tabLinkMetrics
     };
-  }, theme.media);
+  }, { media: theme.media, uiToken: sharedCssUiToken });
 }
 async function activateDeferredSections(page, name) {
   if (name === 'logs') {

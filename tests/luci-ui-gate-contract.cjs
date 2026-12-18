@@ -51,6 +51,12 @@ for (const hook of hostsHooks) {
 for (const text of ['Add domain', 'Disable Hosts', 'Hosts configuration saved.']) {
   assert(hostsView.includes(`'${text}'`), `hosts.js no longer renders message ${JSON.stringify(text)}`);
 }
+/* LuCI 26.x does not inject a page heading for view-rendered pages; every CFI
+ * view must render its own h2 because the visual gate asserts it. */
+assert(/E\('h2', \{ 'name': 'content' \}, _\('Hosts'\)\)/.test(hostsView), 'hosts.js lost its page heading');
+assert(hostsView.includes("_('Hosts')"), 'hosts.js page heading msgid missing');
+assert(/new form\.Map\('cf_ip',\s*_?\('?Candidate Sources'?\)\)/.test(sourcesView) ||
+  sourcesView.includes("_('Candidate Sources')"), 'sources.js lost its page heading');
 for (const text of ['Add domain', 'Disable Hosts', 'Hosts configuration saved']) {
   assert(gate.includes(text), `real-luci-ui.cjs no longer asserts ${JSON.stringify(text)}`);
 }

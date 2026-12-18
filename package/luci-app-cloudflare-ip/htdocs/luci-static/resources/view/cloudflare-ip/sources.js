@@ -35,15 +35,18 @@ return view.extend({
   load:function(){ return Promise.all([uci.load('cf_ip'),callRegistry().catch(rpcFailure),callStatus().catch(rpcFailure)]); },
   render:function(data){
     utils.loadSharedCSS();
-    var regData=data[1]||{}, stData=data[2]||{}, reg=regData.presets||[], st=statusMap(stData.sources||[]), m=new form.Map('cf_ip'),s,o;
+    var regData=data[1]||{}, stData=data[2]||{}, reg=regData.presets||[], st=statusMap(stData.sources||[]), m=new form.Map('cf_ip',_('Candidate Sources')),s,o;
     if (regData._rpcError) {
       this.handleSave = this.handleSaveApply = this.handleReset = null;
-      return utils.renderWithFooter(E('div',{'class':'cfi-form-map cfi-rpc-error'}, E('div',{'class':'cbi-section'},[
-        E('h3',{},_('Unable to load source registry')),
-        E('p',{},_('Retry the source registry check. If it keeps failing, open Logs & Records.')),
-        utils.technicalDetails(regData.error),
-        E('button',{'class':'btn cbi-button','click':function(){location.reload();}},_('Retry'))
-      ])), utils.FOOTER_OPTIONS);
+      return utils.renderWithFooter(E('div',{'class':'cfi-form-map cfi-rpc-error'},[
+        E('h2',{'name':'content'},_('Candidate Sources')),
+        E('div',{'class':'cbi-section'},[
+          E('h3',{},_('Unable to load source registry')),
+          E('p',{},_('Retry the source registry check. If it keeps failing, open Logs & Records.')),
+          utils.technicalDetails(regData.error),
+          E('button',{'class':'btn cbi-button','click':function(){location.reload();}},_('Retry'))
+        ])
+      ]), utils.FOOTER_OPTIONS);
     }
     s=m.section(form.TypedSection,'service',_('Candidate Budget'));
     s.anonymous=true;
