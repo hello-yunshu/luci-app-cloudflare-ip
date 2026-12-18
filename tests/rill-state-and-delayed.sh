@@ -70,6 +70,35 @@ test "$(sed -n '2p' "$TMP/delayed-probes.log")" = second.example
 test "$(jq -r '.window[-1].delayed' "$CFIP_RILL_QUALIFICATION_FILE")" = true
 test "$(jq -r '.window[-1].rewardVersion // 2' "$CFIP_RILL_QUALIFICATION_FILE")" = 2
 
+# A due item that can no longer be delivered because the Runtime is absent must
+# be visible: censored with a reason, on both the feedback and delayed axes.
+printf '%s\n' '{"state":"cold","validFeedback":0,"attributedFeedback":0,"delayedCompleted":0,"delayedRejected":0,"feedbackCensored":0,"errors":0,"candidateFailures":0,"window":[],"recentRewards":[]}' \
+  | jq -c . | cfip_atomic_write "$CFIP_RILL_QUALIFICATION_FILE"
+cat > "$TMP/gone-decision.json" <<'JSON'
+{"decisionId":"runtime-gone-decision","selectedActionId":"104.16.1.1","generation":1}
+JSON
+cat > "$TMP/gone-outcome.json" <<'JSON'
+{"candidateOutcome":"success","hostOutcome":"success","censored":false,"observedIp":"104.16.1.1","decisionActionId":"104.16.1.1"}
+JSON
+cfip_rill_queue_feedback "$TMP/gone-decision.json" "$TMP/gone-outcome.json"
+jq '.[].dueAt=0' "$CFIP_RILL_PENDING_FILE" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
+export CFIP_RILL_RUNTIME="$TMP/runtime-that-does-not-exist"
+cfip_rill_process_pending_feedback
+test "$(cfip_rill_pending_count)" = 0
+test "$(jq -r .feedbackCensored "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+test "$(jq -r .delayedRejected "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+test "$(jq -r .delayedCompleted "$CFIP_RILL_QUALIFICATION_FILE")" = 0
+test "$(jq -r .validFeedback "$CFIP_RILL_QUALIFICATION_FILE")" = 0
+test "$(jq -r '.feedbackEvents[-1].status' "$CFIP_RILL_QUALIFICATION_FILE")" = censored
+test "$(jq -r '.feedbackEvents[-1].reason' "$CFIP_RILL_QUALIFICATION_FILE")" = runtime_unavailable
+test "$(jq -r '.feedbackLedger["runtime-gone-decision"].status' "$CFIP_RILL_QUALIFICATION_FILE")" = censored
+test "$(jq -r '.feedbackLedger["runtime-gone-decision"].reason' "$CFIP_RILL_QUALIFICATION_FILE")" = runtime_unavailable
+# Re-enabling the Runtime must not resurrect the censored item.
+export CFIP_RILL_RUNTIME="$TMP/fake-runtime"
+cfip_rill_process_pending_feedback
+test "$(cfip_rill_pending_count)" = 0
+test "$(jq -r .feedbackCensored "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+
 printf '%s\n' '{broken' > "$CFIP_RILL_PENDING_FILE"
 cfip_rill_process_pending_feedback
 test "$(find "$TMP" -maxdepth 1 -name 'rill-pending-feedback.json.quarantine.*' -type f | wc -l | tr -d ' ')" -ge 1

@@ -91,4 +91,30 @@ seed; set_last_mode native
 jq '. + {resetRequired:true,resetReason:"invalid_or_legacy_snapshot"}' "$CFIP_RILL_STATE_META_FILE" > "$TMP/m" && mv "$TMP/m" "$CFIP_RILL_STATE_META_FILE"
 test "$(state_of)" = recovering
 
-echo 'Rill learningState derives from the actual mode and live health'
+# 9. Half-migrated qualification: the stored state still says guarded-assisted,
+#    but the runtime gate already refuses it (the fingerprint was committed
+#    before the downgrade, or a crash landed between the two writes). The UI
+#    must follow the gate, never the stale field.
+seed; set_last_mode assisted; CFIP_RILL_MODE=assisted
+jq '. + {contextMigrated:true}' "$CFIP_RILL_STATE_META_FILE" > "$TMP/m" && mv "$TMP/m" "$CFIP_RILL_STATE_META_FILE"
+test "$(jq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" = shadow-qualified
+if cfip_rill_qualified; then echo 'half migration must not stay qualified' >&2; exit 1; fi
+test "$(state_of)" = learning
+test "$(cfip_rill_status_json | jq -r .learningReason)" = context_migration_revalidation
+test "$(cfip_rill_status_json | jq -r .runtimeQualified)" = false
+
+# 10. The same file after Shadow re-verification completed is assisted again.
+jq '. + {revalidationCompletedAt:(now|floor)}' "$CFIP_RILL_QUALIFICATION_FILE" > "$TMP/q" && mv "$TMP/q" "$CFIP_RILL_QUALIFICATION_FILE"
+test "$(state_of)" = assisted
+test "$(cfip_rill_status_json | jq -r .runtimeQualified)" = true
+
+# 11. Qualified-looking state whose evidence hard-expired: the gate refuses it,
+#     so the status must not claim assistance either.
+seed; set_last_mode assisted; CFIP_RILL_MODE=assisted
+old="$(( $(date +%s) - 2000000 ))"
+jq --argjson at "$old" '.evaluationFreshAt=$at | .evaluationWindow |= map(.at=$at)' "$CFIP_RILL_QUALIFICATION_FILE" > "$TMP/q" && mv "$TMP/q" "$CFIP_RILL_QUALIFICATION_FILE"
+test "$(jq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" = shadow-qualified
+test "$(state_of)" = native
+test "$(cfip_rill_status_json | jq -r .learningReason)" = qualification_not_verified
+
+echo 'Rill learningState derives from the actual mode, live health and the runtime gate'

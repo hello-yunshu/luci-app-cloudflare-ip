@@ -930,7 +930,7 @@ cfip_rill_assisted_ready() {
 # write idempotent across retries, restarts and duplicate queue consumption.
 cfip_rill_record_qualification() {
     local candidate_outcome="$1" attribution="$2" delayed="$3" error="$4" reward="${5:-}" outcome_file="${6:-}" status="${7:-}" identity="${8:-}"
-    local current state count attributed feedback_attempted feedback_accepted feedback_rejected feedback_expired feedback_censored feedback_attribution_failed feedback_runtime_error feedback_duplicate feedback_dead_lettered completed errors failures delayed_expired delayed_rejected minimum recent_rewards training_window evaluation_window feedback_ledger feedback_events native_reward rill_reward delta disagreement legacy_evaluation=false decision_id='' lineage='' context_fp='' state_generation='null' runtime_action='' revalidation_required revalidation_baseline revalidation_completed_at='' revalidation_done=false post_training=0 post_eval=0 verdict=''
+    local current state count attributed feedback_attempted feedback_accepted feedback_rejected feedback_expired feedback_censored feedback_attribution_failed feedback_runtime_error feedback_duplicate feedback_dead_lettered completed errors failures delayed_expired delayed_rejected minimum recent_rewards training_window evaluation_window feedback_ledger feedback_events native_reward rill_reward delta disagreement legacy_evaluation=false decision_id='' lineage='' context_fp='' state_generation='null' runtime_action='' revalidation_required revalidation_baseline revalidation_completed_at='' revalidation_done=false post_training=0 post_eval=0 verdict='' event_reason=''
     cfip_rill_normalize_legacy_statistics || true
     current="$(cfip_rill_qualification_json)"
     state="$(jq -r '.state // "cold"' <<<"$current")"
@@ -956,6 +956,10 @@ cfip_rill_record_qualification() {
     context_fp="$(jq -r '.contextFingerprint // empty' <<<"$identity" 2>/dev/null || true)"
     state_generation="$(jq -c '.stateGeneration // null' <<<"$identity" 2>/dev/null || printf null)"
     runtime_action="$(jq -r '.runtimeSelectedActionId // empty' <<<"$identity" 2>/dev/null || true)"
+    # A censored sample must say *why* it was dropped, not only that it was. The
+    # reason rides on the identity object and is persisted in both the ledger and
+    # the event log so a lost sample can be explained after the fact.
+    event_reason="$(jq -r '.reason // empty' <<<"$identity" 2>/dev/null || true)"
     case "$status" in
         accepted|rejected|expired|censored|attribution_failed|runtime_error|duplicate|attempted|evaluation) ;;
         *)
@@ -1004,9 +1008,9 @@ cfip_rill_record_qualification() {
     # --arg, and this value is always a short enum.
     verdict="$status"
     if [[ -n "$decision_id" && "$status" != duplicate && "$status" != attempted ]]; then
-        feedback_ledger="$(jq -cn --argjson l "$feedback_ledger" --arg id "$decision_id" --arg verdict "$verdict" --argjson gen "$state_generation" --argjson reward "${reward:-null}" '($l + {($id):{status:$verdict,at:(now|floor),modelGeneration:2,stateGeneration:$gen,reward:$reward}}) | to_entries | sort_by(.value.at) | .[-256:] | from_entries')"
+        feedback_ledger="$(jq -cn --argjson l "$feedback_ledger" --arg id "$decision_id" --arg verdict "$verdict" --arg reason "$event_reason" --argjson gen "$state_generation" --argjson reward "${reward:-null}" '($l + {($id):{status:$verdict,reason:(if $reason=="" then null else $reason end),at:(now|floor),modelGeneration:2,stateGeneration:$gen,reward:$reward}}) | to_entries | sort_by(.value.at) | .[-256:] | from_entries')"
     fi
-    feedback_events="$(jq -cn --argjson e "$feedback_events" --arg id "$decision_id" --arg verdict "$verdict" --arg outcome "$candidate_outcome" --argjson delayed "$delayed" --argjson reward "${reward:-null}" '($e + [{decisionId:(if $id=="" then null else $id end),status:$verdict,candidateOutcome:$outcome,delayed:$delayed,reward:$reward,at:(now|floor)}])[-64:]')"
+    feedback_events="$(jq -cn --argjson e "$feedback_events" --arg id "$decision_id" --arg verdict "$verdict" --arg reason "$event_reason" --arg outcome "$candidate_outcome" --argjson delayed "$delayed" --argjson reward "${reward:-null}" '($e + [{decisionId:(if $id=="" then null else $id end),status:$verdict,reason:(if $reason=="" then null else $reason end),candidateOutcome:$outcome,delayed:$delayed,reward:$reward,at:(now|floor)}])[-64:]')"
     if [[ "$status" == accepted ]]; then
         training_window="$(jq -cn --argjson w "$training_window" --arg outcome "$candidate_outcome" --arg id "$decision_id" --arg lineage "$lineage" --arg fp "$context_fp" --arg action "$runtime_action" --argjson gen "$state_generation" --argjson delayed "$delayed" --argjson reward "${reward:-null}" '($w+[{evidenceType:"training",decisionId:(if $id=="" then null else $id end),stateLineage:(if $lineage=="" then null else $lineage end),contextFingerprint:(if $fp=="" then null else $fp end),modelGeneration:2,stateGeneration:$gen,runtimeSelectedActionId:(if $action=="" then null else $action end),candidateOutcome:$outcome,attributed:true,delayed:$delayed,error:false,reward:$reward,at:(now|floor)}])[-64:]')"
     elif [[ "$status" == runtime_error ]]; then
@@ -1169,7 +1173,7 @@ cfip_rill_health_json() {
 }
 
 cfip_rill_status_json() {
-    local request response health inspect schema qualification meta history_count pending partition context aggregate package_channel now max_age stale_age tmpdir rc=0 last_effective
+    local request response health inspect schema qualification meta history_count pending partition context aggregate package_channel now max_age stale_age tmpdir rc=0 last_effective qualified_now
     partition="$CFIP_RILL_CANDIDATE_PARTITION_KEY"
     cfip_rill_normalize_legacy_statistics || true
     # Two unrelated channels meet in this payload and must never be conflated:
@@ -1202,6 +1206,13 @@ cfip_rill_status_json() {
       '{requestId:$id,apiVersion:3,clientIdentity:{name:"cloudflare-ip",version:"2.0.0"},partitionKey:$partition,featureSchemaHash:$schema,modelGeneration:2,stateGeneration:0,payloadLimit:1048576,request:{method:"handshake"}}')"
     response="$(cfip_rill_runtime_call "$request" "$schema" 2>/dev/null || true)"
     qualification="$(cfip_rill_qualification_json)"; meta='{}'; [[ -s "$CFIP_RILL_STATE_META_FILE" ]] && meta="$(<"$CFIP_RILL_STATE_META_FILE")"
+    # learningState shares one source with the runtime gate. A half-migrated
+    # file keeps `state=guarded-assisted` (or `shadow-qualified`) while
+    # `cfip_rill_qualified` already refuses it, so deriving the display state
+    # from the stored fields alone reported a false "assisted" during the
+    # window between the qualification downgrade and the fingerprint commit.
+    qualified_now=false
+    if cfip_rill_qualified; then qualified_now=true; fi
     # The configured mode is not what the last run actually did. Keep the two
     # separate so the UI never reports "assisted" after a Native fallback.
     last_effective="$(jq -r '.decision.effectiveMode // empty' "${CFIP_STATUS_FILE:-$CFIP_RILL_BASE_DIR/status.json}" 2>/dev/null || true)"
@@ -1231,6 +1242,7 @@ cfip_rill_status_json() {
         # One jq pass derives health, resource pressure, freshness and the
         # status payload; the five former q/extraction calls are folded in.
         jq -cn --arg mode "$CFIP_RILL_MODE" --arg partition "$partition" --arg schema "$schema" --arg package "$package_channel" --arg lastEffective "$last_effective" \
+          --argjson qualifiedNow "$qualified_now" \
           --argjson pending "$pending" --argjson historyCount "$history_count" --argjson now "$now" --argjson maxAge "$max_age" --argjson staleAge "$stale_age" \
           --slurpfile _s "$tmpdir/s" --slurpfile _h "$tmpdir/h" --slurpfile _i "$tmpdir/i" \
           --slurpfile _q "$tmpdir/q" --slurpfile _m "$tmpdir/m" --slurpfile _ctx "$tmpdir/ctx" --slurpfile _agg "$tmpdir/agg" '
@@ -1250,21 +1262,24 @@ cfip_rill_status_json() {
            elif ([($now-$latest),0]|max)<=$staleAge then "stale"
            else "expired" end) as $freshness |
           ($q.qualificationRevalidationRequired//false) as $revalidationPending |
+          (($m.contextMigrated==true) and (($q.revalidationCompletedAt|type)!="number")) as $migrationUnverified |
           (if $m.resetRequired==true then
              (if $m.resetReason=="invalid_or_legacy_snapshot" and $health.healthy then "recovering" else "attention" end)
            elif $resourcePressure or ($health.healthy|not) or $mode=="off" then "native"
-           elif ($q.state=="shadow-qualified" or $q.state=="guarded-assisted") then
+           elif ($revalidationPending or $migrationUnverified) and ($qualifiedNow|not) then "learning"
+           elif $qualifiedNow then
              (if $mode=="shadow" then "observe"
               elif $lastEffective=="assisted" then "assisted"
               else "native" end)
+           elif ($q.state=="shadow-qualified" or $q.state=="guarded-assisted") then "native"
            else "learning" end) as $learningState |
-          {available:true,state:(if $resourcePressure or ($health.healthy|not) then "degraded" else "healthy" end),protocolChannel:($s.response.channel//null),packageChannel:$package,partitionKey:$partition,mode:$mode,runtimeVersion:$s.runtimeIdentity.version,runtimeApiVersion:$s.apiVersion,capabilities:$s.response.capabilities,featureSchemaVersion:2,featureSchemaHash:$schema,modelGeneration:$s.modelGeneration,stateGeneration:$s.stateGeneration,handlerApiVersion:$s.response.handlerApiVersion,health:$healthStatus,healthHealthy:($health.healthy and ($resourcePressure|not)),healthReasonCodes:$reasonCodes,qualificationState:(if $m.resetRequired==true then "reset-required" else ($q.state//"cold") end),learningState:$learningState,learningReason:(if $learningState=="recovering" then "verified_recovery_in_progress" elif $learningState=="attention" then ($m.resetReason//"runtime_attention") elif $learningState=="learning" then (if $revalidationPending then "context_migration_revalidation" else "qualification_in_progress" end) elif $learningState=="native" then (if $resourcePressure then "resource_pressure" elif ($health.healthy|not) then "runtime_unhealthy" elif $mode=="off" then "automatic_disabled" else "last_run_not_assisted" end) elif $learningState=="observe" then "observe_only_mode" else "qualified" end),validFeedback:($q.validFeedback//0),attributedFeedback:($q.attributedFeedback//0),feedbackAttempted:($q.feedbackAttempted//0),feedbackAccepted:($q.feedbackAccepted//0),feedbackRejected:($q.feedbackRejected//0),feedbackExpired:($q.feedbackExpired//0),feedbackCensored:($q.feedbackCensored//0),feedbackAttributionFailed:($q.feedbackAttributionFailed//0),feedbackRuntimeError:($q.feedbackRuntimeError//0),feedbackDuplicateSuppressed:($q.feedbackDuplicateSuppressed//0),feedbackDeadLettered:($q.feedbackDeadLettered//0),qualificationRevalidationRequired:$revalidationPending,revalidationBaselineAt:($q.revalidationBaselineAt//null),contextMigratedAt:($q.contextMigratedAt//$m.contextMigratedAt//null),delayedCompleted:($q.delayedCompleted//0),delayedExpired:($q.delayedExpired//0),delayedRejected:($q.delayedRejected//0),candidateFailures:($q.candidateFailures//0),trainingHealth:($q.trainingHealth//"unknown"),evaluationHealth:($q.evaluationHealth//"insufficient"),qualificationFreshness:$freshness,trainingWindowSize:($q.trainingWindowSize//($q.window|length)),evaluationWindowSize:($q.evaluationWindowSize//($q.evaluationWindow|length)),evaluationCount:($q.evaluationCount//0),lastReward:($q.lastReward//null),rollingReward:($q.rollingReward//null),nativeReward:($q.nativeReward//null),rillReward:($q.rillReward//null),rewardDelta:($q.rewardDelta//null),shadowRegret:($q.shadowRegret//0),disagreements:($q.disagreements//0),disagreementWinRate:($q.disagreementWinRate//null),pendingDelayedFeedback:$pending,candidateHistoryCount:$historyCount,lastResetReason:($m.resetReason//null),resetRequired:($m.resetRequired//false),resourcePressure:$resourcePressure,inspect:$inspect,learningContext:$context,evidenceAggregate:$aggregate,contextChangedAt:($m.contextChangedAt//null),contextChanged:($m.contextChanged//false),contextTransitionPending:($m.contextTransitionPending//false),contextLineageId:($m.lineageId//null),confidenceLevel:($q.lastDecisionConfidenceLevel//null),confidenceReasons:($q.lastDecisionConfidenceReasons//[])}
+          {available:true,state:(if $resourcePressure or ($health.healthy|not) then "degraded" else "healthy" end),protocolChannel:($s.response.channel//null),packageChannel:$package,partitionKey:$partition,mode:$mode,runtimeVersion:$s.runtimeIdentity.version,runtimeApiVersion:$s.apiVersion,capabilities:$s.response.capabilities,featureSchemaVersion:2,featureSchemaHash:$schema,modelGeneration:$s.modelGeneration,stateGeneration:$s.stateGeneration,handlerApiVersion:$s.response.handlerApiVersion,health:$healthStatus,healthHealthy:($health.healthy and ($resourcePressure|not)),healthReasonCodes:$reasonCodes,qualificationState:(if $m.resetRequired==true then "reset-required" else ($q.state//"cold") end),learningState:$learningState,learningReason:(if $learningState=="recovering" then "verified_recovery_in_progress" elif $learningState=="attention" then ($m.resetReason//"runtime_attention") elif $learningState=="learning" then (if ($revalidationPending or $migrationUnverified) then "context_migration_revalidation" else "qualification_in_progress" end) elif $learningState=="native" then (if $resourcePressure then "resource_pressure" elif ($health.healthy|not) then "runtime_unhealthy" elif $mode=="off" then "automatic_disabled" elif ($qualifiedNow|not) then "qualification_not_verified" else "last_run_not_assisted" end) elif $learningState=="observe" then "observe_only_mode" else "qualified" end),runtimeQualified:$qualifiedNow,validFeedback:($q.validFeedback//0),attributedFeedback:($q.attributedFeedback//0),feedbackAttempted:($q.feedbackAttempted//0),feedbackAccepted:($q.feedbackAccepted//0),feedbackRejected:($q.feedbackRejected//0),feedbackExpired:($q.feedbackExpired//0),feedbackCensored:($q.feedbackCensored//0),feedbackAttributionFailed:($q.feedbackAttributionFailed//0),feedbackRuntimeError:($q.feedbackRuntimeError//0),feedbackDuplicateSuppressed:($q.feedbackDuplicateSuppressed//0),feedbackDeadLettered:($q.feedbackDeadLettered//0),qualificationRevalidationRequired:$revalidationPending,revalidationBaselineAt:($q.revalidationBaselineAt//null),contextMigratedAt:($q.contextMigratedAt//$m.contextMigratedAt//null),delayedCompleted:($q.delayedCompleted//0),delayedExpired:($q.delayedExpired//0),delayedRejected:($q.delayedRejected//0),candidateFailures:($q.candidateFailures//0),trainingHealth:($q.trainingHealth//"unknown"),evaluationHealth:($q.evaluationHealth//"insufficient"),qualificationFreshness:$freshness,trainingWindowSize:($q.trainingWindowSize//($q.window|length)),evaluationWindowSize:($q.evaluationWindowSize//($q.evaluationWindow|length)),evaluationCount:($q.evaluationCount//0),lastReward:($q.lastReward//null),rollingReward:($q.rollingReward//null),nativeReward:($q.nativeReward//null),rillReward:($q.rillReward//null),rewardDelta:($q.rewardDelta//null),shadowRegret:($q.shadowRegret//0),disagreements:($q.disagreements//0),disagreementWinRate:($q.disagreementWinRate//null),pendingDelayedFeedback:$pending,candidateHistoryCount:$historyCount,lastResetReason:($m.resetReason//null),resetRequired:($m.resetRequired//false),resourcePressure:$resourcePressure,inspect:$inspect,learningContext:$context,evidenceAggregate:$aggregate,contextChangedAt:($m.contextChangedAt//null),contextChanged:($m.contextChanged//false),contextTransitionPending:($m.contextTransitionPending//false),contextLineageId:($m.lineageId//null),confidenceLevel:($q.lastDecisionConfidenceLevel//null),confidenceReasons:($q.lastDecisionConfidenceReasons//[])}
         ' || rc=$?
     else
         jq -cn --arg mode "$CFIP_RILL_MODE" --arg partition "$partition" --arg package "$package_channel" --argjson pending "$pending" \
           --slurpfile _q "$tmpdir/q" --slurpfile _m "$tmpdir/m" --slurpfile _ctx "$tmpdir/ctx" --slurpfile _agg "$tmpdir/agg" '
           ($_q[0]) as $q | ($_m[0]) as $m | ($_ctx[0]) as $context | ($_agg[0]) as $aggregate |
-          {available:false,state:"incompatible",protocolChannel:null,packageChannel:$package,partitionKey:$partition,mode:$mode,runtimeApiVersion:3,featureSchemaVersion:2,modelGeneration:2,qualificationState:(if $m.resetRequired==true then "reset-required" else $q.state end),learningState:(if $mode=="off" then "native" else "attention" end),learningReason:(if $mode=="off" then "automatic_disabled" else "runtime_incompatible" end),qualificationFreshness:null,pendingDelayedFeedback:$pending,lastResetReason:($m.resetReason//null),resetRequired:($m.resetRequired//false),validFeedback:($q.validFeedback//0),attributedFeedback:($q.attributedFeedback//0),feedbackAttempted:($q.feedbackAttempted//0),feedbackAccepted:($q.feedbackAccepted//0),feedbackRejected:($q.feedbackRejected//0),feedbackExpired:($q.feedbackExpired//0),feedbackCensored:($q.feedbackCensored//0),feedbackAttributionFailed:($q.feedbackAttributionFailed//0),feedbackRuntimeError:($q.feedbackRuntimeError//0),feedbackDuplicateSuppressed:($q.feedbackDuplicateSuppressed//0),qualificationRevalidationRequired:($q.qualificationRevalidationRequired//false),learningContext:$context,evidenceAggregate:$aggregate,contextChangedAt:($m.contextChangedAt//null),contextChanged:($m.contextChanged//false),contextTransitionPending:($m.contextTransitionPending//false),contextLineageId:($m.lineageId//null),confidenceLevel:($q.lastDecisionConfidenceLevel//null),confidenceReasons:($q.lastDecisionConfidenceReasons//[])}
+          {available:false,state:"incompatible",protocolChannel:null,packageChannel:$package,partitionKey:$partition,mode:$mode,runtimeApiVersion:3,featureSchemaVersion:2,modelGeneration:2,qualificationState:(if $m.resetRequired==true then "reset-required" else $q.state end),learningState:(if $mode=="off" then "native" else "attention" end),learningReason:(if $mode=="off" then "automatic_disabled" else "runtime_incompatible" end),runtimeQualified:false,qualificationFreshness:null,pendingDelayedFeedback:$pending,lastResetReason:($m.resetReason//null),resetRequired:($m.resetRequired//false),validFeedback:($q.validFeedback//0),attributedFeedback:($q.attributedFeedback//0),feedbackAttempted:($q.feedbackAttempted//0),feedbackAccepted:($q.feedbackAccepted//0),feedbackRejected:($q.feedbackRejected//0),feedbackExpired:($q.feedbackExpired//0),feedbackCensored:($q.feedbackCensored//0),feedbackAttributionFailed:($q.feedbackAttributionFailed//0),feedbackRuntimeError:($q.feedbackRuntimeError//0),feedbackDuplicateSuppressed:($q.feedbackDuplicateSuppressed//0),qualificationRevalidationRequired:($q.qualificationRevalidationRequired//false),learningContext:$context,evidenceAggregate:$aggregate,contextChangedAt:($m.contextChangedAt//null),contextChanged:($m.contextChanged//false),contextTransitionPending:($m.contextTransitionPending//false),contextLineageId:($m.lineageId//null),confidenceLevel:($q.lastDecisionConfidenceLevel//null),confidenceReasons:($q.lastDecisionConfidenceReasons//[])}
         ' || rc=$?
     fi
     rm -rf "$tmpdir"
@@ -1647,7 +1662,7 @@ cfip_rill_feedback() (
         return 13
     fi
     if [[ -z "$decision_id" || -z "$selected_id" ]]; then
-        cfip_rill_record_qualification "$candidate_outcome" false false false "" "$outcome_json" censored "{\"decisionId\":\"$decision_id\"}"
+        cfip_rill_record_qualification "$candidate_outcome" false false false "" "$outcome_json" censored "{\"decisionId\":\"$decision_id\",\"reason\":\"decision_identity_incomplete\"}"
         cfip_log "Rill feedback censored: decision identity incomplete"
         return 13
     fi
@@ -1782,8 +1797,9 @@ cfip_rill_record_delayed_counter() {
 # counted in both axes: the feedback lifecycle (`censored`) and the delayed
 # queue (`delayedRejected`). Silently discarding it hid real losses.
 cfip_rill_pending_censor() {
-    local decision_id="$1" reason="$2"
-    cfip_rill_record_qualification "" false false false "" "" censored "{\"decisionId\":\"${decision_id}\",\"reason\":\"${reason}\"}"
+    local decision_id="$1" reason="$2" identity
+    identity="$(jq -cn --arg id "$decision_id" --arg reason "$reason" '{decisionId:$id,reason:$reason}')"
+    cfip_rill_record_qualification "" false false false "" "" censored "$identity"
     cfip_rill_record_delayed_counter delayedRejected
 }
 
@@ -1976,6 +1992,17 @@ cfip_rill_process_pending_feedback() {
                 cfip_log "Rill delayed feedback rejected: untrusted_original_measurement"
                 rm -f "$tmp_decision" "$tmp_outcome"; continue; }
         fi
+        # A due item can only be delivered through a running, enabled Runtime.
+        # cfip_rill_feedback returns 0 for a missing or disabled Runtime, which
+        # used to drop the item without any counter: the loss was invisible. It
+        # is a censored sample on both axes, and the reason is recorded.
+        if [[ "${CFIP_RILL_ENABLED:-false}" != true || "${CFIP_RILL_MODE:-off}" == off ||
+              ! -x "${CFIP_RILL_RUNTIME:-/usr/bin/rill-runtime}" ]]; then
+            cfip_rill_pending_censor "$item_decision" runtime_unavailable
+            cfip_log "Rill delayed feedback censored: runtime_unavailable"
+            rm -f "$tmp_decision" "$tmp_outcome"
+            continue
+        fi
         feedback_rc=0
         item_attempts="$(jq -r '.attempts // 0' <<<"$item")"
         [[ "$item_attempts" =~ ^[0-9]+$ ]] || item_attempts=0
@@ -1986,9 +2013,9 @@ cfip_rill_process_pending_feedback() {
             0|9|12|13|14)
                 # Terminal and already classified once inside
                 # cfip_rill_feedback: accepted (0), permanently rejected (9),
-                # censored (12, 13) or duplicate (14). rc 0 also covers the
-                # "Runtime disabled or absent" path, which must not train and
-                # must not count as an attempt.
+                # censored (12, 13) or duplicate (14). A disabled or absent
+                # Runtime never reaches this point: it is censored above as
+                # runtime_unavailable.
                 ;;
             *)
                 # Transient failure. Retry with backoff, and stop retrying a

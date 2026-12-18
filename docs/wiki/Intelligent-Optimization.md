@@ -127,6 +127,7 @@ option adaptive_evaluation_max_age_seconds '2592000'
 - **计数口径**：`validFeedback` 只统计 Runtime 明确接受并成功归因的样本；尝试、接受、拒绝、过期、屏蔽、归因失败、运行错误和重复提交分别计数。被拒绝或重复的反馈不会训练模型，也不会撤销已经获得的资格。
 - **幂等**：按 `decisionId`、模型代次和状态代次记录终态。重试、进程重启或重复消费同一条队列记录都不会重复计数；已接受或已被永久拒绝的决策不会再次提交。
 - **可重试与永久拒绝**：超时、传输失败等可重试故障按退避重试；`unknownDecision`、动作不匹配等永久拒绝直接终止。重试次数耗尽后，记录移动到 `/etc/cf_ip/rill-feedback-dead-letter.json` 保留诊断，不静默删除待处理反馈。
+- **丢弃原因可追溯**：凡是被屏蔽的样本（`censored`），原因都会写入结构化的 `feedbackEvents[].reason` 与 `feedbackLedger[].reason`（例如 `host_outcome_blocked`、`context_fingerprint_changed`、`runtime_unavailable`），不只留在日志里。运行环境缺失、被关闭或不可执行时，到期的待处理反馈同样记为 `censored` + `delayedRejected`，不会静默消失。
 
 ### 5.1 安全候选与自动恢复
 
@@ -137,6 +138,14 @@ option adaptive_evaluation_max_age_seconds '2592000'
 ### 5.2 升级迁移
 
 环境指纹在 3.2.0 增加 `bypassProxyEnabled`。从 3.0.0-r2 升级且其余配置不变、代理路径仍为默认开启时，模型、历史、证据和待处理反馈原样保留，只把 Assisted/Guarded 资格降为 Shadow 并要求重新验证；新增的接受样本和可比较评估达到门槛后自动恢复资格。若代理路径确实改变，仍按测量环境变化隔离旧模型，不能通过忽略新字段绕过。
+
+### 5.3 状态字段口径
+
+状态接口里三个字段各司其职，不要混用：
+
+- `qualificationState`：资格文件里**记录**的状态（`cold`、`learning`、`shadow`、`shadow-qualified`、`guarded-assisted`、`reset-required`）。
+- `runtimeQualified`：运行期判定 `cfip_rill_qualified` 此刻的结果，同时校验重新认证标记、迁移完成性、评估健康与新鲜度。它与真正决定本轮是否辅助的判定同源；`learningState` 也由它派生，因此半迁移窗口（指纹已提交、资格尚未重新认证）不会显示“智能选址已生效”。
+- `learningState` / `learningReason`：给操作者看的一句话状态。资格看起来合格但 `runtimeQualified=false` 时显示「暂时使用原生选址」并给出 `qualification_not_verified`；迁移或重新认证未完成时显示「正在学习」并给出 `context_migration_revalidation`。
 
 ## 6. 如何理解“已应用”字段
 
@@ -172,12 +181,13 @@ option adaptive_evaluation_max_age_seconds '2592000'
 | `tests/rill-context-migration-v2.sh` | 3.0.0-r2 指纹升级、分层保留与 Shadow 重新认证、真实路径变化隔离 |
 | `tests/rill-real-runtime-attribution.sh <bin>` | 真实 Runtime 的 scoped decide、探索动作与评分第一名不同、动作绑定、动作不一致拒绝、重复确认与超时 |
 | `tests/rill-real-runtime-autonomy.sh <bin>` | 真实 Runtime 的冷启动→辅助→降级→恢复与不可用回退完整生命周期 |
-| `tests/rill-context-migration-atomic.sh` | 迁移两步之间中断、旧顺序半迁移修复、重复执行幂等且不重置重新认证基线 |
-| `tests/rill-learning-state-derivation.sh` | 按上次实际模式与实时健康派生五状态，资格合格但已回退时不显示 assisted |
+| `tests/rill-context-migration-atomic.sh` | 迁移两步之间的中断（含指纹写入失败注入）、旧顺序半迁移修复、重复执行幂等且不重置重新认证基线、重新认证通过后不再被降级、真实上下文变化清除迁移标记并恢复合格 |
+| `tests/rill-learning-state-derivation.sh` | 8 个状态派生场景：健康且上次辅助、已回退原生、尚无运行、运行环境不健康、资源紧张、仅观察、未合格、隔离恢复，另加半迁移窗口、重新认证完成后恢复、评估硬过期三类，均要求与 `cfip_rill_qualified` 同源 |
+| `tests/rill-state-and-delayed.sh` | 状态迁移与延迟反馈：到期重观测、队列损坏隔离、运行环境缺失时到期样本记为 `censored` + `delayedRejected` 并带 `runtime_unavailable` 原因 |
 | `tests/rill-qualification-rolling.sh` | 拒绝反馈不训练、Runtime 错误进入滚动窗口并触发错误率降级 |
 | `tests/rill-feedback-dead-letter.sh` | 重试预算耗尽的反馈进入 dead-letter、计数一次且后续写入不丢失 |
 
 `tests/rill-guarded-assisted.sh`、`tests/rill-decision-confidence.sh` 已同步到新契约：安全范围外的 Runtime 选择只观察不宣称辅助。
 
-口径说明：仓库共有 62 个 `rill-*.sh`。其中 57 个可在无真实 Runtime 的快速套件中运行；另外 5 个需要真实 Linux 二进制或长时运行：`rill-real-runtime-attribution.sh`、`rill-real-runtime-autonomy.sh`、`rill-real-runtime-full-lifecycle.sh`、`rill-feedback-integration.sh` 在独立的 runtime job 执行，`rill-context-requalification-lifecycle.sh` 在主 job 的慢速用例中执行。本轮真实 Runtime 验证使用 `rill-openwrt-packages` v1.9.0-r1 包内二进制（x86_64 7.8 MB，构建源 `stable-main-14fabff`），与本文件第 53 行的集成基线一致。
+口径说明：仓库共有 62 个 `rill-*.sh`。其中 57 个可在无真实 Runtime 的快速套件中运行；另外 5 个需要真实 Linux 二进制或长时运行：`rill-real-runtime-attribution.sh`、`rill-real-runtime-autonomy.sh`、`rill-real-runtime-full-lifecycle.sh`、`rill-feedback-integration.sh` 在独立的 runtime job 执行，`rill-context-requalification-lifecycle.sh` 在主 job 的慢速用例中执行。本轮真实 Runtime 验证使用 `rill-openwrt-packages` v1.9.0-r1 包内二进制（x86_64 7.8 MB，构建源 `stable-main-14fabff`），与本文件第 53 行的集成基线一致；4 个真实用例的原始输出与制品校验值保存在 `docs/verification/rill-runtime-1.9.0/`。这些记录只证明 Runtime 协议与 CFI 消费逻辑，不含 OpenWrt 实机或签名验证。
 

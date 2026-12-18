@@ -104,10 +104,10 @@ CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
 completed="$(date +%s)"
 jq --argjson at "$completed" '. + {state:"shadow-qualified",qualificationRevalidationRequired:false,revalidationCompletedAt:$at}' \
   "$CFIP_RILL_QUALIFICATION_FILE" > "$TMP/q.done" && mv "$TMP/q.done" "$CFIP_RILL_QUALIFICATION_FILE"
-cfip_rill_qualified
+if ! cfip_rill_qualified; then echo "re-verified qualification was refused before the guard" >&2; exit 1; fi
 CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
 CFIP_BYPASS_PROXY=1 cfip_rill_context_guard
-cfip_rill_qualified
+if ! cfip_rill_qualified; then echo "a later guard run downgraded the re-verified qualification" >&2; exit 1; fi
 test "$(jq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" = shadow-qualified
 test "$(jq -r '.revalidationCompletedAt' "$CFIP_RILL_QUALIFICATION_FILE")" = "$completed"
 test "$(jq -r '.qualificationRevalidationRequired' "$CFIP_RILL_QUALIFICATION_FILE")" = false
@@ -127,7 +127,7 @@ jq -n --argjson at "$(date +%s)" '
    evaluationWindow:[range(1;11)|{decisionId:("new-e"+tostring),comparisonResult:"win",rewardDelta:0.2,at:$at}],
    evaluationHealth:"healthy",evaluationFreshAt:$at}' > "$CFIP_RILL_QUALIFICATION_FILE"
 CFIP_BYPASS_PROXY=0 cfip_rill_context_guard
-cfip_rill_qualified
+if ! cfip_rill_qualified; then echo "a cleared migration marker still blocks qualification" >&2; exit 1; fi
 test "$(jq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" = shadow-qualified
 
 echo 'Interrupted Rill context migration is atomic and self-repairing'

@@ -170,5 +170,9 @@ test "$(qual .feedbackAttempted)" = 10
 test "$(jq -r '.trainingWindow|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 3
 test "$(jq -r '[.trainingWindow[]|select(.error==true and .attributed==false)]|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 1
 test "$(jq -r '.feedbackLedger["run-host-blocked"].status' "$CFIP_RILL_QUALIFICATION_FILE")" = censored
+# The reason is structured evidence, not only a log line: without it a lost
+# sample can be counted but never explained.
+test "$(jq -r '.feedbackEvents[-1].reason' "$CFIP_RILL_QUALIFICATION_FILE")" = host_outcome_blocked
+test "$(jq -r '.feedbackLedger["run-host-blocked"].reason' "$CFIP_RILL_QUALIFICATION_FILE")" = host_outcome_blocked
 
 echo 'Rill feedback attribution, classification and idempotency contract passed'
