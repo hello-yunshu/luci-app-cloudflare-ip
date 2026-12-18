@@ -5,7 +5,11 @@
 # A crash between the two writes must restart as "not migrated" (and migrate
 # again), never as "v2 fingerprint + untouched Assisted/Guarded qualification".
 # A half-migrated file left by the previous (meta-first) order must be repaired
-# on the next guard run.
+# on the next guard run. Repeated guard runs are no-ops, a re-verified
+# qualification survives later guard runs, and a real context change clears the
+# migration marker so the rebuilt qualification is usable again.
+# Scenarios: 1 crash between writes, 1b fingerprint write failure, 2 half-migration
+# repair, 3 repeated-run idempotency, 4 re-verification retention, 5 marker expiry.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

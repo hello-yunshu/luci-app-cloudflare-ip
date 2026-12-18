@@ -3,7 +3,12 @@
 #
 # A qualified model that fell back to Native last run, an unhealthy Runtime, a
 # resource-pressure pause or an explicit Observe-only choice must never be
-# reported as "Smart selection is active".
+# reported as "Smart selection is active". The derived state also follows the
+# runtime gate (cfip_rill_qualified) instead of the stored qualification fields,
+# so a half-migrated or hard-expired qualification cannot claim assistance.
+# Cases: 1 assisted, 2 native after fallback, 3 no run yet, 4 unhealthy runtime,
+# 5 resource pressure, 6 observe-only, 7 not qualified, 8 verified recovery,
+# 9 half migration, 10 re-verification completed, 11 expired evidence.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
