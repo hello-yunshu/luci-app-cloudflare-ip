@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.2.0 — 自适应测量 v2（开发中）
+## 3.2.0 — 自适应测量 v2（2026-12-18）
 
 ### Rill 全自动智能选址可靠性修复（3.2.0-r1）
 
@@ -21,6 +21,10 @@
 - LuCI 不再重复派生学习状态，改由状态接口单一来源输出，避免两套判定漂移。
 - 新增 `tests/rill-feedback-dead-letter.sh`；`rill-context-migration-atomic.sh` 增加指纹写入失败注入、重新认证后再跑 guard、真实上下文变化后重新合格三段用例。
 - 纠正口径：有效反馈的「expired」现在有真实递增来源；本轮收紧的是证据校验与训练错误率健康门，资格门槛数值未下调；真实 Runtime 验证使用 `rill-openwrt-packages` v1.9.0-r1 包内二进制（x86_64 7.8 MB，构建源 `stable-main-14fabff`），不是 GitHub Release 直下的大体积产物。
+- 状态接口与运行期判定同源：`learningState` 改为先走 `cfip_rill_qualified`（新增同名布尔字段 `runtimeQualified`），半迁移窗口（指纹已提交、资格未重新认证）不再显示「智能选址已生效」；资格看起来合格但无法证明时显示「暂时使用原生选址」+ `qualification_not_verified`。
+- 运行环境缺失、被关闭或不可执行时，到期的待处理反馈不再被静默丢弃：计入 `feedbackCensored` 与 `delayedRejected` 两轴，原因记为 `runtime_unavailable`。
+- `censored` 原因写入结构化证据：`feedbackEvents[].reason` 与 `feedbackLedger[].reason` 记录 `host_outcome_*`、`context_fingerprint_changed`、`runtime_unavailable` 等实际原因，不再只留一条日志。
+- 真实 Runtime 验证留痕：在 `docs/verification/rill-runtime-1.9.0/` 保存 v1.9.0-r1 包内二进制的校验值与 4 个真实用例（attribution、full-lifecycle、feedback-integration、autonomy）的原始输出。
 
 - Rill 只调整安全范围内的顺序，剩余名额按原生排名补齐。缺少有效决策时保留原生结果，不再将回退显示为高置信度辅助。
 - 对已隔离旧快照并重新学习的设备，按模型代次、运行环境、决策和反馈核验新模型。通过后备份并重建资格记录，保留模型和原配置。
