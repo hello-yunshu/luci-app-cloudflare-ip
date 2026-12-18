@@ -155,6 +155,11 @@ jobs:
           bash tests/rill-state-and-delayed.sh
           bash tests/rill-health-contract.sh
           bash tests/rill-guarded-assisted.sh
+          bash tests/rill-safe-candidate-evidence.sh
+          bash tests/rill-feedback-attribution.sh
+          bash tests/rill-long-run-200.sh
+          bash tests/rill-recovery-window-identity.sh
+          bash tests/rill-context-migration-v2.sh
           bash tests/rill-auto-fallback.sh
           bash tests/rill-verified-recovery.sh
           bash tests/rill-assisted-authority-fallback.sh
@@ -1083,6 +1088,8 @@ jobs:
           bash tests/rill-feedback-integration.sh "$CFIP_STABLE_RUNTIME_BIN"
           bash tests/rill-feedback-negative.sh
           bash tests/rill-real-runtime-full-lifecycle.sh "$CFIP_STABLE_RUNTIME_BIN"
+          bash tests/rill-real-runtime-attribution.sh "$CFIP_STABLE_RUNTIME_BIN"
+          bash tests/rill-real-runtime-autonomy.sh "$CFIP_STABLE_RUNTIME_BIN"
       - name: Record same-release evidence
         shell: bash
         env:

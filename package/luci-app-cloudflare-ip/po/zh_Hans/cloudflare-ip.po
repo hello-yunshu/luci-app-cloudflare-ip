@@ -4570,3 +4570,47 @@ msgstr "运行环境异常"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
 msgid "Runtime checks pending"
 msgstr "等待运行环境检查通过"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is learning. CFI keeps using the original ranking until the model proves itself."
+msgstr "Rill 正在学习。在模型通过验证前，CFI 会继续使用原生排序。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Smart selection is active. CFI verified the chosen addresses before publishing them."
+msgstr "智能选址已生效。CFI 在发布前已重新验证所选地址。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Using the original ranking for now. CFI will retry Rill automatically."
+msgstr "暂时使用原生选址。CFI 会自动重试 Rill。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is recovering automatically. The original ranking stays in use until recovery is verified."
+msgstr "Rill 正在自动恢复。在恢复验证通过前仍使用原生排序。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill needs attention. Open advanced diagnostics for details; learning data is kept."
+msgstr "Rill 需要处理。请在高级诊断中查看详情；学习数据会保留。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "accepted"
+msgstr "已接受"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "rejected"
+msgstr "已拒绝"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "censored"
+msgstr "已屏蔽"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Automatic state"
+msgstr "自动状态"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Recovering"
+msgstr "正在自动恢复"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Needs attention"
+msgstr "需要处理"

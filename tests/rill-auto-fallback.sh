@@ -9,7 +9,7 @@ CFIP_NATIVE_FILE="$tmp/native"; CFIP_SELECTED_FILE="$tmp/selected"; CFIP_RILL_FI
 cfip_rill_qualified(){ return 0; }
 cfip_rill_assisted_ready(){ return 0; }
 cfip_rill_qualification_freshness(){ echo fresh; }
-jq -n '[range(1;7)|{ip:("192.0.2."+tostring),nativeRank:.,family:"ipv4",eligible:true,lossRate:0,probeSummary:{ttfbMs:50,totalMs:100}}]' >"$CFIP_NATIVE_FILE"
+jq -n '[range(1;7)|{ip:("192.0.2."+tostring),nativeRank:.,family:"ipv4",eligible:true,lossRate:0,downloadMBps:20,probeSummary:{connectMs:10,tlsMs:10,ttfbMs:50,totalMs:100}}]' >"$CFIP_NATIVE_FILE"
 jq '{success:true,selectedActionId:.[1].ip,decisionId:"audit",generation:1,candidates:(map({ip,rillRank:(if .nativeRank==2 then 1 elif .nativeRank==1 then 2 else .nativeRank end)})|sort_by(.rillRank))}' "$CFIP_NATIVE_FILE" >"$tmp/good"
 run_selection() {
     jq '.[0:4]' "$CFIP_NATIVE_FILE" >"$CFIP_SELECTED_FILE"

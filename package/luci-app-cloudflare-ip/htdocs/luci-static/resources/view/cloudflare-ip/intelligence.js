@@ -347,6 +347,17 @@ function rillPreference(section) {
 	return mode === 'assisted' ? 'auto' : 'shadow';
 }
 
+function rillLearningStateLabel(state) {
+	return {
+		learning: _('Learning'),
+		assisted: _('Assisted'),
+		native: _('Native'),
+		recovering: _('Recovering'),
+		attention: _('Needs attention'),
+		observe: _('Observe only')
+	}[state] || '?';
+}
+
 function rillGuidance(status, manager, preference) {
 	var info = status.intelligence || {};
 	var mode = (status.decision || {}).effectiveMode || status.effectiveMode;
@@ -368,6 +379,18 @@ function rillGuidance(status, manager, preference) {
 			return _('Rill is checking the replacement model. CFI keeps the original ranking until its feedback is verified.');
 		return _('Rill needs attention. Run the self-check in advanced diagnostics before resetting learning.');
 	}
+	// The status object exposes one plain-language state so the main page never
+	// asks users to interpret generations, confidence or window sizes. Exact
+	// reasons stay in advanced diagnostics.
+	var learningSentences = {
+		learning: _('Rill is learning. CFI keeps using the original ranking until the model proves itself.'),
+		assisted: _('Smart selection is active. CFI verified the chosen addresses before publishing them.'),
+		native: _('Using the original ranking for now. CFI will retry Rill automatically.'),
+		recovering: _('Rill is recovering automatically. The original ranking stays in use until recovery is verified.'),
+		attention: _('Rill needs attention. Open advanced diagnostics for details; learning data is kept.')
+	};
+	if (info.learningState && learningSentences[info.learningState])
+		return learningSentences[info.learningState];
 	if (reason === 'rill_unavailable_or_error')
 		return _('Rill returned no usable ranking. CFI used the original results and will retry automatically.');
 	if (preference === 'shadow')
@@ -898,7 +921,7 @@ return view.extend({
 		o = s.option(form.DummyValue, '_learning', _('Learning'));
 		o.cfgvalue = function() {
 			var i = status.intelligence || {};
-			return _('Valid feedback') + ': ' + (i.validFeedback || 0) + ', ' + _('delayed pending') + ': ' + (i.pendingDelayedFeedback || 0) + ', ' + _('completed') + ': ' + (i.delayedCompleted || 0) + ', Δ ' + (i.rewardDelta == null ? '?' : i.rewardDelta.toFixed(3));
+			return _('Automatic state') + ': ' + rillLearningStateLabel(i.learningState) + ', ' + _('Valid feedback') + ': ' + (i.validFeedback || 0) + ', ' + _('accepted') + ': ' + (i.feedbackAccepted || 0) + ', ' + _('rejected') + ': ' + (i.feedbackRejected || 0) + ', ' + _('censored') + ': ' + ((i.feedbackCensored || 0) + (i.feedbackAttributionFailed || 0)) + ', ' + _('delayed pending') + ': ' + (i.pendingDelayedFeedback || 0) + ', ' + _('completed') + ': ' + (i.delayedCompleted || 0) + ', Δ ' + (i.rewardDelta == null ? '?' : i.rewardDelta.toFixed(3));
 		};
 		o = s.option(form.DummyValue, '_qualification', _('Qualification'));
 		o.cfgvalue = function() { return utils.statusLabel('qualification', (status.intelligence || {}).qualificationState); };

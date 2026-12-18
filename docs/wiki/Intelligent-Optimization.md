@@ -122,6 +122,21 @@ option adaptive_evaluation_max_age_seconds '2592000'
 - **留出验证**：为独立评价保留对照观察，避免只在被辅助选择的候选上证明自己正确。它不是第二个候选学习器。
 - **延迟反馈**：某些业务结果需要等待后再观测。队列会检查上下文、血缘、版本、有效期和实际观测路径；路径干预或无效证据会被排除，不写入本次正负奖励。
 - 因此不是每次运行都会立即增加训练样本，也不是所有历史结果都能用于当前上下文。
+- **决策身份不可变**：Runtime 返回的 `decisionId` 与 `selectedActionId` 是一对不可变绑定。安全范围、多 IP 补齐或多样性策略改变 CFI 最终发布的首选 IP 时，本轮只做观察，不把另一个 IP 的测量结果记到 Runtime 决策上。
+- **反馈对象**：只有实际观测到的 IP 与 Runtime 决策动作一致时才提交反馈。不一致时记为 `attribution_failed`（已屏蔽），不发送请求、不增加有效反馈，也不惩罚原始决策。
+- **计数口径**：`validFeedback` 只统计 Runtime 明确接受并成功归因的样本；尝试、接受、拒绝、过期、屏蔽、归因失败、运行错误和重复提交分别计数。被拒绝或重复的反馈不会训练模型，也不会撤销已经获得的资格。
+- **幂等**：按 `decisionId`、模型代次和状态代次记录终态。重试、进程重启或重复消费同一条队列记录都不会重复计数；已接受或已被永久拒绝的决策不会再次提交。
+- **可重试与永久拒绝**：超时、传输失败等可重试故障按退避重试；`unknownDecision`、动作不匹配等永久拒绝直接终止。重试次数耗尽后，记录移动到 `/etc/cf_ip/rill-feedback-dead-letter.json` 保留诊断，不静默删除待处理反馈。
+
+### 5.1 安全候选与自动恢复
+
+安全候选要求 `eligible`、丢包率、吞吐量、连接/握手/首字节/总耗时等证据完整且合法。缺失、`null`、非数字、负数、非有限值或明显越界一律视为“证据不足”，不再用 `0` 代替。没有安全候选时恢复原生排序，并把本轮标记为观察而不是辅助。
+
+隔离恢复使用 `decisionId`、血缘、环境指纹、模型代次和状态代次关联窗口记录；合法的未完成延迟反馈可以存在，不会造成窗口错位。未知决策、混合新旧格式或证据不一致时保守放弃恢复。恢复前备份资格与元数据，失败可回滚，重复执行幂等。
+
+### 5.2 升级迁移
+
+环境指纹在 3.2.0 增加 `bypassProxyEnabled`。从 3.0.0-r2 升级且其余配置不变、代理路径仍为默认开启时，模型、历史、证据和待处理反馈原样保留，只把 Assisted/Guarded 资格降为 Shadow 并要求重新验证；新增的接受样本和可比较评估达到门槛后自动恢复资格。若代理路径确实改变，仍按测量环境变化隔离旧模型，不能通过忽略新字段绕过。
 
 ## 6. 如何理解“已应用”字段
 
@@ -143,3 +158,20 @@ option adaptive_evaluation_max_age_seconds '2592000'
 5. 不为“AI”“节省比例”或固定样本数牺牲证据质量，不修改资格公式和安全门。
 
 状态异常时转到 [排障](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Troubleshooting.md)；参数含义见 [测速参数](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Test-Settings.md)。
+
+## 8. 测试说明（开发）
+
+以下测试覆盖本次可靠性修复，可在仓库根目录直接运行（真实 Runtime 用例需传入 `rill-runtime` 二进制）：
+
+| 测试 | 覆盖内容 |
+| --- | --- |
+| `tests/rill-safe-candidate-evidence.sh` | 缺失/null/非法/负数/越界指标不算安全候选；请求 4 个 IP、安全范围 3 个时的补齐 |
+| `tests/rill-feedback-attribution.sh` | 决策动作不可变、观测不一致屏蔽、接受/拒绝/过期/归因失败/运行错误/重复计数与幂等 |
+| `tests/rill-long-run-200.sh` | 64 条滚动窗口、第 65/100/200 次决策、拒绝反馈不训练、负奖励正常训练 |
+| `tests/rill-recovery-window-identity.sh` | 合法未完成延迟反馈、未知决策保守失败、混合格式、重复恢复幂等与备份 |
+| `tests/rill-context-migration-v2.sh` | 3.0.0-r2 指纹升级、分层保留与 Shadow 重新认证、真实路径变化隔离 |
+| `tests/rill-real-runtime-attribution.sh <bin>` | 真实 Runtime 的 scoped decide、探索动作与评分第一名不同、动作绑定、动作不一致拒绝、重复确认与超时 |
+| `tests/rill-real-runtime-autonomy.sh <bin>` | 真实 Runtime 的冷启动→辅助→降级→恢复与不可用回退完整生命周期 |
+
+`tests/rill-guarded-assisted.sh`、`tests/rill-decision-confidence.sh`、`tests/rill-qualification-rolling.sh` 已同步到新契约：拒绝的反馈不再延长训练窗口或撤销资格，安全范围外的 Runtime 选择只观察不宣称辅助。
+

@@ -2,6 +2,16 @@
 
 ## 3.2.0 — 自适应测量 v2（开发中）
 
+### Rill 全自动智能选址可靠性修复（3.2.0-r1）
+
+- 决策身份与反馈对象分离：`decisionId` 与 Runtime 的 `selectedActionId` 保持不可变绑定，另记 `runtimeSelectedActionId`、`runtimeTopScoredActionId`、`authorityActionId`（CFI 最终首选）和 `actionScope`。自动模式只把通过安全检查的候选交给 Runtime 决策，避免安全过滤事后改写选择后产生 `stateMismatch`。
+- 反馈归因收紧：实际观测 IP 与 Runtime 决策动作不一致时记为 `attribution_failed` 并屏蔽，不发送请求、不计入有效反馈、不惩罚原始决策。`validFeedback` 只统计 Runtime 明确接受且成功归因的样本，新增 attempted/accepted/rejected/expired/censored/attributionFailed/runtimeError/duplicateSuppressed 计数。按 `decisionId` + 模型代次 + 状态代次建立幂等台账，重试、重启和重复消费不会重复训练；永久拒绝直接终止，可重试故障按退避重试，耗尽后移入 dead-letter 保留诊断。
+- 安全候选证据统一：缺失、`null`、非数字、负数、非有限值、明显越界的丢包率/吞吐量/连接/握手/首字节/总耗时视为证据不足，不再以 `0` 默认值当作“最快”。Rill Assisted、Adaptive Guarded 共用同一规则；无安全候选时恢复原生排序，且不把未实际参与的决策显示为 assisted/high。保留多 IP 自动补齐与原始候选元数据。
+- 隔离恢复按 `decisionId`、血缘、环境指纹、模型代次和状态代次关联滚动窗口；允许合法的未完成延迟反馈存在，区分窗口自然淘汰、证据缺失与数据损坏；旧版匿名记录走严格保守的兼容路径。恢复前备份、失败可回滚、重复执行幂等，不删除有效模型、历史记录或待处理反馈。
+- 新增环境指纹 schema v2 升级迁移：3.0.0-r2 升级且测量路径等价时保留模型、历史、证据和待处理反馈，仅将 Assisted/Guarded 资格降为 Shadow，并要求迁移后的接受样本与可比较评估重新验证；代理路径真实变化仍按测量环境变化隔离。
+- LuCI 主页面新增「正在学习 / 智能选址已生效 / 暂时使用原生选址 / 正在自动恢复 / 需要处理」简明状态，高级诊断展示接受、拒绝、屏蔽等真实反馈计数；同步中英文翻译。
+- 新增测试：`rill-safe-candidate-evidence.sh`、`rill-feedback-attribution.sh`、`rill-long-run-200.sh`、`rill-recovery-window-identity.sh`、`rill-context-migration-v2.sh`、`rill-real-runtime-attribution.sh`、`rill-real-runtime-autonomy.sh`；更新 `rill-guarded-assisted.sh`、`rill-decision-confidence.sh`、`rill-qualification-rolling.sh` 以覆盖新契约。
+
 - Rill 只调整安全范围内的顺序，剩余名额按原生排名补齐。缺少有效决策时保留原生结果，不再将回退显示为高置信度辅助。
 - 对已隔离旧快照并重新学习的设备，按模型代次、运行环境、决策和反馈核验新模型。通过后备份并重建资格记录，保留模型和原配置。
 - 兼容未编译正则库的 OpenWrt jq，修复自适应指纹和审计记录筛选。

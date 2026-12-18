@@ -511,25 +511,43 @@ run_cfst() {
 }
 
 # A ranking is optional. Never use a partial file left by a timed-out worker.
+#
+# Assisted runs ask the Runtime to decide only inside the validated safe
+# envelope, so the ranking carries its action scope. The scope must be a
+# non-empty subset of the Native pool, every scored action must be in it, and
+# every scope action must carry a contiguous rank. Observe-only runs keep the
+# full Native pool as scope.
 cfip_rill_ranking_valid() {
     [[ -s "$CFIP_RILL_FILE" ]] && jq -es --slurpfile native "$CFIP_NATIVE_FILE" '
       length==1 and (.[0] |
+        . as $rill |
+        ($rill.scopeIps // ($rill.candidates|map(.ip))) as $scope |
         .success==true and (.decisionId|type=="string" and length>0)
         and (.generation|type=="number" and .>=0 and floor==.)
         and (.candidates|type=="array" and length>0)
         and (.candidates|map(.ip)|sort)==($native[0]|map(.ip)|sort)
-        and (.candidates|map(.rillRank)|sort)==[range(1;(.candidates|length)+1)]
-        and (.selectedActionId as $id | any(.candidates[]; .ip==$id)))' "$CFIP_RILL_FILE" >/dev/null 2>&1
+        and ($scope|type=="array" and length>0)
+        and (($scope - ($native[0]|map(.ip)))|length)==0
+        and ((.actionScope // "native") as $kind |
+             ($kind=="safe" or $kind=="native")
+             and (if $kind=="native" then (($scope|sort)==($native[0]|map(.ip)|sort)) else true end))
+        and ([.candidates[]|select(.rillRank!=null)]|map(.ip)|sort)==($scope|sort)
+        and ([.candidates[]|select(.rillRank!=null)|.rillRank]|sort)==[range(1;($scope|length)+1)]
+        and ((.runtimeSelectedActionId // .selectedActionId) as $id | ($scope|index($id))!=null))' "$CFIP_RILL_FILE" >/dev/null 2>&1
 }
 
 build_decision() {
-    local effective="$CFIP_RILL_MODE" reason="" rill_candidates='[]' generation=null decision_id='' selected_action_id='' rill_selected_action_id='' authority_id='' native_order selected_order rill_order safe_count=0 agreement=false top3_overlap=0 confidence_level=low confidence_reasons='[]'
+    local effective="$CFIP_RILL_MODE" reason="" rill_candidates='[]' generation=null decision_id='' selected_action_id='' rill_selected_action_id='' rill_top_scored_id='' authority_id='' native_order selected_order rill_order safe_count=0 agreement=false top3_overlap=0 confidence_level=low confidence_reasons='[]' action_scope=native feedback_eligible=false
     [[ "$CFIP_RILL_ENABLED" == true ]] || effective=off
     if [[ "$effective" != off ]] && cfip_rill_ranking_valid; then
         rill_candidates="$(jq '.candidates' "$CFIP_RILL_FILE")"
         generation="$(jq '.generation//null' "$CFIP_RILL_FILE")"
         decision_id="$(jq -r '.decisionId // empty' "$CFIP_RILL_FILE")"
-        rill_selected_action_id="$(jq -r '.selectedActionId // empty' "$CFIP_RILL_FILE")"
+        # Runtime decision identity is immutable: selectedActionId in this file
+        # is exactly what the Runtime recorded for decisionId.
+        rill_selected_action_id="$(jq -r '.runtimeSelectedActionId // .selectedActionId // empty' "$CFIP_RILL_FILE")"
+        rill_top_scored_id="$(jq -r '.runtimeTopScoredActionId // empty' "$CFIP_RILL_FILE")"
+        action_scope="$(jq -r '.actionScope // "native"' "$CFIP_RILL_FILE")"
     else
         if [[ "$effective" != off ]]; then
             effective=native
@@ -558,11 +576,16 @@ build_decision() {
     safe_count="${CFIP_ASSISTED_SAFE_COUNT:-0}"
     [[ "$(jq -r '.[0] // empty' <<<"$native_order")" == "$(jq -r '.[0] // empty' <<<"$rill_order")" ]] && agreement=true
     top3_overlap="$(jq -cn --argjson native "$native_order" --argjson rill "$rill_order" '([ $native[0:3][] ] | unique) as $n | ([ $rill[0:3][] ] | unique) as $r | ([$n[] as $x | select($r|index($x))] | length)' 2>/dev/null || printf 0)"
-    if [[ "$effective" == assisted ]]; then
-        selected_action_id="$authority_id"
-    else
-        selected_action_id="$rill_selected_action_id"
+    # Assisted means CFI published the Runtime's action. If safety filtering,
+    # diversity or a fallback produced a different primary, this decision is
+    # observe-only: it must not claim assisted/high and its outcome cannot be
+    # used as feedback for the Runtime action.
+    if [[ "$effective" == assisted ]] && [[ -z "$rill_selected_action_id" || "$authority_id" != "$rill_selected_action_id" ]]; then
+        effective=shadow
+        reason=assisted_selection_mismatch
     fi
+    selected_action_id="$rill_selected_action_id"
+    if [[ -n "$decision_id" && -n "$rill_selected_action_id" && "$effective" != off ]]; then feedback_eligible=true; fi
     # Native selection remains the safety boundary. If a caller ever invokes
     # this function after a partial Candidate mutation, a failed health,
     # qualification, or resource gate still restores the transaction input to
@@ -587,7 +610,7 @@ build_decision() {
     else
         confidence_level=low; confidence_reasons='["native_authority"]'
     fi
-    jq -n --arg runId "$CFIP_RUN_ID" --arg requestedMode "$CFIP_RILL_MODE" --arg effectiveMode "$effective" --arg reason "$reason" --arg decisionId "$decision_id" --arg selectedActionId "$selected_action_id" --arg rillSelectedActionId "$rill_selected_action_id" --arg authorityActionId "$authority_id" --arg confidenceLevel "$confidence_level" --argjson confidenceReasons "$confidence_reasons" --argjson nativeOrder "$native_order" --argjson selectedOrder "$selected_order" --argjson rillOrder "$rill_order" --argjson generation "$generation" --argjson safeCount "$safe_count" --argjson agreement "$agreement" --argjson top3Overlap "$top3_overlap" '{schemaVersion:2,runId:$runId,decisionId:(if $decisionId=="" then null else $decisionId end),selectedActionId:(if $selectedActionId=="" then null else $selectedActionId end),rillSelectedActionId:(if $rillSelectedActionId=="" then null else $rillSelectedActionId end),authorityActionId:(if $authorityActionId=="" then null else $authorityActionId end),requestedMode:$requestedMode,effectiveMode:$effectiveMode,fallbackReason:(if $reason=="" then null else $reason end),generation:$generation,rillOrder:$rillOrder,nativeOrder:$nativeOrder,selectedOrder:$selectedOrder,safeEnvelopeSize:$safeCount,nativeRillTop1Agreement:$agreement,rillTop3Overlap:$top3Overlap,confidenceLevel:$confidenceLevel,confidenceReasons:$confidenceReasons,shadowInvariant:($effectiveMode!="shadow" or $selectedOrder==($nativeOrder[0:($selectedOrder|length)]))}' | cfip_atomic_write "$CFIP_DECISION_FILE"
+    jq -n --arg runId "$CFIP_RUN_ID" --arg requestedMode "$CFIP_RILL_MODE" --arg effectiveMode "$effective" --arg reason "$reason" --arg decisionId "$decision_id" --arg selectedActionId "$selected_action_id" --arg rillSelectedActionId "$rill_selected_action_id" --arg rillTopScoredId "$rill_top_scored_id" --arg authorityActionId "$authority_id" --arg actionScope "$action_scope" --argjson feedbackEligible "$feedback_eligible" --arg confidenceLevel "$confidence_level" --argjson confidenceReasons "$confidence_reasons" --argjson nativeOrder "$native_order" --argjson selectedOrder "$selected_order" --argjson rillOrder "$rill_order" --argjson generation "$generation" --argjson safeCount "$safe_count" --argjson agreement "$agreement" --argjson top3Overlap "$top3_overlap" '{schemaVersion:3,runId:$runId,decisionId:(if $decisionId=="" then null else $decisionId end),runtimeDecisionId:(if $decisionId=="" then null else $decisionId end),selectedActionId:(if $selectedActionId=="" then null else $selectedActionId end),runtimeSelectedActionId:(if $selectedActionId=="" then null else $selectedActionId end),rillSelectedActionId:(if $rillSelectedActionId=="" then null else $rillSelectedActionId end),runtimeTopScoredActionId:(if $rillTopScoredId=="" then null else $rillTopScoredId end),authorityActionId:(if $authorityActionId=="" then null else $authorityActionId end),cfiSelectedActionId:(if $authorityActionId=="" then null else $authorityActionId end),observedActionId:null,feedbackEligible:$feedbackEligible,actionScope:$actionScope,requestedMode:$requestedMode,effectiveMode:$effectiveMode,fallbackReason:(if $reason=="" then null else $reason end),generation:$generation,rillOrder:$rillOrder,nativeOrder:$nativeOrder,selectedOrder:$selectedOrder,safeEnvelopeSize:$safeCount,nativeRillTop1Agreement:$agreement,rillTop3Overlap:$top3Overlap,confidenceLevel:$confidenceLevel,confidenceReasons:$confidenceReasons,shadowInvariant:($effectiveMode!="shadow" or $selectedOrder==($nativeOrder[0:($selectedOrder|length)]))}' | cfip_atomic_write "$CFIP_DECISION_FILE"
 }
 
 select_assisted_candidates() {
@@ -605,37 +628,61 @@ select_assisted_candidates() {
         [[ -s "$CFIP_NATIVE_FILE" ]] && jq ".[0:${CFIP_IP_COUNT}]" "$CFIP_NATIVE_FILE" | cfip_atomic_write "$CFIP_SELECTED_FILE" array
         return 0
     fi
-    local safe selected ids history
-    history="$(cfip_rill_history_json)" || return 1
-    safe="$(jq --argjson k "$CFIP_RILL_SAFE_TOP_K" --slurpfile history_input <(printf "%s" "$history") ' $history_input[0] as $history | .[0:$k] | map(select(.eligible==true and ((.probeSummary.lossRate // .lossRate // 0) <= 0.25) and ((.probeSummary.ttfbMs // 0) <= 3000) and ((.probeSummary.totalMs // 0) <= 5000) and (($history[.ip].consecutiveFailures // 0) < 3)))' "$CFIP_NATIVE_FILE")" || return 1
+    local safe selected ids history runtime_primary
+    runtime_primary="$(jq -r '.runtimeSelectedActionId // .selectedActionId // empty' "$CFIP_RILL_FILE")"
+    # The run path already asked the Runtime to decide inside this exact safe
+    # envelope. Reusing that file keeps ranking and filtering consistent; direct
+    # callers and older runs fall back to the shared evidence rule.
+    if [[ -n "${CFIP_ASSISTED_SAFE_FILE:-}" && -s "$CFIP_ASSISTED_SAFE_FILE" ]]; then
+        safe="$(cat "$CFIP_ASSISTED_SAFE_FILE")" || return 1
+    else
+        safe="$(cfip_rill_safe_candidates_json "$CFIP_NATIVE_FILE" "$CFIP_RILL_SAFE_TOP_K")" || return 1
+    fi
     CFIP_ASSISTED_SAFE_COUNT="$(jq 'length' <<<"$safe")"
     if ((CFIP_ASSISTED_SAFE_COUNT==0)); then
         CFIP_ASSISTED_SKIP_REASON=no_safe_candidate
+        [[ -s "$CFIP_NATIVE_FILE" ]] && jq ".[0:${CFIP_IP_COUNT}]" "$CFIP_NATIVE_FILE" | cfip_atomic_write "$CFIP_SELECTED_FILE" array
         return 0
     fi
+    if [[ -z "$runtime_primary" ]] || ! jq -e --arg id "$runtime_primary" 'any(.[]; (.ip|tostring)==$id)' <<<"$safe" >/dev/null 2>&1; then
+        # The Runtime chose outside the safety envelope. Do not rewrite its
+        # decision into an assisted claim and do not attribute a later
+        # observation to an action it did not pick.
+        CFIP_ASSISTED_SKIP_REASON=runtime_selection_outside_safe_envelope
+        [[ -s "$CFIP_NATIVE_FILE" ]] && jq ".[0:${CFIP_IP_COUNT}]" "$CFIP_NATIVE_FILE" | cfip_atomic_write "$CFIP_SELECTED_FILE" array
+        return 0
+    fi
+    history="$(cfip_rill_history_json)" || return 1
     ids="$(jq -c '[.[].ip]' <<<"$safe")"
-    selected="$(jq --argjson ids "$ids" --slurpfile history_input <(printf "%s" "$history") --argjson count "$CFIP_IP_COUNT" --argjson cap "${CFIP_RILL_UNSEEN_CANDIDATE_CAP:-1}" ' $history_input[0] as $history |
+    selected="$(jq --arg primary "$runtime_primary" --argjson ids "$ids" --slurpfile history_input <(printf "%s" "$history") --argjson count "$CFIP_IP_COUNT" --argjson cap "${CFIP_RILL_UNSEEN_CANDIDATE_CAP:-1}" ' $history_input[0] as $history |
       def prefix:
         if (.family // "") == "ipv6" then ((.ip|tostring)|split(":")[0:4]|join(":"))
         else ((.ip|tostring)|split(".")[0:3]|join(".")) end;
       def source: (.sourceClass // .origin // "unknown");
-      [.candidates[] | select(.ip as $ip | ($ids|index($ip)))] | sort_by(.rillRank // 99999) |
-      .[0] as $primary |
-      (if $primary then
-        (reduce .[1:][] as $candidate ({chosen:[$primary],deferred:[],unseen:0};
+      def unseen: (($history[((.ip|tostring))].successCount//0)+($history[((.ip|tostring))].failureCount//0) == 0);
+      [.candidates[] | select(.ip as $ip | ($ids|index($ip)))] as $pool |
+      ($pool | map(select((.ip|tostring)==$primary))[0]) as $primaryCand |
+      ($pool | map(select((.ip|tostring)!=$primary)) | sort_by(.rillRank // 99999)) as $rest |
+      if $primaryCand == null then []
+      else
+        reduce $rest[] as $candidate (
+          {chosen:[$primaryCand],deferred:[],unseen:(if ($primaryCand|unseen) then 1 else 0 end)};
           if (.chosen|length) >= $count then .
           else ($candidate.ip|tostring) as $id |
-            (($history[$id].successCount//0)+($history[$id].failureCount//0) == 0) as $is_unseen |
+            ($candidate|unseen) as $is_unseen |
             if ($is_unseen and .unseen >= $cap) then .deferred += [$candidate]
-            else ($candidate|prefix) as $prefix | ($candidate|source) as $source |
+            else
+              ($candidate|prefix) as $prefix |
+              ($candidate|source) as $source |
               ([.chosen[]|prefix]|index($prefix)|not) as $newPrefix |
               ([.chosen[].family]|index($candidate.family)|not) as $newFamily |
               ([.chosen[]|source]|index($source)|not) as $newSource |
               if ($newPrefix or $newFamily or $newSource) then .chosen += [$candidate] | .unseen += (if $is_unseen then 1 else 0 end)
               else .deferred += [$candidate] end
             end
-          end) | .chosen + (.deferred[:($count-(.chosen|length))]))
-      else [] end)
+          end
+        ) | .chosen + (.deferred[:($count-(.chosen|length))])
+      end
     ' "$CFIP_RILL_FILE")" || return 1
     [[ "$(jq 'length' <<<"$selected")" -gt 0 ]] || return 0
     # Rill can reorder only the safe prefix. Fill any shortfall from the
@@ -646,7 +693,12 @@ select_assisted_candidates() {
           if length >= $count or any(.[]; .ip==$ip) then .
           else . + [$native[$ip]] end)' "$CFIP_NATIVE_FILE")" || return 1
     printf '%s\n' "$selected" | cfip_atomic_write "$CFIP_SELECTED_FILE" array || return 1
-    CFIP_ASSISTED_APPLIED_ID="$(jq -r .decisionId "$CFIP_RILL_FILE")"
+    CFIP_ASSISTED_SELECTED_ID="$(jq -r '.[0].ip // empty' "$CFIP_SELECTED_FILE")"
+    if [[ "$CFIP_ASSISTED_SELECTED_ID" == "$runtime_primary" ]]; then
+        CFIP_ASSISTED_APPLIED_ID="$(jq -r .decisionId "$CFIP_RILL_FILE")"
+    else
+        CFIP_ASSISTED_SKIP_REASON=assisted_selection_mismatch
+    fi
 }
 
 # The proxy transaction engine is gone: the only state a run can leave behind
@@ -1321,8 +1373,19 @@ run_v2() {
     fi
     ((eligible>0)) || { fail_run "NoEligibleCandidate: every target-domain probe failed"; return 1; }
     jq ".[0:${CFIP_IP_COUNT}]" "$CFIP_NATIVE_FILE" | cfip_atomic_write "$CFIP_SELECTED_FILE" array
+    CFIP_ASSISTED_SAFE_FILE=""
     if [[ "$CFIP_RILL_ENABLED" == true && "$CFIP_RILL_MODE" != off ]]; then
-        if ! cfip_rill_rank_shadow "$CFIP_NATIVE_FILE" "$CFIP_RILL_FILE"; then
+        # In auto mode the Runtime must decide inside the validated safe
+        # envelope; otherwise its selectedActionId could be an IP CFI will
+        # never publish, and any later observation cannot be attributed to it.
+        if [[ "$CFIP_RILL_MODE" == assisted ]] &&
+           cfip_rill_safe_candidates_json "$CFIP_NATIVE_FILE" "$CFIP_RILL_SAFE_TOP_K" >"${CFIP_RILL_FILE}.safe" 2>/dev/null &&
+           [[ "$(jq 'length' "${CFIP_RILL_FILE}.safe" 2>/dev/null || printf 0)" -gt 0 ]]; then
+            CFIP_ASSISTED_SAFE_FILE="${CFIP_RILL_FILE}.safe"
+        else
+            rm -f "${CFIP_RILL_FILE}.safe"
+        fi
+        if ! cfip_rill_rank_shadow "$CFIP_NATIVE_FILE" "$CFIP_RILL_FILE" "$CFIP_ASSISTED_SAFE_FILE"; then
             rm -f "$CFIP_RILL_FILE"
             cfip_log "Rill ranking unavailable; preserving Native selection"
         elif [[ -s "${CFIP_RILL_STATE_META_FILE:-}" ]] &&
