@@ -67,16 +67,21 @@ jobs:
       - name: Install real runtime tools inside OpenWrt
         run: |
           set -euo pipefail
-          # Keep the LuCI that belongs to the image. Upgrading luci-base inside a
-          # 24.10.8 rootfs pulled a newer JS-rendered login page whose assets do
-          # not line up with the image, so the gate failed before reaching any
-          # CFI view. Only install what is missing.
+          # Install the full LuCI stack the image expects. The previous
+          # `opkg list-installed luci-base || install` guard was always true
+          # (luci-base ships in the image), so the JS-rendered login page was
+          # left without its ucode modules and theme: the form rendered 0x0 and
+          # the gate failed before reaching any CFI view. Same package set as
+          # luci-app-performance-manager uses for its real LuCI gate; upgrading
+          # luci-base together with ucode/theme is what keeps the pair aligned.
           docker exec cfip-ui-gate sh -c '
             opkg update
-            opkg install bash jq curl tar uhttpd rpcd
-            opkg list-installed luci-base >/dev/null 2>&1 || opkg install luci-base luci-theme-bootstrap
-            for command in bash jq curl; do command -v "$command" >/dev/null; done
-            opkg list-installed luci-base
+            opkg install bash jq curl tar jsonfilter usign uhttpd rpcd \
+              luci luci-base luci-theme-bootstrap \
+              ucode ucode-mod-fs ucode-mod-ubus ucode-mod-uci ucode-mod-rtnl \
+              ucode-mod-uloop ucode-mod-socket ucode-mod-log
+            for command in bash jq curl ucode ubus; do command -v "$command" >/dev/null; done
+            opkg list-installed luci-base ucode-mod-ubus luci-theme-bootstrap
           '
       - name: Compile the selected real LuCI catalog
         run: |
