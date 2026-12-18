@@ -4534,3 +4534,39 @@ msgstr "Rill 正在观察。通过检查后，CFI 会自动采用符合要求的
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Auto is on. CFI will check Rill on the next full measurement."
 msgstr "自动模式已开启。下次完整测速时，CFI 会检查 Rill 是否可以参与选址。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is checking the replacement model. CFI keeps the original ranking until its feedback is verified."
+msgstr "Rill 正在核验新模型的反馈。核验通过前，CFI 继续使用原生排序。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill needs attention. Run the self-check in advanced diagnostics before resetting learning."
+msgstr "Rill 需要检查。请先在高级诊断中运行自检，再决定是否重置学习记录。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill returned no usable ranking. CFI used the original results and will retry automatically."
+msgstr "上次未取得有效的 Rill 排序，CFI 已使用原生结果，下次会自动重试。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "No candidate met the extra checks for Rill. CFI kept the original ranking."
+msgstr "上次没有候选 IP 通过 Rill 的额外检查，CFI 已保留原生排序。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Replacement model verified"
+msgstr "新模型已通过核验"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "No candidate passed the Rill checks"
+msgstr "没有候选 IP 通过 Rill 检查"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Rill ranking unavailable"
+msgstr "Rill 排序不可用"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Runtime unhealthy"
+msgstr "运行环境异常"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Runtime checks pending"
+msgstr "等待运行环境检查通过"

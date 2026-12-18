@@ -4505,3 +4505,39 @@ msgstr "Rill is observing. CFI will use its suggestions automatically when the c
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Auto is on. CFI will check Rill on the next full measurement."
 msgstr "Auto is on. CFI will check Rill on the next full measurement."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is checking the replacement model. CFI keeps the original ranking until its feedback is verified."
+msgstr "Rill is checking the replacement model. CFI keeps the original ranking until its feedback is verified."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill needs attention. Run the self-check in advanced diagnostics before resetting learning."
+msgstr "Rill needs attention. Run the self-check in advanced diagnostics before resetting learning."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill returned no usable ranking. CFI used the original results and will retry automatically."
+msgstr "Rill returned no usable ranking. CFI used the original results and will retry automatically."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "No candidate met the extra checks for Rill. CFI kept the original ranking."
+msgstr "No candidate met the extra checks for Rill. CFI kept the original ranking."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Replacement model verified"
+msgstr "Replacement model verified"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "No candidate passed the Rill checks"
+msgstr "No candidate passed the Rill checks"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Rill ranking unavailable"
+msgstr "Rill ranking unavailable"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Runtime unhealthy"
+msgstr "Runtime unhealthy"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Runtime checks pending"
+msgstr "Runtime checks pending"

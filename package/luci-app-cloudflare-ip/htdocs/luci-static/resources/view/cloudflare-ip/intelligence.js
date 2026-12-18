@@ -350,6 +350,7 @@ function rillPreference(section) {
 function rillGuidance(status, manager, preference) {
 	var info = status.intelligence || {};
 	var mode = (status.decision || {}).effectiveMode || status.effectiveMode;
+	var reason = (status.decision || {}).fallbackReason || status.fallbackReason;
 	if (manager.channel === 'legacy-preview' || manager.supported === false)
 		return runtimePackageStateText(manager);
 	if (manager.installed === false || info.state === 'not-installed' && manager.installed !== true)
@@ -362,12 +363,21 @@ function rillGuidance(status, manager, preference) {
 		return _('Enable Cloudflare IP in Settings to start scheduled checks.');
 	if (status.configValid === false)
 		return _('Check the configuration error on the Overview page before the next run.');
+	if (info.resetRequired || reason === 'reset_required') {
+		if (info.lastResetReason === 'invalid_or_legacy_snapshot')
+			return _('Rill is checking the replacement model. CFI keeps the original ranking until its feedback is verified.');
+		return _('Rill needs attention. Run the self-check in advanced diagnostics before resetting learning.');
+	}
+	if (reason === 'rill_unavailable_or_error')
+		return _('Rill returned no usable ranking. CFI used the original results and will retry automatically.');
 	if (preference === 'shadow')
 		return _('Observe only keeps the original ranking. Choose Auto to let Rill assist when ready.');
-	if (mode === 'assisted')
-		return _('Rill helped rank the candidates last time. CFI checks again on every run.');
+	if (reason === 'no_safe_candidate')
+		return _('No candidate met the extra checks for Rill. CFI kept the original ranking.');
 	if (info.resourcePressure || info.healthHealthy === false || (status.operationalHealth || {}).state === 'degraded')
 		return _('CFI uses the original ranking while conditions recover. It will retry automatically.');
+	if (mode === 'assisted')
+		return _('Rill helped rank the candidates last time. CFI checks again on every run.');
 	if (mode === 'shadow')
 		return _('Rill is observing. CFI will use its suggestions automatically when the checks pass.');
 	return _('Auto is on. CFI will check Rill on the next full measurement.');

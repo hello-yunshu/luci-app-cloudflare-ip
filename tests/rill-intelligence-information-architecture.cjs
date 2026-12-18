@@ -232,6 +232,10 @@ function sectionByKey(key) {
 		assert.equal(policy.cfgvalue('rill'), choice);
 	}
 	assert.throws(() => policy.write('rill', 'bad'));
+	assert.match(viewModule.guidance({effectiveMode:'assisted', fallbackReason:'no_safe_candidate'}, {}, 'auto'), /No candidate/);
+	assert.match(viewModule.guidance({decision:{fallbackReason:'rill_unavailable_or_error'}}, {}, 'auto'), /retry/);
+	assert.match(viewModule.guidance({intelligence:{resetRequired:true,lastResetReason:'invalid_or_legacy_snapshot'}}, {}, 'auto'), /replacement/);
+	assert.match(viewModule.guidance({intelligence:{resetRequired:true}}, {}, 'auto'), /self-check/);
 	assert.match(viewModule.guidance({effectiveMode:'shadow'}, {}, 'auto'), /observing/);
 	assert.match(viewModule.guidance({effectiveMode:'assisted'}, {}, 'auto'), /helped/);
 	assert.match(viewModule.guidance({}, {installed:false}, 'auto'), /Install/);

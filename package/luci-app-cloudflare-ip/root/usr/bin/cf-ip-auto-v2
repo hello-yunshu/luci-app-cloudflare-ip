@@ -510,32 +510,52 @@ run_cfst() {
     return 0
 }
 
+# A ranking is optional. Never use a partial file left by a timed-out worker.
+cfip_rill_ranking_valid() {
+    [[ -s "$CFIP_RILL_FILE" ]] && jq -es --slurpfile native "$CFIP_NATIVE_FILE" '
+      length==1 and (.[0] |
+        .success==true and (.decisionId|type=="string" and length>0)
+        and (.generation|type=="number" and .>=0 and floor==.)
+        and (.candidates|type=="array" and length>0)
+        and (.candidates|map(.ip)|sort)==($native[0]|map(.ip)|sort)
+        and (.candidates|map(.rillRank)|sort)==[range(1;(.candidates|length)+1)]
+        and (.selectedActionId as $id | any(.candidates[]; .ip==$id)))' "$CFIP_RILL_FILE" >/dev/null 2>&1
+}
+
 build_decision() {
     local effective="$CFIP_RILL_MODE" reason="" rill_candidates='[]' generation=null decision_id='' selected_action_id='' rill_selected_action_id='' authority_id='' native_order selected_order rill_order safe_count=0 agreement=false top3_overlap=0 confidence_level=low confidence_reasons='[]'
     [[ "$CFIP_RILL_ENABLED" == true ]] || effective=off
-    if [[ -s "$CFIP_RILL_FILE" ]] && jq -e '.success==true' "$CFIP_RILL_FILE" >/dev/null 2>&1; then
+    if [[ "$effective" != off ]] && cfip_rill_ranking_valid; then
         rill_candidates="$(jq '.candidates' "$CFIP_RILL_FILE")"
         generation="$(jq '.generation//null' "$CFIP_RILL_FILE")"
         decision_id="$(jq -r '.decisionId // empty' "$CFIP_RILL_FILE")"
         rill_selected_action_id="$(jq -r '.selectedActionId // empty' "$CFIP_RILL_FILE")"
     else
-        [[ "$effective" != off ]] && reason="${reason:-rill_unavailable_or_error}"
+        if [[ "$effective" != off ]]; then
+            effective=native
+            reason=rill_unavailable_or_error
+        fi
     fi
     if [[ "$effective" == assisted ]] && ! cfip_rill_qualified; then effective=shadow; reason="${reason:-assisted_not_qualified}"; fi
     if [[ "$effective" == assisted ]] && ! cfip_rill_assisted_ready; then
         local runtime_status
         runtime_status="$(cfip_rill_status_json 2>/dev/null || printf '{}')"
         effective=shadow
-        if [[ "$(jq -r '.resourcePressure // false' <<<"$runtime_status")" == true ]]; then reason="${reason:-runtime_resource_pressure}"
+        if [[ "$(jq -r '.resetRequired // false' <<<"$runtime_status")" == true ]]; then reason=reset_required
+        elif [[ "$(jq -r '.resourcePressure // false' <<<"$runtime_status")" == true ]]; then reason="${reason:-runtime_resource_pressure}"
         elif [[ "$(jq -r '.available // false' <<<"$runtime_status")" != true ]]; then reason="${reason:-runtime_unavailable}"
         elif [[ "$(jq -r '.healthHealthy // false' <<<"$runtime_status")" != true ]]; then reason="${reason:-runtime_unhealthy}"
         else reason="${reason:-runtime_health_or_generation_gate}"; fi
+    fi
+    if [[ "$effective" == assisted && ( -z "$decision_id" || "${CFIP_ASSISTED_APPLIED_ID:-}" != "$decision_id" ) ]]; then
+        effective=shadow
+        reason="${CFIP_ASSISTED_SKIP_REASON:-no_safe_candidate}"
     fi
     native_order="$(jq '[.[].ip]' "$CFIP_NATIVE_FILE")"
     selected_order="$(jq '[.[].ip]' "$CFIP_SELECTED_FILE")"
     authority_id="$(jq -r '.[0].ip // empty' "$CFIP_SELECTED_FILE")"
     rill_order="$(jq -c '[.[]|select(.rillRank != null)|.ip]' <<<"$rill_candidates" 2>/dev/null || printf '[]')"
-    safe_count="$(jq -r --argjson k "$CFIP_RILL_SAFE_TOP_K" '.[0:$k]|length' "$CFIP_NATIVE_FILE")"
+    safe_count="${CFIP_ASSISTED_SAFE_COUNT:-0}"
     [[ "$(jq -r '.[0] // empty' <<<"$native_order")" == "$(jq -r '.[0] // empty' <<<"$rill_order")" ]] && agreement=true
     top3_overlap="$(jq -cn --argjson native "$native_order" --argjson rill "$rill_order" '([ $native[0:3][] ] | unique) as $n | ([ $rill[0:3][] ] | unique) as $r | ([$n[] as $x | select($r|index($x))] | length)' 2>/dev/null || printf 0)"
     if [[ "$effective" == assisted ]]; then
@@ -571,8 +591,11 @@ build_decision() {
 }
 
 select_assisted_candidates() {
-    [[ "$CFIP_RILL_MODE" == assisted ]] || return 0
-    if ! cfip_rill_qualified; then
+    CFIP_ASSISTED_APPLIED_ID=""
+    CFIP_ASSISTED_SAFE_COUNT=0
+    CFIP_ASSISTED_SKIP_REASON=""
+    [[ "$CFIP_RILL_ENABLED" == true && "$CFIP_RILL_MODE" == assisted ]] || return 0
+    if ! cfip_rill_ranking_valid || ! cfip_rill_qualified; then
         [[ -s "$CFIP_NATIVE_FILE" ]] && jq ".[0:${CFIP_IP_COUNT}]" "$CFIP_NATIVE_FILE" | cfip_atomic_write "$CFIP_SELECTED_FILE" array
         return 0
     fi
@@ -583,9 +606,14 @@ select_assisted_candidates() {
         return 0
     fi
     local safe selected ids history
-    history="$(cfip_rill_history_json)"
-    safe="$(jq --argjson k "$CFIP_RILL_SAFE_TOP_K" --slurpfile history_input <(printf "%s" "$history") ' $history_input[0] as $history | .[0:$k] | map(select(.eligible==true and ((.probeSummary.lossRate // .lossRate // 0) <= 0.25) and ((.probeSummary.ttfbMs // 0) <= 3000) and ((.probeSummary.totalMs // 0) <= 5000) and (($history[.ip].consecutiveFailures // 0) < 3)))' "$CFIP_NATIVE_FILE")"
-    ids="$(jq -c '[.[].ip]' <<<"$safe")"; [[ "$(jq 'length' <<<"$safe")" -gt 0 ]] || return 0
+    history="$(cfip_rill_history_json)" || return 1
+    safe="$(jq --argjson k "$CFIP_RILL_SAFE_TOP_K" --slurpfile history_input <(printf "%s" "$history") ' $history_input[0] as $history | .[0:$k] | map(select(.eligible==true and ((.probeSummary.lossRate // .lossRate // 0) <= 0.25) and ((.probeSummary.ttfbMs // 0) <= 3000) and ((.probeSummary.totalMs // 0) <= 5000) and (($history[.ip].consecutiveFailures // 0) < 3)))' "$CFIP_NATIVE_FILE")" || return 1
+    CFIP_ASSISTED_SAFE_COUNT="$(jq 'length' <<<"$safe")"
+    if ((CFIP_ASSISTED_SAFE_COUNT==0)); then
+        CFIP_ASSISTED_SKIP_REASON=no_safe_candidate
+        return 0
+    fi
+    ids="$(jq -c '[.[].ip]' <<<"$safe")"
     selected="$(jq --argjson ids "$ids" --slurpfile history_input <(printf "%s" "$history") --argjson count "$CFIP_IP_COUNT" --argjson cap "${CFIP_RILL_UNSEEN_CANDIDATE_CAP:-1}" ' $history_input[0] as $history |
       def prefix:
         if (.family // "") == "ipv6" then ((.ip|tostring)|split(":")[0:4]|join(":"))
@@ -608,12 +636,17 @@ select_assisted_candidates() {
             end
           end) | .chosen + (.deferred[:($count-(.chosen|length))]))
       else [] end)
-    ' "$CFIP_RILL_FILE")"
+    ' "$CFIP_RILL_FILE")" || return 1
     [[ "$(jq 'length' <<<"$selected")" -gt 0 ]] || return 0
-    if [[ "$(jq 'length' <<<"$selected")" -lt "$CFIP_IP_COUNT" ]]; then
-        selected="$(jq --argjson chosen "$selected" --argjson safe "$safe" --argjson count "$CFIP_IP_COUNT" '($chosen|map(.ip)) as $chosenIds | ($chosen + ($safe|map(select(.ip as $ip | ($chosenIds|index($ip)|not)))))[:$count]' <<<"$selected")"
-    fi
-    printf '%s\n' "$selected" | cfip_atomic_write "$CFIP_SELECTED_FILE" array
+    # Rill can reorder only the safe prefix. Fill any shortfall from the
+    # original verified ranking, retaining complete Native observation rows.
+    selected="$(jq -ce --argjson chosen "$selected" --argjson count "$CFIP_IP_COUNT" '
+        INDEX(.ip) as $native |
+        reduce (($chosen + .)[] | .ip) as $ip ([];
+          if length >= $count or any(.[]; .ip==$ip) then .
+          else . + [$native[$ip]] end)' "$CFIP_NATIVE_FILE")" || return 1
+    printf '%s\n' "$selected" | cfip_atomic_write "$CFIP_SELECTED_FILE" array || return 1
+    CFIP_ASSISTED_APPLIED_ID="$(jq -r .decisionId "$CFIP_RILL_FILE")"
 }
 
 # The proxy transaction engine is gone: the only state a run can leave behind
@@ -1289,9 +1322,18 @@ run_v2() {
     ((eligible>0)) || { fail_run "NoEligibleCandidate: every target-domain probe failed"; return 1; }
     jq ".[0:${CFIP_IP_COUNT}]" "$CFIP_NATIVE_FILE" | cfip_atomic_write "$CFIP_SELECTED_FILE" array
     if [[ "$CFIP_RILL_ENABLED" == true && "$CFIP_RILL_MODE" != off ]]; then
-        cfip_rill_rank_shadow "$CFIP_NATIVE_FILE" "$CFIP_RILL_FILE" || true
+        if ! cfip_rill_rank_shadow "$CFIP_NATIVE_FILE" "$CFIP_RILL_FILE"; then
+            rm -f "$CFIP_RILL_FILE"
+            cfip_log "Rill ranking unavailable; preserving Native selection"
+        elif [[ -s "${CFIP_RILL_STATE_META_FILE:-}" ]] &&
+             jq -e '.resetRequired==true' "$CFIP_RILL_STATE_META_FILE" >/dev/null 2>&1; then
+            cfip_rill_recover_quarantine || cfip_log "Rill quarantine remains active; verified replacement evidence insufficient"
+        fi
     fi
-    select_assisted_candidates
+    if ! select_assisted_candidates; then
+        CFIP_ASSISTED_APPLIED_ID=""
+        CFIP_ASSISTED_SKIP_REASON=rill_unavailable_or_error
+    fi
     build_decision
     prepare_adaptive_final_selection
     # Authoritative re-verification runs before anything is published: the
@@ -1325,7 +1367,9 @@ run_v2() {
     if ((publication_probe_rc!=0)); then
         local validation_summary
         validation_summary="$(cfip_post_apply_failure_summary "$CFIP_OUTCOME_FILE" "$CFIP_PROBE_TIMEOUT" 2>/dev/null || true)"
-        cfip_rill_queue_feedback "$CFIP_DECISION_FILE" "$CFIP_OUTCOME_FILE" || true
+        if jq -e '.decisionId!=null' "$CFIP_DECISION_FILE" >/dev/null; then
+            cfip_rill_queue_feedback "$CFIP_DECISION_FILE" "$CFIP_OUTCOME_FILE" || true
+        fi
         jq -cn --arg recovery "${CFIP_RECOVERY_ERROR:-}" '{success:false,reason:"pre_publication_probe_failed",hostsApplyState:"not_attempted",recoveryState:"not_attempted",recoveryError:(if $recovery=="" then null else $recovery end)}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
         finalize_adaptive_audit false
         fail_run "pre-publication validation failed${validation_summary:+: $validation_summary}"
@@ -1396,7 +1440,7 @@ run_v2() {
             feedback_file="$CFIP_RUNTIME_DIR/run-$CFIP_RUN_ID/shadow-observation-unavailable.json"
         fi
     fi
-    if [[ "$CFIP_RILL_ENABLED" == true ]]; then
+    if [[ "$CFIP_RILL_ENABLED" == true ]] && jq -e '.decisionId!=null' "$CFIP_DECISION_FILE" >/dev/null; then
         cfip_rill_record_evidence "$CFIP_DECISION_FILE" "$feedback_file" "$(cat "$holdout_json" 2>/dev/null || printf '{}')" || cfip_log "Rill evidence store update deferred"
         if ! jq -e '.censored==true or .feedbackEligible==false' "$feedback_file" >/dev/null 2>&1; then
             cfip_rill_queue_feedback "$CFIP_DECISION_FILE" "$feedback_file" "$CFIP_TARGET_DOMAINS" || cfip_log "Rill delayed feedback queue unavailable"

@@ -5,6 +5,7 @@ set -Eeuo pipefail
 umask 077
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"
+TMP="$(cd "$TMP" && pwd -P)"
 trap 'rc=$?; if ((rc != 0)); then cat "$TMP/log" 2>/dev/null || true; fi; rm -rf "$TMP"; exit "$rc"' EXIT
 mkdir -p "$TMP/bin"
 printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$TMP/bin/uci"; chmod +x "$TMP/bin/uci"; export PATH="$TMP/bin:$PATH"
@@ -40,12 +41,12 @@ run_one() { run_v2 >/dev/null; ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1; }; d
 first_run="$(run_one)"; decision="$first_run/decision.json"
 test "$(jq -r '.requestedMode' "$decision")" = assisted; test "$(jq -r '.effectiveMode' "$decision")" = shadow; test "$(jq -r '.authorityActionId' "$decision")" = 1.1.1.1; test "$(jq -r '.selectedActionId' "$decision")" = 2.2.2.2
 test "$(jq -r '.observedIp' "$first_run/shadow-outcome.json")" = 2.2.2.2; test "$(jq -r '.[0].outcome.observedIp' "$CFIP_RILL_PENDING_FILE")" = 2.2.2.2
-old_fp="$(cfip_rill_context_fingerprint)"; old_lineage="$(cfip_rill_lineage_id)"
+old_fp="$(jq -r .contextFingerprint "$CFIP_RILL_STATE_META_FILE")"; old_lineage="$(cfip_rill_lineage_id)"
 for _ in $(seq 2 12); do due_all_pending; run_one >/dev/null; done
 if [[ "$(jq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" != shadow-qualified ]]; then cat "$CFIP_RILL_QUALIFICATION_FILE" >&2; cat "$CFIP_RILL_PENDING_FILE" >&2; exit 1; fi
 assisted_run="$(run_one)"; test "$(jq -r '.effectiveMode' "$assisted_run/decision.json")" = assisted
 export CFIP_VALIDATE_CANDIDATE_JSON="${CFIP_VALIDATE_CANDIDATE_JSON/one.example/two.example}"
-new_context="$(run_one)"; new_fp="$(cfip_rill_context_fingerprint)"; new_lineage="$(cfip_rill_lineage_id)"
+new_context="$(run_one)"; new_fp="$(jq -r .contextFingerprint "$CFIP_RILL_STATE_META_FILE")"; new_lineage="$(cfip_rill_lineage_id)"
 test "$old_fp" != "$new_fp"; test "$old_lineage" != "$new_lineage"; test "$(jq -r '.requestedMode' "$new_context/decision.json")" = assisted; test "$(jq -r '.effectiveMode' "$new_context/decision.json")" = shadow; test "$(jq -r '.authorityActionId' "$new_context/decision.json")" = 1.1.1.1; test "$(jq -r '.observedIp' "$new_context/shadow-outcome.json")" = 2.2.2.2
 for _ in $(seq 2 12); do due_all_pending; run_one >/dev/null; done
 test "$(jq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" = shadow-qualified

@@ -25,7 +25,9 @@ cfip_adaptive_context_fingerprint() {
       --arg ratio "${CFIP_ADAPTIVE_TARGET_RATIO_PERCENT:-25}" --arg explore "${CFIP_ADAPTIVE_EXPLORATION_RATIO_PERCENT:-10}" \
       --arg min "${CFIP_ADAPTIVE_MIN_PROBE_COUNT:-8}" --arg max "${CFIP_ADAPTIVE_MAX_PROBE_COUNT:-60}" \
       --arg batch "${CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE:-8}" '
-      def names: ascii_downcase | [scan("[^,[:space:]]+")] | unique;
+      def names: ascii_downcase | explode |
+        map(if .==44 or .==32 or (.>=9 and .<=13) then 32 else . end) |
+        implode | split(" ") | map(select(length>0)) | unique;
       {version:1,domains:($domains|names),family:$family,protocol:$protocol,colo:($colo|names),
        bypass:$bypass,sources:($sources|names),policy:$policy,count:$count,budget:$budget,
        top:$top,timeout:$timeout,ratio:$ratio,explore:$explore,min:$min,max:$max,batch:$batch}
@@ -212,8 +214,8 @@ cfip_adaptive_window() {
       --argjson age "${CFIP_ADAPTIVE_EVALUATION_MAX_AGE_SECONDS:-604800}" \
       --argjson window "${CFIP_ADAPTIVE_EVIDENCE_WINDOW:-100}" \
       --argjson scheduler "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson contract "$CFIP_ADAPTIVE_FEATURE_CONTRACT_VERSION" '
-      map(select(type=="object" and ($ctx|test("[^[:space:]]"))
-        and (.runId|type)=="string" and (.runId|test("[^[:space:]]")) and .fullAudit==true and .auditComplete==true and .auditCensored==false
+      map(select(type=="object" and ($ctx|explode|any(.>32))
+        and (.runId|type)=="string" and (.runId|explode|any(.>32)) and .fullAudit==true and .auditComplete==true and .auditCensored==false
         and .contextFingerprint==$ctx and .schedulerVersion==$scheduler and .featureContractVersion==$contract
         and (.at|type)=="number" and .at>0 and .at<=$now and .at>=($now-$age)
         and ([.winnerRecall,.topNRecall,.severeMiss,.eligibleInsufficiencyRate,.probeSavings]

@@ -608,6 +608,84 @@ cfip_rill_qualified() {
     [[ "$freshness" == fresh || "$freshness" == stale ]]
 }
 
+# Recover a *replaced* learner only under the writer lock. No reset, model
+# mutation or fabricated feedback. Reject incomplete or mixed evidence.
+cfip_rill_recovery_sample() {
+    local fp="$1" now="$2"
+    jq -ce --arg fp "$fp" --argjson now "$now" --argjson minimum "${CFIP_RILL_MIN_FEEDBACK_SAMPLES:-30}" \
+      --slurpfile meta "$CFIP_RILL_STATE_META_FILE" --slurpfile audit "$CFIP_RILL_EVIDENCE_FILE" \
+      --slurpfile q "$CFIP_RILL_QUALIFICATION_FILE" '
+      $meta[0] as $m | $q[0] as $old |
+      select($m.resetRequired==true and $m.quarantinedState==true and $m.resetReason=="invalid_or_legacy_snapshot"
+        and $m.featureSchemaVersion==2 and $m.contextTransitionPending==false and $m.contextFingerprint==$fp
+        and $m.currentContextFingerprint==$fp and ($m.lineageId|type=="string" and length==64 and (explode|all((.>=48 and .<=57) or (.>=97 and .<=102))))
+        and ($m.at|type=="number") and $m.at>0 and $m.at<$now) |
+      select(.formatVersion==1) |
+      [.partitions[] | select(.clientIdentityName=="cloudflare-ip" and .partitionKey=="candidate")] |
+      select(length==1) | .[0] as $p |
+      ($p.handlerSnapshot.state | implode | fromjson) as $model |
+      select($model.featureCount==22 and $model.feedback>=$minimum) |
+      [$audit[0][] | select(.stateLineage==$m.lineageId and .contextFingerprint==$fp
+        and .at>$m.at and .at<=$now and .modelGeneration==2 and .effectiveMode=="shadow")] as $events |
+      select(($events|unique_by(.runId)|length)==($events|length)) |
+      [$events[] as $e | ("decision-"+$e.runId) as $id | $p.completedDecisions[$id] as $c |
+        select($c!=null and $c.decisionId==$id and $c.modelGeneration==2 and $c.stateGeneration==$e.stateGeneration
+          and $c.stateGeneration<=$p.handlerSnapshot.stateGeneration and $c.createdAtUnixMs/1000>$m.at
+          and $c.outcomeTimeUnixMs>=$c.createdAtUnixMs and $c.outcomeTimeUnixMs/1000<=$now+1) |
+        [$old.trainingWindow[] | select(.at>$m.at and .at<=$now and .attributed==true and .delayed==true
+          and .error==false and (.reward|type=="number") and ((.reward-($c.reward|tonumber))|fabs)<1e-9
+          and ((.at-($c.outcomeTimeUnixMs/1000))|fabs)<=5)] as $feedback |
+        select(($feedback|length)==1) |
+        {id:$id,training:$feedback[0],event:$e}] as $proof |
+      select(($proof|length)>=$minimum) |
+      select(($proof|length)==([$old.trainingWindow[] | select(.at>$m.at)]|length)
+        and ($proof|unique_by(.training.at,.training.reward)|length)==($proof|length)) |
+      ($proof|map(.training)|sort_by(.at)) as $train |
+      [$old.evaluationWindow[] | select(.at>$m.at and .at<=$now and .stateLineage==$m.lineageId
+        and .contextFingerprint==$fp and .evaluationSource=="shadow")] as $comparisons |
+      [$comparisons[] as $v | $proof[] | select(.id==$v.decisionId and .event.comparisonResult==$v.comparisonResult
+        and (.event.rewardDelta|type=="number") and ((.event.rewardDelta-$v.rewardDelta)|fabs)<1e-9) | $v] as $eval |
+      select(($eval|length)>=10 and ($eval|unique_by(.decisionId)|length)==($eval|length)
+        and all($comparisons[]; .decisionId as $id | ($p.pendingDecisions|has($id)) or any($eval[]; .decisionId==$id))) |
+      {state:"shadow",trainingWindow:$train,evaluationWindow:$eval,validFeedback:($train|length),
+       attributedFeedback:($train|length),delayedCompleted:($train|length),errors:0,
+       candidateFailures:([$train[]|select(.candidateOutcome=="failure")]|length),
+       recentRewards:($train|map(.reward)|.[-32:]),legacyEvaluationCompatibility:false}' "$CFIP_RILL_STATE"
+}
+
+cfip_rill_recover_quarantine() (
+    local fp now status schema work backup qualification meta
+    [[ "${CFIP_RILL_READONLY:-false}" != true && "${CFIP_RILL_ENABLED:-false}" == true &&
+       "${CFIP_RILL_MODE:-off}" != off && -s "$CFIP_RILL_STATE_META_FILE" ]] || return 1
+    jq -e '.resetRequired==true and .resetReason=="invalid_or_legacy_snapshot"' "$CFIP_RILL_STATE_META_FILE" >/dev/null || return 1
+    fp="$(cfip_rill_context_fingerprint)" || return 1
+    [[ "$fp" =~ ^[0-9a-f]{64}$ && -n "${CFIP_TARGET_DOMAINS:-}" ]] || return 1
+    now="$(cfip_rill_now_seconds)" || return 1
+    work="$(mktemp -d "${TMPDIR:-/tmp}/cfip-recovery.XXXXXX")" || return 1
+    trap 'rm -rf "$work"' EXIT
+    cfip_rill_recovery_sample "$fp" "$now" >"$work/qualification" || return 1
+    # Reuse the normal health, freshness and regression gates on the isolated sample.
+    CFIP_RILL_QUALIFICATION_FILE="$work/qualification" cfip_rill_record_qualification "" false false false || return 1
+    qualification="$(jq -ce 'select(.state=="shadow-qualified" and .trainingHealth=="healthy" and .evaluationHealth=="healthy")' "$work/qualification")" || return 1
+    schema="$(cfip_rill_schema_hash)" || return 1
+    status="$(CFIP_RILL_READONLY=true cfip_rill_status_json)" || return 1
+    jq -e --arg schema "$schema" '.available==true and .state=="healthy" and .healthHealthy==true
+      and .resourcePressure==false and .packageChannel=="stable" and .contextTransitionPending==false
+      and .featureSchemaVersion==2 and .modelGeneration==2 and .featureSchemaHash==$schema and .resetRequired==true' <<<"$status" >/dev/null || return 1
+    backup="$(mktemp -d "$CFIP_RILL_BASE_DIR/rill-recovery.XXXXXX")" || return 1
+    cp -p "$CFIP_RILL_QUALIFICATION_FILE" "$backup/qualification.json" &&
+      cp -p "$CFIP_RILL_STATE_META_FILE" "$backup/meta.json" || return 1
+    meta="$(jq -ce --arg fp "$fp" --argjson now "$now" --arg backup "$backup" \
+      'select(.resetRequired==true and .contextFingerprint==$fp) |
+       . + {resetRequired:false,resetReason:"verified_replacement",recoveredAt:$now,recoveryBackup:$backup}' "$backup/meta.json")" || return 1
+    printf '%s\n' "$qualification" | cfip_atomic_write "$CFIP_RILL_QUALIFICATION_FILE" object || return 1
+    if ! printf '%s\n' "$meta" | cfip_atomic_write "$CFIP_RILL_STATE_META_FILE" object; then
+        cfip_atomic_write "$CFIP_RILL_QUALIFICATION_FILE" object <"$backup/qualification.json"
+        return 1
+    fi
+    cfip_log "Rill replacement verified against completed feedback; previous qualification saved in $backup"
+)
+
 cfip_rill_assisted_ready() {
     local status schema
     status="$(cfip_rill_status_json 2>/dev/null || true)"; schema="$(cfip_rill_schema_hash 2>/dev/null || true)"
