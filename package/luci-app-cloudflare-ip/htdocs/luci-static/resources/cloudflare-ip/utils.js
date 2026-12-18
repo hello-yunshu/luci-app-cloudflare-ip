@@ -46,6 +46,7 @@ var STATUS_LABELS = {
 	qualification: {
 		cold: _('Cold start'),
 		learning: _('Learning'),
+		shadow: _('Shadow'),
 		'shadow-qualified': _('Qualified'),
 		'guarded-assisted': _('Guarded assisted'),
 		insufficient: _('Insufficient'),
