@@ -1,0 +1,62 @@
+Rill Runtime 1.9.0-r1 real-runtime verification evidence
+========================================================
+
+Purpose
+-------
+Raw output of the four tests that require an actual packaged Runtime binary.
+They were previously reported as "verified by the author" without a stored
+transcript; this directory keeps the original stdout/stderr of each run so the
+result can be re-checked instead of trusted.
+
+Artifact under test
+-------------------
+Source repository : hello-yunshu/rill-openwrt-packages
+Release tag       : v1.9.0-r1
+Asset             : rill-runtime-v24.10.8-x86_64.ipk
+Asset bytes       : 3,293,894
+Asset sha256      : 16edd6b4a98581d69c56944d6f4471f035619caa634059efcc496e8ea67da9e2
+Packaged binary   : /usr/bin/rill-runtime inside data.tar.gz
+Binary bytes      : 7,781,035
+Binary sha256     : d31700e53a9c9e3ca630c930290cf85f97f7c69c3b989f192e5ea2880eaa8f87
+Runtime self-report: rill-runtime 1.9.0
+Package channel   : stable (/usr/share/rill/runtime-channel contains "stable")
+Build source      : stable-main-14fabff (as recorded by the packaging feed)
+Linkage           : musl x86_64, needs libgcc_s.so.1
+
+Host execution
+--------------
+The router binary is musl-linked and this verification host is glibc, so it is
+executed through the Alpine musl loader instead of a fake or rebuilt binary:
+
+  musl 1.2.5-r4        (alpine v3.20 main, x86_64)
+  libgcc 13.2.1_git20240309-r1 (alpine v3.20 main, x86_64)
+
+  wrapper:
+    #!/bin/sh
+    exec <root>/lib/ld-musl-x86_64.so.1 --library-path <root>/usr/lib \
+         <root>/usr/bin/rill-runtime "$@"
+
+The binary was extracted from the signed package unchanged; no local build,
+patch or version substitution was applied.
+
+Runs
+----
+command                                                                    rc  transcript
+bash tests/rill-real-runtime-attribution.sh     <runtime-wrapper>   0   rill-real-runtime-attribution.log
+bash tests/rill-real-runtime-full-lifecycle.sh  <runtime-wrapper>   0   rill-real-runtime-full-lifecycle.log
+bash tests/rill-feedback-integration.sh         <runtime-wrapper>   0   rill-feedback-integration.log
+bash tests/rill-real-runtime-autonomy.sh        <runtime-wrapper>   0   rill-real-runtime-autonomy.log
+
+Final line of each transcript
+-----------------------------
+attribution        : Real Rill Runtime 1.9.0 decision/feedback attribution contract passed (exploration observed)
+full-lifecycle     : Actual packaged Runtime full lifecycle, restart, inspect, delayed feedback, and context isolation passed
+feedback-integration: shell outcome to compiled Rill Runtime feedback integration passed
+autonomy           : Real Runtime bounded autonomous lifecycle passed (assisted=true downgrade=true recovery=true unavailable=1 accepted=79 censored=0)
+
+Environment
+-----------
+Linux x86_64, glibc verification host, bash, jq 1.7, no OpenWrt device and no
+package signing key available. The transcripts therefore cover the Runtime
+protocol and CFI's consumer logic only; they do not prove on-device behaviour
+(ipk install, uci, LuCI rendering) and do not sign anything.
