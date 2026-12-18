@@ -54,6 +54,14 @@ full-lifecycle     : Actual packaged Runtime full lifecycle, restart, inspect, d
 feedback-integration: shell outcome to compiled Rill Runtime feedback integration passed
 autonomy           : Real Runtime bounded autonomous lifecycle passed (assisted=true downgrade=true recovery=true unavailable=1 accepted=79 censored=0)
 
+Protocol transcript
+-------------------
+protocol-transcript.ndjson records one decide and one feedback round trip
+through CFI's own consumer with the same binary: the request CFI sent and the
+response the Runtime returned, unmodified. It shows the integrated wire
+surface (apiVersion 3, org.rill.preview.*, stateGeneration advancing from 1 to
+2 after feedback) rather than only a pass/fail line.
+
 Environment
 -----------
 Linux x86_64, glibc verification host, bash, jq 1.7, no OpenWrt device and no
