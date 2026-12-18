@@ -107,6 +107,14 @@ jobs:
             for command in bash jq curl ucode ubus; do command -v "$command" >/dev/null; done
             opkg list-installed luci-base ucode-mod-ubus luci-theme-bootstrap
           '
+          # The old guard (`opkg list-installed luci-base || install`) was always
+          # true, so "the stack is installed" proved nothing. Assert instead that
+          # no upgrade of luci-base is still pending: installed == feed candidate.
+          installed="$(docker exec cfip-ui-gate sh -c "opkg list-installed luci-base | awk '{print \$3}'")"
+          upgradable="$(docker exec cfip-ui-gate sh -c "opkg list-upgradable 2>/dev/null | awk '\$1==\"luci-base\"{print \$1}' || true")"
+          echo "luci-base installed=$installed pending_upgrade=${upgradable:-none}"
+          test -n "$installed"
+          test -z "$upgradable"
       - name: Compile the selected real LuCI catalog
         run: |
           set -euo pipefail
