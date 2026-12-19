@@ -1,10 +1,9 @@
 name: Real LuCI UI Gate
 
-# Drives a real LuCI inside an OpenWrt container with Playwright: interaction
-# assertions first (tests/real-luci-ui.cjs), then the theme/viewport visual
-# matrix (tests/real-luci-ui-visual.cjs). Login-free DOM contract tests live in
-# the CI host-contract job (tests/luci-*.cjs); this workflow proves the actual
-# browser rendering and interaction on top of them.
+# Thin caller for the shared reusable gate. PRs run the smoke matrix (one
+# theme, 320/1280 widths, key routes) plus the existing interaction/RPC
+# assertions; nightly, main release candidates and workflow_dispatch run the
+# full six-theme, all-width bilingual matrix.
 
 on:
   pull_request:
@@ -19,16 +18,31 @@ on:
       - 'package/luci-app-cloudflare-ip/Makefile'
       - 'tests/real-luci-ui*'
       - '.github/workflows/real-luci-ui.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'package/luci-app-cloudflare-ip/htdocs/**'
+      - 'package/luci-app-cloudflare-ip/po/**'
+      - 'package/luci-app-cloudflare-ip/root/usr/share/luci/**'
+      - 'package/luci-app-cloudflare-ip/root/usr/libexec/rpcd/**'
+      - 'package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/**'
+      - 'package/luci-app-cloudflare-ip/root/usr/bin/**'
+      - 'package/luci-app-cloudflare-ip/root/etc/config/**'
+      - 'package/luci-app-cloudflare-ip/Makefile'
+      - 'tests/real-luci-ui*'
+      - '.github/workflows/real-luci-ui.yml'
+      - 'VERSION'
+      - 'package-version.mk'
+  schedule:
+    - cron: '23 19 * * *'
   workflow_dispatch:
     inputs:
       language:
-        description: LuCI language to use for the full visual matrix
+        description: LuCI language for the full visual matrix
         required: true
         type: choice
-        options:
-          - en
-          - zh_cn
-        default: en
+        options: [all, en, zh_cn]
+        default: all
       pages:
         description: Comma-separated page IDs to check; empty keeps the full default matrix
         required: false
@@ -38,13 +52,12 @@ on:
         description: Theme profile for the visual matrix
         required: false
         type: choice
-        options:
-          - all
-          - bootstrap-only
+        options: [all, bootstrap-only]
         default: all
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -52,152 +65,11 @@ concurrency:
 
 jobs:
   real-luci-ui:
-    runs-on: ubuntu-latest
-    # The interaction assertions are fast, but the two full visual matrices
-    # (6 themes x 27 viewports x 7 pages, run twice) took ~58 minutes; 60 was
-    # too tight and would fail a healthy run on minor runner variance.
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Start a real OpenWrt + LuCI container
-        run: |
-          set -euo pipefail
-          docker run -d --name cfip-ui-gate --network host \
-            openwrt/rootfs:x86_64-24.10.8 /sbin/init
-          tries=0
-          until docker exec cfip-ui-gate true 2>/dev/null; do
-            tries=$((tries + 1))
-            if [ "$tries" -ge 30 ]; then
-              echo 'OpenWrt container did not start' >&2
-              exit 1
-            fi
-            sleep 2
-          done
-      - name: Install real runtime tools inside OpenWrt
-        run: |
-          set -euo pipefail
-          # Install the full LuCI stack the image expects. The previous
-          # `opkg list-installed luci-base || install` guard was always true
-          # (luci-base ships in the image), so the JS-rendered login page was
-          # left without its ucode modules and theme: the form rendered 0x0 and
-          # the gate failed before reaching any CFI view. Same package set as
-          # luci-app-performance-manager uses for its real LuCI gate; upgrading
-          # luci-base together with ucode/theme is what keeps the pair aligned.
-          docker exec cfip-ui-gate sh -c '
-            opkg update
-            opkg install bash jq curl tar jsonfilter usign uhttpd uhttpd-mod-ubus rpcd \
-              luci luci-base luci-theme-bootstrap \
-              ucode ucode-mod-fs ucode-mod-ubus ucode-mod-uci ucode-mod-rtnl \
-              ucode-mod-uloop ucode-mod-socket ucode-mod-log
-            for command in bash jq curl ucode ubus; do command -v "$command" >/dev/null; done
-            opkg list-installed luci-base ucode-mod-ubus luci-theme-bootstrap
-          '
-          # The old guard (`opkg list-installed luci-base || install`) was always
-          # true, so "the stack is installed" proved nothing. Assert instead that
-          # no upgrade of luci-base is still pending: installed == feed candidate.
-          installed="$(docker exec cfip-ui-gate sh -c "opkg list-installed luci-base | awk '{print \$3}'")"
-          upgradable="$(docker exec cfip-ui-gate sh -c "opkg list-upgradable 2>/dev/null | awk '\$1==\"luci-base\"{print \$1}' || true")"
-          echo "luci-base installed=$installed pending_upgrade=${upgradable:-none}"
-          test -n "$installed"
-          test -z "$upgradable"
-      - name: Compile the selected real LuCI catalog
-        run: |
-          set -euo pipefail
-          source_dir="$RUNNER_TEMP/luci-po2lmo"
-          language='${{ inputs.language || 'en' }}'
-          case "$language" in
-            en) po_language=en; lmo_language=en ;;
-            zh_cn) po_language=zh_Hans; lmo_language=zh-cn ;;
-            *) echo "Unsupported LuCI language: $language" >&2; exit 2 ;;
-          esac
-          mkdir -p "$source_dir"
-          curl -fL --retry 3 \
-            -o "$RUNNER_TEMP/luci-openwrt-24.10.tar.gz" \
-            https://codeload.github.com/openwrt/luci/tar.gz/aa4865e8e6472d6ba68e541688065fc2235bbd83
-          tar -xzf "$RUNNER_TEMP/luci-openwrt-24.10.tar.gz" \
-            -C "$source_dir" --strip-components=1
-          make -C "$source_dir/modules/luci-base/src" po2lmo
-          "$source_dir/modules/luci-base/src/po2lmo" \
-            "$GITHUB_WORKSPACE/package/luci-app-cloudflare-ip/po/$po_language/cloudflare-ip.po" \
-            "$RUNNER_TEMP/cloudflare-ip.$lmo_language.lmo"
-          if [ -s "$RUNNER_TEMP/cloudflare-ip.$lmo_language.lmo" ]; then
-            echo "CFIP_UI_LMO=$RUNNER_TEMP/cloudflare-ip.$lmo_language.lmo" >> "$GITHUB_ENV"
-            echo "CFIP_UI_LMO_LANG=$lmo_language" >> "$GITHUB_ENV"
-          elif [ "$language" = en ]; then
-            echo "English catalog contains no overrides; LuCI will render the English msgid strings."
-          else
-            echo "Selected catalog produced no usable LMO: $language" >&2
-            exit 1
-          fi
-      - name: Generate a disposable UI credential
-        run: |
-          set -euo pipefail
-          password="$(openssl rand -base64 32)"
-          printf '::add-mask::%s\n' "$password"
-          printf 'CFIP_UI_PASSWORD=%s\n' "$password" >> "$GITHUB_ENV"
-      - name: Provision the current working tree into real LuCI
-        run: CFIP_UI_LANG='${{ inputs.language || 'en' }}' bash tests/real-luci-ui-provision.sh cfip-ui-gate 18080
-      - name: Install Playwright and its pinned Chromium
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y fontconfig fonts-noto-cjk
-          fc-list :lang=zh family | grep -qi 'Noto Sans CJK'
-          npm install --prefix "$RUNNER_TEMP/ui" --no-audit --no-fund playwright@1.66.0
-          # The runner's Chrome moves independently of the pinned Playwright
-          # build; a mismatch makes the login form unactionable. Use the browser
-          # that belongs to the pinned Playwright release instead.
-          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/pw-browsers" \
-            "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install chromium
-          echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/pw-browsers" >> "$GITHUB_ENV"
-          find "$RUNNER_TEMP/pw-browsers" -maxdepth 1 -mindepth 1 -printf '%f\n'
-      - name: Run real LuCI interaction assertions
-        run: |
-          set -euo pipefail
-          language='${{ inputs.language || 'en' }}'
-          CFIP_UI_LANG="$language" \
-          NODE_PATH="$RUNNER_TEMP/ui/node_modules" \
-            node tests/real-luci-ui.cjs \
-            --evidence "$GITHUB_WORKSPACE/real-luci-ui-evidence"
-      - name: Install checksum-pinned Aurora theme in OpenWrt
-        if: ${{ inputs.theme_set != 'bootstrap-only' }}
-        run: |
-          set -euo pipefail
-          curl -fL --retry 3 -o "$RUNNER_TEMP/luci-theme-aurora.ipk" \
-            https://github.com/eamonxg/luci-theme-aurora/releases/download/v1.4.0/luci-theme-aurora_1.4.0-r20260920_all.ipk
-          echo "5b3f2d669ef82e575498d1b99c4b9b498088540eeff7db989f214b63d3ef8a8e  $RUNNER_TEMP/luci-theme-aurora.ipk" | sha256sum -c -
-          docker cp "$RUNNER_TEMP/luci-theme-aurora.ipk" cfip-ui-gate:/tmp/luci-theme-aurora.ipk
-          docker exec cfip-ui-gate opkg install /tmp/luci-theme-aurora.ipk
-      - name: Capture all-page real theme and viewport visual matrix
-        env:
-          CFIP_VISUAL_PAGES: ${{ inputs.pages }}
-          LUCI_UI_THEME_SET: ${{ inputs.theme_set || 'all' }}
-        run: |
-          set -euo pipefail
-          language='${{ inputs.language || 'en' }}'
-          docker exec cfip-ui-gate sh -c "uci set luci.main.lang='$language'; uci commit luci; rm -rf /tmp/luci-indexcache /tmp/luci-modulecache"
-          NODE_PATH="$RUNNER_TEMP/ui/node_modules" \
-            CFIP_VISUAL_OUT="$GITHUB_WORKSPACE/real-luci-ui-evidence/visual/$language" \
-            CFIP_UI_LANG="$language" \
-            node tests/real-luci-ui-visual.cjs
-      - name: Capture every page on every theme and breakpoint
-        env:
-          CFIP_VISUAL_PAGES: ${{ inputs.pages || 'overview,settings,hosts,sources,intelligence,advanced,logs' }}
-        run: |
-          set -euo pipefail
-          language='${{ inputs.language || 'en' }}'
-          NODE_PATH="$RUNNER_TEMP/ui/node_modules" \
-            LUCI_UI_THEME_SET='${{ inputs.theme_set || 'all' }}' \
-            CFIP_UI_LANG="$language" \
-            CFIP_VISUAL_SCENARIO='packaged-views-with-default-configuration' \
-            CFIP_VISUAL_OUT="$GITHUB_WORKSPACE/real-luci-ui-evidence/visual/${language}" \
-            node tests/real-luci-ui-visual.cjs
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: real-luci-ui-evidence-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: real-luci-ui-evidence/
-          if-no-files-found: warn
-      - name: Remove the disposable container
-        if: always()
-        run: docker rm -f cfip-ui-gate || true
+    uses: hello-yunshu/luci-app-nginx-manager/.github/workflows/reusable-real-luci-ui.yml@real-luci-ui-gate-v1
+    with:
+      suite: cfi
+      mode: ${{ github.event_name == 'pull_request' && 'smoke' || 'full' }}
+      language: ${{ github.event_name == 'pull_request' && 'auto' || inputs.language || 'all' }}
+      theme_set: ${{ inputs.theme_set || 'all' }}
+      pages: ${{ inputs.pages || '' }}
+      timeout_minutes: 90
