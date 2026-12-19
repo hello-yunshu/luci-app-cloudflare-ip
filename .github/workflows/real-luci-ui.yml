@@ -19,7 +19,7 @@ on:
       - 'tests/real-luci-ui*'
       - '.github/workflows/real-luci-ui.yml'
   push:
-    branches: [main]
+    branches: [main, 'release-candidate/**']
     paths:
       - 'package/luci-app-cloudflare-ip/htdocs/**'
       - 'package/luci-app-cloudflare-ip/po/**'
