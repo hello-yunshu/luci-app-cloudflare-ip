@@ -1,6 +1,6 @@
 # Cloudflare IP selection for OpenWrt LuCI
 
-[Stable 3.1.0](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.1.0-1) · [Guide](docs/wiki/Home.en.md) · [简体中文](README.md)
+[Stable 3.2.0-2](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.0-2) · [Guide](docs/wiki/Home.en.md) · [简体中文](README.md)
 
 CFI tests Cloudflare IPs on your router and checks each candidate against your HTTPS hostnames. You can use the ranked list directly or map local names to the first few addresses in the list. CFI 3.x manages local Hosts entries and leaves proxy node configurations unchanged.
 
@@ -26,7 +26,7 @@ Before upgrading, back up `/etc/config/cf_ip`, `/etc/cf_ip` and `/etc/hosts`. Se
 
 A node with a fixed IP ignores Hosts. Test a local alias on a spare node and keep the original TLS server name. Confirm the destination of a new connection. A DNS lookup alone cannot confirm which resolver the proxy used.
 
-Proxy bypass during measurement is a separate setting. Install `cloudflare-ip-mark-exec` only when the current path check requests it. The 3.1.0 Mark builds target OpenWrt 24.10.8 and 25.12.6 on x86_64 and aarch64_cortex-a53. Keep signature and architecture checks enabled.
+Proxy bypass during measurement is a separate setting. Install `cloudflare-ip-mark-exec` only when the current path check requests it. The 3.2.0-r2 Mark builds target OpenWrt 24.10.8 and 25.12.6 on x86_64 and aarch64_cortex-a53. Keep signature and architecture checks enabled.
 
 ## Release files
 

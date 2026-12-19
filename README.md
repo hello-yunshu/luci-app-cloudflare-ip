@@ -1,6 +1,6 @@
 # Cloudflare IP 优选 · OpenWrt LuCI
 
-[3.1.0 正式版](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.1.0-1) · [使用指南](docs/wiki/Home.md) · [故障排查](docs/wiki/Troubleshooting.md) · [English](README.en.md)
+[3.2.0-2 正式版](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.0-2) · [使用指南](docs/wiki/Home.md) · [故障排查](docs/wiki/Troubleshooting.md) · [English](README.en.md)
 
 CFI 在路由器上筛选 Cloudflare IP，再用你指定的网站做 HTTPS 验证。只想找出可用地址，跑一次手动测速就够了。希望设备自动使用结果，可以把优选 IP 绑定到本地域名。
 
@@ -13,7 +13,7 @@ CFI 在路由器上筛选 Cloudflare IP，再用你指定的网站做 HTTPS 验�
 | 24.10 · opkg | `opkg update && opkg install luci-app-cloudflare-ip` |
 | 25.12 · apk | `apk update && apk add luci-app-cloudflare-ip` |
 
-也可从[发布页](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.1.0-1)下载主包。不要同时安装 IPK 和 APK。升级前先[备份配置和 Hosts](docs/wiki/Upgrade-and-Recovery.md)。
+也可从[发布页](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.0-2)下载主包。不要同时安装 IPK 和 APK。升级前先[备份配置和 Hosts](docs/wiki/Upgrade-and-Recovery.md)。
 
 ## 第一次测速
 
