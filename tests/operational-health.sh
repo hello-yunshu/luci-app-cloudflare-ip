@@ -10,14 +10,14 @@ source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/context-poli
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/operational-health.sh"
 
 test "$(jq -r '.state' < <(cfip_operational_state_json))" = healthy
-jq -n '{schemaVersion:1,qualificationState:"stale",qualificationReason:"evidence_stale",freshAt:0}' | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
+jq -n --argjson version "$CFIP_ADAPTIVE_SCHEDULER_VERSION" '{schemaVersion:1,schedulerVersion:$version,qualificationState:"stale",qualificationReason:"evidence_stale",freshAt:0}' | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
 cfip_operational_update adaptive-fallback insufficient_fresh_evidence
 test "$(jq -r '.state' "$CFIP_OPERATIONAL_STATE_FILE")" = warning
 CFIP_OPERATIONAL_GUARDRAIL_APPLIED=false
 cfip_operational_apply_guardrails
 test "$CFIP_ADAPTIVE_AUDIT_INTERVAL" = 10
 
-jq -n '{schemaVersion:1,qualificationState:"insufficient",qualificationReason:"negative_evidence",freshAt:0}' | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
+jq -n --argjson version "$CFIP_ADAPTIVE_SCHEDULER_VERSION" '{schemaVersion:1,schedulerVersion:$version,qualificationState:"insufficient",qualificationReason:"negative_evidence",freshAt:0}' | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
 cfip_operational_update run-failed adaptive_regression
 test "$(jq -r '.state' "$CFIP_OPERATIONAL_STATE_FILE")" = degraded
 cfip_operational_apply_guardrails

@@ -20,29 +20,56 @@ cfip_rill_status_json() {
 }
 cat > "$CFIP_NATIVE_FILE" <<'JSON'
 [
-  {"ip":"104.16.1.1","nativeRank":1,"eligible":true,"lossRate":0.01,"probeSummary":{"ttfbMs":100,"totalMs":500}},
-  {"ip":"104.16.1.2","nativeRank":2,"eligible":true,"lossRate":0.01,"probeSummary":{"ttfbMs":100,"totalMs":500}},
-  {"ip":"203.0.113.9","nativeRank":3,"eligible":true,"lossRate":0.01,"probeSummary":{"ttfbMs":100,"totalMs":500}}
+  {"ip":"104.16.1.1","nativeRank":1,"eligible":true,"lossRate":0.01,"downloadMBps":12,"probeSummary":{"connectMs":20,"tlsMs":30,"ttfbMs":100,"totalMs":500}},
+  {"ip":"104.16.1.2","nativeRank":2,"eligible":true,"lossRate":0.01,"downloadMBps":11,"probeSummary":{"connectMs":22,"tlsMs":31,"ttfbMs":110,"totalMs":520}},
+  {"ip":"203.0.113.9","nativeRank":3,"eligible":true,"lossRate":0.01,"downloadMBps":10,"probeSummary":{"connectMs":25,"tlsMs":35,"ttfbMs":120,"totalMs":560}}
 ]
 JSON
+CFIP_SELECTED_FILE="$TMP/selected.json"
+CFIP_DECISION_FILE="$TMP/decision.json"
+
+# 1. Runtime chose a Native candidate that is outside the validated safe
+# envelope (safe top-2 are 104.16.1.1/104.16.1.2). CFI must keep the Native
+# selection, report observe-only and never claim assisted/high.
 cat > "$CFIP_RILL_FILE" <<'JSON'
-{"success":true,"decisionId":"assisted-test","selectedActionId":"203.0.113.9","generation":4,"candidates":[
+{"success":true,"decisionId":"assisted-outside","selectedActionId":"203.0.113.9","runtimeSelectedActionId":"203.0.113.9","actionScope":"native","scopeIps":["104.16.1.1","104.16.1.2","203.0.113.9"],"generation":4,"candidates":[
   {"ip":"203.0.113.9","rillRank":1,"rillScore":0.99},
   {"ip":"104.16.1.2","rillRank":2,"rillScore":0.80},
   {"ip":"104.16.1.1","rillRank":3,"rillScore":0.70}
 ]}
 JSON
-CFIP_SELECTED_FILE="$TMP/selected.json"
+select_assisted_candidates
+test "$(jq -r '.[0].ip' "$CFIP_SELECTED_FILE")" = 104.16.1.1
+build_decision
+test "$(jq -r .effectiveMode "$CFIP_DECISION_FILE")" = shadow
+test "$(jq -r .fallbackReason "$CFIP_DECISION_FILE")" = runtime_selection_outside_safe_envelope
+test "$(jq -r .selectedActionId "$CFIP_DECISION_FILE")" = 203.0.113.9
+test "$(jq -r .authorityActionId "$CFIP_DECISION_FILE")" = 104.16.1.1
+test "$(jq -r .confidenceLevel "$CFIP_DECISION_FILE")" = medium
+test "$(jq -r .rillTop3Overlap "$CFIP_DECISION_FILE")" = 3
+
+# 2. Runtime chose inside the safe envelope: assisted is allowed, the Runtime
+# action is published as the authority and remains the only feedback target.
+cat > "$CFIP_RILL_FILE" <<'JSON'
+{"success":true,"decisionId":"assisted-inside","selectedActionId":"104.16.1.2","runtimeSelectedActionId":"104.16.1.2","actionScope":"safe","scopeIps":["104.16.1.1","104.16.1.2"],"generation":5,"candidates":[
+  {"ip":"104.16.1.2","rillRank":1,"rillScore":0.90},
+  {"ip":"104.16.1.1","rillRank":2,"rillScore":0.80},
+  {"ip":"203.0.113.9","rillRank":null,"rillScore":null}
+]}
+JSON
 select_assisted_candidates
 test "$(jq -r '.[0].ip' "$CFIP_SELECTED_FILE")" = 104.16.1.2
-
-CFIP_DECISION_FILE="$TMP/decision.json"
 build_decision
 test "$(jq -r .effectiveMode "$CFIP_DECISION_FILE")" = assisted
 test "$(jq -r .selectedActionId "$CFIP_DECISION_FILE")" = 104.16.1.2
+test "$(jq -r .runtimeSelectedActionId "$CFIP_DECISION_FILE")" = 104.16.1.2
 test "$(jq -r .authorityActionId "$CFIP_DECISION_FILE")" = 104.16.1.2
-test "$(jq -r .rillSelectedActionId "$CFIP_DECISION_FILE")" = 203.0.113.9
-test "$(jq -r .rillTop3Overlap "$CFIP_DECISION_FILE")" = 3
+test "$(jq -r .rillSelectedActionId "$CFIP_DECISION_FILE")" = 104.16.1.2
+test "$(jq -r .feedbackEligible "$CFIP_DECISION_FILE")" = true
+test "$(jq -r .confidenceLevel "$CFIP_DECISION_FILE")" = high
+
+# 3. Multi-IP: the Runtime action stays primary, diversity fills the rest from
+# the safe envelope and then from the Native ranking.
 CFIP_IP_COUNT=2
 select_assisted_candidates
 test "$(jq -r 'length' "$CFIP_SELECTED_FILE")" = 2

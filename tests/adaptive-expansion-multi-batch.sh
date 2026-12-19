@@ -8,7 +8,7 @@ export CFIP_ADAPTIVE_MAX_PROBE_COUNT=4 CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE=1
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/common.sh"
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/adaptive-measurement.sh"
 
-jq -n '[range(1;6)|{ip:("192.0.2." + tostring),family:"ipv4",cfstRank:.}]' >"$tmp/input.json"
+jq -n '[range(1;6)|{ip:("192.0.2." + tostring),family:"ipv4",cfstRank:.,downloadMBps:10,lossRate:0}]' >"$tmp/input.json"
 jq -n --slurpfile candidates "$tmp/input.json" '$candidates[0] | {candidateCount:5,selectedK:1,selectedIps:["192.0.2.1"],candidates:.,remainingCandidates:[{ip:"192.0.2.2",family:"ipv4"},{ip:"192.0.2.3",family:"ipv4"},{ip:"192.0.2.4",family:"ipv4"},{ip:"192.0.2.5",family:"ipv4"}]}' >"$tmp/plan.json"
 cfip_probe_candidates() {
     local input="$1" output="$2" call
@@ -22,5 +22,6 @@ test "$(sort "$tmp/probed.log" | uniq -d | wc -l | tr -d ' ')" = 0
 test "$(wc -l <"$tmp/probed.log" | tr -d ' ')" = 4
 test "$(jq 'length' "$tmp/output.json")" = 4
 test "$(jq '[.[].ip]|unique|length' "$tmp/output.json")" = 4
+jq -e 'all(.[]; .downloadMBps==10)' "$tmp/output.json" >/dev/null
 test "$(jq -r '.expansionCount' "$tmp/metrics.json")" = 3
 echo 'Adaptive expansion advances through three unique batches'

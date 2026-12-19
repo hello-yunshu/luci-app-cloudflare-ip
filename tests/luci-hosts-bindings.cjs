@@ -116,6 +116,9 @@ function selectFor(row) { return row.children[1].children[0]; }
 function mappedFor(row) { return row.children[2]; }
 function deleteFor(row) { return row.children[3].findAll(n => n.tag === 'button')[0]; }
 function syncFor(rootNode) { return rootNode.findAll(n => n.tag === 'button' && n.attrs.id === 'cfi-hosts-sync')[0]; }
+function controlCard(rootNode) {
+  return rootNode.findAll(n => n.tag === 'section' && String(n.attrs.class || '').split(/\s+/).includes('cfi-hosts-control-card'))[0];
+}
 function text(node) {
   if (node == null) return '';
   if (typeof node === 'string') return node;
@@ -259,6 +262,13 @@ async function setup(options = {}) {
 }
 
 (async () => {
+  {
+    const h = await setup();
+    const heading = h.root.findAll(n => n.tag === 'h2' && n.attrs.name === 'content')[0];
+    assert.ok(heading, 'Hosts page renders a content heading for LuCI 26.x, which no longer injects one from the menu');
+    assert.equal(text(heading).trim(), 'Hosts');
+    assert.equal(controlCard(h.root), h.root.children[1], 'the control card follows the page heading');
+  }
   {
     const h = await setup({ mappings: [
       { domain: 'edge.example', ip: '192.0.2.1' },
@@ -685,7 +695,7 @@ async function setup(options = {}) {
         dnsUnmappedDomains: 1, dnsCheckedAt: checkedAt, lastSuccessAt
       }
     });
-    const statusText = text(h.root.children[0]);
+    const statusText = text(controlCard(h.root));
     assert.doesNotMatch(statusText, /Sample check passed|2\/2 domains sampled/);
     assert.doesNotMatch(statusText, /1 configured domain\(s\) have no address/);
     assert.doesNotMatch(statusText, /Last DNS check/, "stale samples must not be shown as the current DNS check");
@@ -699,7 +709,7 @@ async function setup(options = {}) {
       state: 'synced', mappedKnown: true, mappings: [], enabled: true,
       dnsIntegration: 'managed', dnsJailReadback: 'unknown', dnsRuntimeState: 'missing'
     } });
-    const card = h.root.children[0];
+    const card = controlCard(h.root);
     const details = card.findAll(n => n.tag === 'details');
     assert.ok(details.length > 0, 'diagnostic disclosure is rendered');
     const detailText = text(details[details.length - 1]);
@@ -711,7 +721,7 @@ async function setup(options = {}) {
       dnsIntegration: 'managed', dnsCleanupState: 'not_reported',
       dnsJailReadback: 'future_dns_state', dnsProjectionPresent: false
     } });
-    const refreshedCard = refreshed.root.children[0];
+    const refreshedCard = controlCard(refreshed.root);
     const refreshedDetails = refreshedCard.findAll(n => n.tag === 'details');
     const refreshedText = text(refreshedDetails[refreshedDetails.length - 1]);
     assert.match(refreshedText, /Namespace readback\s+Unknown/);
@@ -768,7 +778,7 @@ async function setup(options = {}) {
       { domain: 'b.cfi-gate.org', ip: '104.16.1.3' }
     ];
     const h = await setup({ bindings, mappings, status: { state: 'synced', canSync: true, updatedAt: 1 } });
-    const card = h.root.children[0];
+    const card = controlCard(h.root);
     assert.match(card.attrs.class, /\bcfi-hosts-control-card\b/);
     assert.match(text(card), /Mapping state/);
     assert.match(text(card), /Local DNS check/);
@@ -800,7 +810,7 @@ async function setup(options = {}) {
     await flush();
     assert.deepEqual(h.enableCalls(), ['0']);
     assert.equal(h.toggleInput().checked, false, 'switch follows the re-read saved configuration');
-    const compact = text(h.root.children[0]);
+    const compact = text(controlCard(h.root));
     assert.match(compact, /Hosts mappings are disabled/);
     assert.match(compact, /Domain configuration is kept/);
     assert.doesNotMatch(compact, /Bound domains/, 'a clean disabled card collapses the statistics');
@@ -821,7 +831,7 @@ async function setup(options = {}) {
     await flush();
     assert.deepEqual(h.enableCalls(), ['1']);
     assert.equal(h.toggleInput().checked, true);
-    assert.match(text(h.root.children[0]), /Waiting for result/);
+    assert.match(text(controlCard(h.root)), /Waiting for result/);
     assert.match(text(h.root), /Hosts mappings enabled\. The current result will be applied/);
 
     // A failed RPC can still have committed the configuration. The switch must
@@ -853,7 +863,7 @@ async function setup(options = {}) {
     toggle.listeners.change();
     assert.equal(toggle.disabled, true, 'the switch is locked while its request is in flight');
     assert.equal(toggle.getAttribute('aria-busy'), 'true', 'busy state is exposed to assistive technology');
-    assert.match(text(h.root.children[0]), /Disabling\.\.\./, 'busy text remains available to assistive technology');
+    assert.match(text(controlCard(h.root)), /Disabling\.\.\./, 'busy text remains available to assistive technology');
     const before = h.calls.filter(call => call.method === 'configure').length;
     await h.save();
     assert.equal(h.calls.filter(call => call.method === 'configure').length, before,
@@ -878,7 +888,7 @@ async function setup(options = {}) {
     let h = await disableWith({ mappings: [], mappedKnown: undefined });
     assert.doesNotMatch(text(h.root), /CFI-managed mappings were removed/, 'missing mappedKnown must not claim cleanup');
     assert.match(text(h.root), /could not be read|unknown|not confirmed/i);
-    assert.doesNotMatch(text(h.root.children[0]), /Hosts mappings are disabled/, 'unknown block cannot use clean compact card');
+    assert.doesNotMatch(text(controlCard(h.root)), /Hosts mappings are disabled/, 'unknown block cannot use clean compact card');
 
     h = await disableWith({ mappings: [], mappedKnown: true, rolledBack: true, recoveryState: 'verified', error: 'hosts_readback_failed' });
     assert.doesNotMatch(text(h.root), /CFI-managed mappings were removed/, 'rollback/restoration is not cleanup');

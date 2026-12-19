@@ -31,15 +31,26 @@ CFIP_RUN_ID=restart-child bash -c '
   test "$(cfip_rill_pending_count)" = 0
   test "$(jq -r .delayedCompleted "$CFIP_RILL_QUALIFICATION_FILE")" = 1
 ' _ "$ROOT"
+# A distinct decision identity: the first decision is already terminal in the
+# ledger, and a terminal decision is dropped as a duplicate before the expiry
+# branch could (correctly) not count a second expiry.
+jq -c '.decisionId="expiry-decision"' "$TMP/decision.json" > "$TMP/expiry-decision.json"
 CFIP_RUN_ID=expiry-child bash -c '
   set -euo pipefail
   source "$1/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/common.sh"
   source "$1/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/candidate-rill.sh"
   schema="$(cfip_rill_schema_hash)"
-  jq -cn --arg schema "$schema" --argjson decision "$(cat "$CFIP_STATUS_DIR/decision.json")" --argjson outcome "$(cat "$CFIP_STATUS_DIR/outcome.json")" \
+  jq -cn --arg schema "$schema" --argjson decision "$(cat "$CFIP_STATUS_DIR/expiry-decision.json")" --argjson outcome "$(cat "$CFIP_STATUS_DIR/outcome.json")" \
     "[{dueAt:0,expiresAt:1,modelGeneration:2,featureSchemaHash:\$schema,decision:\$decision,outcome:\$outcome}]" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
   cfip_rill_process_pending_feedback
   test "$(jq -r .delayedExpired "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+  # An item that expired before delivery is a real, visible outcome: it feeds
+  # the feedback lifecycle too, not only the delayed-queue counter.
+  test "$(jq -r .feedbackExpired "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+  test "$(jq -r .feedbackAttempted "$CFIP_RILL_QUALIFICATION_FILE")" = 2
+  # The accepted sample from the first child is the only valid feedback.
+  test "$(jq -r .validFeedback "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+  test "$(jq -r .trainingWindow\|length "$CFIP_RILL_QUALIFICATION_FILE")" = 1
 ' _ "$ROOT"
 # R3: a refreshed delayed observation that discovers path intervention is
 # rejected without sending feedback. The original successful outcome must not
@@ -61,7 +72,10 @@ cfip_rill_refresh_delayed_observation() {
     jq -cn '{schemaVersion:2,validated:false,feedbackEligible:false,observationUnavailable:true,censored:true,reason:"measurement_path_intervention",candidateOutcome:"unknown",hostOutcome:"unknown"}' >"$4"
     return 2
 }
-jq -cn --arg schema "$schema" --argjson decision "$(cat "$TMP/decision.json")" --argjson outcome "$(cat "$TMP/outcome.json")" \
+# A fresh decision identity: the queued decision above is already terminal in
+# the ledger, and a terminal decision is dropped as a duplicate.
+jq -c '.decisionId="intervention-decision"' "$TMP/decision.json" > "$TMP/intervention-decision.json"
+jq -cn --arg schema "$schema" --argjson decision "$(cat "$TMP/intervention-decision.json")" --argjson outcome "$(cat "$TMP/outcome.json")" \
   '[{dueAt:0,expiresAt:9999999999,modelGeneration:2,featureSchemaHash:$schema,decision:$decision,outcome:$outcome,domains:"104.16.1.1"}]' | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
 before="$(jq -r '.delayedRejected // 0' "$CFIP_RILL_QUALIFICATION_FILE")"
 cfip_rill_process_pending_feedback
@@ -73,7 +87,8 @@ test ! -s "$CFIP_RUNTIME_REQUESTS"
 # before the runtime feedback call, even when no refresh domains are present.
 cfip_rill_refresh_delayed_observation() { return 1; }
 blocked_outcome="$(jq -c '. + {censored:true,feedbackEligible:false,candidateOutcome:"unknown",probes:[{success:false,errorClass:"measurement_path_intervention",pathInterventionSuspected:true}]}' "$TMP/outcome.json")"
-jq -cn --arg schema "$schema" --argjson decision "$(cat "$TMP/decision.json")" --argjson outcome "$blocked_outcome" \
+jq -c '.decisionId="blocked-decision"' "$TMP/decision.json" > "$TMP/blocked-decision.json"
+jq -cn --arg schema "$schema" --argjson decision "$(cat "$TMP/blocked-decision.json")" --argjson outcome "$blocked_outcome" \
   '[{dueAt:0,expiresAt:9999999999,modelGeneration:2,featureSchemaHash:$schema,decision:$decision,outcome:$outcome}]' | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
 before="$(jq -r '.delayedRejected // 0' "$CFIP_RILL_QUALIFICATION_FILE")"
 cfip_rill_process_pending_feedback

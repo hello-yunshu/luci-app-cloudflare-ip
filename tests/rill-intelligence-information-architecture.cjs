@@ -100,6 +100,13 @@ function findByClass(node, name) {
 }
 
 const sections = [];
+const fields = new Map();
+const saved = {enabled: '0', mode: 'shadow'};
+const uci = {
+	load: () => Promise.resolve(),
+	get(pkg, section, key) { assert.equal(pkg, 'cf_ip'); assert.equal(section, 'rill'); return saved[key]; },
+	set(pkg, section, key, value) { assert.equal(pkg, 'cf_ip'); assert.equal(section, 'rill'); saved[key] = value; }
+};
 
 function makeOption(type, key, title) {
 	return {
@@ -117,7 +124,9 @@ class MapStub {
 		return {
 			option(optionType, key, optionTitle) {
 				section.keys.push(key);
-				return makeOption(optionType, key, optionTitle);
+				const field = makeOption(optionType, key, optionTitle);
+				fields.set(key, field);
+				return field;
 			}
 		};
 	}
@@ -171,12 +180,12 @@ const window = {
 };
 
 const body = source.replace(/^return view\.extend\(/m, 'const viewObject = view.extend(') +
-	'\nreturn { view: viewObject };';
+	'\nreturn { view: viewObject, guidance: rillGuidance };';
 
 const viewModule = new Function('view', 'form', 'uci', 'rpc', 'ui', 'utils', 'E', '_', 'L', 'window', body)(
 	{ extend: object => object },
 	form,
-	{ load: () => Promise.resolve() },
+	uci,
 	{ declare: () => () => Promise.resolve({}) },
 	{ addNotification() {} },
 	utils,
@@ -214,11 +223,25 @@ function sectionByKey(key) {
 	assert.equal(new Set(order).size, order.length, 'core section titles must be unique');
 
 	const glance = sectionByTitle('Rill at a glance');
-	assert.equal(glance.keys[0], 'enabled', 'the enable flag must lead the first glance block');
-	assert(glance.keys.indexOf('enabled') < glance.keys.indexOf('_package_manager'),
-		'version info must sit after the enable flag');
-	assert(glance.keys.indexOf('_package_manager') < glance.keys.indexOf('_authority'),
-		'version info must sit next to the enable flag');
+	assert.deepEqual(glance.keys, ['_rill_policy', '_authority']);
+	const policy = fields.get('_rill_policy');
+	assert.equal(policy.cfgvalue('rill'), 'off');
+	for (const [choice, enabled, mode] of [['auto','1','assisted'], ['shadow','1','shadow'], ['off','0','off']]) {
+		policy.write('rill', choice);
+		assert.deepEqual(saved, {enabled, mode});
+		assert.equal(policy.cfgvalue('rill'), choice);
+	}
+	assert.throws(() => policy.write('rill', 'bad'));
+	assert.match(viewModule.guidance({effectiveMode:'assisted', fallbackReason:'no_safe_candidate'}, {}, 'auto'), /No candidate/);
+	assert.match(viewModule.guidance({decision:{fallbackReason:'rill_unavailable_or_error'}}, {}, 'auto'), /retry/);
+	assert.match(viewModule.guidance({intelligence:{resetRequired:true,lastResetReason:'invalid_or_legacy_snapshot'}}, {}, 'auto'), /replacement/);
+	assert.match(viewModule.guidance({intelligence:{resetRequired:true}}, {}, 'auto'), /self-check/);
+	assert.match(viewModule.guidance({effectiveMode:'shadow'}, {}, 'auto'), /observing/);
+	assert.match(viewModule.guidance({effectiveMode:'assisted'}, {}, 'auto'), /helped/);
+	assert.match(viewModule.guidance({}, {installed:false}, 'auto'), /Install/);
+	assert.match(viewModule.guidance({intelligence:{resourcePressure:true}}, {}, 'auto'), /retry/);
+	assert.match(viewModule.guidance({}, {}, 'shadow'), /Observe only/);
+	assert.match(viewModule.guidance({}, {}, 'off'), /off/);
 
 	const runtime = sectionByTitle('Rill Runtime');
 	assert(runtime.keys.indexOf('_package_check') < runtime.keys.indexOf('_package_refresh'),
@@ -248,6 +271,8 @@ function sectionByKey(key) {
 		'the check verdict must stay outside the advanced disclosure');
 	assert.equal(anchors.includes('cbi-cf_ip-rill-_package_refresh'), false,
 		'Check for updates must stay outside the advanced disclosure');
+	for (const anchor of ['cbi-cf_ip-rill-_package_manager', 'cbi-cf_ip-main-_endpoint', 'cbi-cf_ip-rill-_confidence'])
+		assert(anchors.includes(anchor), 'technical details should be folded: ' + anchor);
 	assert(anchors.includes('cbi-cf_ip-rill-timeout_ms'), true,
 		'tuning must be folded behind the advanced disclosure');
 	assert(anchors.includes('cbi-cf_ip-rill-_channel'), true,

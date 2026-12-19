@@ -1,5 +1,11 @@
 name: Real LuCI UI Gate
 
+# Drives a real LuCI inside an OpenWrt container with Playwright: interaction
+# assertions first (tests/real-luci-ui.cjs), then the theme/viewport visual
+# matrix (tests/real-luci-ui-visual.cjs). Login-free DOM contract tests live in
+# the CI host-contract job (tests/luci-*.cjs); this workflow proves the actual
+# browser rendering and interaction on top of them.
+
 on:
   pull_request:
     paths:
@@ -47,7 +53,10 @@ concurrency:
 jobs:
   real-luci-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # The interaction assertions are fast, but the two full visual matrices
+    # (6 themes x 27 viewports x 7 pages, run twice) took ~58 minutes; 60 was
+    # too tight and would fail a healthy run on minor runner variance.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Start a real OpenWrt + LuCI container
@@ -67,17 +76,30 @@ jobs:
       - name: Install real runtime tools inside OpenWrt
         run: |
           set -euo pipefail
-          # Keep the LuCI that belongs to the image. Upgrading luci-base inside a
-          # 24.10.8 rootfs pulled a newer JS-rendered login page whose assets do
-          # not line up with the image, so the gate failed before reaching any
-          # CFI view. Only install what is missing.
+          # Install the full LuCI stack the image expects. The previous
+          # `opkg list-installed luci-base || install` guard was always true
+          # (luci-base ships in the image), so the JS-rendered login page was
+          # left without its ucode modules and theme: the form rendered 0x0 and
+          # the gate failed before reaching any CFI view. Same package set as
+          # luci-app-performance-manager uses for its real LuCI gate; upgrading
+          # luci-base together with ucode/theme is what keeps the pair aligned.
           docker exec cfip-ui-gate sh -c '
             opkg update
-            opkg install bash jq curl tar uhttpd rpcd
-            opkg list-installed luci-base >/dev/null 2>&1 || opkg install luci-base luci-theme-bootstrap
-            for command in bash jq curl; do command -v "$command" >/dev/null; done
-            opkg list-installed luci-base
+            opkg install bash jq curl tar jsonfilter usign uhttpd uhttpd-mod-ubus rpcd \
+              luci luci-base luci-theme-bootstrap \
+              ucode ucode-mod-fs ucode-mod-ubus ucode-mod-uci ucode-mod-rtnl \
+              ucode-mod-uloop ucode-mod-socket ucode-mod-log
+            for command in bash jq curl ucode ubus; do command -v "$command" >/dev/null; done
+            opkg list-installed luci-base ucode-mod-ubus luci-theme-bootstrap
           '
+          # The old guard (`opkg list-installed luci-base || install`) was always
+          # true, so "the stack is installed" proved nothing. Assert instead that
+          # no upgrade of luci-base is still pending: installed == feed candidate.
+          installed="$(docker exec cfip-ui-gate sh -c "opkg list-installed luci-base | awk '{print \$3}'")"
+          upgradable="$(docker exec cfip-ui-gate sh -c "opkg list-upgradable 2>/dev/null | awk '\$1==\"luci-base\"{print \$1}' || true")"
+          echo "luci-base installed=$installed pending_upgrade=${upgradable:-none}"
+          test -n "$installed"
+          test -z "$upgradable"
       - name: Compile the selected real LuCI catalog
         run: |
           set -euo pipefail

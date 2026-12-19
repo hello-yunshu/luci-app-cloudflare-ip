@@ -1087,6 +1087,10 @@ return view.extend({
 		renderRows();
 		refreshMappings();
 		refreshSync();
+		/* Custom views render their own page heading: LuCI 26.x no longer injects
+		 * one from the menu title, so without it this page has no h2 while the
+		 * other CFI pages (form.Map or explicit h2) do. */
+		root.appendChild(E('h2', { 'name': 'content' }, _('Hosts')));
 		root.appendChild(statusNode);
 		root.appendChild(bindings);
 		root.appendChild(E('section', { 'class': 'cbi-section' }, [

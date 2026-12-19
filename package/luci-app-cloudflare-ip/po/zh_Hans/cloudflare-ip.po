@@ -382,12 +382,7 @@ msgstr "确定性提前停止"
 msgid "Rill Runtime"
 msgstr "Rill 运行环境"
 
-msgid "Rill Runtime Consumer"
-msgstr "Rill 运行环境接入"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:76
-msgid "Enable Rill Intelligence"
-msgstr "启用 Rill 智能"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:77
 msgid ""
@@ -410,9 +405,6 @@ msgstr "关闭"
 msgid "Shadow"
 msgstr "影子模式"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:84
-msgid "Assisted (qualification-gated)"
-msgstr "辅助模式（需通过资格校验）"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:85
 msgid ""
@@ -543,13 +535,7 @@ msgstr "无"
 msgid "last error"
 msgstr "最近错误"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:130
-msgid "Current Authority"
-msgstr "当前决策权"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
-msgid "Guarded Assisted"
-msgstr "受保护 辅助模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
 msgid "Native"
@@ -1678,9 +1664,6 @@ msgstr "已选 %d 项"
 msgid "Selection"
 msgstr "选择"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Shadow records counterfactual evidence without changing production probe order. Guarded is enabled only after fresh, complete, real audit evidence."
-msgstr "影子模式记录反事实证据，但不改变生产探测顺序。只有在新鲜、完整、真实的审计证据之后才会启用受保护模式。"
 
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
@@ -2282,8 +2265,6 @@ msgstr "刷新可信统一软件源的软件包索引。运行环境为可选项
 msgid "Install Rill Runtime"
 msgstr "安装 Rill 运行环境"
 
-msgid "Install the optional Rill Preview Runtime? CFI Native mode will remain available."
-msgstr "要安装可选的 Rill Preview 运行环境吗？CFI 原生模式仍可使用。"
 
 msgid "Runtime package action completed. Reloading status."
 msgstr "运行环境软件包操作已完成，正在刷新状态。"
@@ -2300,8 +2281,6 @@ msgstr "仅为此路由器版本和架构安装由软件包管理的 Preview 运
 msgid "Update Rill Runtime"
 msgstr "更新 Rill 运行环境"
 
-msgid "Update the shared Rill Preview Runtime? Other installed consumers will be checked before changes."
-msgstr "要更新共享的 Rill Preview 运行环境吗？更改前会检查其他已安装的使用方。"
 
 msgid "Unable to update Rill Runtime."
 msgstr "无法更新 Rill 运行环境。"
@@ -4462,3 +4441,155 @@ msgstr "该检查未记录其结果所依赖的身份、标记或指纹，请重
 
 msgid "The stored check result is damaged or has the wrong shape, so it is not evidence. Check again."
 msgstr "存储的检查结果已损坏或格式不正确，不能作为证据，请重新检查。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Auto learns from scheduled measurements. CFI checks every suggested IP and keeps the original ranking if Rill is not ready."
+msgstr "自动模式会从定时测速中学习。CFI 会验证候选 IP，条件不足时继续使用原生排序。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "How should Rill help?"
+msgstr "工作方式"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Auto (recommended)"
+msgstr "自动（推荐）"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Observe only"
+msgstr "仅观察"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Invalid mode"
+msgstr "模式无效"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Choose Auto once, then Save & Apply. No manual switching or tuning is needed."
+msgstr "选择“自动”并保存应用即可，无需手动切换或调参。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Current status"
+msgstr "当前状态"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Runtime details"
+msgstr "运行环境详情"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Install the stable Rill Runtime below before turning on Auto. You can also leave Rill off."
+msgstr "如需自动模式，请先在下方安装正式版 Rill 运行环境。也可以保持关闭。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is off. Choose Auto and save to let Rill learn and assist when ready."
+msgstr "Rill 已关闭。选择“自动”并保存应用后，Rill 会先学习，达到要求后自动参与选址。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Could not read the last result. Reload this page to check again."
+msgstr "无法读取上次结果，请刷新页面重试。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Enable Cloudflare IP in Settings to start scheduled checks."
+msgstr "请在设置中启用 Cloudflare IP，启动定时测速。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Check the configuration error on the Overview page before the next run."
+msgstr "请先到概览页查看并修正配置错误。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Observe only keeps the original ranking. Choose Auto to let Rill assist when ready."
+msgstr "仅观察模式保留原生排序。如需让 Rill 在条件满足时参与选址，请选择“自动”。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill helped rank the candidates last time. CFI checks again on every run."
+msgstr "上次选址有 Rill 参与。CFI 每轮都会重新检查是否适合继续使用。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "CFI uses the original ranking while conditions recover. It will retry automatically."
+msgstr "暂时使用原生排序，条件恢复后会自动重试。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is observing. CFI will use its suggestions automatically when the checks pass."
+msgstr "Rill 正在观察。通过检查后，CFI 会自动采用符合要求的建议。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Auto is on. CFI will check Rill on the next full measurement."
+msgstr "自动模式已开启。下次完整测速时，CFI 会检查 Rill 是否可以参与选址。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is checking the replacement model. CFI keeps the original ranking until its feedback is verified."
+msgstr "Rill 正在核验新模型的反馈。核验通过前，CFI 继续使用原生排序。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill needs attention. Run the self-check in advanced diagnostics before resetting learning."
+msgstr "Rill 需要检查。请先在高级诊断中运行自检，再决定是否重置学习记录。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill returned no usable ranking. CFI used the original results and will retry automatically."
+msgstr "上次未取得有效的 Rill 排序，CFI 已使用原生结果，下次会自动重试。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "No candidate met the extra checks for Rill. CFI kept the original ranking."
+msgstr "上次没有候选 IP 通过 Rill 的额外检查，CFI 已保留原生排序。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Replacement model verified"
+msgstr "新模型已通过核验"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "No candidate passed the Rill checks"
+msgstr "没有候选 IP 通过 Rill 检查"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Rill ranking unavailable"
+msgstr "Rill 排序不可用"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Runtime unhealthy"
+msgstr "运行环境异常"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Runtime checks pending"
+msgstr "等待运行环境检查通过"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is learning. CFI keeps using the original ranking until the model proves itself."
+msgstr "Rill 正在学习。在模型通过验证前，CFI 会继续使用原生排序。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Smart selection is active. CFI verified the chosen addresses before publishing them."
+msgstr "智能选址已生效。CFI 在发布前已重新验证所选地址。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Using the original ranking for now. CFI will retry Rill automatically."
+msgstr "暂时使用原生选址。CFI 会自动重试 Rill。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is recovering automatically. The original ranking stays in use until recovery is verified."
+msgstr "Rill 正在自动恢复。在恢复验证通过前仍使用原生排序。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill needs attention. Open advanced diagnostics for details; learning data is kept."
+msgstr "Rill 需要处理。请在高级诊断中查看详情；学习数据会保留。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "accepted"
+msgstr "已接受"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "rejected"
+msgstr "已拒绝"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "censored"
+msgstr "已屏蔽"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Automatic state"
+msgstr "自动状态"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Recovering"
+msgstr "正在自动恢复"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Needs attention"
+msgstr "需要处理"

@@ -1,6 +1,50 @@
 # Changelog
 
-## 3.1.0 — 测量直连能力（开发线，尚未发布）
+## 3.2.0 — 自适应测量 v2（2026-12-18）
+
+### Rill 全自动智能选址可靠性修复（3.2.0-r1）
+
+- 决策身份与反馈对象分离：`decisionId` 与 Runtime 的 `selectedActionId` 保持不可变绑定，另记 `runtimeSelectedActionId`、`runtimeTopScoredActionId`、`authorityActionId`（CFI 最终首选）和 `actionScope`。自动模式只把通过安全检查的候选交给 Runtime 决策，避免安全过滤事后改写选择后产生 `stateMismatch`。
+- 反馈归因收紧：实际观测 IP 与 Runtime 决策动作不一致时记为 `attribution_failed` 并屏蔽，不发送请求、不计入有效反馈、不惩罚原始决策。`validFeedback` 只统计 Runtime 明确接受且成功归因的样本，新增 attempted/accepted/rejected/expired/censored/attributionFailed/runtimeError/duplicateSuppressed 计数。按 `decisionId` + 模型代次 + 状态代次建立幂等台账，重试、重启和重复消费不会重复训练；永久拒绝直接终止，可重试故障按退避重试，耗尽后移入 dead-letter 保留诊断。
+- 安全候选证据收紧：缺失、`null`、非数字、负数、非有限值、明显越界的丢包率/吞吐量/连接/握手/首字节/总耗时视为证据不足，不再以 `0` 默认值当作“最快”。该校验用于 Rill 的安全候选范围与 assisted 发布前复核；Adaptive Guarded 仍是独立的预探测机制，不复用该校验器，也不是 Rill 的安全候选来源。无安全候选时恢复原生排序，且不把未实际参与的决策显示为 assisted/high。保留多 IP 自动补齐与原始候选元数据。
+- 隔离恢复按 `decisionId`、血缘、环境指纹、模型代次和状态代次关联滚动窗口；允许合法的未完成延迟反馈存在，区分窗口自然淘汰、证据缺失与数据损坏；旧版匿名记录走严格保守的兼容路径。恢复前备份、失败可回滚、重复执行幂等，不删除有效模型、历史记录或待处理反馈。
+- 新增环境指纹 schema v2 升级迁移：3.0.0-r2 升级且测量路径等价时保留模型、历史、证据和待处理反馈，仅将 Assisted/Guarded 资格降为 Shadow，并要求迁移后的接受样本与可比较评估重新验证；代理路径真实变化仍按测量环境变化隔离。
+- LuCI 主页面新增「正在学习 / 智能选址已生效 / 暂时使用原生选址 / 正在自动恢复 / 需要处理」简明状态，高级诊断展示接受、拒绝、屏蔽等真实反馈计数；同步中英文翻译。
+- 新增测试：`rill-safe-candidate-evidence.sh`、`rill-feedback-attribution.sh`、`rill-long-run-200.sh`、`rill-recovery-window-identity.sh`、`rill-context-migration-v2.sh`、`rill-real-runtime-attribution.sh`、`rill-real-runtime-autonomy.sh`；更新 `rill-guarded-assisted.sh`、`rill-decision-confidence.sh`、`rill-qualification-rolling.sh` 以覆盖新契约。
+- 环境指纹迁移改为原子顺序：先降资格（Shadow + 重新认证基线），再提交新指纹。两步之间中断只会停在“未迁移”或“已完整迁移且需重新认证”，旧顺序留下的半迁移文件在下次 guard 运行时自动修复；`cfip_rill_qualified` 增加“重新认证未完成即不可用”的硬约束。
+- 反馈 Runtime 错误重新进入滚动窗口（`error:true`、`attributed:false`），恢复 `training_errors`/错误率健康门与对应的降级用例；有效训练样本仍只统计 accepted。
+- 队列丢弃不再静默：到期记为 `expired`（`feedbackExpired` 有真实递增路径），上下文/代次/分区/观测缺失与被屏蔽的 host 结果记为 `censored`，重复消费记为 `duplicateSuppressed`，同时保留 delayed 轴计数。
+- `learningState` 按上次实际执行模式与实时健康派生：资格合格但上一轮回退原生、Runtime 不健康或资源紧张时显示「暂时使用原生选址」，不再误报「智能选址已生效」。
+- 安全候选范围受 `safe_top_k`（默认 3）限制属于设计行为，低于请求 IP 数时写入一条去重日志说明原生结果补齐，避免看起来像静默停用。
+- 迁移与合格判定修正：guard 的修复分支排除已写入 `revalidationCompletedAt` 的情况，重新认证通过后不会再被下一轮 guard 降级；真实上下文变化时清除 `contextMigrated` 标记，重建资格后可正常恢复合格，不会被旧标记永久拒绝。
+- 反馈错误行按决策合并（同一 payload 的多次重试只记一条），避免瞬时故障把 40 条窗口的错误率推到 12.5%；队列剩余三条丢弃路径（测量路径干预、测量上下文变化、原始测量不可信）也改为 `censored` 计数。
+- LuCI 不再重复派生学习状态，改由状态接口单一来源输出，避免两套判定漂移。
+- 新增 `tests/rill-feedback-dead-letter.sh`；`rill-context-migration-atomic.sh` 增加指纹写入失败注入、重新认证后再跑 guard、真实上下文变化后重新合格三段用例。
+- 纠正口径：有效反馈的「expired」现在有真实递增来源；本轮收紧的是证据校验与训练错误率健康门，资格门槛数值未下调；真实 Runtime 验证使用 `rill-openwrt-packages` v1.9.0-r1 包内二进制（x86_64 7.8 MB，构建源 `stable-main-14fabff`），不是 GitHub Release 直下的大体积产物。
+- 状态接口与运行期判定同源：`learningState` 改为先走 `cfip_rill_qualified`（新增同名布尔字段 `runtimeQualified`），半迁移窗口（指纹已提交、资格未重新认证）不再显示「智能选址已生效」；资格看起来合格但无法证明时显示「暂时使用原生选址」+ `qualification_not_verified`。
+- 运行环境缺失、被关闭或不可执行时，到期的待处理反馈不再被静默丢弃：计入 `feedbackCensored` 与 `delayedRejected` 两轴，原因记为 `runtime_unavailable`。
+- `censored` 原因写入结构化证据：`feedbackEvents[].reason` 与 `feedbackLedger[].reason` 记录 `host_outcome_*`、`context_fingerprint_changed`、`runtime_unavailable` 等实际原因，不再只留一条日志。
+- 真实 Runtime 验证留痕：在 `docs/verification/rill-runtime-1.9.0/` 保存 v1.9.0-r1 包内二进制的校验值与 4 个真实用例（attribution、full-lifecycle、feedback-integration、autonomy）的原始输出。
+- 验证范围说明：浏览器级 UI E2E 已覆盖。`Real LuCI UI Gate` 在真实 OpenWrt 24.10.8 + LuCI 26.342 容器与 Playwright 中通过：交互断言 7/7（Hosts 表格新增/重置/保存并渲染已保存行、UCI 绑定、开关确认/取消与回读、来源刷新保留草稿、日志模态框、减少动态效果、RPC 错误态），以及 6 个主题 × 27 种视口 × 7 个页面（含根别名）共 1602/1602 项视觉矩阵全部通过。失败时门禁会打印当前 DOM 关键节点、console 错误与失败请求；Hosts 与 Candidate Sources 页补齐了 LuCI 26.x 不再自动注入的页面标题。
+
+- Rill 只调整安全范围内的顺序，剩余名额按原生排名补齐。缺少有效决策时保留原生结果，不再将回退显示为高置信度辅助。
+- 对已隔离旧快照并重新学习的设备，按模型代次、运行环境、决策和反馈核验新模型。通过后备份并重建资格记录，保留模型和原配置。
+- 兼容未编译正则库的 OpenWrt jq，修复自适应指纹和审计记录筛选。
+- Rill 智能页改用「自动 / 仅观察 / 关闭」单选。自动模式复用原有辅助模式的逐轮资格与健康检查，保留已有配置，技术信息移入高级诊断。
+- 自适应资格按当前配置独立计算指纹，按运行 ID 去重，指纹缺失时仅观察。状态查询与运行使用相同配置。新增可选的每周期审计次数，允许低频设备在不增加定时任务的情况下提高采样比例。
+- 探索选择与固定审计周期解耦，内部调度器版本升至 3，旧版资格样本不参与新版决策。写入、状态查询及保护模式启用前逐条核对审计有效期，状态中增加采样需求。
+- 运行健康统计排除未完成和已作废的审计。即使旧版可比较审计数量归零，也会清理过期的自适应告警，保留其他降级原因。
+- 修复保护模式首批及扩展探测丢失 CFST 丢包率、吞吐量和来源字段导致的误回退。评分只读取允许的探测前特征，执行探测时按 IP 取回原始候选。
+- 升级时隔离旧版漏选统计及缓存告警，保留运行失败和复验失败等独立指标。历史延迟按最近成功时间判断有效期。
+- 调度器结合近 7 天的 HTTPS 延迟、失败记录、网段与机房成功率排序。近期样本不足时扩大部分小候选池的探测范围。默认观察模式仍完整验证候选。
+- 修复小批量探索名额取整为零的问题。保留优先候选后，按配置比例向上取整分配探索名额。
+- 区分漏选和严重漏选。漏选仍降低第一名召回率。替代 IP 的 HTTPS 总耗时增加至少 50 毫秒且慢至少 20%，或缺少可比较数据时，计为严重漏选。
+- 修复状态页审计汇总为空的问题。升级后保留旧记录，按新版调度器和当前测量环境重新积累资格样本。保护模式重新达标前执行全量验证。
+- 沿用 Rill Runtime 1.9.0-r1 集成基线，最低兼容版本保持 1.5.6。
+
+## 3.1.0 — 测量直连能力（2026-12-17 发布）
+
+以下为 3.1.0 各开发阶段的记录，正式版见 [v3.1.0-1](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.1.0-1)。
 
 - 新增统一的 Measurement Direct Path 层（`usr/libexec/cf-ip/direct-path.sh`）：在测量前用 `nft -j list ruleset` 的结构化结果判断本机 OUTPUT 链是否会影响候选地址的 HTTPS/TCP 流量，优先复用防火墙中已经存在的进程身份豁免，而不是假设某个固定 GID 或链名。
 - 直连结果分为 `native` / `identity` / `mark` / `combined` / `unsupported` / `disabled`，并记录 `proven` 与具体原因（如 `socket_mark_not_enforceable`、`local_output_interception_unresolved`）。无法建立可信直连路径时停止发布新结果，保留上一份可信结果与 Hosts 映射。

@@ -361,12 +361,7 @@ msgstr "Deterministic Early Stop"
 msgid "Rill Runtime"
 msgstr "Rill Runtime"
 
-msgid "Rill Runtime Consumer"
-msgstr "Rill Runtime Consumer"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:76
-msgid "Enable Rill Intelligence"
-msgstr "Enable Rill Intelligence"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:77
 msgid "Enable the optional Rill consumer. Native ranking remains authoritative when Rill is disabled or unavailable."
@@ -387,9 +382,6 @@ msgstr "Off"
 msgid "Shadow"
 msgstr "Shadow"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:84
-msgid "Assisted (qualification-gated)"
-msgstr "Assisted (qualification-gated)"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:85
 msgid "Assisted is qualification-gated and uses only the Native safe envelope; any Runtime problem falls back to Native."
@@ -516,13 +508,7 @@ msgstr "None"
 msgid "last error"
 msgstr "last error"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:130
-msgid "Current Authority"
-msgstr "Current Authority"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
-msgid "Guarded Assisted"
-msgstr "Guarded Assisted"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
 msgid "Native"
@@ -1607,9 +1593,6 @@ msgstr "Selected: %d"
 msgid "Selection"
 msgstr "Selection"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Shadow records counterfactual evidence without changing production probe order. Guarded is enabled only after fresh, complete, real audit evidence."
-msgstr "Shadow records counterfactual evidence without changing production probe order. Guarded is enabled only after fresh, complete, real audit evidence."
 
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
@@ -2214,8 +2197,6 @@ msgstr "Refreshes the trusted unified feed package index. Runtime is optional; C
 msgid "Install Rill Runtime"
 msgstr "Install Rill Runtime"
 
-msgid "Install the optional Rill Preview Runtime? CFI Native mode will remain available."
-msgstr "Install the optional Rill Preview Runtime? CFI Native mode will remain available."
 
 msgid "Runtime package action completed. Reloading status."
 msgstr "Runtime package action completed. Reloading status."
@@ -2232,8 +2213,6 @@ msgstr "Installs only the package-managed Preview Runtime for this router releas
 msgid "Update Rill Runtime"
 msgstr "Update Rill Runtime"
 
-msgid "Update the shared Rill Preview Runtime? Other installed consumers will be checked before changes."
-msgstr "Update the shared Rill Preview Runtime? Other installed consumers will be checked before changes."
 
 msgid "Unable to update Rill Runtime."
 msgstr "Unable to update Rill Runtime."
@@ -4433,3 +4412,155 @@ msgstr "That check did not record the identity, mark or fingerprint its result d
 
 msgid "The stored check result is damaged or has the wrong shape, so it is not evidence. Check again."
 msgstr "The stored check result is damaged or has the wrong shape, so it is not evidence. Check again."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Auto learns from scheduled measurements. CFI checks every suggested IP and keeps the original ranking if Rill is not ready."
+msgstr "Auto learns from scheduled measurements. CFI checks every suggested IP and keeps the original ranking if Rill is not ready."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "How should Rill help?"
+msgstr "How should Rill help?"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Auto (recommended)"
+msgstr "Auto (recommended)"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Observe only"
+msgstr "Observe only"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Invalid mode"
+msgstr "Invalid mode"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Choose Auto once, then Save & Apply. No manual switching or tuning is needed."
+msgstr "Choose Auto once, then Save & Apply. No manual switching or tuning is needed."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Current status"
+msgstr "Current status"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Runtime details"
+msgstr "Runtime details"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Install the stable Rill Runtime below before turning on Auto. You can also leave Rill off."
+msgstr "Install the stable Rill Runtime below before turning on Auto. You can also leave Rill off."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is off. Choose Auto and save to let Rill learn and assist when ready."
+msgstr "Rill is off. Choose Auto and save to let Rill learn and assist when ready."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Could not read the last result. Reload this page to check again."
+msgstr "Could not read the last result. Reload this page to check again."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Enable Cloudflare IP in Settings to start scheduled checks."
+msgstr "Enable Cloudflare IP in Settings to start scheduled checks."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Check the configuration error on the Overview page before the next run."
+msgstr "Check the configuration error on the Overview page before the next run."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Observe only keeps the original ranking. Choose Auto to let Rill assist when ready."
+msgstr "Observe only keeps the original ranking. Choose Auto to let Rill assist when ready."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill helped rank the candidates last time. CFI checks again on every run."
+msgstr "Rill helped rank the candidates last time. CFI checks again on every run."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "CFI uses the original ranking while conditions recover. It will retry automatically."
+msgstr "CFI uses the original ranking while conditions recover. It will retry automatically."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is observing. CFI will use its suggestions automatically when the checks pass."
+msgstr "Rill is observing. CFI will use its suggestions automatically when the checks pass."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Auto is on. CFI will check Rill on the next full measurement."
+msgstr "Auto is on. CFI will check Rill on the next full measurement."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is checking the replacement model. CFI keeps the original ranking until its feedback is verified."
+msgstr "Rill is checking the replacement model. CFI keeps the original ranking until its feedback is verified."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill needs attention. Run the self-check in advanced diagnostics before resetting learning."
+msgstr "Rill needs attention. Run the self-check in advanced diagnostics before resetting learning."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill returned no usable ranking. CFI used the original results and will retry automatically."
+msgstr "Rill returned no usable ranking. CFI used the original results and will retry automatically."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "No candidate met the extra checks for Rill. CFI kept the original ranking."
+msgstr "No candidate met the extra checks for Rill. CFI kept the original ranking."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Replacement model verified"
+msgstr "Replacement model verified"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "No candidate passed the Rill checks"
+msgstr "No candidate passed the Rill checks"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Rill ranking unavailable"
+msgstr "Rill ranking unavailable"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Runtime unhealthy"
+msgstr "Runtime unhealthy"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
+msgid "Runtime checks pending"
+msgstr "Runtime checks pending"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is learning. CFI keeps using the original ranking until the model proves itself."
+msgstr "Rill is learning. CFI keeps using the original ranking until the model proves itself."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Smart selection is active. CFI verified the chosen addresses before publishing them."
+msgstr "Smart selection is active. CFI verified the chosen addresses before publishing them."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Using the original ranking for now. CFI will retry Rill automatically."
+msgstr "Using the original ranking for now. CFI will retry Rill automatically."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill is recovering automatically. The original ranking stays in use until recovery is verified."
+msgstr "Rill is recovering automatically. The original ranking stays in use until recovery is verified."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Rill needs attention. Open advanced diagnostics for details; learning data is kept."
+msgstr "Rill needs attention. Open advanced diagnostics for details; learning data is kept."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "accepted"
+msgstr "accepted"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "rejected"
+msgstr "rejected"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "censored"
+msgstr "censored"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Automatic state"
+msgstr "Automatic state"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Recovering"
+msgstr "Recovering"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Needs attention"
+msgstr "Needs attention"

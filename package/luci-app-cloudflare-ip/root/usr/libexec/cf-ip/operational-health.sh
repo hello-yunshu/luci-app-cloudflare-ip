@@ -42,13 +42,14 @@ cfip_operational_upsert_record() {
 
 cfip_operational_rollup_json() {
     local history="${1:-$(cfip_operational_history_json)}" window="${CFIP_OPERATIONAL_ROLLING_WINDOW:-20}" minimum="${CFIP_OPERATIONAL_MIN_SAMPLES:-5}"
-    jq --argjson window "$window" --argjson minimum "$minimum" '
+    jq --argjson window "$window" --argjson minimum "$minimum" --argjson scheduler "${CFIP_ADAPTIVE_SCHEDULER_VERSION:-3}" '
       def completed: [.records[] | select(.completed == true)][-$window:];
       def comparable($values): [$values[] | select(. != null)];
       def rate($values): (comparable($values)) as $v | if ($v|length)==0 then null else (($v|map(select(. == true))|length) / ($v|length)) end;
       def numeric_mean($values): (($values|map(select(type=="number"))) as $v | if ($v|length)==0 then null else ($v|add/length) end);
       (completed) as $runs |
-      ([ $runs[] | select(.auditRun == true and (.winnerRecall|type)=="number" and (.topNRecall|type)=="number" and (.severeMiss|type)=="number") ]) as $audits |
+      ([$runs[] | select(.schedulerVersion==$scheduler)]) as $adaptiveRuns |
+      ([ $adaptiveRuns[] | select(.auditRun == true and .auditComplete==true and .auditCensored==false and (.winnerRecall|type)=="number" and (.topNRecall|type)=="number" and (.severeMiss|type)=="number") ]) as $audits |
       ([ $runs[] | select(.reuseAttempted == true) ]) as $reuse |
       (comparable([$runs[] | if (.result == "success") then false elif .result == null then null else true end])) as $runOutcome |
       (comparable([$runs[].fallbackUsed])) as $fallback |
@@ -76,7 +77,7 @@ cfip_operational_rollup_json() {
         winnerRecallMean:numeric_mean([$audits[].winnerRecall]),
         topNRecallMean:numeric_mean([$audits[].topNRecall]),
         severeMissRate:numeric_mean([$audits[].severeMiss]),
-        adaptiveRegression: any($runs[]?; ((.adaptiveQualificationState // "")|tostring|ascii_downcase|(contains("negative") or contains("regress") or contains("degrad")))),
+        adaptiveRegression: any($adaptiveRuns[]?; ((.adaptiveQualificationState // "")|tostring|ascii_downcase|(contains("negative") or contains("regress") or contains("degrad")))),
         candidateRegression: any($runs[]?; ((.candidateQualificationState // "")|tostring|ascii_downcase|(contains("negative") or contains("regress") or contains("degrad"))))
       }' <<<"$history"
 }
@@ -84,7 +85,7 @@ cfip_operational_rollup_json() {
 cfip_operational_record_item() {
     local completed="${1:-true}" result="${2:-}" reuse_result="${3:-}" now metrics='{}' adaptive='{}' qualification='{}' decision='{}' transaction='{}' audit='{}' context=''
     [[ -s "${CFIP_PROBE_METRICS_FILE:-}" ]] && metrics="$(jq -c . "$CFIP_PROBE_METRICS_FILE" 2>/dev/null || printf '{}')"
-    [[ -s "${CFIP_ADAPTIVE_STATE_FILE:-}" ]] && adaptive="$(jq -c . "$CFIP_ADAPTIVE_STATE_FILE" 2>/dev/null || printf '{}')"
+    declare -F cfip_adaptive_state_json >/dev/null && adaptive="$(cfip_adaptive_state_json)"
     declare -F cfip_rill_qualification_json >/dev/null 2>&1 && qualification="$(cfip_rill_qualification_json 2>/dev/null || printf '{}')"
     [[ -s "${CFIP_DECISION_FILE:-}" ]] && decision="$(jq -c . "$CFIP_DECISION_FILE" 2>/dev/null || printf '{}')"
     [[ -s "${CFIP_TXN_RESULT_FILE:-}" ]] && transaction="$(jq -c . "$CFIP_TXN_RESULT_FILE" 2>/dev/null || printf '{}')"
@@ -97,8 +98,8 @@ cfip_operational_record_item() {
       --arg adaptiveQualification "$(jq -r '.qualificationState // empty' <<<"$adaptive")" --arg candidateRequested "${CFIP_RILL_MODE:-}" \
       --arg candidateEffective "$(jq -r '.effectiveMode // empty' <<<"$decision")" --arg candidateQualification "$(jq -r '.state // .qualificationState // empty' <<<"$qualification")" \
       --arg context "$context" --arg reuseResult "$reuse_result" --argjson completed "$completed" --argjson at "$now" \
-      --argjson metrics "$metrics" --argjson audit "$audit" --argjson transaction "$transaction" \
-      '{schemaVersion:1,at:$at,runId:(if $runId=="" then null else $runId end),completed:$completed,result:(if $result=="" then null else $result end),proxyMode:(if $proxy=="" then null else $proxy end),adaptiveRequestedMode:(if $adaptiveRequested=="" then null else $adaptiveRequested end),adaptiveEffectiveMode:(if $adaptiveEffective=="" then null else $adaptiveEffective end),adaptiveQualificationState:(if $adaptiveQualification=="" then null else $adaptiveQualification end),candidateRequestedMode:(if $candidateRequested=="" then null else $candidateRequested end),candidateEffectiveMode:(if $candidateEffective=="" then null else $candidateEffective end),candidateQualificationState:(if $candidateQualification=="" then null else $candidateQualification end),fullCandidateCount:($metrics.fullCandidateCount // null),plannedK:($metrics.plannedK // null),actualUniqueProbeCount:($metrics.actualUniqueProbeCount // null),expansionCount:($metrics.expansionCount // null),fallbackUsed:(if ($metrics|has("fallbackUsed")) then $metrics.fallbackUsed else null end),auditRun:($metrics.auditRun // ($audit.fullAudit // false)),winnerRecall:($audit.winnerRecall // null),topNRecall:($audit.topNRecall // null),severeMiss:($audit.severeMiss // null),reuseAttempted:(if $reuseResult=="" then false else true end),reuseResult:(if $reuseResult=="" then null else $reuseResult end),transactionApplied:($transaction.success // null),measurementDurationMs:($metrics.measurementDurationMs // null),probeDurationMs:($metrics.probeDurationMs // null),contextFingerprint:(if $context=="" then null else $context end)}'
+      --argjson scheduler "${CFIP_ADAPTIVE_SCHEDULER_VERSION:-3}" --argjson metrics "$metrics" --argjson audit "$audit" --argjson transaction "$transaction" \
+      '{schemaVersion:1,schedulerVersion:($audit.schedulerVersion // $scheduler),at:$at,runId:(if $runId=="" then null else $runId end),completed:$completed,result:(if $result=="" then null else $result end),proxyMode:(if $proxy=="" then null else $proxy end),adaptiveRequestedMode:(if $adaptiveRequested=="" then null else $adaptiveRequested end),adaptiveEffectiveMode:(if $adaptiveEffective=="" then null else $adaptiveEffective end),adaptiveQualificationState:(if $adaptiveQualification=="" then null else $adaptiveQualification end),candidateRequestedMode:(if $candidateRequested=="" then null else $candidateRequested end),candidateEffectiveMode:(if $candidateEffective=="" then null else $candidateEffective end),candidateQualificationState:(if $candidateQualification=="" then null else $candidateQualification end),fullCandidateCount:($metrics.fullCandidateCount // null),plannedK:($metrics.plannedK // null),actualUniqueProbeCount:($metrics.actualUniqueProbeCount // null),expansionCount:($metrics.expansionCount // null),fallbackUsed:(if ($metrics|has("fallbackUsed")) then $metrics.fallbackUsed else null end),auditRun:($metrics.auditRun // ($audit.fullAudit // false)),auditComplete:($audit.fullAudit==true and $audit.auditComplete==true),auditCensored:($audit.auditCensored!=false),winnerRecall:($audit.winnerRecall // null),topNRecall:($audit.topNRecall // null),severeMiss:($audit.severeMiss // null),reuseAttempted:(if $reuseResult=="" then false else true end),reuseResult:(if $reuseResult=="" then null else $reuseResult end),transactionApplied:($transaction.success // null),measurementDurationMs:($metrics.measurementDurationMs // null),probeDurationMs:($metrics.probeDurationMs // null),contextFingerprint:(if $context=="" then null else $context end)}'
 }
 
 cfip_operational_record_event() {
@@ -133,10 +134,37 @@ cfip_operational_default_json() {
     jq -cn --argjson rolling "$(cfip_operational_rollup_json)" '{schemaVersion:1,state:"healthy",reasonCodes:[],adaptiveState:"unknown",candidateState:"unknown",reuseState:"unknown",rolling:$rolling,lastFullOptimizeAt:null,lastAuditAt:null,lastFallbackAt:null,recommendedAction:"continue_current_policy",updatedAt:(now|floor),lastEvent:null}'
 }
 
+cfip_operational_classify() {
+    local rolling="$1" reasons="$2" severity recommended
+    if jq -e --argjson rolling "$rolling" --argjson reasons "$reasons" '($reasons|index("adaptive_regression")) != null or ($reasons|index("candidate_regression")) != null or $rolling.adaptiveRegression == true or $rolling.candidateRegression == true or (($rolling.runFailureMeaningful == true and ($rolling.runFailureRate // 0) >= 0.40) or ($rolling.reuseMeaningful == true and ($rolling.reuseValidationFailureRate // 0) >= 0.50) or ($rolling.auditMeaningful == true and ($rolling.severeMissRate // 0) >= 0.20))' <<<"{}" >/dev/null 2>&1; then
+        severity=degraded; recommended=force_full_optimize_and_shadow
+    elif jq -e --argjson rolling "$rolling" --argjson reasons "$reasons" '($rolling.runFailureMeaningful == true and ($rolling.runFailureRate // 0) >= 0.20) or ($rolling.fallbackMeaningful == true and ($rolling.fallbackRate // 0) >= 0.30) or ($rolling.expansionMeaningful == true and ($rolling.expansionRunRate // 0) >= 0.50) or ($rolling.reuseMeaningful == true and ($rolling.reuseValidationFailureRate // 0) >= 0.25) or ($rolling.meaningful == false and ($rolling.windowSize // 0) > 0) or (($reasons|length) > 0)' <<<"{}" >/dev/null 2>&1; then
+        severity=warning; recommended=increase_audit_frequency_and_validate_reuse
+    else
+        severity=healthy; recommended=continue_current_policy
+    fi
+    printf '%s %s\n' "$severity" "$recommended"
+}
+
 cfip_operational_state_json() {
     local state_file="${CFIP_OPERATIONAL_STATE_FILE:-${CFIP_STATUS_DIR:-/etc/cf_ip}/operational-health.json}"
     if [[ -s "$state_file" ]] && jq -e 'type=="object" and .schemaVersion==1 and (.state|IN("healthy","warning","degraded"))' "$state_file" >/dev/null 2>&1; then
-        cat "$state_file"
+        local version="${CFIP_ADAPTIVE_SCHEDULER_VERSION:-3}" rolling reasons severity recommended
+        # load_config also serves read-only requests. Reclassify cached health
+        # in memory until the next normal update persists this scheduler.
+        if jq -e --argjson v "$version" '.schedulerVersion!=$v and ((.rolling.comparableAuditCount // 0)>0
+          or .rolling.adaptiveRegression==true or any(.reasonCodes[]?; .=="adaptive_regression" or .=="adaptive_stale"))' "$state_file" >/dev/null; then
+            rolling="$(jq -c '.rolling | .sampleCounts.audit=0 | .meaningfulByMetric.audit=false |
+              .auditMeaningful=false | .comparableAuditCount=0 | .winnerRecallMean=null |
+              .topNRecallMean=null | .severeMissRate=null | .adaptiveRegression=false' "$state_file")"
+            reasons="$(jq -c '(.reasonCodes // []) - ["adaptive_regression","adaptive_stale"]' "$state_file")"
+            read -r severity recommended <<<"$(cfip_operational_classify "$rolling" "$reasons")"
+            jq --argjson v "$version" --argjson rolling "$rolling" --argjson reasons "$reasons" --arg state "$severity" --arg action "$recommended" '
+              . + {schedulerVersion:$v,state:$state,rolling:$rolling,reasonCodes:$reasons,
+                   recommendedAction:$action,adaptiveState:"insufficient",lastAuditAt:null}' "$state_file"
+        else
+            cat "$state_file"
+        fi
     else
         cfip_operational_default_json
     fi
@@ -165,7 +193,7 @@ cfip_operational_apply_guardrails() {
     CFIP_OPERATIONAL_GUARDRAIL_APPLIED=false
     case "$state" in
         warning)
-            CFIP_ADAPTIVE_AUDIT_INTERVAL=10
+            if (( ${CFIP_ADAPTIVE_AUDIT_INTERVAL:-20} > 10 )); then CFIP_ADAPTIVE_AUDIT_INTERVAL=10; fi
             CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL=3600
             CFIP_OPERATIONAL_GUARDRAIL_APPLIED=true
             ;;
@@ -188,16 +216,10 @@ cfip_operational_update() {
     adaptive_state="$(cfip_adaptive_state_json 2>/dev/null | jq -r '.qualificationState // .effectiveMode // "unknown"' 2>/dev/null || printf unknown)"
     candidate_state="$(jq -r '.effectiveMode // "native"' "${CFIP_DECISION_FILE:-/dev/null}" 2>/dev/null || printf native)"
     reuse_state="$(jq -r '.actualPolicy // "unknown"' "${CFIP_REUSE_DECISION_FILE:-/dev/null}" 2>/dev/null || printf unknown)"
-    if jq -e --argjson rolling "$rolling" --argjson reasons "$reasons" '($reasons|index("adaptive_regression")) != null or ($reasons|index("candidate_regression")) != null or $rolling.adaptiveRegression == true or $rolling.candidateRegression == true or (($rolling.runFailureMeaningful == true and ($rolling.runFailureRate // 0) >= 0.40) or ($rolling.reuseMeaningful == true and ($rolling.reuseValidationFailureRate // 0) >= 0.50) or ($rolling.auditMeaningful == true and ($rolling.severeMissRate // 0) >= 0.20))' <<<"{}" >/dev/null 2>&1; then
-        severity=degraded; recommended=force_full_optimize_and_shadow
-    elif jq -e --argjson rolling "$rolling" --argjson reasons "$reasons" '($rolling.runFailureMeaningful == true and ($rolling.runFailureRate // 0) >= 0.20) or ($rolling.fallbackMeaningful == true and ($rolling.fallbackRate // 0) >= 0.30) or ($rolling.expansionMeaningful == true and ($rolling.expansionRunRate // 0) >= 0.50) or ($rolling.reuseMeaningful == true and ($rolling.reuseValidationFailureRate // 0) >= 0.25) or ($rolling.meaningful == false and ($rolling.windowSize // 0) > 0) or (($reasons|length) > 0)' <<<"{}" >/dev/null 2>&1; then
-        severity=warning; recommended=increase_audit_frequency_and_validate_reuse
-    else
-        severity=healthy; recommended=continue_current_policy
-    fi
+    read -r severity recommended <<<"$(cfip_operational_classify "$rolling" "$reasons")"
     now="$(date +%s)"
-    jq -cn --argjson old "$state" --argjson rolling "$rolling" --argjson reasons "$reasons" --arg state "$severity" --arg adaptive "$adaptive_state" --arg candidate "$candidate_state" --arg reuse "$reuse_state" --arg recommended "$recommended" --arg event "$event" --arg reason "$reason" --argjson now "$now" \
-      '$old + {schemaVersion:1,state:$state,reasonCodes:$reasons,adaptiveState:$adaptive,candidateState:$candidate,reuseState:$reuse,rolling:$rolling,recommendedAction:$recommended,updatedAt:$now,lastEvent:{name:$event,reason:(if $reason=="" then null else $reason end),at:$now}} | if $event=="full-optimize-success" then .lastFullOptimizeAt=$now elif $event=="adaptive-audit" then .lastAuditAt=$now elif ($event|(contains("fallback") or contains("failed"))) then .lastFallbackAt=$now else . end' | cfip_atomic_write "${CFIP_OPERATIONAL_STATE_FILE:-${CFIP_STATUS_DIR:-/etc/cf_ip}/operational-health.json}"
+    jq -cn --argjson scheduler "${CFIP_ADAPTIVE_SCHEDULER_VERSION:-3}" --argjson old "$state" --argjson rolling "$rolling" --argjson reasons "$reasons" --arg state "$severity" --arg adaptive "$adaptive_state" --arg candidate "$candidate_state" --arg reuse "$reuse_state" --arg recommended "$recommended" --arg event "$event" --arg reason "$reason" --argjson now "$now" \
+      '$old + {schemaVersion:1,schedulerVersion:$scheduler,state:$state,reasonCodes:$reasons,adaptiveState:$adaptive,candidateState:$candidate,reuseState:$reuse,rolling:$rolling,recommendedAction:$recommended,updatedAt:$now,lastEvent:{name:$event,reason:(if $reason=="" then null else $reason end),at:$now}} | if $event=="full-optimize-success" then .lastFullOptimizeAt=$now elif $event=="adaptive-audit" then .lastAuditAt=$now elif ($event|(contains("fallback") or contains("failed"))) then .lastFallbackAt=$now else . end' | cfip_atomic_write "${CFIP_OPERATIONAL_STATE_FILE:-${CFIP_STATUS_DIR:-/etc/cf_ip}/operational-health.json}"
 }
 
 cfip_operational_why_run() {

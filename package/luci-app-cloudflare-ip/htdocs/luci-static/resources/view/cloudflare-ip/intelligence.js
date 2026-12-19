@@ -337,6 +337,77 @@ function setRuntimeManagementBusy(busy) {
 	});
 }
 
+// The existing assisted policy already evaluates readiness on every run.
+// Keep the saved preference separate from the last run's effective mode.
+function rillPreference(section) {
+	var enabled = uci.get('cf_ip', section, 'enabled');
+	var mode = uci.get('cf_ip', section, 'mode');
+	if (!/^(1|true|on|yes)$/.test(String(enabled)) || mode === 'off')
+		return 'off';
+	return mode === 'assisted' ? 'auto' : 'shadow';
+}
+
+function rillLearningStateLabel(state) {
+	return {
+		learning: _('Learning'),
+		assisted: _('Assisted'),
+		native: _('Native'),
+		recovering: _('Recovering'),
+		attention: _('Needs attention'),
+		observe: _('Observe only')
+	}[state] || '?';
+}
+
+function rillGuidance(status, manager, preference) {
+	var info = status.intelligence || {};
+	var mode = (status.decision || {}).effectiveMode || status.effectiveMode;
+	var reason = (status.decision || {}).fallbackReason || status.fallbackReason;
+	if (manager.channel === 'legacy-preview' || manager.supported === false)
+		return runtimePackageStateText(manager);
+	if (manager.installed === false || info.state === 'not-installed' && manager.installed !== true)
+		return _('Install the stable Rill Runtime below before turning on Auto. You can also leave Rill off.');
+	if (preference === 'off')
+		return _('Rill is off. Choose Auto and save to let Rill learn and assist when ready.');
+	if (status._statusError)
+		return _('Could not read the last result. Reload this page to check again.');
+	if (status.enabled === false)
+		return _('Enable Cloudflare IP in Settings to start scheduled checks.');
+	if (status.configValid === false)
+		return _('Check the configuration error on the Overview page before the next run.');
+	if (info.resetRequired || reason === 'reset_required') {
+		if (info.lastResetReason === 'invalid_or_legacy_snapshot')
+			return _('Rill is checking the replacement model. CFI keeps the original ranking until its feedback is verified.');
+		return _('Rill needs attention. Run the self-check in advanced diagnostics before resetting learning.');
+	}
+	// The status object exposes one plain-language state so the main page never
+	// asks users to interpret generations, confidence or window sizes. Exact
+	// reasons stay in advanced diagnostics.
+	var learningSentences = {
+		learning: _('Rill is learning. CFI keeps using the original ranking until the model proves itself.'),
+		assisted: _('Smart selection is active. CFI verified the chosen addresses before publishing them.'),
+		native: _('Using the original ranking for now. CFI will retry Rill automatically.'),
+		recovering: _('Rill is recovering automatically. The original ranking stays in use until recovery is verified.'),
+		attention: _('Rill needs attention. Open advanced diagnostics for details; learning data is kept.')
+	};
+	// The status object derives this from the last executed mode and live health;
+	// the view renders it verbatim instead of re-deriving it.
+	if (info.learningState && learningSentences[info.learningState])
+		return learningSentences[info.learningState];
+	if (reason === 'rill_unavailable_or_error')
+		return _('Rill returned no usable ranking. CFI used the original results and will retry automatically.');
+	if (preference === 'shadow')
+		return _('Observe only keeps the original ranking. Choose Auto to let Rill assist when ready.');
+	if (reason === 'no_safe_candidate')
+		return _('No candidate met the extra checks for Rill. CFI kept the original ranking.');
+	if (info.resourcePressure || info.healthHealthy === false || (status.operationalHealth || {}).state === 'degraded')
+		return _('CFI uses the original ranking while conditions recover. It will retry automatically.');
+	if (mode === 'assisted')
+		return _('Rill helped rank the candidates last time. CFI checks again on every run.');
+	if (mode === 'shadow')
+		return _('Rill is observing. CFI will use its suggestions automatically when the checks pass.');
+	return _('Auto is on. CFI will check Rill on the next full measurement.');
+}
+
 function runtimeSummary(status) {
 	status = status || {};
 	if (status._statusError)
@@ -491,13 +562,11 @@ function decorateIntelligence(node, status, diagnostics, loadDiagnostics) {
 		runRow.querySelector('.cbi-value-field').appendChild(E('p', { 'class': 'cfi-inline-link' },
 			E('a', { 'class': 'cbi-button cfi-link-button', 'href': L.url('admin/services/cf_ip/logs') }, _('Open Logs & Records'))));
 	}
-	/* Only tuning thresholds and raw telemetry belong behind the disclosure.
-	 * The first four sections (on/off + version + package actions + decisions)
-	 * stay visible: "Check for updates" used to be swallowed by this collapse
-	 * because _state was misused as a technical anchor. Anchors name the first
-	 * row of each advanced section in DOM order, so the folded body keeps the
-	 * same reading order as the source. */
+	// Keep setup and package operations accessible without loading diagnostics.
 	var advancedAnchors = [
+		'cbi-cf_ip-rill-_package_manager',
+		'cbi-cf_ip-main-_endpoint',
+		'cbi-cf_ip-rill-_confidence',
 		'cbi-cf_ip-main-source_policy',
 		'cbi-cf_ip-main-adaptive_measurement_enabled',
 		'cbi-cf_ip-main-_adaptive_state',
@@ -653,28 +722,31 @@ return view.extend({
 			return value == null || !isFinite(Number(value)) ? _('unavailable') : Number(value).toFixed(digits || 2);
 		}
 		var m = new form.Map('cf_ip', _('Rill Intelligence'),
-			_('The generic Rill Runtime is supplied by OpenWrt packaging. Cloudflare IP owns candidate validation, ranking policy and reward evidence; it no longer writes any proxy configuration.'));
+			_('Auto learns from scheduled measurements. CFI checks every suggested IP and keeps the original ranking if Rill is not ready.'));
 		var s, o;
 
-		/* Reading order follows the UI design spec (L-4): what this is, whether
-		 * it is on, and what the operator can do here come first. Thresholds and
-		 * raw telemetry follow inside the advanced disclosure, never above it. */
-		/* enabled/mode are UCI cf_ip.rill.* keys, so this section must be the
-		 * rill section, not main, or Save would write the wrong config. */
 		s = m.section(form.TypedSection, 'rill', _('Rill at a glance'));
 		s.anonymous = true;
-		o = s.option(form.Flag, 'enabled', _('Enable Rill Intelligence'),
-			_('Enable the optional Rill consumer. Native ranking remains authoritative when Rill is disabled or unavailable.'));
-		o.default = '0';
-		o.rmempty = false;
-
-		o = s.option(form.ListValue, 'mode', _('Mode'));
+		o = s.option(form.ListValue, '_rill_policy', _('How should Rill help?'));
+		o.value('auto', _('Auto (recommended)'));
+		o.value('shadow', _('Observe only'));
 		o.value('off', _('Off'));
-		o.value('shadow', _('Shadow'));
-		o.value('assisted', _('Assisted (qualification-gated)'));
-		o.description = _('Assisted is qualification-gated and uses only the Native safe envelope; any Runtime problem falls back to Native.');
-		o.default = 'shadow';
+		o.default = 'off';
+		o.rmempty = false;
+		o.cfgvalue = rillPreference;
+		o.write = function(section, value) {
+			if (['auto', 'shadow', 'off'].indexOf(value) < 0)
+				throw new Error(_('Invalid mode'));
+			uci.set('cf_ip', section, 'enabled', value === 'off' ? '0' : '1');
+			uci.set('cf_ip', section, 'mode', value === 'auto' ? 'assisted' : value);
+		};
+		o.description = _('Choose Auto once, then Save & Apply. No manual switching or tuning is needed.');
 
+		o = s.option(form.DummyValue, '_authority', _('Current status'));
+		o.cfgvalue = function(section) { return rillGuidance(status, runtimeManager, rillPreference(section)); };
+
+		s = m.section(form.TypedSection, 'rill', _('Runtime details'));
+		s.anonymous = true;
 		o = s.option(form.DummyValue, '_state', _('Runtime'));
 		o.cfgvalue = function() { return runtimeSummary(status); };
 		decorateAvailableRuntime(o, status);
@@ -685,11 +757,6 @@ return view.extend({
 			var packageDetails = [runtimeManager.message, runtimeManager.errorCode].filter(Boolean).join('\n');
 			o.description = utils.technicalDetails(packageDetails);
 		}
-
-		o = s.option(form.DummyValue, '_authority', _('Current Authority'));
-		o.cfgvalue = function() {
-			return status.effectiveMode === 'assisted' ? _('Guarded Assisted') : (status.effectiveMode === 'shadow' ? _('Shadow') : _('Native'));
-		};
 
 		/* Package feed check and the mutating operations all live here. The
 		 * verdict of the last check is a fact row; the refresh action follows
@@ -856,7 +923,7 @@ return view.extend({
 		o = s.option(form.DummyValue, '_learning', _('Learning'));
 		o.cfgvalue = function() {
 			var i = status.intelligence || {};
-			return _('Valid feedback') + ': ' + (i.validFeedback || 0) + ', ' + _('delayed pending') + ': ' + (i.pendingDelayedFeedback || 0) + ', ' + _('completed') + ': ' + (i.delayedCompleted || 0) + ', Δ ' + (i.rewardDelta == null ? '?' : i.rewardDelta.toFixed(3));
+			return _('Automatic state') + ': ' + rillLearningStateLabel(i.learningState) + ', ' + _('Valid feedback') + ': ' + (i.validFeedback || 0) + ', ' + _('accepted') + ': ' + (i.feedbackAccepted || 0) + ', ' + _('rejected') + ': ' + (i.feedbackRejected || 0) + ', ' + _('censored') + ': ' + ((i.feedbackCensored || 0) + (i.feedbackAttributionFailed || 0)) + ', ' + _('delayed pending') + ': ' + (i.pendingDelayedFeedback || 0) + ', ' + _('completed') + ': ' + (i.delayedCompleted || 0) + ', Δ ' + (i.rewardDelta == null ? '?' : i.rewardDelta.toFixed(3));
 		};
 		o = s.option(form.DummyValue, '_qualification', _('Qualification'));
 		o.cfgvalue = function() { return utils.statusLabel('qualification', (status.intelligence || {}).qualificationState); };

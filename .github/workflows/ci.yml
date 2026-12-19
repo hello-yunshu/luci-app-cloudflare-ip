@@ -155,6 +155,16 @@ jobs:
           bash tests/rill-state-and-delayed.sh
           bash tests/rill-health-contract.sh
           bash tests/rill-guarded-assisted.sh
+          bash tests/rill-safe-candidate-evidence.sh
+          bash tests/rill-feedback-attribution.sh
+          bash tests/rill-feedback-dead-letter.sh
+          bash tests/rill-long-run-200.sh
+          bash tests/rill-recovery-window-identity.sh
+          bash tests/rill-context-migration-v2.sh
+          bash tests/rill-context-migration-atomic.sh
+          bash tests/rill-learning-state-derivation.sh
+          bash tests/rill-auto-fallback.sh
+          bash tests/rill-verified-recovery.sh
           bash tests/rill-assisted-authority-fallback.sh
           bash tests/rill-assisted-resource-pressure-selection.sh
           bash tests/rill-outcome-attribution.sh
@@ -250,6 +260,7 @@ jobs:
           node tests/luci-runtime-management-contract.cjs
           node tests/luci-view-bindings.cjs
           node tests/luci-runtime-action-busy.cjs
+          node tests/luci-ui-gate-contract.cjs
           node tests/rill-runtime-update-timeout.cjs
           node tests/luci-raw-error-contract.cjs
           bash tests/legacy-self-update-disabled.sh
@@ -271,6 +282,11 @@ jobs:
           bash tests/adaptive-scheduler-deterministic.sh
           bash tests/adaptive-shadow-no-influence.sh
           bash tests/adaptive-measurement.sh
+          bash tests/adaptive-history.sh
+          bash tests/adaptive-freshness.sh
+          bash tests/adaptive-identity.sh
+          bash tests/adaptive-live-status.sh
+          bash tests/adaptive-replay.sh
           bash tests/adaptive-expansion-multi-batch.sh
           bash tests/adaptive-expansion-unique-count.sh
           bash tests/adaptive-evidence-byte-cap.sh
@@ -1076,6 +1092,8 @@ jobs:
           bash tests/rill-feedback-integration.sh "$CFIP_STABLE_RUNTIME_BIN"
           bash tests/rill-feedback-negative.sh
           bash tests/rill-real-runtime-full-lifecycle.sh "$CFIP_STABLE_RUNTIME_BIN"
+          bash tests/rill-real-runtime-attribution.sh "$CFIP_STABLE_RUNTIME_BIN"
+          bash tests/rill-real-runtime-autonomy.sh "$CFIP_STABLE_RUNTIME_BIN"
       - name: Record same-release evidence
         shell: bash
         env:
