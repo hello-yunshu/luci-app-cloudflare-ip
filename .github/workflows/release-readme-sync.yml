@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - 'README.md'
+      - 'README.en.md'
       - 'VERSION'
       - 'Makefile'
       - 'package/**/Makefile'
