@@ -1,6 +1,6 @@
 name: Real LuCI UI Gate
 
-# Thin caller for the shared reusable gate. PRs run the smoke matrix (one
+# Thin caller for the shared reusable gate; compatibility wrapper keeps the legacy check name. PRs run the smoke matrix (one
 # theme, 320/1280 widths, key routes) plus the existing interaction/RPC
 # assertions; nightly, main release candidates and workflow_dispatch run the
 # full six-theme, all-width bilingual matrix.
