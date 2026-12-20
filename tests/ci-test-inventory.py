@@ -46,6 +46,18 @@ EXCLUDED = {
         "standalone validator for downloaded SDK package bytes; the CI "
         "openwrt-package/package-migration jobs exercise the same artifacts"
     ),
+    "tests/real-luci-ui.cjs": (
+        "invoked by the shared reusable Real LuCI UI Gate workflow hosted in "
+        "luci-app-nginx-manager"
+    ),
+    "tests/real-luci-ui-visual.cjs": (
+        "invoked by the shared reusable Real LuCI UI Gate workflow hosted in "
+        "luci-app-nginx-manager"
+    ),
+    "tests/real-luci-ui-provision.sh": (
+        "invoked by the shared reusable Real LuCI UI Gate workflow hosted in "
+        "luci-app-nginx-manager"
+    ),
 }
 
 # The simulation harness runs a real nftables network namespace and needs

@@ -27,14 +27,17 @@ if (!password) throw new Error('CFIP_UI_PASSWORD is required for the isolated UI
 const output = process.env.CFIP_VISUAL_OUT || path.join(process.cwd(), 'real-luci-visual-evidence');
 const language = process.env.CFIP_UI_LANG || 'en';
 const allPages = ['overview', 'settings', 'hosts', 'sources', 'intelligence', 'advanced', 'logs'];
+const smokeOnly = process.env.CFIP_UI_SMOKE_ONLY === '1';
+const smokePages = ['overview', 'settings', 'hosts', 'sources', 'logs'];
 const requestedPages = (process.env.CFIP_VISUAL_PAGES || '').split(',').map(name => name.trim()).filter(Boolean);
-const pages = requestedPages.length ? allPages.filter(name => requestedPages.includes(name)) : allPages;
+const knownPages = allPages.filter(name => requestedPages.includes(name));
+if (requestedPages.length && knownPages.length !== requestedPages.length)
+  throw new Error('CFIP_VISUAL_PAGES contains an unknown page: ' + requestedPages.join(','));
+const pages = requestedPages.length ? knownPages : (smokeOnly ? smokePages : allPages);
 const scenario = process.env.CFIP_VISUAL_SCENARIO || 'default-installed-packages';
 const themeSet = process.env.LUCI_UI_THEME_SET || 'all';
 if (!['all', 'bootstrap-only'].includes(themeSet))
   throw new Error('Unsupported LUCI_UI_THEME_SET: ' + themeSet);
-if (pages.length !== (requestedPages.length || allPages.length))
-  throw new Error('CFIP_VISUAL_PAGES contains an unknown page: ' + requestedPages.join(','));
 const expectedTitlesByLanguage = {
 en: {
   overview: 'Overview', settings: 'Settings', hosts: 'Hosts', sources: 'Candidate Sources',
@@ -51,11 +54,11 @@ const expectedTitles = expectedTitlesByLanguage[language];
 if (!expectedTitles) throw new Error('Unsupported CFIP_UI_LANG: ' + language);
 const commonWidths = [320, 360, 375, 390, 430, 640, 768, 1024, 1280, 1440, 1920];
 const responsiveBreakpoints = [420, 600, 700, 768, 900, 1048, 1100, 1280, 1319];
-const widths = [...new Set([
+const allWidths = [...new Set([
   ...commonWidths,
   ...responsiveBreakpoints.flatMap(width => [width - 1, width, width + 1])
 ])].sort((a, b) => a - b);
-const shortViewports = [{ width: 320, height: 568 }, { width: 568, height: 320 }];
+const allShortViewports = [{ width: 320, height: 568 }, { width: 568, height: 320 }];
 const allThemes = [
   { id: 'bootstrap-default-light', media: 'bootstrap', theme: 'bootstrap', colorScheme: 'light', darkMode: 'false' },
   { id: 'bootstrap-default-dark', media: 'bootstrap', theme: 'bootstrap', colorScheme: 'dark', darkMode: 'true' },
@@ -64,14 +67,21 @@ const allThemes = [
   { id: 'aurora-light', media: 'aurora', theme: 'aurora', colorScheme: 'light', darkMode: 'false', auroraMode: 'light' },
   { id: 'aurora-dark', media: 'aurora', theme: 'aurora', colorScheme: 'dark', darkMode: 'true', auroraMode: 'dark' }
 ];
-const themes = themeSet === 'bootstrap-only'
+const profileThemes = themeSet === 'bootstrap-only'
   ? allThemes.filter(theme => theme.media !== 'aurora')
   : allThemes;
+const smokeThemeId = themeSet === 'bootstrap-only' ? 'bootstrap-default-light' : 'aurora-light';
+const themes = smokeOnly ? profileThemes.filter(theme => theme.id === smokeThemeId) : profileThemes;
+const widths = smokeOnly ? [320, 1280] : allWidths;
+const shortViewports = smokeOnly ? [] : allShortViewports;
 const report = {
   schemaVersion: 1,
   sha: process.env.GITHUB_SHA || process.env.CFIP_UI_SHA || 'unknown',
   environment: 'real OpenWrt 24.10.8 rootfs with uhttpd/rpcd/LuCI; Chromium Playwright',
-  method: `initial views, common widths and adjacent values for CSS breakpoints, short portrait and landscape viewports, ${language} locale, theme set ${themeSet}`,
+  mode: smokeOnly ? 'pr-smoke' : 'full-matrix',
+  method: smokeOnly
+    ? `PR smoke: key views at widths 320/1280, ${language} locale, one theme from ${themeSet}`
+    : `initial views, common widths and adjacent values for CSS breakpoints, short portrait and landscape viewports, ${language} locale, theme set ${themeSet}`,
   themeSet,
   themes: themes.map(theme => theme.id),
   scenario,
