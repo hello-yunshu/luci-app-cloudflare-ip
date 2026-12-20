@@ -30,17 +30,37 @@ const source=fs.readFileSync(path.join(__dirname,'../package/luci-app-cloudflare
  const diagnosticsSource=fs.readFileSync(path.join(__dirname,'../package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js'),'utf8');
  for(const response of [{success:false,error:'controlled diagnostics failure',runtime:{state:'stale-payload'}},{success:false},{},null,{success:true,runtime:{state:'ready'}}]) {
   const observers=[],timers=[];let diagnosticsCalls=0;
+  const history={success:true,ips:['192.0.2.99'],runs:[
+   {time:1797739922.366,result:'success',bestIps:['192.0.2.1','2001:db8::1']},
+   {time:1797739950,result:'error',bestIps:['192.0.2.77']},
+   ...Array.from({length:11},(_,i)=>({time:1700000000+i,result:'success',bestIps:['198.51.100.'+(i+10)]}))
+  ]};
   const utils={loadSharedCSS(){},appendFooter:x=>x,FOOTER_OPTIONS:{},callStatus:()=>Promise.resolve({}),
-   setBusy(){},resetBusy(){},
+   formatTimestamp:value=>value,setBusy(){},resetBusy(){},
    errorPanel:(title,message,error)=>E('div',{},[title,message||'',String(error||'')]),
    errorText:error=>String(error==null?'':error),
    copyButton:()=>E('button',{}),
    noticeError(){}};
   const window={innerHeight:600,setTimeout(fn){timers.push(fn);},addEventListener(){},removeEventListener(){},IntersectionObserver:class{constructor(callback){this.callback=callback;observers.push(this);}observe(target){this.target=target;}disconnect(){this.disconnected=true;}}};
-  const view=new Function('view','ui','rpc','utils','E','_','window','L',diagnosticsSource)({extend:x=>x},{},{declare:({method})=>()=>{if(method==='rill-diagnostics'){diagnosticsCalls++;return Promise.resolve(response);}if(method==='ip-history')return Promise.resolve({success:true,ips:[]});return Promise.resolve({success:true,logs:''});}},utils,E,x=>x,window,{url:p=>'/cgi-bin/luci/'+p});
+  const view=new Function('view','ui','rpc','utils','E','_','window','L',diagnosticsSource)({extend:x=>x},{},{declare:({method})=>()=>{if(method==='rill-diagnostics'){diagnosticsCalls++;return Promise.resolve(response);}if(method==='ip-history')return Promise.resolve(history);return Promise.resolve({success:true,logs:''});}},utils,E,x=>x,window,{url:p=>'/cgi-bin/luci/'+p});
   const root=view.render(await view.load());
   assert.equal(diagnosticsCalls,0,'diagnostics RPC ran before its section was reached');
   while(timers.length){timers.shift()();await new Promise(resolve=>setImmediate(resolve));}
+  const ipObserver=observers.find(o=>o.target&&flatten(o.target).includes('IP History'));
+  ipObserver.callback([{isIntersecting:true}]);
+  await new Promise(resolve=>setImmediate(resolve));
+  const body=find(ipObserver.target,n=>n.tag==='tbody');
+  assert.equal(body.children.length,10);
+  assert.match(flatten(body.children[0]),/2026-12-20T04:12:02.*192\.0\.2\.1 .*2001:db8::1/);
+  assert.match(flatten(body.children[1]),/198\.51\.100\.20/);
+  assert.doesNotMatch(flatten(body),/192\.0\.2\.(77|99)/);
+  const refresh=find(ipObserver.target,n=>n.tag==='button');
+  history.runs=[{result:'error'}];
+  await refresh.attrs.click.call(refresh);
+  assert.match(flatten(body),/No IP history available/);
+  history.runs=[];
+  await refresh.attrs.click.call(refresh);
+  assert.match(flatten(body),/Not reported.*192\.0\.2\.99/);
   const observer=observers.find(item=>item.target&&item.target.attrs.id==='cfi-rill-diagnostics');
   assert.ok(observer,'lazy diagnostics section was not observed');
   observer.callback([{target:observer.target,isIntersecting:true}]);

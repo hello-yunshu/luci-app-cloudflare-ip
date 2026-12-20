@@ -109,6 +109,36 @@ test "$(grep -c 'cfip_rill_process_pending_feedback' "$ENTRY")" = 1
 helper="$(awk '/^cfip_rill_feedback_stage\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$ENTRY")"
 test -n "$helper"
 
+# Scheduled drain: skip empty/future queues before locking. Recheck under
+# lock so a concurrent run can drain the queue without duplicate feedback.
+(
+  eval "$(sed -n '/^cfip_feedback_due() {/,/^cfip_rill_feedback_stage() {/p' "$ENTRY" | sed '$d')"
+  CFIP_RILL_PENDING_FILE="$TMP/scheduled.json"
+  CFIP_ENABLED=true CFIP_BYPASS_PROXY=1
+  locks=0 calls=0
+  run_locked_entry(){ locks=$((locks+1)); shift; "$@"; }
+  load_config(){ :; }
+  reconcile_committed_context(){ :; }
+  cfip_rill_feedback_stage(){
+    [[ "$1" == scheduled && "$CFIP_DP_NO_WRITE" == 1 && "$CFIP_RILL_REQUIRE_DP" == true ]]
+    calls=$((calls+1))
+  }
+  cmd_rill_feedback
+  echo '[{"dueAt":9999999999}]' >"$CFIP_RILL_PENDING_FILE"
+  cmd_rill_feedback
+  test "$locks" = 0
+  echo '[{"dueAt":1}]' >"$CFIP_RILL_PENDING_FILE"
+  CFIP_ENABLED=false cmd_rill_feedback
+  CFIP_RILL_ENABLED=false cmd_rill_feedback
+  CFIP_RILL_MODE=off cmd_rill_feedback
+  test "$calls" = 0
+  cmd_rill_feedback
+  test "$calls" = 1
+  run_locked_entry(){ echo '[]' >"$CFIP_RILL_PENDING_FILE"; shift; "$@"; }
+  cmd_rill_feedback
+  test "$calls" = 1
+)
+
 # Behaviour: one call processes, a second call in the same run is a no-op, and
 # the main path/measurement context survives the (deliberately mutating) call.
 COUNTER="$TMP/feedback-calls"; : >"$COUNTER"

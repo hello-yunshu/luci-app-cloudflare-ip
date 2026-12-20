@@ -184,6 +184,21 @@ check valid-proven true "$CFIP_DP_PROVEN"
 check valid-evidence stored "$CFIP_DP_EVIDENCE"
 check valid-mode mark "$CFIP_DP_MODE"
 
+# Only an explicit OpenClash observation on valid identity evidence is displayed.
+sample true true "$sample_now" fp-live identity
+jq '.state="not_needed" | .identity={uid:0,gid:65534,role:"unprivileged-nogroup"} |
+    .path.reason="identity_exempt" | .mark=null' "$file" >"$tmp/identity.json"
+cp "$tmp/identity.json" "$file"
+cfip_dp_load_evidence >/dev/null
+check generic-group path_proven_for_checked_scope "$CFIP_DP_REASON"
+jq '.path.reason="openclash_exempt_identity"' "$tmp/identity.json" >"$file"
+cfip_dp_load_evidence >/dev/null
+check openclash-reason openclash_exempt_identity "$CFIP_DP_REASON"
+CFIP_BYPASS_PROXY=0
+cfip_dp_load_evidence >/dev/null
+check changed-identity bypass_disabled "$CFIP_DP_REASON"
+CFIP_BYPASS_PROXY=1
+
 # 6. A check time in the future cannot describe the current condition.
 sample true true "$((sample_now + 3600))" fp-live
 cfip_dp_load_evidence >/dev/null

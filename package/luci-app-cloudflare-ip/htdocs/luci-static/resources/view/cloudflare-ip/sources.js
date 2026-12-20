@@ -35,7 +35,7 @@ return view.extend({
   load:function(){ return Promise.all([uci.load('cf_ip'),callRegistry().catch(rpcFailure),callStatus().catch(rpcFailure)]); },
   render:function(data){
     utils.loadSharedCSS();
-    var regData=data[1]||{}, stData=data[2]||{}, reg=regData.presets||[], st=statusMap(stData.sources||[]), m=new form.Map('cf_ip',_('Candidate Sources')),s,o;
+    var regData=data[1]||{}, stData=data[2]||{}, reg=regData.presets||[], m=new form.Map('cf_ip',_('Candidate Sources')),s,o;
     if (regData._rpcError) {
       this.handleSave = this.handleSaveApply = this.handleReset = null;
       return utils.renderWithFooter(E('div',{'class':'cfi-form-map cfi-rpc-error'},[
@@ -101,14 +101,20 @@ return view.extend({
     o=s.option(form.ListValue,'family',_('Family')); o.value('auto',_('Auto')); o.value('ipv4','IPv4'); o.value('ipv6','IPv6'); o.default='auto';
 
     var tableBody=E('tbody');
+    function displayTime(seconds) {
+      return seconds > 0 ? utils.formatTimestamp(new Date(seconds * 1000).toISOString()) : '—';
+    }
+    var schedule=E('p',{'class':'cbi-value-description'});
     var box=E('div',{'class':'cbi-section'},[
       E('h3',{},_('Runtime Source Status')),
+      schedule,
       E('p',{},_('Each run allocates roughly 1/8 to fresh history champions, 5/8 to community seeds, and 1/4 to Cloudflare official range exploration. Missing pools flow to other sources. All candidates are deduplicated and measured locally in one CFST run; community ports are never reused.')),
       E('div',{'class':'cfi-table-scroll cfi-source-status-table-wrap'},E('table',{'class':'table cfi-source-status-table'},[
         E('thead',{},E('tr',{'class':'cbi-section-table-titles'},[
           E('th',{},_('Source')),
           E('th',{},_('State')),
           E('th',{},_('Candidates')),
+          E('th',{},_('Last successful refresh')),
           E('th',{},_('Last Error'))
         ])),
         tableBody
@@ -116,22 +122,40 @@ return view.extend({
     ]);
     if (stData._rpcError)
       box.appendChild(utils.errorPanel(_('Unable to load source status.'), _('Retry the page; the source rows below are unavailable until the RPC succeeds.'), stData.error));
-    var seen={};
-    if (!stData._rpcError) {
-      reg.forEach(function(x){ var q=st[x.id]||{}, state=q._rpcError?utils.sourceStateLabel(q):(q.success===true?utils.sourceStateLabel(q):_('Not fetched')); seen[x.id]=true; tableBody.appendChild(E('tr',{'class':'tr'},[
-        E('td',{'class':'td','data-title':_('Source')},x.name),
-        E('td',{'class':'td','data-title':_('State')},stateBadge(q,state)),
-        E('td',{'class':'td','data-title':_('Candidates')},String(q.parsedCount||0)),
-        E('td',{'class':'td','data-title':_('Last Error')},utils.sourceErrorNode(q.lastError))
-      ])); });
-      Object.keys(st).filter(function(id){return !seen[id];}).sort().forEach(function(id){var q=st[id],state=q.success===true?utils.sourceStateLabel(q):_('Error');tableBody.appendChild(E('tr',{'class':'tr'},[
-        E('td',{'class':'td','data-title':_('Source')},id),
-        E('td',{'class':'td','data-title':_('State')},q.success===true?stateBadge(q,state):E('span',{'class':'label important'},state)),
-        E('td',{'class':'td','data-title':_('Candidates')},String(q.parsedCount||0)),
-        E('td',{'class':'td','data-title':_('Last Error')},utils.sourceErrorNode(q.lastError))
-      ]));});
+    function renderSources(data) {
+      var seen={}, rows=statusMap(data.sources);
+      schedule.textContent = _('Next automatic refresh') + ' · ' + displayTime(data.nextRefreshAt);
+      while (tableBody.firstChild) tableBody.removeChild(tableBody.firstChild);
+      function appendRow(name, q) {
+        var state = !q ? _('Not fetched') : q.fromCache && !q.stale ? _('Fresh cache') : utils.sourceStateLabel(q);
+        q = q || {};
+        tableBody.appendChild(E('tr',{'class':'tr'},[
+          E('td',{'class':'td','data-title':_('Source')},name),
+          E('td',{'class':'td','data-title':_('State')},stateBadge(q,state)),
+          E('td',{'class':'td','data-title':_('Candidates')},String(q.parsedCount||0)),
+          E('td',{'class':'td','data-title':_('Last successful refresh')},displayTime(q.lastSuccessAt)),
+          E('td',{'class':'td','data-title':_('Last Error')},utils.sourceErrorNode(q.lastError))
+        ]));
+      }
+      reg.forEach(function(x){ seen[x.id]=true; appendRow(x.name,rows[x.id]); });
+      Object.keys(rows).filter(function(id){return !seen[id];}).sort().forEach(function(id){appendRow(id,rows[id]);});
     }
-    var refreshButton = E('button',{'type':'button','class':'btn cbi-button-action','click':function(){var btn=this;utils.setBusy(btn,_('Refreshing...'));return callRefresh().then(function(r){if(r&&r.success===true){ui.addNotification(null,E('p',{},_('Sources refreshed; candidate pool prepared. Unsaved edits were kept.')),'info');}else{utils.noticeError(_('Unable to refresh sources.'), _('The previous candidate pool is unchanged; unsaved edits are still kept.'), (r&&r.error)||_('Unknown'));}}).catch(function(e){utils.noticeError(_('Unable to refresh sources.'), _('The previous candidate pool is unchanged; unsaved edits are still kept.'), e);}).finally(function(){utils.resetBusy(btn);});}},_('Refresh Sources'));
+    if (!stData._rpcError) renderSources(stData);
+    var refreshButton = E('button',{'type':'button','class':'btn cbi-button-action','click':function(){
+      var btn=this;
+      utils.setBusy(btn,_('Refreshing...'));
+      return callRefresh().then(function(r){
+        if (!r || r.success!==true) throw new Error((r && r.error) || _('Unknown'));
+        return callStatus();
+      }).then(function(data){
+        renderSources(data);
+        var partial=(data.sources||[]).some(function(q){return !q.success || q.stale;});
+        ui.addNotification(null,E('p',{},partial ? _('Some sources could not be updated. Check the source status below.') :
+          _('Sources refreshed; candidate pool prepared. Unsaved edits were kept.')),partial ? 'warning' : 'info');
+      }).catch(function(e){
+        utils.noticeError(_('Unable to refresh sources.'), _('The previous candidate pool is unchanged; unsaved edits are still kept.'), e);
+      }).finally(function(){utils.resetBusy(btn);});
+    }},_('Refresh Sources'));
     box.appendChild(E('div', { 'class': 'cbi-section-create' }, refreshButton));
     utils.createHandleSave(m, this);
     utils.createHandleSaveApply(m, this);

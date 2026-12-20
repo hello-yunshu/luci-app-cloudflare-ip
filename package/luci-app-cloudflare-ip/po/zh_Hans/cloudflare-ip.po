@@ -4593,3 +4593,15 @@ msgstr "正在自动恢复"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Needs attention"
 msgstr "需要处理"
+
+msgid "Next automatic refresh"
+msgstr "下次自动刷新"
+
+msgid "Last successful refresh"
+msgstr "上次刷新成功"
+
+msgid "Fresh cache"
+msgstr "有效缓存"
+
+msgid "Some sources could not be updated. Check the source status below."
+msgstr "部分来源未能更新，请查看来源状态。"

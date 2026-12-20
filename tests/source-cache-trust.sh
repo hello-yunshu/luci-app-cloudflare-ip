@@ -10,6 +10,27 @@ printf '104.18.1.1\n104.18.1.2\n' >"$TMP/remote"
 curl(){ cat "$TMP/remote"; }
 cfip_source_fetch_remote trust https://one.example/list ip-text ipv4 community "$TMP/result"
 cp -R "$CFIP_SOURCE_CACHE_DIR/trust" "$TMP/pristine"
+# Pool preparation may reuse fresh bytes, while a forced refresh must fetch.
+(
+  curl(){ echo request >>"$TMP/requests"; return 22; }
+  read_pool(){ cfip_source_fetch_remote trust https://one.example/list ip-text ipv4 community "$TMP/result"; }
+  meta="$CFIP_SOURCE_RUNTIME_DIR/trust/metadata.json"
+  bundle="$CFIP_SOURCE_CACHE_DIR/trust/last-good.json"
+  CFIP_SOURCE_PREFER_CACHE=1 read_pool
+  test ! -e "$TMP/requests"
+  jq -e '.fromCache and (.stale|not) and (.lastSuccessAt>0)' "$meta" >/dev/null
+  CFIP_SOURCE_PREFER_CACHE=0 read_pool
+  test "$(wc -l <"$TMP/requests")" -eq 1
+  jq -e '.fromCache and .stale and .lastError=="fetch_failed"' "$meta" >/dev/null
+  jq '.lastSuccessAt=now-21601' "$bundle" >"$TMP/aged"
+  cp "$TMP/aged" "$bundle"
+  CFIP_SOURCE_PREFER_CACHE=1 read_pool
+  test "$(wc -l <"$TMP/requests")" -eq 2
+  jq -e '.fromCache and .stale and .lastSuccessAt < now-21600' "$meta" >/dev/null
+  CFIP_SOURCE_REFRESH_DEADLINE=1 read_pool
+  jq -e '.fromCache and .lastError=="source_refresh_deadline"' "$meta" >/dev/null
+  echo 'PASS fresh reuse, forced refresh, six-hour expiry and timeout fallback'
+)
 curl(){ return 22; }
 for scenario in valid pair bare legacy hash url parser family class id expired future oversized malformed bundle-shadow; do
  rm -rf "$CFIP_SOURCE_CACHE_DIR/trust"
@@ -52,3 +73,47 @@ jq -rj '.content' "$meta" >"$TMP/observed"
 cmp "$TMP/remote" "$TMP/observed"
 jq -e '.lastSuccessAt > now-60' "$meta" >/dev/null
 echo 'PASS source cache same-bytes refresh renews age and repairs changed bytes'
+
+# A seven-hour-old list is fresh for a twice-daily feed only.
+(
+  id=dustinwin-bestcf-ctcc
+  curl(){ cat "$TMP/remote"; }
+  read_carrier(){ cfip_source_fetch_remote "$id" https://one.example/list ip-text ipv4 carrier "$TMP/carrier"; }
+  read_carrier
+  bundle="$CFIP_SOURCE_CACHE_DIR/$id/last-good.json"
+  meta="$CFIP_SOURCE_RUNTIME_DIR/$id/metadata.json"
+  jq '.lastSuccessAt=now-25200' "$bundle" >"$TMP/aged"
+  cp "$TMP/aged" "$bundle"
+  curl(){ echo download >>"$TMP/carrier-requests"; return 22; }
+  CFIP_SOURCE_PREFER_CACHE=1 read_carrier
+  jq -e '.fromCache and (.stale|not) and .refreshDueAt==(.lastSuccessAt+43200)' "$meta" >/dev/null
+  test ! -e "$TMP/carrier-requests"
+  test "$(cfip_source_interval custom-123)" = 21600
+  test "$(cfip_source_interval ipdb-bestcf-v4)" = 21600
+  echo 'PASS per-source refresh intervals'
+)
+
+# A maintenance pass must contact only the source whose own timer expired.
+(
+  CFIP_REFRESH_DUE_ONLY=1 CFIP_SOURCE_PREFER_CACHE=1
+  CFIP_SOURCE_RUNTIME_DIR="$TMP/timers"
+  CFIP_SOURCE_CACHE_DIR="$TMP/timer-cache"
+  CFIP_BUILTIN_SOURCES="ipdb-bestcf-v4 dustinwin-bestcf-ctcc"
+  CFIP_IP_TYPE=ipv4
+  uci(){ return 1; }
+  curl(){ echo "$*" >>"$TMP/requests-by-source"; cat "$TMP/remote"; }
+  cfip_collect_enabled_sources "$TMP/aggregate" "$TMP/status-list"
+  jq -e 'length==2 and all(.[];.success)' "$TMP/status-list" >/dev/null
+  test "$(wc -l <"$TMP/requests-by-source")" -eq 2
+  for id in $CFIP_BUILTIN_SOURCES; do
+    bundle="$CFIP_SOURCE_CACHE_DIR/$id/last-good.json"
+    meta="$CFIP_SOURCE_RUNTIME_DIR/$id/metadata.json"
+    jq '.lastSuccessAt=now-25200' "$bundle" >"$TMP/aged"; cp "$TMP/aged" "$bundle"
+    jq '.refreshDueAt-=25200' "$meta" >"$TMP/aged"; cp "$TMP/aged" "$meta"
+  done
+  cfip_collect_enabled_sources "$TMP/aggregate" "$TMP/status-list"
+  test "$(wc -l <"$TMP/requests-by-source")" -eq 3
+  tail -1 "$TMP/requests-by-source" | grep -q bestcfv4
+  jq -e 'length==2 and all(.[];.refreshDueAt>now)' "$TMP/status-list" >/dev/null
+  echo 'PASS maintenance refreshes only the due source'
+)

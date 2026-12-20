@@ -1218,6 +1218,12 @@ cfip_dp_load_evidence() {
         CFIP_DP_EVIDENCE="stored_incomplete"
     fi
     CFIP_DP_MODE="$mode"; CFIP_DP_REASON="$reason"; CFIP_DP_PROVEN="$proven"
+    # Keep the scope verdict for Mark diagnostics, but restore the resolver's
+    # specific identity reason for the current, validated settings view.
+    if [[ "$proven" == true && "$mode" == identity && "$reason" == path_proven_for_checked_scope ]] &&
+        jq -e '.path.reason == "openclash_exempt_identity"' <<<"$rec" >/dev/null; then
+        CFIP_DP_REASON=openclash_exempt_identity
+    fi
     CFIP_DP_MARK="${value:-}"; CFIP_DP_MASK="${mask:-}"
     # A Mark-mode success depends on the packaged executor that applied the
     # mark. The record says the component was installed when it was taken; if

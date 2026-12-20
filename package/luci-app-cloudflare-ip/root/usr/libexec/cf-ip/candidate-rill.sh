@@ -1872,11 +1872,18 @@ cfip_rill_process_pending_feedback() {
     local refresh_rc refresh_reason item_attempts item_decision ledger_status backoff max_attempts
     max_attempts="${CFIP_RILL_FEEDBACK_MAX_ATTEMPTS:-5}"
     [[ "$max_attempts" =~ ^[1-9][0-9]*$ ]] || max_attempts=5
-    now="$(date +%s)"
     current="$(cat "$CFIP_RILL_PENDING_FILE" 2>/dev/null || printf '[]')"
     current_lineage="$(cfip_rill_lineage_id 2>/dev/null || printf '')"
     current_context_fp="$(cfip_rill_context_fingerprint 2>/dev/null || printf '')"
+    local processed=0
     while IFS= read -r item; do
+        if [[ "${CFIP_MAINTENANCE_ACTIVE:-0}" == 1 ]] && cfip_maintenance_should_yield; then
+            # Preserve untouched items, including the current one, in order.
+            remaining="$(printf '%s\n' "$remaining" "$current" | jq -cs --argjson done "$processed" '.[0] + .[1][$done:]')" || return 1
+            break
+        fi
+        processed=$((processed+1))
+        now="$(date +%s)"
         # The ledger is authoritative. A decision that already reached a
         # terminal state (in this process or before a restart) is dropped from
         # the queue without recounting or resending anything.

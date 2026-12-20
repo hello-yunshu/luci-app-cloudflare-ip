@@ -4592,3 +4592,15 @@ msgstr ""
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Needs attention"
 msgstr ""
+
+msgid "Next automatic refresh"
+msgstr ""
+
+msgid "Last successful refresh"
+msgstr ""
+
+msgid "Fresh cache"
+msgstr ""
+
+msgid "Some sources could not be updated. Check the source status below."
+msgstr ""

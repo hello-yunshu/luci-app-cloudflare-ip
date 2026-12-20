@@ -71,6 +71,18 @@ return view.extend({
 					retryButton
 				]));
 			} else {
+				var pending = Array.isArray(diagnostics.pendingFeedback) ? diagnostics.pendingFeedback : [];
+				var schedule = diagnostics.feedbackSchedule || {};
+				var qualification = diagnostics.qualification || {};
+				var expired = (Array.isArray(qualification.feedbackEvents) ? qualification.feedbackEvents : [])
+					.filter(function(event) { return event && event.status === 'expired'; }).pop();
+				var summary = [ _('delayed pending') + ' ' + pending.length ];
+				if (schedule.nextCheckAt)
+					summary.push(_('Scheduled') + ' ' + utils.formatTimestamp(new Date(schedule.nextCheckAt * 1000).toISOString()));
+				summary.push(_('Expired') + ' ' + (qualification.delayedExpired || 0));
+				if (expired && expired.reason)
+					summary.push(_('Reason') + ' ' + expired.reason);
+				diagnosticsContent.appendChild(E('p', { 'class': 'cbi-value-description' }, summary.join(' · ')));
 				diagnosticsContent.appendChild(E('pre', { 'class': 'cfi-log-area cfi-log-pre cfi-log-pre-tall' }, JSON.stringify({
 					runtime: diagnostics.runtime || {},
 					qualification: diagnostics.qualification || {},
@@ -255,29 +267,48 @@ return view.extend({
 
 		var ipTableBody = E('tbody');
 
+		function historyRows(res) {
+			// A failed run must never make an old legacy selection look current.
+			if (Array.isArray(res.runs) && res.runs.length) {
+				return res.runs.filter(function(run) {
+					return run && run.result === 'success' && Array.isArray(run.bestIps);
+				}).map(function(run) {
+					var date = new Date(Number(run.time) * 1000);
+					return {
+						time: date.getTime() > 0 ? date.getTime() : 0,
+						ips: run.bestIps.filter(function(ip) { return typeof ip === 'string' && ip.trim(); })
+					};
+				}).filter(function(row) { return row.ips.length; })
+					.sort(function(a, b) { return b.time - a.time; }).slice(0, 10);
+			}
+			return (Array.isArray(res.ips) ? res.ips : []).map(function(item) {
+				return typeof item === 'string' ? item : item && item.ip;
+			}).filter(function(ip) { return typeof ip === 'string' && ip.trim(); })
+				.slice(0, 10).map(function(ip) { return { time: 0, ips: [ ip ] }; });
+		}
+
 		function renderIpHistory(res) {
+			if (!res || res.success !== true) {
+				utils.noticeError(_('Unable to load IP history.'), _('Refresh and try again; the previous rows are unchanged.'), res && res.error);
+				return;
+			}
 			while (ipTableBody.firstChild)
 				ipTableBody.removeChild(ipTableBody.firstChild);
 
-			res = res || {};
-			if (res.success !== true) {
-				ipTableBody.appendChild(E('tr', {}, E('td', { 'colspan': '2', 'data-title': _('Status') },
-						utils.errorPanel(_('Unable to load IP history.'), _('Refresh and try again; the previous rows are unchanged.'), res.error)
-					)));
+			var rows = historyRows(res);
+			if (!rows.length) {
+				ipTableBody.appendChild(E('tr', {}, E('td', { 'colspan': '3', 'data-title': _('Status') }, _('No IP history available'))));
 				return;
 			}
 
-			var ips = res.ips || [];
-			if (!ips.length) {
-				ipTableBody.appendChild(E('tr', {}, E('td', { 'colspan': '2', 'data-title': _('Status') }, _('No IP history available'))));
-				return;
-			}
-
-			ips.forEach(function(item, i) {
-				var ip = (typeof item === 'string') ? item : (item.ip || '');
+			rows.forEach(function(row, i) {
+				var time = row.time ? utils.formatTimestamp(new Date(row.time).toISOString()) : _('Not reported');
 				ipTableBody.appendChild(E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td', 'data-title': '#' }, String(i + 1)),
-					E('td', { 'class': 'td', 'data-title': _('IP Address') }, ip)
+					E('td', { 'class': 'td', 'data-title': _('Time') }, time),
+					E('td', { 'class': 'td', 'data-title': _('IP Address') }, row.ips.map(function(ip) {
+						return E('div', {}, ip);
+					}))
 				]));
 			});
 		}
@@ -310,6 +341,7 @@ return view.extend({
 		ipSection.appendChild(E('div', { 'class': 'cfi-table-scroll' }, E('table', { 'class': 'table' }, [
 			E('thead', {}, E('tr', { 'class': 'tr table-titles' }, [
 				E('th', { 'class': 'th' }, '#'),
+				E('th', { 'class': 'th' }, _('Time')),
 				E('th', { 'class': 'th' }, _('IP Address'))
 			])),
 			ipTableBody

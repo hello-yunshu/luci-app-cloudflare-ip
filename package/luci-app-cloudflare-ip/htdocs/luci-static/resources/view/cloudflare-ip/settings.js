@@ -30,7 +30,7 @@ function markRpc() {
 			/* Establishes the candidate scope and resolves the direct path
 			 * without measuring. This is how a first installation obtains the
 			 * checked scope the install gate requires. */
-			pathCheck: rpc.declare({ object: 'cf_ip', method: 'mark-path-check', expect: { '': {} } })
+			pathCheck: rpc.declare({ object: 'cf_ip', method: 'mark-path-check', nobatch: true, expect: { '': {} } })
 		};
 	}
 	return markRpcCalls;
@@ -826,6 +826,8 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 	}
 
 	function notifyFailure(title, error) {
+		if (destroyed || node.isConnected === false || !pageVisible())
+			return;
 		if (typeof ui === 'undefined' || !ui || typeof utils.noticeError !== 'function')
 			return;
 		utils.noticeError(title, translatedFailure(error), error);
@@ -1510,6 +1512,8 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		render();
 		var checkFailure = null;
 		return runAuthoritativeCheck().catch(function(err) {
+			if (destroyed || node.isConnected === false)
+				return;
 			checkFailure = err;
 			scopeError = (err && (err.code || err.errorCode)) || 'mark_path_check_failed';
 		}).then(function() {
@@ -1540,6 +1544,8 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		render();
 		var checkFailure = null;
 		return runAuthoritativeCheck().catch(function(err) {
+			if (destroyed || node.isConnected === false)
+				return;
 			checkFailure = err;
 			scopeError = (err && (err.code || err.errorCode)) || 'mark_path_check_failed';
 			notifyFailure(_('Candidate range check failed'), err);
@@ -1557,6 +1563,8 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 	/* Cheap read of the current status and task snapshot. Used by polling, task
 	 * completion and cancellation, all of which must not resolve the network. */
 	function refreshStatus(ev, options) {
+		if (destroyed || node.isConnected === false)
+			return Promise.resolve();
 		options = options || {};
 		if (checking || (task && taskActive(task)) || (taskCompleting && !options.allowTaskCompletion))
 			return Promise.resolve();
@@ -1646,6 +1654,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 
 	function destroy() {
 		destroyed = true;
+		requestSequence++;
 		stopPolling();
 		if (changeTimer !== null) {
 			var clearTimeoutImpl = typeof window !== 'undefined' && window && window.clearTimeout ? window.clearTimeout : clearTimeout;
@@ -1845,11 +1854,6 @@ return view.extend({
 		o.default = 'ipv4';
 		o.rmempty = false;
 
-		o = s.option(form.Flag, 'bypass_proxy', _('Bypass proxy'),
-			_('Measure through a direct path. CFI reuses process exemptions already present in the router firewall and never stops the proxy or rewrites its configuration. If no trustworthy direct path can be proven, the run stops and the previous results are kept.'));
-		o.default = '1';
-		o.rmempty = false;
-
 		o = s.option(form.Value, 'speedtest_ping_count', _('Ping Count'),
 			_('Number of latency samples per candidate.'));
 		o.datatype = 'range(1,20)';
@@ -1867,6 +1871,14 @@ return view.extend({
 		o.datatype = 'range(1,9999)';
 		o.placeholder = '200';
 		o.rmempty = true;
+
+		s = m.section(form.TypedSection, 'service', _('Measurement path'));
+		s.anonymous = true;
+
+		o = s.option(form.Flag, 'bypass_proxy', _('Bypass proxy'),
+			_('Measure through a direct path. CFI reuses process exemptions already present in the router firewall and never stops the proxy or rewrites its configuration. If no trustworthy direct path can be proven, the run stops and the previous results are kept.'));
+		o.default = '1';
+		o.rmempty = false;
 
 		s = m.section(form.TypedSection, 'lan', _('LAN Result Publisher'),
 			_('Optional read-only result endpoint for other LAN tools. CFI does not need it to update the Hosts file.'));
@@ -1918,18 +1930,21 @@ return view.extend({
 				rendered.addEventListener('change', refreshPath);
 				rendered.addEventListener('input', refreshPath);
 				/* LuCI SPA replacement has no uniform destroy callback. Watch
-				 * only the main content container for view replacement, not
-				 * every mutation in the document. pagehide covers full load. */
+				 * the content container for nested view replacements.
+				 * pagehide covers full navigation. */
 				var viewRoot = typeof document !== 'undefined' && document.querySelector
-					? document.querySelector('#maincontent') : null;
+					? (document.querySelector('#maincontent') || document.querySelector('#view')) : null;
 				if (viewRoot && typeof MutationObserver === 'function') {
+					var mounted = viewRoot.contains(rendered);
 					var viewObserver = new MutationObserver(function() {
-						if (!viewRoot.contains(rendered)) {
+						if (viewRoot.contains(rendered))
+							mounted = true;
+						else if (mounted) {
 							viewObserver.disconnect();
 							pathStatus.destroy();
 						}
 					});
-					viewObserver.observe(viewRoot, { childList: true });
+					viewObserver.observe(viewRoot, { childList: true, subtree: true });
 				}
 			}
 			pathStatus.refresh(false);

@@ -63,6 +63,10 @@ check('cfip_scope_select' in SOURCE,
 # stored diagnostic through the shared selector instead of resolving the live
 # ruleset/routes for every poll.
 MARK_INSTALL = (ROOT / 'package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/mark-install.sh').read_text()
+check('local CFIP_DP_NO_WRITE=1' in SOURCE.split('cmd_path_check(){', 1)[1].split('\n}', 1)[0],
+      'manual path checks must not publish last-run state')
+check(all('CFIP_DP_NO_WRITE=1' in line for line in MARK_INSTALL.splitlines() if 'cfip_dp_resolve >' in line),
+      'Mark verification must not overwrite measurement evidence')
 TASK_STATUS = MARK_INSTALL.split('cfip_mark_task_status() {', 1)[1].split('\ncfip_mark_cancel() {', 1)[0]
 check('cfip_mark_context stored' in TASK_STATUS,
       'mark-task-status terminal polling does not use the stored readback')
@@ -91,13 +95,13 @@ with tempfile.TemporaryDirectory(prefix='cfip-path-status-') as directory:
         tools = root / 'bin'
         for path in (status, runtime, init, tools):
             path.mkdir(parents=True)
-        # Historical success: persisted run record and status cache agree.
+        # A later diagnostic must not overwrite the completed run timestamp.
         (runtime / 'measurement-path.json').write_text(json.dumps({
             'schemaVersion': 1, 'mode': 'identity', 'reason': 'identity_exempt',
             'proven': True, 'detectedMechanism': 'identity',
             'identity': {'uid': 0, 'gid': 65534}, 'families': {'ip4': {'state': 'direct'}},
             'fingerprint': 'historical', 'ipType': 'ipv4', 'bypassEnabled': True,
-            'checkedAt': 100
+            'checkedAt': 200
         }))
         cached = {
             'schemaVersion': 2, 'last_result': 'success', 'best_ips': ['1.1.1.1'],
@@ -202,6 +206,7 @@ with tempfile.TemporaryDirectory(prefix='cfip-path-status-') as directory:
             current = data.get('measurementPathCurrent')
             last = data.get('measurementPathLastRun')
             primary = data.get('measurementPath')
+            assert last.get('checkedAt') == 100, 'diagnostic timestamp replaced the last run'
             assert isinstance(current, dict), 'measurementPathCurrent missing'
             assert isinstance(last, dict) and last.get('proven') is True, \
                 'last-run evidence is missing or not marked historical'

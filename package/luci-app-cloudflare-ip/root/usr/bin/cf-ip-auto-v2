@@ -1005,6 +1005,7 @@ cfip_stop_needs_component() {
 # Reuse validation or Rill sampling, and it never publishes a result, Hosts
 # mapping or learning sample.
 cmd_path_check(){
+    local CFIP_DP_NO_WRITE=1
     load_config aux >/dev/null || { cfip_json_error "configuration rejected"; return 1; }
     acquire_lock || { cfip_json_error "$(cf_ip_writer_lock_message)"; return 1; }
     CFIP_CLEANUP_DONE=false
@@ -1060,6 +1061,30 @@ cmd_path_check(){
 # must not overwrite this run's path, candidates, Mark, identity, fingerprint or
 # exported guard.
 CFIP_RILL_FEEDBACK_STAGE_DONE=0
+# Independent queue drain. Avoid contending with a scheduled measurement
+# when there is no work. The locked reader rechecks the queue and ledger.
+cfip_feedback_due() {
+    [[ -s "${CFIP_RILL_PENDING_FILE:-}" ]] &&
+        jq -e 'type=="array" and any(.[]; (.dueAt|type)=="number" and .dueAt <= now)' "$CFIP_RILL_PENDING_FILE" >/dev/null
+}
+
+cfip_feedback_locked() {
+    cfip_feedback_due || return 0
+    load_config || return 1
+    [[ "$CFIP_ENABLED" == true && "$CFIP_RILL_ENABLED" == true && "$CFIP_RILL_MODE" != off ]] || return 0
+    reconcile_committed_context || return 1
+    local CFIP_DP_NO_WRITE=1 CFIP_RILL_REQUIRE_DP=true
+    if [[ "$CFIP_BYPASS_PROXY" == 0 ]]; then CFIP_RILL_REQUIRE_DP=false; fi
+    # Each delayed observation validates its own target and context. Never
+    # launch a candidate run or publish measurement status from this worker.
+    cfip_rill_feedback_stage scheduled
+}
+
+cmd_rill_feedback() {
+    cfip_feedback_due || return 0
+    run_locked_entry false cfip_feedback_locked
+}
+
 cfip_rill_feedback_stage() {
     local stage="${1:-run}" _rill_env
     [[ "${CFIP_RILL_FEEDBACK_STAGE_DONE:-0}" == 1 ]] && return 0
@@ -1091,6 +1116,49 @@ cfip_rill_feedback_stage() {
     return 0
 }
 
+# A waiter locks the maintenance owner's PID file, never the writer gate.
+# Its descriptor closes on return or process exit. The inode is per owner,
+# so neither a crash nor PID reuse can signal a subsequent writer.
+cfip_wait_for_maintenance(){
+    local owner started=$SECONDS limit=300
+    IFS= read -r owner <&8 || return 1
+    [[ "$owner" =~ ^[1-9][0-9]*$ && -r "/proc/$owner/cmdline" ]] || return 1
+    tr '\000' '\n' <"/proc/$owner/cmdline" | grep -Fxq -- --maintenance || return 1
+    # Only one waiter. A manual request must still acknowledge via rpcd.
+    "${CFIP_FLOCK:-flock}" -n 8 || return 1
+    if [[ -n "${CFIP_RUN_ACK_FD:-}" ]]; then limit=3; fi
+    while [[ -f "$CFIP_LOCK_DIR/pid" && "$CFIP_LOCK_DIR/pid" -ef /proc/self/fd/8 ]] && kill -0 "$owner" 2>/dev/null; do
+        if ((SECONDS - started >= limit)); then
+            cfip_log "measurement not started: maintenance still busy after ${limit}s"
+            return 1
+        fi
+        sleep 1
+    done
+}
+
+cfip_acquire_run_lock(){
+    acquire_lock && return 0
+    [[ "${CF_IP_WRITER_LOCK_ERROR:-}" == lock_busy ]] || return 1
+    # The previous owner can finish between the failed acquire and open.
+    if [[ -f "$CFIP_LOCK_DIR/pid" && ! -L "$CFIP_LOCK_DIR/pid" ]]; then
+        cfip_wait_for_maintenance 8<"$CFIP_LOCK_DIR/pid" || {
+            [[ ! -e "$CFIP_LOCK_DIR/pid" ]] || return 1
+        }
+    fi
+    acquire_lock
+}
+
+# Probe without holding the signal across an operation. If a waiter exists,
+# finish the current atomic unit and leave the remaining work due.
+cfip_maintenance_should_yield(){
+    [[ "${CFIP_MAINTENANCE_ACTIVE:-0}" == 1 ]] || return 1
+    [[ "${CFIP_MAINTENANCE_YIELDED:-0}" == 1 ]] && return 0
+    if "${CFIP_FLOCK:-flock}" -n 8 8<"$CFIP_LOCK_DIR/pid"; then return 1; fi
+    # Stay yielded even if a manual caller subsequently times out.
+    CFIP_MAINTENANCE_YIELDED=1
+    return 0
+}
+
 run_v2() {
     local reuse_allowed=true
     local safe_envelope=0
@@ -1108,7 +1176,7 @@ run_v2() {
     # The boot delay must not hold the writer lock: an auto-run waiting here is
     # not an active task, so a manual "Run now" must not be reported as busy.
     apply_startup_delay || { cfip_json_error "invalid startup delay"; return 1; }
-    acquire_lock || { cfip_json_error "$(cf_ip_writer_lock_message)"; return 1; }
+    cfip_acquire_run_lock || { cfip_json_error "$(cf_ip_writer_lock_message)"; return 1; }
     CFIP_CLEANUP_DONE=false
     trap 'run_cleanup "$?"' EXIT
     trap run_signal_cleanup INT TERM
@@ -1542,7 +1610,9 @@ cfip_service_schedule_state() {
     local expr="$1" tab="${CFIP_CRONTAB_FILE:-/etc/crontabs/root}" expected found=false
     [[ -n "$expr" ]] || { printf 'disabled'; return 0; }
     expected="$expr /usr/bin/cf-ip-auto --run >/dev/null 2>&1 # cf_ip managed"
-    if [[ -f "$tab" && ! -L "$tab" ]] && grep -Fqx "$expected" "$tab" >/dev/null 2>&1; then found=true; fi
+    if [[ -f "$tab" && ! -L "$tab" ]] &&
+        [[ "$(grep -Fxc "$expected" "$tab")" == 1 ]] &&
+        cfip_maintenance_phase >/dev/null; then found=true; fi
     if [[ "$found" == true ]]; then printf 'scheduled'; else printf 'missing'; fi
 }
 
@@ -1719,7 +1789,8 @@ cmd_status(){
                              elif (.transaction|type)=="object" and (.transaction.reason=="measurement_path_intervention" or .transaction.reason=="measurement_path_rule_intervention" or .transaction.reason=="measurement_path_changed") then {state:"suspected",reason:.transaction.reason,detail:(.transaction.detail//null),directPathProven:false}
                              else $current.directPath end),
             measurementPathCurrent:$current.directPath,
-            measurementPathLastRun:(if ($lastRun|type)=="object" then $lastRun else null end),
+            measurementPathLastRun:(if (.directPath|type)=="object" and .active_run!=true then
+              (.directPath + {source:"last_run"}) elif ($lastRun|type)=="object" then $lastRun else null end),
             configValid:(if $configValid=="true" then true elif $configValid=="false" then false else null end),
             configError:(if $configError=="" then null else $configError end),
             schedulingHealthy:(($schedule=="scheduled" or $schedule=="disabled" or $schedule=="unknown") and ($configValid!="false")),
@@ -1755,7 +1826,72 @@ cmd_download_cfst(){
     fi
     printf '%s\n' "$out"
 }
-cmd_source_status(){ cfip_source_status_json | jq -c '{success:true,sources:.}'; }
+# The active crontab is the authority for the maintenance phase, including
+# after a schedule change. No configured minute is assumed by status readers.
+cfip_maintenance_phase(){
+    local tab="${CFIP_CRONTAB_FILE:-/etc/crontabs/root}"
+    [[ -f "$tab" && ! -L "$tab" ]] || return 1
+    awk '$6=="/usr/bin/cf-ip-auto" && $7=="--maintenance" && $8==">/dev/null" && $9=="2>&1" &&
+         NF==12 && $10=="#" && $11=="cf_ip" && $12=="managed" {
+             count++
+             if ($2!="*" || $3!="*" || $4!="*" || $5!="*") next
+             if (split($1,m,",")!=12 || m[1] !~ /^[0-4]$/) next
+             phase=m[1]+0
+             for(i=1;i<=12;i++) if(m[i] !~ /^[0-9]+$/ || m[i]+0!=phase+5*(i-1)) next
+             valid=1
+         } END {if(count!=1 || !valid) exit 1; print phase*60}' "$tab"
+}
+
+# Re-evaluate the enabled set after Apply even if the old set was empty.
+# A changed URL must pass the cache identity check before it is reused.
+cfip_source_config_changed(){
+    local config="${CFIP_CONFIG_FILE:-/etc/config/cf_ip}" marker="$CFIP_RUNTIME_DIR/source-config.sha256"
+    [[ -f "$config" ]] || return 1
+    [[ ! -s "$marker" || "$(sha256sum "$config")" != "$(<"$marker")" ]]
+}
+
+cfip_source_due(){
+    local file="$CFIP_RUNTIME_DIR/source-status.json"
+    cfip_source_config_changed && return 0
+    [[ -s "$file" ]] || return 0
+    jq -e 'any(.[]; (has("refreshDueAt")|not) or
+        ((.refreshDueAt|type)=="number" and (.refreshDueAt<=now or .refreshDueAt>now+43260)))' "$file" >/dev/null
+}
+
+cfip_maintenance_locked(){
+    local rc=0 CFIP_MAINTENANCE_ACTIVE=1 CFIP_MAINTENANCE_YIELDED=0
+    if cfip_maintenance_should_yield; then return 0; fi
+    if cfip_feedback_due; then cfip_feedback_locked || rc=1; fi
+    if ! cfip_maintenance_should_yield && cfip_source_due; then cmd_source_scheduled || rc=1; fi
+    return "$rc"
+}
+
+cmd_maintenance(){
+    cfip_feedback_due || cfip_source_due || return 0
+    # Let simultaneous measurements start first even on every-minute cron.
+    sleep 5
+    run_locked_entry false cfip_maintenance_locked
+}
+
+cmd_source_status(){
+    local phase changed=false
+    cfip_source_config_changed && changed=true
+    phase="$(cfip_maintenance_phase)" || phase=null
+    cfip_source_status_json | jq -c --argjson phase "$phase" --argjson changed "$changed" '
+        (if $changed then 0 else ([.[].refreshDueAt | numbers] | min) end) as $due |
+        {success:true,sources:.,nextRefreshAt:(if $phase!=null and ($due!=null or ($changed and length==0)) then
+          (([now+1,($due//0)]|max) - $phase | . / 300 | ceil) * 300 + $phase else null end)}'
+}
+cmd_source_scheduled(){
+    load_config aux >/dev/null || return 1
+    [[ "$CFIP_ENABLED" == true ]] || return 0
+    local records rc=0 CFIP_SOURCE_PREFER_CACHE=1 CFIP_REFRESH_DUE_ONLY=1
+    if cfip_source_config_changed; then CFIP_REFRESH_DUE_ONLY=0; fi
+    records="$(mktemp "$CFIP_RUNTIME_DIR/refresh-records.XXXXXX")" || return 1
+    cfip_collect_enabled_sources "$records" "$CFIP_RUNTIME_DIR/source-status.json" || rc=$?
+    rm -f "$records"
+    return "$rc"
+}
 cmd_publisher_status(){ load_config aux >/dev/null || return 1; cfip_publisher_status_json; }
 cmd_hosts_status(){ load_config aux >/dev/null || true; CFIP_HOSTS_ENABLED="$(cfip_bool "$(uci -q get cf_ip.hosts.enabled 2>/dev/null || printf 0)")"; cfip_hosts_status_json; }
 cmd_hosts_sync(){ CFIP_HOSTS_FORCE_DNS_VERIFY=true; run_locked_entry true cfip_hosts_reconcile || return 1; cfip_hosts_status_json; }
@@ -1834,6 +1970,10 @@ cmd_rill_diagnostics(){
     local status qualification pending meta source_policy reuse recent prefix_history colo_history prefix_summary colo_summary context evidence aggregate operational_history operational status_fields
     status="$(cfip_rill_status_json 2>/dev/null || printf '{"available":false,"state":"error"}')"
     qualification="$(cfip_rill_qualification_json 2>/dev/null || printf '{}')"
+    local feedback_scheduled=false phase=null
+    if [[ "$CFIP_ENABLED" == true && "$CFIP_RILL_ENABLED" == true && "$CFIP_RILL_MODE" != off ]]; then
+        phase="$(cfip_maintenance_phase)" && feedback_scheduled=true || phase=null
+    fi
     pending='[]'; [[ -s "$CFIP_RILL_PENDING_FILE" ]] && pending="$(cat "$CFIP_RILL_PENDING_FILE")"
     meta='{}'; [[ -s "$CFIP_RILL_STATE_META_FILE" ]] && meta="$(cat "$CFIP_RILL_STATE_META_FILE")"
     source_policy="$(cfip_source_policy_json 2>/dev/null || printf '{}')"
@@ -1851,8 +1991,11 @@ cmd_rill_diagnostics(){
     recent='[]'; [[ -f "$CFIP_RUN_HISTORY" ]] && recent="$(tail -n 20 "$CFIP_RUN_HISTORY" | jq -sc '.' 2>/dev/null || printf '[]')"
     operational_history="$(cfip_operational_history_json 2>/dev/null || printf '{"schemaVersion":1,"records":[]}')"; operational="$(cfip_operational_state_json 2>/dev/null || printf '{}')"
     printf '%s\n' "$status" "$qualification" "$pending" "$meta" "$source_policy" "$reuse" "$recent" "$prefix_summary" "$colo_summary" "$context" "$evidence" "$aggregate" "$operational_history" "$operational" |
-        jq -ces '. as [$status, $qualification, $pending, $meta, $sourcePolicy, $reuse, $recent, $prefix, $colo, $context, $evidence, $aggregate, $operationalHistory, $operationalHealth] |
-        {success:true,runtime:$status,qualification:$qualification,recentDecisions:$recent,operationalHistory:$operationalHistory,operationalHealth:$operationalHealth,pendingFeedback:($pending[0:64]),sourcePolicy:$sourcePolicy,reusePolicy:$reuse,prefixIntelligence:$prefix,coloIntelligence:$colo,stateMeta:$meta,learningContext:$context,evidenceAggregate:$aggregate,evidenceWindow:$evidence,warnings:[]}'
+        jq -ces --argjson phase "$phase" --argjson scheduled "$feedback_scheduled" '. as [$status, $qualification, $pending, $meta, $sourcePolicy, $reuse, $recent, $prefix, $colo, $context, $evidence, $aggregate, $operationalHistory, $operationalHealth] |
+        ([$pending[]? | .dueAt | numbers] | min) as $due |
+        {feedbackSchedule:{enabled:$scheduled,nextCheckAt:(if $scheduled and $due!=null then
+            (([now+1,$due]|max) - $phase | . / 300 | ceil) * 300 + $phase else null end)},
+         success:true,runtime:$status,qualification:$qualification,recentDecisions:$recent,operationalHistory:$operationalHistory,operationalHealth:$operationalHealth,pendingFeedback:($pending[0:64]),sourcePolicy:$sourcePolicy,reusePolicy:$reuse,prefixIntelligence:$prefix,coloIntelligence:$colo,stateMeta:$meta,learningContext:$context,evidenceAggregate:$aggregate,evidenceWindow:$evidence,warnings:[]}'
 }
 cmd_rill_reset(){
     load_config aux || return 1
@@ -1875,7 +2018,7 @@ cmd_rill_reset(){
     jq -cn --arg generation "$actual" --arg quarantine "$quarantine" '{success:true,reset:true,previousStateGeneration:($generation|tonumber),quarantinedState:(if $quarantine=="" then null else $quarantine end)}'
 }
 
-cmd_source_refresh(){ load_config aux >/dev/null || return 1; CFIP_RUN_ID="$(cfip_generate_run_id)"; local d="$CFIP_RUNTIME_DIR/source-refresh-$CFIP_RUN_ID"; mkdir -p "$d"; CFIP_INPUT_POOL_FILE="$d/input-pool.json"; CFIP_CANDIDATE_INPUT_FILE="$d/cfst-input.txt"; CFIP_SOURCE_STATUS_FILE="$CFIP_RUNTIME_DIR/source-status.json"; cfip_prepare_candidate_pool "$CFIP_INPUT_POOL_FILE" "$CFIP_CANDIDATE_INPUT_FILE" "$CFIP_SOURCE_STATUS_FILE" || { cfip_json_error "no candidate IPs available"; rm -rf "$d"; return 1; }; jq -cn --argjson count "$(jq 'length' "$CFIP_INPUT_POOL_FILE")" --argjson sources "$(cat "$CFIP_SOURCE_STATUS_FILE")" '{success:true,candidate_count:$count,sources:$sources}'; rm -rf "$d"; }
+cmd_source_refresh(){ local CFIP_SOURCE_PREFER_CACHE=0; load_config aux >/dev/null || return 1; CFIP_RUN_ID="$(cfip_generate_run_id)"; local d="$CFIP_RUNTIME_DIR/source-refresh-$CFIP_RUN_ID"; mkdir -p "$d"; CFIP_INPUT_POOL_FILE="$d/input-pool.json"; CFIP_CANDIDATE_INPUT_FILE="$d/cfst-input.txt"; CFIP_SOURCE_STATUS_FILE="$CFIP_RUNTIME_DIR/source-status.json"; cfip_prepare_candidate_pool "$CFIP_INPUT_POOL_FILE" "$CFIP_CANDIDATE_INPUT_FILE" "$CFIP_SOURCE_STATUS_FILE" || { cfip_json_error "no candidate IPs available"; rm -rf "$d"; return 1; }; jq -cn --argjson count "$(jq 'length' "$CFIP_INPUT_POOL_FILE")" --argjson sources "$(cat "$CFIP_SOURCE_STATUS_FILE")" '{success:true,candidate_count:$count,sources:$sources}'; rm -rf "$d"; }
 cmd_self_update(){ jq -cn '{success:false,error:"deprecated",message:"2.x application code is package-managed; upgrade via IPK/APK release"}'; return 1; }
 cmd_validate_config(){
     local candidate="${1:-}"
@@ -1970,6 +2113,8 @@ usage() {
 智能优选与诊断 / Intelligence and diagnostics
   --adaptive-status           查看自适应测量状态 / Show adaptive measurement status
   --rill-self-check           检查 Rill 运行环境 / Check Rill runtime
+  --maintenance                Check due feedback and IP sources
+  --rill-feedback              Process due delayed feedback only
   --rill-diagnostics          查看 Rill 诊断信息 / Show Rill diagnostics
   --rill-reset [GENERATION]    重置 Rill 学习状态 / Reset Rill learning state
   --to-cron INTERVAL [CUSTOM]  将运行间隔转换为定时表达式 / Convert schedule to cron
@@ -1980,7 +2125,7 @@ EOF_U
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     action=""; arg=""; arg2=""; no_delay=false
-    while (($#)); do case "$1" in --run) action=run ;; --status) action=status ;; --check-env) action=check-env ;; --refresh-env) action=refresh-env ;; --validate-config) action=validate-config; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --version) action=version ;; --read-log) action=read-log ;; --clear-log) action=clear-log ;; --ip-history) action=ip-history ;; --download-cfst) action=download-cfst ;; --source-status) action=source-status ;; --source-registry) action=source-registry ;; --source-refresh) action=source-refresh ;; --path-check) action=path-check ;; --publisher-status) action=publisher-status ;; --hosts-status) action=hosts-status ;; --hosts-sync) action=hosts-sync ;; --hosts-enable) action=hosts-enable; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --hosts-configure) action=hosts-configure ;; --hosts-disable) action=hosts-disable ;; --adaptive-status) action=adaptive-status ;; --rill-self-check) action=rill-self-check ;; --rill-diagnostics) action=rill-diagnostics ;; --rill-reset) action=rill-reset; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --self-update) action=self-update ;; --mark-info) action=mark-info ;; --mark-install) action=mark-install ;; --mark-task-status) action=mark-task-status ;; --mark-cancel) action=mark-cancel ;; --mark-install-worker) action=mark-install-worker; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --write-status) action=write-status ;; --write-status-held) action=write-status-held ;; --mark-stopped) action=mark-stopped ;; --mark-stopped-held) action=mark-stopped-held ;; --no-delay) no_delay=true ;; --to-cron) action=to-cron; if (($# > 1)); then shift; arg="${1:-}"; fi; if (($# > 1)); then shift; arg2="${1:-}"; fi ;; -h|--help) usage; exit 0 ;; *) cfip_json_error "unexpected argument: $1"; exit 2 ;; esac; shift; done
+    while (($#)); do case "$1" in --run) action=run ;; --status) action=status ;; --check-env) action=check-env ;; --refresh-env) action=refresh-env ;; --validate-config) action=validate-config; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --version) action=version ;; --read-log) action=read-log ;; --clear-log) action=clear-log ;; --ip-history) action=ip-history ;; --download-cfst) action=download-cfst ;; --source-status) action=source-status ;; --source-registry) action=source-registry ;; --maintenance) action=maintenance ;; --source-refresh) action=source-refresh ;; --path-check) action=path-check ;; --publisher-status) action=publisher-status ;; --hosts-status) action=hosts-status ;; --hosts-sync) action=hosts-sync ;; --hosts-enable) action=hosts-enable; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --hosts-configure) action=hosts-configure ;; --hosts-disable) action=hosts-disable ;; --adaptive-status) action=adaptive-status ;; --rill-self-check) action=rill-self-check ;; --rill-feedback) action=rill-feedback ;; --rill-diagnostics) action=rill-diagnostics ;; --rill-reset) action=rill-reset; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --self-update) action=self-update ;; --mark-info) action=mark-info ;; --mark-install) action=mark-install ;; --mark-task-status) action=mark-task-status ;; --mark-cancel) action=mark-cancel ;; --mark-install-worker) action=mark-install-worker; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --write-status) action=write-status ;; --write-status-held) action=write-status-held ;; --mark-stopped) action=mark-stopped ;; --mark-stopped-held) action=mark-stopped-held ;; --no-delay) no_delay=true ;; --to-cron) action=to-cron; if (($# > 1)); then shift; arg="${1:-}"; fi; if (($# > 1)); then shift; arg2="${1:-}"; fi ;; -h|--help) usage; exit 0 ;; *) cfip_json_error "unexpected argument: $1"; exit 2 ;; esac; shift; done
     [[ "$no_delay" == true ]] && CFIP_SKIP_STARTUP_DELAY=true
-    case "$action" in run|'') run_v2 ;; status) cmd_status ;; check-env) cmd_check_env ;; refresh-env) run_locked_entry false cmd_refresh_env ;; validate-config) cmd_validate_config "$arg" ;; version) cmd_version ;; read-log) cfip_read_log_json ;; clear-log) run_locked_entry false cmd_clear_log ;; ip-history) cmd_ip_history ;; download-cfst) run_locked_entry false cmd_download_cfst ;; source-status) cmd_source_status ;; source-registry) cmd_source_registry ;; source-refresh) run_locked_entry false cmd_source_refresh ;; path-check) cmd_path_check ;; publisher-status) cmd_publisher_status ;; hosts-status) cmd_hosts_status ;; hosts-sync) cmd_hosts_sync ;; hosts-enable) run_locked_entry false cmd_hosts_enable "$arg" ;; hosts-configure) arg="$(mktemp "${TMPDIR:-/tmp}/cfip-hosts-input.XXXXXX")" || exit 1; cat >"$arg" || exit 1; if run_locked_entry false cmd_hosts_configure "$arg"; then rc=0; else rc=$?; fi; rm -f "$arg"; exit "$rc" ;; hosts-disable) run_locked_entry false cmd_hosts_disable ;; adaptive-status) cmd_adaptive_status ;; rill-self-check) cmd_rill_self_check ;; rill-diagnostics) cmd_rill_diagnostics ;; rill-reset) run_locked_entry false cmd_rill_reset "$arg" ;; self-update) cmd_self_update ;; mark-info) cmd_mark_info ;; mark-install) cmd_mark_install ;; mark-task-status) cmd_mark_task_status ;; mark-cancel) cmd_mark_cancel ;; mark-install-worker) cmd_mark_install_worker "$arg" ;; write-status) run_locked_entry false cmd_write_status ;; write-status-held) cmd_write_status ;; mark-stopped) run_locked_entry false cmd_mark_stopped ;; mark-stopped-held) cmd_mark_stopped ;; to-cron) to_cron "$arg" "$arg2" ;; *) usage; exit 2 ;; esac
+    case "$action" in run|'') run_v2 ;; status) cmd_status ;; check-env) cmd_check_env ;; refresh-env) run_locked_entry false cmd_refresh_env ;; validate-config) cmd_validate_config "$arg" ;; version) cmd_version ;; read-log) cfip_read_log_json ;; clear-log) run_locked_entry false cmd_clear_log ;; ip-history) cmd_ip_history ;; download-cfst) run_locked_entry false cmd_download_cfst ;; source-status) cmd_source_status ;; source-registry) cmd_source_registry ;; maintenance) cmd_maintenance ;; source-refresh) run_locked_entry false cmd_source_refresh ;; path-check) cmd_path_check ;; publisher-status) cmd_publisher_status ;; hosts-status) cmd_hosts_status ;; hosts-sync) cmd_hosts_sync ;; hosts-enable) run_locked_entry false cmd_hosts_enable "$arg" ;; hosts-configure) arg="$(mktemp "${TMPDIR:-/tmp}/cfip-hosts-input.XXXXXX")" || exit 1; cat >"$arg" || exit 1; if run_locked_entry false cmd_hosts_configure "$arg"; then rc=0; else rc=$?; fi; rm -f "$arg"; exit "$rc" ;; hosts-disable) run_locked_entry false cmd_hosts_disable ;; adaptive-status) cmd_adaptive_status ;; rill-self-check) cmd_rill_self_check ;; rill-feedback) cmd_rill_feedback ;; rill-diagnostics) cmd_rill_diagnostics ;; rill-reset) run_locked_entry false cmd_rill_reset "$arg" ;; self-update) cmd_self_update ;; mark-info) cmd_mark_info ;; mark-install) cmd_mark_install ;; mark-task-status) cmd_mark_task_status ;; mark-cancel) cmd_mark_cancel ;; mark-install-worker) cmd_mark_install_worker "$arg" ;; write-status) run_locked_entry false cmd_write_status ;; write-status-held) cmd_write_status ;; mark-stopped) run_locked_entry false cmd_mark_stopped ;; mark-stopped-held) cmd_mark_stopped ;; to-cron) to_cron "$arg" "$arg2" ;; *) usage; exit 2 ;; esac
 fi

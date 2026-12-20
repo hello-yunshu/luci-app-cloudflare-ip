@@ -101,8 +101,29 @@ cf_ip_cron_reload() {
 	/etc/init.d/cron reload 2>/dev/null || /etc/init.d/crond reload 2>/dev/null || true
 }
 
+# Choose the five-minute phase with the fewest conflicts. Include all
+# hours conservatively. Prefer a gap after a run over starting just before it.
+cf_ip_maintenance_minutes() {
+	awk -v minutes="${1%% *}" '
+	BEGIN {
+		n=split(minutes,terms,",")
+		for(i=1;i<=n;i++) {
+			split(terms[i],t,"/"); step=t[2]+0; if(step<1) step=1
+			k=split(t[1],r,"-")
+			lo=(t[1]=="*" ? 0 : r[1]+0)
+			hi=(t[1]=="*" ? 59 : r[k]+0)
+			for(m=lo;m<=hi && m<60;m+=step) used[m%5]++
+		}
+		for(m=0;m<5;m++) {
+			cost=100*used[m]+4*used[(m+1)%5]+3*used[(m+4)%5]+used[(m+3)%5]
+			if(m==0 || cost<best) { best=cost; phase=m }
+		}
+		for(m=phase;m<60;m+=5) printf "%s%d", (m==phase ? "" : ","), m
+	}'
+}
+
 cf_ip_cron_update() {
-	local expr="${1:-}" candidate
+	local expr="${1:-}" candidate minutes
 	[ -f "$CRONTAB_FILE" ] || [ -n "$expr" ] || return 0
 	[ ! -L "$CRONTAB_FILE" ] || return 1
 	mkdir -p "$(dirname "$CRONTAB_FILE")" || return 1
@@ -113,6 +134,8 @@ cf_ip_cron_update() {
 		# Comments, wrappers, extra arguments and user labels are not ours.
 		awk '
 		  /^[ \t]*#/ { print; next }
+		  $6=="/usr/bin/cf-ip-auto" && ($7=="--rill-feedback" || $7=="--source-scheduled" || $7=="--maintenance") && $8==">/dev/null" && $9=="2>&1" &&
+		  NF==12 && $10=="#" && $11=="cf_ip" && $12=="managed" { next }
 		  $6=="/usr/bin/cf-ip-auto" && ($7=="--run" || $7=="--sync") &&
 		  $8==">/dev/null" && $9=="2>&1" &&
 		  (NF==9 || (NF==12 && $10=="#" && $11=="cf_ip" && $12=="managed")) { next }
@@ -121,6 +144,8 @@ cf_ip_cron_update() {
 	fi
 	if [ -n "$expr" ]; then
 		printf '%s /usr/bin/cf-ip-auto --run >/dev/null 2>&1 # cf_ip managed\n' "$expr" >>"$candidate" || { rm -f "$candidate"; return 1; }
+		minutes="$(cf_ip_maintenance_minutes "$expr")" || { rm -f "$candidate"; return 1; }
+		printf '%s * * * * /usr/bin/cf-ip-auto --maintenance >/dev/null 2>&1 # cf_ip managed\n' "$minutes" >>"$candidate" || { rm -f "$candidate"; return 1; }
 	fi
 	mv "$candidate" "$CRONTAB_FILE" || { rm -f "$candidate"; return 1; }
 	cf_ip_cron_reload

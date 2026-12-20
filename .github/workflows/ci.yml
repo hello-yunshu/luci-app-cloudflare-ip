@@ -213,6 +213,7 @@ jobs:
           bash tests/installed-routing-contract.sh
           bash tests/disabled-cron-contract.sh
           bash tests/init-cron-preservation.sh
+          bash tests/maintenance-priority.sh
           bash tests/sysupgrade-config-atomic.sh
           bash tests/sysupgrade-keep-contract.sh
           bash tests/evidence-manifest-default.sh

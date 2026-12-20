@@ -22,6 +22,10 @@ Before upgrading, back up `/etc/config/cf_ip`, `/etc/cf_ip` and `/etc/hosts`. Se
 3. Save and apply, then run a manual speed test. Check the latest run time and accepted IPs. A failed run can leave the previous results visible.
 4. Enable scheduling, Hosts mappings or LAN publishing independently as needed. Rill is optional. Only LAN publishing requires uhttpd.
 
+### Automatic IP pool refresh
+
+With scheduled optimization enabled, CFI chooses a five-minute maintenance schedule around the configured measurement times. Each tick checks Rill feedback and refreshes only due sources. DustinWin lists use a 12-hour interval. Other remote sources default to six hours. Manual refresh fetches immediately. Background retries are due after one hour and validated fallback lists remain usable for up to seven days. A busy writer defers maintenance. When a measurement requests the lock, maintenance finishes the current feedback item or source before yielding. Scheduled runs wait up to five minutes. Manual runs wait up to three seconds before reporting that the service is busy. The Sources page shows the next estimated refresh.
+
 ## Connect a client
 
 A node with a fixed IP ignores Hosts. Test a local alias on a spare node and keep the original TLS server name. Confirm the destination of a new connection. A DNS lookup alone cannot confirm which resolver the proxy used.

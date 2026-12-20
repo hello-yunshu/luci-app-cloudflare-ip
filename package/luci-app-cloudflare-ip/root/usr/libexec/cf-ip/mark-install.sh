@@ -1168,7 +1168,7 @@ cfip_mark_install_worker() {
     # "changed path" failure instead of the true "already installed" outcome.
     installed_version="$(cfip_mark_installed_version 2>/dev/null)" || installed_version=""
     if [ -n "$installed_version" ]; then
-        [ "$context_ok" = true ] && { cfip_dp_resolve >/dev/null 2>&1 || true; }
+        [ "$context_ok" = true ] && { CFIP_DP_NO_WRITE=1 cfip_dp_resolve >/dev/null 2>&1 || true; }
         if [ "$context_ok" = true ] && [[ "${CFIP_DP_MODE:-}" = mark && "${CFIP_DP_PROVEN:-false}" = true ]]; then
             cfip_write_mark_path_state ready path_proven_existing_component >/dev/null 2>&1 || true
             cfip_mark_set_phase complete "" "$(jq -cn --arg v "$installed_version" \
@@ -1219,7 +1219,7 @@ cfip_mark_install_worker() {
         { cfip_log "mark installer: task $task_id is no longer current; post-install recheck skipped"; return 0; }
     # Reuse the authoritative resolver with the same complete scope. This is a
     # path/executor check only; it never publishes a measurement result.
-    cfip_dp_resolve >/dev/null 2>&1 || true
+    CFIP_DP_NO_WRITE=1 cfip_dp_resolve >/dev/null 2>&1 || true
     if [ "${CFIP_DP_MODE:-}" = mark ] && [ "${CFIP_DP_PROVEN:-false}" = true ]; then
         path_ok=true
     fi

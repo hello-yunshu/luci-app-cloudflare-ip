@@ -61,6 +61,7 @@ esac
 UCI
 chmod +x "$TMP/cli-bin/uci"
 printf '%s\n' '0 */6 * * * /usr/bin/cf-ip-auto --run >/dev/null 2>&1 # cf_ip managed' >"$TMP/crontab"
+printf '%s\n' '3,8,13,18,23,28,33,38,43,48,53,58 * * * * /usr/bin/cf-ip-auto --maintenance >/dev/null 2>&1 # cf_ip managed' >>"$TMP/crontab"
 status_out="$(PATH="$TMP/cli-bin:$PATH" CFIP_CRONTAB_FILE="$TMP/crontab" \
     CFIP_TXN_RESULT_FILE="$TMP/no-txn" CFIP_TEST_VALIDATION_DOMAINS=verify.cfi-gate.org \
     CFIP_LOG_FILE="$TMP/log" CFIP_RUNTIME_DIR="$TMP/runtime" CFIP_STATUS_DIR="$TMP/statusdir" \

@@ -179,12 +179,21 @@ cfip_parse_source_file() {
     rm -f "$tmp"
 }
 
+# Local refresh budgets, independent of the seven-day fallback limit.
+cfip_source_interval() {
+    case "$1" in
+        dustinwin-bestcf-*) printf 43200 ;;
+        *) printf 21600 ;;
+    esac
+}
+
 cfip_source_meta_write() {
     local id="$1" success="$2" stale="$3" from_cache="$4" parsed="$5" rejected="$6" error="$7" hash="$8" cache_error="${9:-}" meta
     meta="$CFIP_SOURCE_RUNTIME_DIR/$id/metadata.json"
     mkdir -p "${meta%/*}"
-    jq -cn --arg id "$id" --arg error "$error" --arg hash "$hash" --arg cacheError "$cache_error" --argjson success "$success" --argjson stale "$stale" --argjson fromCache "$from_cache" --argjson parsed "$parsed" --argjson rejected "$rejected" \
-      '{schemaVersion:1,id:$id,success:$success,stale:$stale,fromCache:$fromCache,parsedCount:$parsed,rejectedCount:$rejected,lastError:(if $error=="" then null else $error end),cacheError:(if $cacheError=="" then null else $cacheError end),contentHash:(if $hash=="" then null else $hash end),observedAt:now}' | cfip_atomic_write "$meta"
+    jq -cn --argjson interval "${CFIP_REMOTE_INTERVAL:-null}" --argjson lastSuccess "${10:-null}" --arg id "$id" --arg error "$error" --arg hash "$hash" --arg cacheError "$cache_error" --argjson success "$success" --argjson stale "$stale" --argjson fromCache "$from_cache" --argjson parsed "$parsed" --argjson rejected "$rejected" \
+      '{schemaVersion:1,id:$id,success:$success,stale:$stale,fromCache:$fromCache,parsedCount:$parsed,rejectedCount:$rejected,lastError:(if $error=="" then null else $error end),cacheError:(if $cacheError=="" then null else $cacheError end),contentHash:(if $hash=="" then null else $hash end),lastSuccessAt:(if $lastSuccess!=null then $lastSuccess elif $success and $hash!="" then now else null end),observedAt:now,refreshInterval:$interval}
+      | .refreshDueAt=(if $interval==null then null elif .stale or (.success|not) then now+3600 else .lastSuccessAt+$interval end)' | cfip_atomic_write "$meta"
 }
 
 cfip_source_curl_max_filesize_supported() {
@@ -392,18 +401,27 @@ cfip_source_cache_snapshot() {
 
 cfip_source_fetch_remote() {
     local id="$1" url="$2" parser="$3" family="$4" source_class="$5" output="$6"
-    local rdir pdir tmp raw parsed bytes lines hash="" pc=0 rc=0 error="" remaining connect_timeout fetch_rc=0 cached cache_marker cache_error=cache_missing
+    local rdir pdir tmp parsed bytes lines hash="" pc=0 rc=0 error="" remaining connect_timeout fetch_rc=0
+    local CFIP_REMOTE_INTERVAL
+    CFIP_REMOTE_INTERVAL="$(cfip_source_interval "$id")"
     rdir="$CFIP_SOURCE_RUNTIME_DIR/$id"; pdir="$CFIP_SOURCE_CACHE_DIR/$id"
     mkdir -p "$rdir" "$pdir"
+    if [[ "${CFIP_REFRESH_DUE_ONLY:-0}" == 1 && -s "$rdir/metadata.json" ]] &&
+        jq -e '(.refreshDueAt|type)=="number" and .refreshDueAt>now and .refreshDueAt<=now+43260' "$rdir/metadata.json" >/dev/null; then
+        # Scheduled collection does not build a measurement pool.
+        return 1
+    fi
+    if [[ "${CFIP_SOURCE_PREFER_CACHE:-0}" == 1 ]] &&
+        cfip_source_cache_read "$id" "$url" "$parser" "$family" "$source_class" "$output" false ""; then
+        return 0
+    fi
     tmp="$(mktemp "$rdir/fetch.XXXXXX")" || return 1
-    raw="$pdir/last-good.txt"
     parsed="$rdir/parsed.json"
     remaining="$(cfip_source_refresh_remaining)"
     if ! [[ "$remaining" =~ ^[0-9]+$ ]] || ((remaining <= 0)); then
-        cfip_source_meta_write "$id" false true false 0 0 source_refresh_deadline ""
-        printf '[]' | cfip_atomic_write "$output"
         rm -f "$tmp"
-        return 1
+        cfip_source_cache_read "$id" "$url" "$parser" "$family" "$source_class" "$output" true source_refresh_deadline
+        return $?
     fi
     connect_timeout="${CFIP_SOURCE_CONNECT_TIMEOUT:-5}"
     [[ "$connect_timeout" =~ ^[0-9]+$ ]] || connect_timeout=5
@@ -433,39 +451,48 @@ cfip_source_fetch_remote() {
     fi
     rm -f "$tmp"
 
+    cfip_source_cache_read "$id" "$url" "$parser" "$family" "$source_class" "$output" true "$error"
+}
+
+cfip_source_cache_read() {
+    local id="$1" url="$2" parser="$3" family="$4" source_class="$5" output="$6" stale="$7" error="$8"
+    local rdir="$CFIP_SOURCE_RUNTIME_DIR/$id" pdir="$CFIP_SOURCE_CACHE_DIR/$id" cached cache_marker hash pc rc cache_error=cache_missing
+    local parsed="$rdir/parsed.json" raw="$pdir/last-good.txt"
     # Validate a bounded byte snapshot, not a live file which may change after hashing.
     cached="$(mktemp "$rdir/cache.XXXXXX")" || return 1
     cache_marker="$(mktemp "$rdir/cache-meta.XXXXXX")" || { rm -f "$cached"; return 1; }
     [[ -e "$pdir/last-good.json" || -s "$raw" ]] && cache_error=cache_unqualified
     if cfip_source_cache_snapshot "$pdir" "$cached" "$cache_marker" &&
         cfip_source_cache_valid "$cached" "$cache_marker" "$id" "$url" "$parser" "$family" "$source_class" &&
-        cfip_parse_source_file "$cached" "$parser" "$id" "$source_class" "$family" true "$parsed"; then
+        { [[ "$stale" == true ]] || jq -e --argjson ttl "$CFIP_REMOTE_INTERVAL" 'now - .lastSuccessAt < $ttl' "$cache_marker" >/dev/null; } &&
+        cfip_parse_source_file "$cached" "$parser" "$id" "$source_class" "$family" "$stale" "$parsed"; then
         cache_error=cache_insufficient
         pc="$(jq -r '.parsedCount//0' "$parsed" 2>/dev/null || printf 0)"; rc="$(jq -r '.rejectedCount//0' "$parsed" 2>/dev/null || printf 0)"
         if ((pc >= CFIP_SOURCE_MIN_VALID_REMOTE)); then
             hash="$(sha256sum "$cached" | awk '{print $1}')"
             jq '.records' "$parsed" | cfip_atomic_write "$output" || { rm -f "$cached" "$cache_marker"; return 1; }
-            cfip_source_meta_write "$id" true true true "$pc" "$rc" "$error" "$hash" || { rm -f "$cached" "$cache_marker"; return 1; }
+            cfip_source_meta_write "$id" true "$stale" true "$pc" "$rc" "$error" "$hash" "" "$(jq -r '.lastSuccessAt' "$cache_marker")" || { rm -f "$cached" "$cache_marker"; return 1; }
             rm -f "$cached" "$cache_marker"
             return 0
         fi
     fi
     rm -f "$cached" "$cache_marker"
+    [[ "$stale" == true ]] || return 1
     cfip_source_meta_write "$id" false true false 0 0 "$error" "" "$cache_error"
     printf '[]' | cfip_atomic_write "$output"
     return 1
 }
 
 cfip_source_collect_custom() {
-    local aggregate="$1" status="$2" section enabled kind name url family parser ips id tmp raw parsed source_class remaining
+    local aggregate="$1" status="$2" section enabled kind name url family parser ips id tmp raw parsed source_class
     while IFS= read -r section; do
+        if [[ "${CFIP_MAINTENANCE_ACTIVE:-0}" == 1 ]] && cfip_maintenance_should_yield; then return 0; fi
         [[ -n "$section" ]] || continue
         ((CFIP_SOURCE_USED_COUNT < CFIP_SOURCE_MAX_COUNT)) || break
-        remaining="$(cfip_source_refresh_remaining 2>/dev/null || printf 0)"
-        [[ "$remaining" =~ ^[0-9]+$ ]] && ((remaining > 0)) || break
         enabled="$(uci -q get "cf_ip.$section.enabled" 2>/dev/null || printf 0)"
         [[ "$(cfip_bool "$enabled")" == true ]] || continue
         CFIP_SOURCE_USED_COUNT=$((CFIP_SOURCE_USED_COUNT+1))
+        active_metas+=("$CFIP_SOURCE_RUNTIME_DIR/custom-$section/metadata.json")
         id="custom-$section"; kind="$(uci -q get "cf_ip.$section.kind" 2>/dev/null || printf url)"; name="$(uci -q get "cf_ip.$section.name" 2>/dev/null || printf '%s' "$section")"; family="$(uci -q get "cf_ip.$section.family" 2>/dev/null || printf auto)"; parser="$(uci -q get "cf_ip.$section.parser" 2>/dev/null || printf ip-text)"; source_class="$(uci -q get "cf_ip.$section.source_class" 2>/dev/null || printf community)"
         case "$source_class" in official|community|carrier|measured) ;; *) cfip_source_meta_write "$id" false false false 0 0 invalid_source_class ""; continue ;; esac
         cfip_source_family_allowed "$family" || [[ "$family" == auto ]] || continue
@@ -492,33 +519,50 @@ cfip_source_collect_custom() {
 }
 
 cfip_collect_enabled_sources() {
-    local output="$1" status_output="$2" ids="${CFIP_BUILTIN_SOURCES:-cloudflare-official-v4 cloudflare-official-v6}" id entry family url parser source_class tmp aggregate remaining
+    local output="$1" status_output="$2" ids="${CFIP_BUILTIN_SOURCES:-cloudflare-official-v4 cloudflare-official-v6}" id entry family url parser source_class tmp aggregate
     ids="$(cfip_source_policy_order "$ids")"
-    local refresh_started
+    local refresh_started config="${CFIP_CONFIG_FILE:-/etc/config/cf_ip}" revision=""
+    if [[ -f "$config" ]]; then revision="$(sha256sum "$config")" || return 1; fi
+    local -a active_metas=()
     refresh_started="$(cfip_monotonic_seconds 2>/dev/null || date +%s)"
     CFIP_SOURCE_REFRESH_DEADLINE=$((refresh_started + ${CFIP_SOURCE_TOTAL_TIMEOUT:-15}))
     mkdir -p "$CFIP_SOURCE_RUNTIME_DIR" "$CFIP_SOURCE_CACHE_DIR"
     aggregate="$(mktemp "${TMPDIR:-/tmp}/cfip-all-sources.XXXXXX")" || return 1
     printf '[]' >"$aggregate"; CFIP_SOURCE_USED_COUNT=0
     for id in $ids; do
+        if [[ "${CFIP_MAINTENANCE_ACTIVE:-0}" == 1 ]] && cfip_maintenance_should_yield; then break; fi
         ((CFIP_SOURCE_USED_COUNT < CFIP_SOURCE_MAX_COUNT)) || break
-        remaining="$(cfip_source_refresh_remaining 2>/dev/null || printf 0)"
-        [[ "$remaining" =~ ^[0-9]+$ ]] && ((remaining > 0)) || break
         entry="$(cfip_builtin_source_json "$id")"; [[ -n "$entry" ]] || continue
         CFIP_SOURCE_USED_COUNT=$((CFIP_SOURCE_USED_COUNT+1))
         family="$(jq -r '.family' <<<"$entry")"; cfip_source_family_allowed "$family" || [[ "$family" == auto ]] || continue
         url="$(jq -r '.url' <<<"$entry")"; parser="$(jq -r '.parser' <<<"$entry")"; source_class="$(jq -r '.sourceClass' <<<"$entry")"
         tmp="$CFIP_SOURCE_RUNTIME_DIR/$id/records.json"; mkdir -p "${tmp%/*}"
+        active_metas+=("$CFIP_SOURCE_RUNTIME_DIR/$id/metadata.json")
         if ! cfip_source_fetch_remote "$id" "$url" "$parser" "$family" "$source_class" "$tmp"; then continue; fi
         jq -s '.[0] + .[1]' "$aggregate" "$tmp" >"$aggregate.next" && mv "$aggregate.next" "$aggregate"
     done
     cfip_source_collect_custom "$aggregate" "$status_output"
+    if [[ "${CFIP_MAINTENANCE_ACTIVE:-0}" == 1 ]] && cfip_maintenance_should_yield; then
+        # Keep the previous aggregate and config revision. Completed sources
+        # retain their own cache and the unfinished set stays due.
+        rm -f "$aggregate"
+        return 0
+    fi
     cat "$aggregate" | cfip_atomic_write "$output"
     rm -f "$aggregate"
     # Runtime status is composed from per-source metadata; no remote content is embedded.
     local metas=() mf
-    while IFS= read -r mf; do metas+=("$mf"); done < <(find "$CFIP_SOURCE_RUNTIME_DIR" -mindepth 2 -maxdepth 2 -name metadata.json -type f 2>/dev/null | sort)
-    if ((${#metas[@]}>0)); then jq -s 'sort_by(.id)' "${metas[@]}" | cfip_atomic_write "$status_output"; else printf '[]' | cfip_atomic_write "$status_output"; fi
+    for mf in "${active_metas[@]}"; do
+        if [[ -f "$mf" ]]; then metas+=("$mf"); fi
+    done
+    if ((${#metas[@]}>0)); then
+        jq -s 'sort_by(.id)' "${metas[@]}" | cfip_atomic_write "$status_output" || return 1
+    else
+        printf '[]' | cfip_atomic_write "$status_output" || return 1
+    fi
+    if [[ -n "$revision" && "$status_output" == "${CFIP_RUNTIME_DIR:-/tmp/cf_ip}/source-status.json" ]]; then
+        printf '%s\n' "$revision" | cfip_atomic_write "${status_output%/*}/source-config.sha256"
+    fi
 }
 
 cfip_history_pool_json() {
@@ -697,7 +741,7 @@ cfip_add_local_cfst_range_fallbacks() {
 cfip_prepare_candidate_pool() {
     local pool_output="$1" input_output="$2" source_status_output="$3" all_records history v4 v6 budget="${CFIP_CANDIDATE_BUDGET:-128}" v4budget=0 v6budget=0 v4count=0 v6count=0 deficit
     all_records="$(mktemp "${TMPDIR:-/tmp}/cfip-records.XXXXXX")"; history="$(mktemp "${TMPDIR:-/tmp}/cfip-history.XXXXXX")"; v4="$(mktemp "${TMPDIR:-/tmp}/cfip-v4.XXXXXX")"; v6="$(mktemp "${TMPDIR:-/tmp}/cfip-v6.XXXXXX")"
-    cfip_collect_enabled_sources "$all_records" "$source_status_output"
+    CFIP_SOURCE_PREFER_CACHE="${CFIP_SOURCE_PREFER_CACHE:-1}" cfip_collect_enabled_sources "$all_records" "$source_status_output"
     cfip_add_local_cfst_range_fallbacks "$all_records"
     cfip_history_pool_json "$history"
     case "${CFIP_IP_TYPE:-ipv4}" in

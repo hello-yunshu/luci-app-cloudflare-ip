@@ -96,6 +96,8 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
   const handlers = Object.assign({}, defaultHandlers, rpcHandlers);
   const rpc = {
     declare: options => {
+      if (options.method === 'mark-path-check')
+        assert.equal(options.nobatch, true);
       rpcMethods.push(options.method);
       return (...args) => {
         rpcCalls.push({ method: options.method, args });
@@ -112,7 +114,8 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
     hideModal: () => { if (modals.length) modals[modals.length - 1].hidden = true; },
     addNotification: () => {}
   };
-  utils.noticeError = () => {};
+  const notices = [];
+  utils.noticeError = title => notices.push(title);
   const view = new Function('view', 'form', 'uci', 'rpc', 'ui', 'utils', 'document', 'window', 'E', '_', source)(
     { extend: value => value }, form, uci, rpc, ui, utils, document, {}, (tag, attrs, children) => new Node(tag, attrs, children), value => value);
   const data = [null, { status }, changes];
@@ -128,7 +131,7 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
   }
   activeHarnesses.add(destroy);
   return {
-    pathNode, bypass, ipType, rendered, statusCalls, uciCalls, rpcCalls, rpcMethods, modals, button, click,
+    notices, pathNode, bypass, ipType, rendered, statusCalls, uciCalls, rpcCalls, rpcMethods, modals, button, click,
     destroy,
     findNode: re => find(pathNode, n => re.test(text(n))),
     setChanges: value => { changesValue = value; },
@@ -153,6 +156,38 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
 }
 
 (async () => {
+  for (const leave of [true, false]) {
+    let rejectCheck;
+    const response = new Promise((resolve, reject) => { rejectCheck = reject; });
+    const page = await harness({ status: {}, rpcHandlers: { 'mark-path-check': () => response } });
+    const pendingCheck = page.recheck();
+    await new Promise(resolve => setImmediate(resolve));
+    if (leave) page.destroy();
+    rejectCheck(new Error('request interrupted'));
+    await pendingCheck;
+    assert.deepEqual(page.notices, leave ? [] : ['Candidate range check failed']);
+    assert.equal(page.statusCalls.length, leave ? 0 : 1);
+    page.destroy();
+  }
+  {
+    let finish;
+    const response = new Promise(resolve => { finish = resolve; });
+    const page = await harness({ status: {}, rpcHandlers: { 'mark-path-check': () => response } });
+    const check = page.recheck();
+    await new Promise(resolve => setImmediate(resolve));
+    page.pathNode.isConnected = false;
+    finish({ success: true });
+    await check;
+    assert.deepEqual(page.notices, []);
+    assert.equal(page.statusCalls.length, 0, 'detached widget must not request another status');
+    page.destroy();
+  }
+  const identified = await harness({ status: { measurementPathCurrent: {
+    mode: 'identity', reason: 'openclash_exempt_identity', proven: true,
+    identity: { gid: 65534, role: 'unprivileged-nogroup' }, bypassEnabled: true, ipType: 'ipv4'
+  } } });
+  assert.match(identified.text(), /Proxy environment\s*OpenClash/);
+  identified.destroy();
   const currentUnproven = {
     measurementPathCurrent: { mode: 'unsupported', proven: false, reason: 'socket_mark_not_enforceable', bypassEnabled: true, ipType: 'ipv4' },
     measurementPath: { mode: 'identity', proven: true, reason: 'identity_exempt', bypassEnabled: true, ipType: 'ipv4' },
