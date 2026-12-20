@@ -193,6 +193,8 @@ load_uci_config() {
 	val="$(uci -q get cf_ip.openclash.name_suffix)" && OPENCLASH_NAME_SUFFIX="$val"
 	val="$(uci -q get cf_ip.openclash.transport_filter)" && OPENCLASH_TRANSPORT_FILTER="$val"
 	val="$(uci -q get cf_ip.openclash.backup_count)" && OPENCLASH_BACKUP_COUNT="$val"
+	# An absent optional key leaves the default intact under errexit.
+	return 0
 }
 
 load_uci_config_if_available() {
@@ -608,7 +610,7 @@ cfst_update_check_due() {
 	[[ "$now" =~ ^[0-9]+$ ]] || return 0
 
 	if [[ -x "${CFST_DIR}/${BINARY_NAME}" && -f "$stamp_file" ]]; then
-		last="$(<"$stamp_file" 2>/dev/null || true)"
+		IFS= read -r last <"$stamp_file" || true
 		if [[ "$last" =~ ^[0-9]+$ ]] && ((now >= last && now - last < 86400)); then
 			return 1
 		fi
@@ -632,7 +634,7 @@ download_speedtest() {
 	ensure_jq
 	if ! cfst_update_check_due; then
 		local checked_at
-		checked_at="$(<"${STATUS_DIR}/cfst-last-update-check" 2>/dev/null || true)"
+		IFS= read -r checked_at <"${STATUS_DIR}/cfst-last-update-check" || true
 		log "skipping CloudflareSpeedTest release check; last checked within 24 hours (${checked_at})"
 		return 0
 	fi

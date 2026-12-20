@@ -1,6 +1,6 @@
 # Cloudflare IP selection for OpenWrt LuCI
 
-[Stable 3.2.0-2](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.0-2) · [Guide](docs/wiki/Home.en.md) · [简体中文](README.md)
+[Stable 3.2.1-1](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-1) · [Guide](docs/wiki/Home.en.md) · [简体中文](README.md)
 
 CFI tests Cloudflare IPs on your router and checks each candidate against your HTTPS hostnames. You can use the ranked list directly or map local names to the first few addresses in the list. CFI 3.x manages local Hosts entries and leaves proxy node configurations unchanged.
 

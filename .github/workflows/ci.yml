@@ -106,6 +106,8 @@ jobs:
           node tests/luci-menu-cache-version.cjs
           bash tests/measurement-path-evidence.sh
           bash tests/measurement-proxy-guard.sh
+          bash tests/measurement-fw4-vmap.sh
+          bash tests/cfst-optional-config.sh
           bash tests/measurement-direct-path.sh
           bash tests/measurement-direct-path-nft.sh
           bash tests/mark-route-local-reply.sh

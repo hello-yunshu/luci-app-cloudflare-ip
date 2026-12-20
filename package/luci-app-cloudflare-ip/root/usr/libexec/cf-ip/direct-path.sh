@@ -127,12 +127,21 @@ def v4_in($ip; $cidr):
       else (if $bits==0 then 4294967296 else pow(2; 32-$bits) end) as $block
         | ((($net|floor) / $block)|floor) == ((($ip|floor) / $block)|floor)
       end;
+# A named set or an unparsed member may contain a candidate. Never
+# use a partial list to prove that a rule misses the entire scope.
+def v4spec:
+    if type=="string" then .
+    elif type=="object" and (.prefix?|type)=="object" then
+        ((.prefix.addr|tostring) + "/" + (.prefix.len|tostring))
+    else "" end
+    | split("/") as $parts
+    | if ($parts|length)>=1 and ($parts|length)<=2 and ($parts[0]|split(".")|length)==4
+         and all($parts[0]|split(".")[]; digits and tonumber<=255)
+         and (($parts|length)==1 or ($parts[1]|digits and tonumber<=32))
+      then . else null end;
 def specs:
-    if type=="string" then [.]
-    elif (type=="object") and ((.prefix?|type)=="object") then [((.prefix.addr|tostring) + "/" + ((.prefix.len//32)|tostring))]
-    elif (type=="object") and ((.set?|type)=="array") then [.set[] | select(type=="string" or ((.prefix?|type)=="object"))
-        | if type=="string" then . else ((.prefix.addr|tostring) + "/" + ((.prefix.len//32)|tostring)) end]
-    else [] end;
+    (if type=="object" and (.set?|type)=="array" then .set else [.] end)
+    | map(v4spec) | if any(.[]; .==null) then [] else . end;
 def cond_token($c):
     if ($c.k=="g" or $c.k=="u") then
         (($c.v|numset)) as $s
@@ -233,8 +242,14 @@ def rule_scan($cands; $known):
             # anywhere else, so it is not an interception even when its key is a
             # condition this walker does not model. Stock fw4 ships exactly such
             # a rule (`ct state vmap { established: accept, related: accept }`).
-            ($e.vmap.data.set? // [] | map(.[1])) as $vm
-            | if ($vm|length)==0 then .verdict="bad"
+            # New probes cannot match fw4's INVALID-only drop. Keep all
+            # other keys and verdicts subject to the conservative checks.
+            ($e.vmap.data.set? // []) as $entries
+            | ($entries | map(select(
+                ($e.vmap.key == {"ct":{"key":"state"}} and . == ["invalid",{"drop":null}]) | not
+              ) | .[1])) as $vm
+            | if ($entries|length)==0 then .verdict="bad"
+              elif ($vm|length)==0 then .
               elif any($vm[]; has("redirect") or has("dnat") or has("tproxy") or has("masquerade")
                     or has("dup") or has("fwd") or has("queue")) then .verdict="int"
               elif any($vm[]; has("drop") or has("reject")) then .verdict="drop"
@@ -275,7 +290,7 @@ def rule_scan($cands; $known):
     | [ $all[] | select(has("chain")) | .chain ] as $chains
     | ( [ $chains[]
           | ["C", (.family//""), (.table//""), (.name//""),
-             (if ((.hook//"")=="output") then "1" else "0" end), (((.prio//0))|tostring)] ]
+             (if ((.hook//"")=="output") then "1" else "0" end), (((.prio//0))|tostring), (.policy//"accept")] ]
         + [ $all[] | select(has("rule")) | .rule
             | (.family//"") as $f
             | (rule_scan($cands; $known)) as $s
@@ -393,7 +408,8 @@ function walk(key, depth,   i,rid,ap,v,tgt,res,tkey,parts) {
             }
             continue
         }
-        if (v=="ret" || v=="acc") return "continue"
+        if (v=="acc") return "accepted"
+        if (v=="ret") return "continue"
         if (v=="drop") return "blocked"
         if (v=="int") return "intercept"
         if (v=="bad") return "uncertain"
@@ -418,7 +434,9 @@ BEGIN { FS="\t" }
   if ($1=="C") {
       key=$2 SUBSEP $3 SUBSEP $4
       if (!(key in cnt)) cnt[key]=0
-      if ($5+0==1) { nb++; bases[nb]=key; bprio[nb]=$6+0 }
+      if ($5+0==1 && !($2=="ip6" && FAM==4) && !($2=="ip" && FAM==6)) {
+          nb++; bases[nb]=key; bprio[nb]=$6+0; policy[key]=$7
+      }
   } else if ($1=="R") {
       key=$3 SUBSEP $4 SUBSEP $5
       n++; rfam[n]=$2; rappl[n]=$6; rconds[n]=$7; rverdict[n]=$8
@@ -434,6 +452,8 @@ END {
     if (nb==0) { print "direct"; exit 0 }
     for (i=1;i<=nb;i++) {
         res=walk(bases[i], 0)
+        # ACCEPT ends this base chain only. RETURN and fallthrough use policy.
+        if (res=="continue" && policy[bases[i]]=="drop") { print "blocked"; exit 0 }
         if (res=="intercept") { print "intercept"; exit 0 }
         if (res=="blocked") { print "blocked"; exit 0 }
         if (res=="uncertain") { print "uncertain"; exit 0 }
