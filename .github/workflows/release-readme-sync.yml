@@ -9,6 +9,8 @@ on:
       - 'VERSION'
       - 'Makefile'
       - 'package/**/Makefile'
+  repository_dispatch:
+    types: [release-readme-sync]
   workflow_dispatch:
     inputs:
       tag:
@@ -40,10 +42,10 @@ jobs:
   sync:
     uses: hello-yunshu/luci-app-nginx-manager/.github/workflows/release-readme-sync.yml@release-readme-sync-v1
     with:
-      mode: ${{ github.event_name == 'pull_request' && 'check' || (inputs.mode || 'sync') }}
-      tag: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag || '' }}
-      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
-      target_ref: ${{ inputs.target_ref || '' }}
+      mode: ${{ github.event_name == 'pull_request' && 'check' || (github.event_name == 'repository_dispatch' && github.event.client_payload.mode || inputs.mode || 'sync') }}
+      tag: ${{ github.event_name == 'release' && github.event.release.tag_name || (github.event_name == 'repository_dispatch' && github.event.client_payload.tag || inputs.tag || '') }}
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || (github.event_name == 'repository_dispatch' && github.event.client_payload.dry_run || false) }}
+      target_ref: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.target_ref || inputs.target_ref || '' }}
       package_makefile: package/luci-app-cloudflare-ip/Makefile
       asset_prefix: luci-app-cloudflare-ip
       tag_format: version-release
