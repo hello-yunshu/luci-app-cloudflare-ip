@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - 'README.md'
+      - 'README.en.md'
       - 'VERSION'
       - 'Makefile'
       - 'package/**/Makefile'
@@ -40,7 +41,7 @@ permissions:
 
 jobs:
   sync:
-    uses: hello-yunshu/luci-app-nginx-manager/.github/workflows/release-readme-sync.yml@release-readme-sync-v1
+    uses: hello-yunshu/luci-app-nginx-manager/.github/workflows/release-readme-sync.yml@release-readme-sync-v3
     with:
       mode: ${{ github.event_name == 'pull_request' && 'check' || (github.event_name == 'repository_dispatch' && github.event.client_payload.mode || inputs.mode || 'sync') }}
       tag: ${{ github.event_name == 'release' && github.event.release.tag_name || (github.event_name == 'repository_dispatch' && github.event.client_payload.tag || inputs.tag || '') }}

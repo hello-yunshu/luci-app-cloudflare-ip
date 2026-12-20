@@ -1,6 +1,10 @@
 # Cloudflare IP selection for OpenWrt LuCI
 
-[Stable 3.2.1-1](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-1) · [Guide](docs/wiki/Home.en.md) · [简体中文](README.md)
+<!-- release-version:start -->
+Current version: [v3.2.1-1](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-1)
+<!-- release-version:end -->
+
+[Guide](docs/wiki/Home.en.md) · [简体中文](README.md)
 
 CFI tests Cloudflare IPs on your router and checks each candidate against your HTTPS hostnames. You can use the ranked list directly or map local names to the first few addresses in the list. CFI 3.x manages local Hosts entries and leaves proxy node configurations unchanged.
 
@@ -33,6 +37,14 @@ A node with a fixed IP ignores Hosts. Test a local alias on a spare node and kee
 Proxy bypass during measurement is a separate setting. Install `cloudflare-ip-mark-exec` only when the current path check requests it. The 3.2.0-r2 Mark builds target OpenWrt 24.10.8 and 25.12.6 on x86_64 and aarch64_cortex-a53. Keep signature and architecture checks enabled.
 
 ## Release files
+
+<!-- release-download:start -->
+- [Release page](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-1)
+- IPK: [luci-app-cloudflare-ip_3.2.1-r1_all.ipk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/luci-app-cloudflare-ip_3.2.1-r1_all.ipk)
+- APK: [luci-app-cloudflare-ip-3.2.1-r1.apk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/luci-app-cloudflare-ip-3.2.1-r1.apk)
+- Checksums: [sha256sums.txt](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/sha256sums.txt)
+- Qualification: [qualification.json](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/qualification.json)
+<!-- release-download:end -->
 
 Do not install both IPK and APK. For manual downloads, match `luci-app-cloudflare-ip_*.ipk` or `luci-app-cloudflare-ip-*.apk` against the same release’s `qualification.json` and `sha256sums.txt`. Check the SHA-256 digest and verify the source independently. See [package naming](scripts/package_identity.py).
 
