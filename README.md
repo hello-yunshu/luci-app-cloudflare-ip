@@ -1,7 +1,7 @@
 # Cloudflare IP 优选 · OpenWrt LuCI
 
 <!-- release-version:start -->
-当前版本：[v3.1.0-1](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.1.0-1)
+当前版本：[v3.2.1-1](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-1)
 <!-- release-version:end -->
 
 [使用指南](docs/wiki/Home.md) · [故障排查](docs/wiki/Troubleshooting.md) · [English](README.en.md)
@@ -20,7 +20,11 @@ CFI 在路由器上筛选 Cloudflare IP，再用你指定的网站做 HTTPS 验�
 也可从[发布页](../../releases)下载主包。不要同时安装 IPK 和 APK。升级前先[备份配置和 Hosts](docs/wiki/Upgrade-and-Recovery.md)。
 
 <!-- release-download:start -->
-- [旧版 Release 页面](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.1.0-1)
+- [Release 页面](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-1)
+- IPK：[luci-app-cloudflare-ip_3.2.1-r1_all.ipk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/luci-app-cloudflare-ip_3.2.1-r1_all.ipk)
+- APK：[luci-app-cloudflare-ip-3.2.1-r1.apk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/luci-app-cloudflare-ip-3.2.1-r1.apk)
+- 校验：[sha256sums.txt](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/sha256sums.txt)
+- 资格证据：[qualification.json](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/qualification.json)
 <!-- release-download:end -->
 
 ## 第一次测速
