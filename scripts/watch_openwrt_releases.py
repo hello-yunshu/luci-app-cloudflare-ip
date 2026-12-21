@@ -91,8 +91,8 @@ def plan(index: dict, main: dict, mark: dict) -> Plan:
             addition = dict(row)
             addition["branch"] = branch
             addition["public"] = False
-            addition["sdk_branch"] = row.get("sdk_branch", template)
-            addition["sdk_swap"] = True
+            addition.pop("sdk_branch", None)
+            addition.pop("sdk_swap", None)
             additions.append(addition)
         replacements.setdefault(template, branch)
         known.add(branch)
@@ -120,8 +120,8 @@ def apply(root: Path, main: dict, mark: dict, change: Plan) -> None:
             new = change.mark_replacements[old]
             updated = dict(target)
             updated["branch"] = new
-            updated["sdk_branch"] = target.get("sdk_branch", old)
-            updated["sdk_swap"] = True
+            updated.pop("sdk_branch", None)
+            updated.pop("sdk_swap", None)
             new_targets.append(updated)
         else:
             new_targets.append(target)
