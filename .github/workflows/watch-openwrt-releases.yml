@@ -88,7 +88,7 @@ jobs:
           git fetch origin main
           git switch -C "${branch}" origin/main
           python3 scripts/watch_openwrt_releases.py --write
-          git add contracts/package-artifacts.json contracts/mark-targets.json package/luci-app-cloudflare-ip/Makefile .github/workflows/release.yml
+          git add contracts/package-artifacts.json contracts/mark-targets.json package/luci-app-cloudflare-ip/Makefile package/cloudflare-ip-mark/Makefile .github/workflows/release.yml
           if git diff --cached --quiet; then
             echo "::error::watcher reported candidates for OpenWrt ${VERSIONS} but no files changed"
             exit 1
