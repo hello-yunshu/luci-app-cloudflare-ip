@@ -1,0 +1,167 @@
+name: Watch OpenWrt stable releases
+
+# Daily check of downloads.openwrt.org/.versions.json. A new stable/oldstable
+# point release in an already registered release series adds a test target,
+# advances the optional Mark matrix and opens a pull request. The full CI
+# qualification must pass before anything merges; a failure leaves the PR
+# unmerged and opens an issue so an untested OpenWrt release never enters the
+# supported matrix.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "47 3 * * *"
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+
+concurrency:
+  group: openwrt-release-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Resolve automation token
+        id: token
+        env:
+          PIN_TOKEN: ${{ secrets.PIN_PUSH_TOKEN }}
+          FEED_TOKEN: ${{ secrets.FEED_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PIN_TOKEN}" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "source=pin" >> "$GITHUB_OUTPUT"
+          elif [ -n "${FEED_TOKEN}" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "source=feed" >> "$GITHUB_OUTPUT"
+            echo "::notice::PIN_PUSH_TOKEN 未配置，回退到 FEED_DISPATCH_TOKEN 跟踪 OpenWrt 新版本"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::error::PIN_PUSH_TOKEN 与 FEED_DISPATCH_TOKEN 都未配置，无法自动验证 OpenWrt 新版本"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.PIN_PUSH_TOKEN || secrets.FEED_DISPATCH_TOKEN }}
+      - name: Detect new OpenWrt stable releases
+        id: detect
+        run: python3 scripts/watch_openwrt_releases.py --github-output "$GITHUB_OUTPUT"
+      - name: Report new release series needing manual review
+        if: steps.detect.outputs.manual != ''
+        env:
+          GH_TOKEN: ${{ secrets.PIN_PUSH_TOKEN || secrets.FEED_DISPATCH_TOKEN }}
+          VERSIONS: ${{ steps.detect.outputs.manual }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for version in $(echo "${VERSIONS}" | tr ',' ' '); do
+            title="OpenWrt ${version} 需要人工确认 target 矩阵"
+            body="OpenWrt ${version} 属于尚未登记的新 release series，自动监听不会猜测 target/架构映射；请人工确认 target、subtarget、packageArch 与包格式后加入 contracts/package-artifacts.json 与 contracts/mark-targets.json。"
+            existing=$(gh issue list --repo "${GITHUB_REPOSITORY}" --state open --search "in:title \"${title}\"" --json number --jq '.[0].number // empty')
+            if [ -n "${existing}" ]; then
+              gh issue comment "${existing}" --repo "${GITHUB_REPOSITORY}" --body "${body}"
+            else
+              gh issue create --repo "${GITHUB_REPOSITORY}" --title "${title}" --body "${body}"
+            fi
+          done
+      - name: Open qualification pull request for candidate release
+        id: candidate
+        if: steps.detect.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PIN_PUSH_TOKEN || secrets.FEED_DISPATCH_TOKEN }}
+          VERSIONS: ${{ steps.detect.outputs.versions }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          slug=$(echo "${VERSIONS}" | tr ',' '-')
+          branch="chore/openwrt-release-${slug}"
+          git fetch origin main
+          git switch -C "${branch}" origin/main
+          python3 scripts/watch_openwrt_releases.py --write
+          git add contracts/package-artifacts.json contracts/mark-targets.json package/luci-app-cloudflare-ip/Makefile .github/workflows/release.yml
+          if git diff --cached --quiet; then
+            echo "::error::watcher reported candidates for OpenWrt ${VERSIONS} but no files changed"
+            exit 1
+          fi
+          git commit -m "chore(openwrt): qualify OpenWrt ${VERSIONS}"
+          git push --force origin "${branch}"
+          pr=$(gh pr list --repo "${GITHUB_REPOSITORY}" --head "${branch}" --state open --json number --jq '.[0].number // empty')
+          if [ -z "${pr}" ]; then
+            gh pr create --repo "${GITHUB_REPOSITORY}" --base main --head "${branch}" \
+              --title "chore(openwrt): qualify OpenWrt ${VERSIONS}" \
+              --body "自动监听发现 OpenWrt ${VERSIONS} 新稳定版；已沿用同系列已验证 target 并推进 Mark 矩阵，同时提升包 release。必须等待本 PR 的完整 CI 检查通过后才会自动合并；未通过则保持未合并并记录 issue，不会进入支持矩阵。"
+            pr=$(gh pr view "${branch}" --repo "${GITHUB_REPOSITORY}" --json number --jq .number)
+          fi
+          echo "pr=${pr}" >> "$GITHUB_OUTPUT"
+          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
+      - name: Wait for full qualification and merge only on success
+        if: steps.candidate.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ secrets.PIN_PUSH_TOKEN || secrets.FEED_DISPATCH_TOKEN }}
+          PR: ${{ steps.candidate.outputs.pr }}
+          VERSIONS: ${{ steps.detect.outputs.versions }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          outcome='timeout'
+          checks_json='[]'
+          for _ in $(seq 1 540); do
+            checks_json=$(gh pr checks "${PR}" --repo "${GITHUB_REPOSITORY}" --json name,state,bucket 2>/dev/null || echo '[]')
+            total=$(jq 'length' <<<"${checks_json}")
+            if [ "${total}" -gt 0 ]; then
+              pending=$(jq '[.[] | select(.bucket=="pending")] | length' <<<"${checks_json}")
+              failed=$(jq '[.[] | select(.bucket=="fail" or .bucket=="cancel" or .bucket=="cancelled")] | length' <<<"${checks_json}")
+              if [ "${failed}" -gt 0 ]; then
+                outcome='failed'
+                break
+              fi
+              if [ "${pending}" -eq 0 ]; then
+                outcome='passed'
+                break
+              fi
+            fi
+            sleep 20
+          done
+
+          if [ "${outcome}" = passed ]; then
+            for _ in $(seq 1 30); do
+              state=$(gh pr view "${PR}" --repo "${GITHUB_REPOSITORY}" --json mergeStateStatus --jq .mergeStateStatus)
+              case "${state}" in
+                CLEAN|HAS_HOOKS) break ;;
+                BEHIND) gh pr update-branch "${PR}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1 || true ;;
+                DIRTY) state=DIRTY; break ;;
+              esac
+              sleep 10
+            done
+            if [ "${state}" = CLEAN ] || [ "${state}" = HAS_HOOKS ]; then
+              gh pr merge "${PR}" --repo "${GITHUB_REPOSITORY}" --merge --delete-branch
+              echo "OpenWrt ${VERSIONS} qualification passed; pull request #${PR} merged"
+              exit 0
+            fi
+            outcome="merge-blocked-${state}"
+          fi
+
+          failed_checks=$(jq -r '.[] | select(.bucket!="pass" and .bucket!="skipping") | "- \(.name): \(.state)"' <<<"${checks_json}")
+          if [ -z "${failed_checks}" ]; then failed_checks="- （未取得完成状态：${outcome}）"; fi
+          pr_url="https://github.com/${GITHUB_REPOSITORY}/pull/${PR}"
+          pr_comment=$(printf "OpenWrt %s 自动验证未通过（%s），该 PR 保持未合并，候选版本不会进入支持矩阵。失败项：\n%s" "${VERSIONS}" "${outcome}" "${failed_checks}")
+          gh pr comment "${PR}" --repo "${GITHUB_REPOSITORY}" --body "${pr_comment}"
+          title="OpenWrt ${VERSIONS} 自动验证未通过，已阻止进入支持矩阵"
+          body=$(printf "OpenWrt %s 的 qualification 未通过（%s），已阻止合并与发布。\n- PR: %s\n- 失败/未通过检查:\n%s\n\n修复或上游 SDK 就绪后，下一次定时运行会自动更新同一 PR 并重新验证；通过后才会合并。" "${VERSIONS}" "${outcome}" "${pr_url}" "${failed_checks}")
+          existing=$(gh issue list --repo "${GITHUB_REPOSITORY}" --state open --search "in:title \"${title}\"" --json number --jq '.[0].number // empty')
+          if [ -n "${existing}" ]; then
+            gh issue comment "${existing}" --repo "${GITHUB_REPOSITORY}" --body "${body}"
+          else
+            gh issue create --repo "${GITHUB_REPOSITORY}" --title "${title}" --body "${body}"
+          fi
+          exit 1
