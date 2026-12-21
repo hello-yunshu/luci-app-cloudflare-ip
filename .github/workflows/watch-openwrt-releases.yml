@@ -102,9 +102,11 @@ jobs:
               --body "自动监听发现 OpenWrt ${VERSIONS} 新稳定版；已沿用同系列已验证 target 并推进 Mark 矩阵，同时提升包 release。必须等待本 PR 的完整 CI 检查通过后才会自动合并；未通过则保持未合并并记录 issue，不会进入支持矩阵。"
             pr=$(gh pr view "${branch}" --repo "${GITHUB_REPOSITORY}" --json number --jq .number)
           fi
-          echo "pr=${pr}" >> "$GITHUB_OUTPUT"
-          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          {
+            echo "pr=${pr}"
+            echo "branch=${branch}"
+            echo "sha=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
       - name: Wait for full qualification and merge only on success
         if: steps.candidate.outputs.pr != ''
         env:
