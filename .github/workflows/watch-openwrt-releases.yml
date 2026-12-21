@@ -150,6 +150,11 @@ jobs:
             done
             if [ "${state}" = CLEAN ] || [ "${state}" = HAS_HOOKS ]; then
               gh pr merge "${PR}" --repo "${GITHUB_REPOSITORY}" --merge --delete-branch
+              existing_issue=$(gh issue list --repo "${GITHUB_REPOSITORY}" --state open --search "in:title \"OpenWrt ${VERSIONS} 自动验证未通过，已阻止进入支持矩阵\"" --json number --jq '.[0].number // empty')
+              if [ -n "${existing_issue}" ]; then
+                gh issue comment "${existing_issue}" --repo "${GITHUB_REPOSITORY}" --body "OpenWrt ${VERSIONS} 重新验证通过并已自动合并 PR #${PR}，自动关闭该阻止记录。"
+                gh issue close "${existing_issue}" --repo "${GITHUB_REPOSITORY}" --reason completed
+              fi
               echo "OpenWrt ${VERSIONS} qualification passed; pull request #${PR} merged"
               exit 0
             fi
