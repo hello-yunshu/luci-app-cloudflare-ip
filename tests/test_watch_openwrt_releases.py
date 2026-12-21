@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -10,33 +11,56 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import watch_openwrt_releases as watch
 
 
+def bump_version(branch):
+    major, minor, patch = (int(part) for part in branch.lstrip("v").split("."))
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def latest_branch(rows, pkgtype):
+    return max((row["branch"] for row in rows if row["pkgtype"] == pkgtype), key=watch.version_key)
+
+
 class OpenWrtWatcherTests(unittest.TestCase):
     def setUp(self):
         self.main, self.mark = watch.load_registries()
+        self.latest_ipk = latest_branch(self.main["targets"], "ipk")
+        self.latest_apk = latest_branch(self.main["targets"], "apk")
+        self.next_ipk_version = bump_version(self.latest_ipk)
+        self.next_apk_version = bump_version(self.latest_apk)
 
     def test_plan_adds_test_target_and_replaces_mark_release(self):
-        index = {"stable_version": "25.12.7", "oldstable_version": "24.10.8"}
+        index = {"stable_version": self.next_apk_version,
+                 "oldstable_version": self.latest_ipk.lstrip("v")}
         change = watch.plan(index, self.main, self.mark)
-        self.assertEqual(change.versions, ["25.12.7"])
+        self.assertEqual(change.versions, [self.next_apk_version])
         self.assertEqual(len(change.main_additions), 1)
         added = change.main_additions[0]
-        self.assertEqual(added["branch"], "v25.12.7")
-        self.assertEqual(added["sdk_branch"], "v25.12.6")
+        self.assertEqual(added["branch"], f"v{self.next_apk_version}")
+        template_row = next(row for row in self.main["targets"]
+                            if row["branch"] == self.latest_apk and row["pkgtype"] == "apk")
+        self.assertEqual(added["sdk_branch"], template_row.get("sdk_branch", self.latest_apk))
         self.assertTrue(added["sdk_swap"])
         self.assertFalse(added["public"])
-        self.assertEqual(change.mark_replacements, {"v25.12.6": "v25.12.7"})
+        self.assertEqual(change.mark_replacements,
+                         {self.latest_apk: f"v{self.next_apk_version}"})
         self.assertFalse(change.manual)
 
     def test_plan_handles_both_series_updates(self):
-        index = {"stable_version": "25.12.7", "oldstable_version": "24.10.9"}
+        index = {"stable_version": self.next_apk_version,
+                 "oldstable_version": self.next_ipk_version}
         change = watch.plan(index, self.main, self.mark)
-        self.assertEqual(change.versions, ["24.10.9", "25.12.7"])
+        expected_versions = sorted([self.next_ipk_version, self.next_apk_version],
+                                   key=lambda value: tuple(int(p) for p in value.split(".")))
+        self.assertEqual(change.versions, expected_versions)
         self.assertEqual(len(change.main_additions), 2)
-        self.assertEqual(change.mark_replacements,
-                         {"v24.10.8": "v24.10.9", "v25.12.6": "v25.12.7"})
+        self.assertEqual(change.mark_replacements, {
+            self.latest_ipk: f"v{self.next_ipk_version}",
+            self.latest_apk: f"v{self.next_apk_version}",
+        })
 
     def test_plan_leaves_new_series_for_manual_review(self):
-        index = {"stable_version": "26.04.0", "oldstable_version": "25.12.6"}
+        index = {"stable_version": "26.04.0",
+                 "oldstable_version": self.latest_apk.lstrip("v")}
         change = watch.plan(index, self.main, self.mark)
         self.assertEqual(change.versions, [])
         self.assertEqual(change.manual, ["26.04.0"])
@@ -57,23 +81,24 @@ class OpenWrtWatcherTests(unittest.TestCase):
             for name in ("luci-app-cloudflare-ip", "cloudflare-ip-mark"):
                 makefile = root / "package" / name / "Makefile"
                 makefile.write_text(
-                    __import__("re").sub(r"^PKG_RELEASE:=[0-9]+$", "PKG_RELEASE:=1",
-                                          makefile.read_text(), flags=__import__("re").M))
-            index = {"stable_version": "25.12.7", "oldstable_version": "24.10.9"}
+                    re.sub(r"^PKG_RELEASE:=[0-9]+$", "PKG_RELEASE:=1",
+                           makefile.read_text(), flags=re.M))
+            index = {"stable_version": self.next_apk_version,
+                     "oldstable_version": self.next_ipk_version}
             change = watch.plan(index, self.main, self.mark)
             watch.apply(root, self.main, self.mark, change)
             main = json.loads((root / "contracts/package-artifacts.json").read_text())
             mark = json.loads((root / "contracts/mark-targets.json").read_text())
             branches = {row["branch"] for row in main["targets"]}
-            self.assertIn("v25.12.7", branches)
-            self.assertIn("v24.10.9", branches)
-            self.assertIn("v25.12.6", branches)  # historical migration artifact remains
+            self.assertIn(f"v{self.next_apk_version}", branches)
+            self.assertIn(f"v{self.next_ipk_version}", branches)
+            self.assertIn(self.latest_apk, branches)
             self.assertEqual(len(mark["targets"]), 4)
             self.assertEqual({row["branch"] for row in mark["targets"]},
-                             {"v24.10.9", "v25.12.7"})
+                             {f"v{self.next_ipk_version}", f"v{self.next_apk_version}"})
             self.assertIn("PKG_RELEASE:=2", (root / "package/luci-app-cloudflare-ip/Makefile").read_text())
             self.assertIn("PKG_RELEASE:=2", (root / "package/cloudflare-ip-mark/Makefile").read_text())
-            self.assertIn("OpenWrt 24.10.9 IPK and 25.12.7 APK",
+            self.assertIn(f"OpenWrt {self.next_ipk_version} IPK and {self.next_apk_version} APK",
                           (root / ".github/workflows/release.yml").read_text())
 
 
