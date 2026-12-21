@@ -17,12 +17,14 @@ MARK_ABI = 1
 MARK_PROVIDES = f'cfip-mark-exec-abi-{MARK_ABI}'
 MARK_CFST_VERSION = 'v2.3.5-cfi-mark'
 MARK_COMPAT_PATH = 'usr/share/cf-ip/mark-exec-compat.json'
-MARK_TARGET_MATRIX = (
-    {'branch': 'v24.10.8', 'pkgtype': 'ipk', 'arch': 'x86_64', 'packageArch': 'x86_64'},
-    {'branch': 'v24.10.8', 'pkgtype': 'ipk', 'arch': 'aarch64_cortex-a53', 'packageArch': 'aarch64_cortex-a53'},
-    {'branch': 'v25.12.6', 'pkgtype': 'apk', 'arch': 'x86_64', 'packageArch': 'x86_64'},
-    {'branch': 'v25.12.6', 'pkgtype': 'apk', 'arch': 'aarch64_cortex-a53', 'packageArch': 'aarch64_cortex-a53'},
-)
+def _load_mark_target_matrix() -> tuple[dict, ...]:
+    data = json.loads((ROOT / 'contracts/mark-targets.json').read_text(encoding='utf-8'))
+    if not isinstance(data, dict) or data.get('schemaVersion') != 1 or not isinstance(data.get('targets'), list):
+        raise ValueError('invalid contracts/mark-targets.json')
+    return tuple(dict(target) for target in data['targets'])
+
+
+MARK_TARGET_MATRIX = _load_mark_target_matrix()
 MARK_CFST_SOURCE_SHA256 = '50cdb7fe8fba26b5e2564772605860a5b8843b797b7f8ab58626d5e1a493b00f'
 MARK_PATCH_SHA256 = '69371f2013be9bd567df7f66c3c53e4121d646dc40ab267c8a500f8b918fab87'
 VERSION_FROM_FILE = 'include $(PKG_MAKEFILE_DIR)package-version.mk'
@@ -122,10 +124,14 @@ def targets(root: Path = ROOT) -> list[dict]:
     if not isinstance(policy, dict) or type(policy.get('schemaVersion')) is not int or policy.get('schemaVersion') != 1 or not isinstance(values, list) or not values:
         raise ValueError('invalid package target registry')
     seen = set()
+    optional = {'sdk_branch', 'sdk_swap'}
     for t in values:
-        if (not isinstance(t, dict) or set(t) != {'branch', 'pkgtype', 'arch', 'rust_target', 'public'}
+        if (not isinstance(t, dict) or not {'branch', 'pkgtype', 'arch', 'rust_target', 'public'} <= set(t)
+            or not set(t) <= {'branch', 'pkgtype', 'arch', 'rust_target', 'public'} | optional
             or t['pkgtype'] not in ('ipk', 'apk') or type(t['public']) is not bool
-            or not all(isinstance(t[k], str) and re.fullmatch(r'[A-Za-z0-9_.-]+', t[k]) for k in ('branch', 'arch', 'rust_target'))):
+            or not all(isinstance(t[k], str) and re.fullmatch(r'[A-Za-z0-9_.-]+', t[k]) for k in ('branch', 'arch', 'rust_target'))
+            or ('sdk_branch' in t and not (isinstance(t['sdk_branch'], str) and re.fullmatch(r'[A-Za-z0-9_.-]+', t['sdk_branch'])))
+            or ('sdk_swap' in t and type(t['sdk_swap']) is not bool)):
             raise ValueError('invalid package target')
         key = (t['branch'], t['pkgtype'])
         if key in seen:
@@ -145,10 +151,14 @@ def mark_targets(root: Path = ROOT) -> list[dict]:
     # main package registry remains unchanged and independently owned.
     values = [dict(target) for target in MARK_TARGET_MATRIX]
     seen = set()
+    optional = {'sdk_branch', 'sdk_swap'}
     for target in values:
-        if (not isinstance(target, dict) or set(target) != {'branch', 'pkgtype', 'arch', 'packageArch'}
+        if (not isinstance(target, dict) or not {'branch', 'pkgtype', 'arch', 'packageArch'} <= set(target)
+            or not set(target) <= {'branch', 'pkgtype', 'arch', 'packageArch'} | optional
             or target['pkgtype'] not in ('ipk', 'apk')
-            or not all(isinstance(target[k], str) and re.fullmatch(r'[A-Za-z0-9_.-]+', target[k]) for k in ('branch', 'arch', 'packageArch'))):
+            or not all(isinstance(target[k], str) and re.fullmatch(r'[A-Za-z0-9_.-]+', target[k]) for k in ('branch', 'arch', 'packageArch'))
+            or ('sdk_branch' in target and not (isinstance(target['sdk_branch'], str) and re.fullmatch(r'[A-Za-z0-9_.-]+', target['sdk_branch'])))
+            or ('sdk_swap' in target and type(target['sdk_swap']) is not bool)):
             raise ValueError('invalid Mark target')
         key = (target['branch'], target['pkgtype'], target['arch'])
         if key in seen:

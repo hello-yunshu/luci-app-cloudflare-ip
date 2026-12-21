@@ -70,6 +70,7 @@ jobs:
           python3 tests/build-version-policy.py
           python3 tests/qualification-artifact-download.py
           python3 tests/stable-review.py
+          python3 tests/test_watch_openwrt_releases.py
           bash tests/release-channel-contract.sh
           bash tests/v2-prerelease-workflow-contract.sh
           bash tests/immutable-tag-contract.sh
@@ -403,7 +404,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.package-identity.outputs.matrix) }}
     container:
-      image: ghcr.io/openwrt/sdk:${{ matrix.arch }}-${{ matrix.branch }}
+      image: ghcr.io/openwrt/sdk:${{ matrix.arch }}-${{ matrix.sdk_branch || matrix.branch }}
       options: --user root
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -419,6 +420,28 @@ jobs:
           git -C rill-openwrt-packages fetch --depth=1 origin "$package_commit"
           git -C rill-openwrt-packages checkout --detach "$package_commit"
           test "$(git -C rill-openwrt-packages rev-parse HEAD)" = "$package_commit"
+      - name: Install exact OpenWrt SDK release
+        if: matrix.sdk_swap == true
+        shell: bash
+        env:
+          OPENWRT_BRANCH: ${{ matrix.branch }}
+        run: |
+          set -euo pipefail
+          version="${OPENWRT_BRANCH#v}"
+          index="https://downloads.openwrt.org/releases/${version}/targets/x86/64/"
+          tmp="$RUNNER_TEMP/openwrt-sdk"
+          rm -rf "$tmp"
+          mkdir -p "$tmp"
+          curl -fsSL "${index}sha256sums" -o "$tmp/sha256sums"
+          file=$(awk -v ver="$version" '$2 ~ ("^openwrt-sdk-" ver "-x86-64_.*\\.tar\\.zst$") {print $2}' "$tmp/sha256sums" | head -1)
+          test -n "$file"
+          curl -fsSL "${index}${file}" -o "$tmp/$file"
+          (cd "$tmp" && grep " $file$" sha256sums | sha256sum -c -)
+          command -v zstd >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq zstd; }
+          find /builder -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+          tar --zstd -xf "$tmp/$file" -C /builder --strip-components=1
+          test -f /builder/Makefile
+
       - name: Cache OpenWrt Rust toolchain and Cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -570,12 +593,34 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.package-identity.outputs.mark_matrix) }}
     container:
-      image: ghcr.io/openwrt/sdk:${{ matrix.arch }}-${{ matrix.branch }}
+      image: ghcr.io/openwrt/sdk:${{ matrix.arch }}-${{ matrix.sdk_branch || matrix.branch }}
       options: --user root
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: luci-app-cloudflare-ip
+      - name: Install exact OpenWrt SDK release
+        if: matrix.sdk_swap == true
+        shell: bash
+        env:
+          OPENWRT_BRANCH: ${{ matrix.branch }}
+        run: |
+          set -euo pipefail
+          version="${OPENWRT_BRANCH#v}"
+          index="https://downloads.openwrt.org/releases/${version}/targets/x86/64/"
+          tmp="$RUNNER_TEMP/openwrt-sdk"
+          rm -rf "$tmp"
+          mkdir -p "$tmp"
+          curl -fsSL "${index}sha256sums" -o "$tmp/sha256sums"
+          file=$(awk -v ver="$version" '$2 ~ ("^openwrt-sdk-" ver "-x86-64_.*\\.tar\\.zst$") {print $2}' "$tmp/sha256sums" | head -1)
+          test -n "$file"
+          curl -fsSL "${index}${file}" -o "$tmp/$file"
+          (cd "$tmp" && grep " $file$" sha256sums | sha256sum -c -)
+          command -v zstd >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq zstd; }
+          find /builder -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+          tar --zstd -xf "$tmp/$file" -C /builder --strip-components=1
+          test -f /builder/Makefile
+
       - name: Verify pinned CFST source contract
         shell: bash
         run: bash luci-app-cloudflare-ip/tests/cfst-version-contract.sh

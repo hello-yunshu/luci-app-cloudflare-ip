@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "targets": [
+    {
+      "branch": "v24.10.8",
+      "pkgtype": "ipk",
+      "arch": "x86_64",
+      "packageArch": "x86_64"
+    },
+    {
+      "branch": "v24.10.8",
+      "pkgtype": "ipk",
+      "arch": "aarch64_cortex-a53",
+      "packageArch": "aarch64_cortex-a53"
+    },
+    {
+      "branch": "v25.12.6",
+      "pkgtype": "apk",
+      "arch": "x86_64",
+      "packageArch": "x86_64"
+    },
+    {
+      "branch": "v25.12.6",
+      "pkgtype": "apk",
+      "arch": "aarch64_cortex-a53",
+      "packageArch": "aarch64_cortex-a53"
+    }
+  ]
+}
