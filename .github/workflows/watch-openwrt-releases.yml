@@ -114,9 +114,10 @@ jobs:
         run: |
           set -euo pipefail
           outcome='timeout'
+          head=$(gh pr view "${PR}" --repo "${GITHUB_REPOSITORY}" --json headRefOid --jq .headRefOid)
           checks_json='[]'
           for _ in $(seq 1 540); do
-            checks_json=$(gh pr checks "${PR}" --repo "${GITHUB_REPOSITORY}" --json name,state,bucket 2>/dev/null || echo '[]')
+            checks_json=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/commits/${head}/check-runs?per_page=100" 2>/dev/null | jq '[.[].check_runs[] | {name: .name, state: (if .status != "completed" then "PENDING" else ((.conclusion // "cancelled") | ascii_upcase) end), bucket: (if .status != "completed" then "pending" elif (.conclusion == "success" or .conclusion == "neutral" or .conclusion == "skipped") then "pass" elif (.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "action_required" or .conclusion == "startup_failure") then "fail" else "cancel" end)}]' 2>/dev/null || echo '[]')
             total=$(jq 'length' <<<"${checks_json}")
             if [ "${total}" -gt 0 ]; then
               pending=$(jq '[.[] | select(.bucket=="pending")] | length' <<<"${checks_json}")
