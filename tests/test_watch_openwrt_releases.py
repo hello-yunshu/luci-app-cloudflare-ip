@@ -38,8 +38,9 @@ class OpenWrtWatcherTests(unittest.TestCase):
         self.assertEqual(added["branch"], f"v{self.next_apk_version}")
         template_row = next(row for row in self.main["targets"]
                             if row["branch"] == self.latest_apk and row["pkgtype"] == "apk")
-        self.assertEqual(added["sdk_branch"], template_row.get("sdk_branch", self.latest_apk))
-        self.assertTrue(added["sdk_swap"])
+        self.assertEqual(added["arch"], template_row["arch"])
+        self.assertNotIn("sdk_swap", added)
+        self.assertNotIn("sdk_branch", added)
         self.assertFalse(added["public"])
         self.assertEqual(change.mark_replacements,
                          {self.latest_apk: f"v{self.next_apk_version}"})
