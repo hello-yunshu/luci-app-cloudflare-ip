@@ -234,7 +234,7 @@ jobs:
 
             只安装 Cloudflare IP 主包即可使用 Native、Identity、Adaptive Measurement 和 Operational Health；主包不依赖可选的 `cloudflare-ip-mark-exec`。只有当前网络确实需要 Mark 时才考虑该组件。
 
-            Mark assets: OpenWrt 24.10.8 IPK and 25.12.6 APK for x86_64 and aarch64_cortex-a53. The package provides `cfip-mark-exec-abi-1` and installs `/usr/share/cf-ip/mark-exec-compat.json` (`executorAbi: 1`, `cfstVersion: v2.3.5-cfi-mark`). Match the actual `opkg print-architecture` / `apk --print-arch` and package manager; other ARM/MIPS targets are not published by this matrix.
+            Mark assets: OpenWrt 24.10.8 IPK and 25.12.7 APK for x86_64 and aarch64_cortex-a53. The package provides `cfip-mark-exec-abi-1` and installs `/usr/share/cf-ip/mark-exec-compat.json` (`executorAbi: 1`, `cfstVersion: v2.3.5-cfi-mark`). Match the actual `opkg print-architecture` / `apk --print-arch` and package manager; other ARM/MIPS targets are not published by this matrix.
 
             Mark verification in qualification covers exact-SHA/run-attempt package bytes, package metadata/provides/dependencies and the compatibility manifest. Cross-build and package inspection do not claim target installation or execution; see `qualification.json` for each asset's verification scope.
 
