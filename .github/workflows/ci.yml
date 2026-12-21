@@ -433,10 +433,12 @@ jobs:
           rm -rf "$tmp"
           mkdir -p "$tmp"
           curl -fsSL "${index}sha256sums" -o "$tmp/sha256sums"
-          file=$(awk -v ver="$version" '$2 ~ ("^openwrt-sdk-" ver "-x86-64_.*\\.tar\\.zst$") {print $2}' "$tmp/sha256sums" | head -1)
+          file=$(awk -v ver="$version" '$2 ~ ("^\\*?openwrt-sdk-" ver "-x86-64_.*\\.tar\\.zst$") {sub(/^\*/, "", $2); print $2}' "$tmp/sha256sums" | head -1)
           test -n "$file"
           curl -fsSL "${index}${file}" -o "$tmp/$file"
-          (cd "$tmp" && grep " $file$" sha256sums | sha256sum -c -)
+          digest=$(awk -v f="$file" '$2 == f || $2 == "*" f {print $1}' "$tmp/sha256sums" | head -1)
+          test -n "$digest"
+          (cd "$tmp" && printf '%s  %s\n' "$digest" "$file" | sha256sum -c -)
           command -v zstd >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq zstd; }
           find /builder -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
           tar --zstd -xf "$tmp/$file" -C /builder --strip-components=1
@@ -612,10 +614,12 @@ jobs:
           rm -rf "$tmp"
           mkdir -p "$tmp"
           curl -fsSL "${index}sha256sums" -o "$tmp/sha256sums"
-          file=$(awk -v ver="$version" '$2 ~ ("^openwrt-sdk-" ver "-x86-64_.*\\.tar\\.zst$") {print $2}' "$tmp/sha256sums" | head -1)
+          file=$(awk -v ver="$version" '$2 ~ ("^\\*?openwrt-sdk-" ver "-x86-64_.*\\.tar\\.zst$") {sub(/^\*/, "", $2); print $2}' "$tmp/sha256sums" | head -1)
           test -n "$file"
           curl -fsSL "${index}${file}" -o "$tmp/$file"
-          (cd "$tmp" && grep " $file$" sha256sums | sha256sum -c -)
+          digest=$(awk -v f="$file" '$2 == f || $2 == "*" f {print $1}' "$tmp/sha256sums" | head -1)
+          test -n "$digest"
+          (cd "$tmp" && printf '%s  %s\n' "$digest" "$file" | sha256sum -c -)
           command -v zstd >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq zstd; }
           find /builder -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
           tar --zstd -xf "$tmp/$file" -C /builder --strip-components=1
