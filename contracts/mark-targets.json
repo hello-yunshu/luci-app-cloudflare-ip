@@ -14,13 +14,13 @@
       "packageArch": "aarch64_cortex-a53"
     },
     {
-      "branch": "v25.12.6",
+      "branch": "v25.12.7",
       "pkgtype": "apk",
       "arch": "x86_64",
       "packageArch": "x86_64"
     },
     {
-      "branch": "v25.12.6",
+      "branch": "v25.12.7",
       "pkgtype": "apk",
       "arch": "aarch64_cortex-a53",
       "packageArch": "aarch64_cortex-a53"
