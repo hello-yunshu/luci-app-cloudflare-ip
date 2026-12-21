@@ -56,7 +56,6 @@ case "$KIND" in
 esac
 required=(
   usr/bin/cf-ip-auto
-  usr/bin/cf-ip-auto-legacy
   usr/libexec/rpcd/cf_ip
   etc/init.d/cf_ip
   etc/init.d/cf_ip_publisher
@@ -68,6 +67,7 @@ required=(
   www/luci-static/resources/view/cloudflare-ip/hosts.js
   usr/libexec/cf-ip/writer-lock.sh
   usr/libexec/cf-ip/common.sh
+  usr/libexec/cf-ip/support.sh
   usr/libexec/cf-ip/hosts.sh
   usr/libexec/cf-ip/candidate-rill.sh
   usr/share/cf-ip/candidate-rill-feature-schema-v2.json
@@ -90,6 +90,9 @@ fi
 # IPK stores a plain conffiles member; OpenWrt APK stores
 # lib/apk/packages/<package>.conffiles.
 if [[ "$MODE" == base ]]; then
+  if grep -Fxq 'usr/bin/cf-ip-auto-legacy' "$listing"; then
+    echo 'retired proxy helper cf-ip-auto-legacy is still packaged' >&2; exit 1
+  fi
   grep -Eq '(^|/)([^/]+\.)?conffiles$' "$listing" || { echo 'missing conffiles metadata' >&2; exit 1; }
   test "$(grep -Ec 'usr/libexec/cf-ip/[^/]+\.sh$' "$listing")" -ge 10
   test "$(grep -Ec 'usr/lib/lua/luci/i18n/.*\.lmo$' "$listing")" -ge 1

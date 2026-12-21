@@ -9,7 +9,7 @@ import subprocess
 import tarfile
 import tempfile
 ROOT=Path(__file__).resolve().parents[1]
-LEGACY=os.environ.get('CFIP_TEST_LEGACY',str(ROOT/'package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-legacy'))
+LEGACY=os.environ.get('CFIP_TEST_SUPPORT',str(ROOT/'package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/support.sh'))
 BASH=os.environ.get('CFIP_TEST_BASH','bash')
 results=[];failures=[]
 scenarios=[
@@ -39,7 +39,7 @@ def state(paths):
  return result
 with tempfile.TemporaryDirectory(prefix='cfip-cfst-cache-') as directory:
  base=Path(directory);worker=base/'worker'
- worker.write_text(r'''source "$CFIP_TEST_LEGACY"
+ worker.write_text(r'''source "$CFIP_TEST_SUPPORT"
 CFST_DIR="$CFIP_TEST_ROOT/cfst"; BINARY_NAME=cfst; LOG_FILE="$CFIP_TEST_ROOT/log"
 log(){ :; }; need_cmd(){ :; }; ensure_jq(){ :; }; detect_arch_tag(){ printf test; }
 # Model the optional jq capability absent in the real OpenWrt package.
@@ -98,7 +98,7 @@ fi
   if shape=='archive-symlink':outside.write_bytes(archive.read_bytes());archive.unlink();archive.symlink_to(outside)
   if existing:binary.write_bytes(b'#!/bin/sh\necho retained-current\n');binary.chmod(0o755);version.write_text('retained-version\n')
   paths=[archive,metadata,binary,version,outside];before=state(paths)
-  run=subprocess.run([BASH,str(worker)],env=dict(os.environ,CFIP_TEST_ROOT=str(root),CFIP_TEST_LEGACY=LEGACY,CFIP_TEST_FLOW=flow),capture_output=True,text=True,timeout=12)
+  run=subprocess.run([BASH,str(worker)],env=dict(os.environ,CFIP_TEST_ROOT=str(root),CFIP_TEST_SUPPORT=LEGACY,CFIP_TEST_FLOW=flow),capture_output=True,text=True,timeout=12)
   after=state(paths);executed=(root/'executed').exists()
   try:
    assert (run.returncode==0)==accepted,dict(returncode=run.returncode,stderr=run.stderr)

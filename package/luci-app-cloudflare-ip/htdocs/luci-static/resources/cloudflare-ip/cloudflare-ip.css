@@ -476,12 +476,18 @@
 	border-radius: 4px;
 	background-color: var(--ys-footer-blue-bg);
 	background: color-mix(in srgb, var(--ys-footer-blue) 12%, transparent);
-	color: var(--ys-footer-blue);
+	color: inherit;
 	font-size: .86em;
 	font-weight: 700;
 	line-height: 1.6;
 }
 .ys-tool-footer-title { color: inherit; font-weight: 600; }
+/* LuCI's generic copyright bar sits outside the plugin page root.  When the
+ * shared footer is present, inherit the active theme's body foreground instead
+ * of fixed #808080, which fails WCAG AA in the default light theme and dark mode. */
+body:has(.ys-tool-footer) > footer {
+	color: inherit;
+}
 .ys-tool-footer-separator {
 	margin: 0 .15em;
 	color: color-mix(in srgb, var(--subtext-color, #666) 65%, transparent);

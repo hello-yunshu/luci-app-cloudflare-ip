@@ -187,8 +187,6 @@ jobs:
           python3 tests/cfst-cache-qualification.py
           # Unshipped older legacy engine fixture, kept only to qualify the
           # legacy compatibility path.
-          CFIP_TEST_LEGACY="$PWD/tests/fixtures/legacy-cf-ip-auto" python3 tests/cfst-install-faults.py
-          CFIP_TEST_LEGACY="$PWD/tests/fixtures/legacy-cf-ip-auto" python3 tests/cfst-cache-qualification.py
           bash tests/source-refresh-deadline.sh
           bash tests/source-cache-cap.sh
           bash tests/resource-pressure-contract.sh
@@ -267,7 +265,6 @@ jobs:
           node tests/luci-ui-gate-contract.cjs
           node tests/rill-runtime-update-timeout.cjs
           node tests/luci-raw-error-contract.cjs
-          bash tests/legacy-self-update-disabled.sh
           bash tests/package-uhttpd-boundary.sh
           python3 tests/writer-lock-recovery.py
           bash tests/shared-writer-lock.sh
@@ -390,7 +387,6 @@ jobs:
       - name: Run 1.8.3 preservation contracts
         run: |
           set -euo pipefail
-          bash tests/regex-ip-suffix.sh
           bash tests/security-contract.sh
           for test in tests/legacy/*.sh; do
             case "$test" in *_helpers.sh) continue;; esac

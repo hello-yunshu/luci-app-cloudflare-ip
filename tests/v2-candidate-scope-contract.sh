@@ -10,7 +10,7 @@ mkdir -p "$TMP/status" "$TMP/runtime" "$TMP/run" "$TMP/work"
 
 export CFIP_LIB_DIR="$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip"
 export CFIP_STATUS_DIR="$TMP/status" CFIP_RUNTIME_DIR="$TMP/runtime"
-export CFIP_LOG_FILE="$TMP/runtime/log" CFIP_LEGACY_BIN=/bin/false
+export CFIP_LOG_FILE="$TMP/runtime/log"
 export CFIP_WORK_DIR="$TMP/work"
 
 # The serializer is under test; replacing unrelated learning/publisher readers

@@ -3,8 +3,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-source "$ROOT/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-legacy"
-WORK_DIR="$TMP/work"; CFST_DIR="$WORK_DIR/cfst"; mkdir -p "$CFST_DIR"
+source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/support.sh"
+WORK_DIR="$TMP/work"; CFST_DIR="$WORK_DIR/cfst"
+STATUS_DIR="$TMP/status"; mkdir -p "$CFST_DIR"
 RELEASE_API='https://example.test/release.json'; RELEASE_DOWNLOAD_BASE='https://example.test/releases'
 ARCHIVE="$CFST_DIR/cfst_linux_test.tar.gz"
 make_archive() {
@@ -40,6 +41,7 @@ download_speedtest
 [[ "$(cat "$CFST_DIR/cfst_version.txt")" == v1 ]]
 [[ "$("$CFST_DIR/cfst")" == v1 ]]
 [[ "$(jq -r '.version' "$ARCHIVE.meta")" == v1 ]]
+rm -f "$STATUS_DIR/cfst-last-update-check"
 FAIL_ASSET=false
 download_speedtest
 [[ "$(cat "$CFST_DIR/cfst_version.txt")" == v2 ]]

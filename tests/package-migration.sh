@@ -213,6 +213,10 @@ check_base_runtime() {
     assert_owner "$root" "$BASE_PACKAGE" "$NEW_SCHEMA"
     assert_not_owner "$root" "$BASE_PACKAGE" "$OLD_SCRIPT"
     assert_not_owner "$root" "$BASE_PACKAGE" "$OLD_SCHEMA"
+    assert_file "$root" /usr/libexec/cf-ip/support.sh
+    assert_owner "$root" "$BASE_PACKAGE" /usr/libexec/cf-ip/support.sh
+    assert_absent "$root" /usr/bin/cf-ip-auto-legacy
+    assert_not_owner "$root" "$BASE_PACKAGE" /usr/bin/cf-ip-auto-legacy
     runtime_absence "$root"
 }
 
@@ -387,7 +391,7 @@ root=Path(sys.argv[1]);out=Path(sys.argv[2])
 remaining=[name for name in json.loads((out/'owned-regular-before.json').read_text()) if (root/name).exists() or (root/name).is_symlink()]
 assert not remaining, 'package-owned payload remains after uninstall: '+repr(remaining)
 PYREMOVED
-    for path in /usr/bin/cf-ip-auto /usr/bin/cf-ip-auto-legacy /usr/libexec/rpcd/cf_ip \
+    for path in /usr/bin/cf-ip-auto /usr/libexec/rpcd/cf_ip \
         /usr/libexec/cf-ip/writer-lock.sh /etc/init.d/cf_ip /etc/init.d/cf_ip_publisher \
         /www/luci-static/resources/view/cloudflare-ip/overview.js; do
         assert_absent "$root" "$path"

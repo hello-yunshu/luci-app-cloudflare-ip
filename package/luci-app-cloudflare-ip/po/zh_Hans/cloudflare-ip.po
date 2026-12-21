@@ -967,6 +967,10 @@ msgstr "无法启动服务：%s"
 msgid "Start"
 msgstr "启动"
 
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Start test"
+msgstr "开始测试"
+
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:365
 msgid "Service stopped."
 msgstr "服务已停止。"
@@ -2481,8 +2485,8 @@ msgid "checked at %s"
 msgstr "检查于 %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Not checked in this session."
-msgstr "本次会话尚未检查。"
+msgid "Not checked yet."
+msgstr "尚未检查。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Rill at a glance"
@@ -3749,8 +3753,8 @@ msgstr "本轮暂无测量证据。"
 msgid "No operation recorded yet"
 msgstr "暂无操作记录"
 
-msgid "Not checked yet"
-msgstr "尚未检查"
+msgid "Not tested yet"
+msgstr "尚未测试"
 
 msgid "Path fingerprint"
 msgstr "路径指纹"
@@ -3818,8 +3822,8 @@ msgstr "不支持"
 msgid "Values below describe the saved configuration, not unsaved changes."
 msgstr "以下信息对应已保存的配置，不代表未保存的修改。"
 
-msgid "Waiting for a measurement path check"
-msgstr "等待测量路径检查"
+msgid "No measurement path test has been run. Testing is required before a direct path can be confirmed."
+msgstr "还没有测试过测量路径，需要先测试才能确认是否可以直连。"
 
 msgid "Waiting for configuration"
 msgstr "等待配置"

@@ -22,7 +22,7 @@ cp "$root/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip"/* "$tmp/lib"/
 chmod +x "$tmp/lib/probe-exec"
 # A component that is NOT installed: the packaged executables are absent.
 export CFIP_LIB_DIR="$tmp/lib" CFIP_RUNTIME_DIR="$tmp/rt" CFIP_STATUS_DIR="$tmp/st"
-export CFIP_LOG_FILE="$tmp/rt/log" CFIP_LEGACY_BIN=/bin/false
+export CFIP_LOG_FILE="$tmp/rt/log"
 export CFIP_MARK_RUNTIME_DIR="$tmp/rt/mark-install"
 export CFIP_IP_TYPE=ipv4 CFIP_CANDIDATE_BUDGET=128 CFIP_BYPASS_PROXY=1
 unset CFIP_MARK_CURL_BIN CFIP_MARK_CFST_BIN

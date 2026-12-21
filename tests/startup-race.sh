@@ -88,11 +88,6 @@ echo "delay-start \$\$" >>"$WORK/delay.log"
 exec /bin/sleep 5
 EOF
 chmod +x "$WORK/bin/sleep"
-cat >"$WORK/fake-legacy" <<'EOF'
-#!/bin/sh
-exit 0
-EOF
-chmod +x "$WORK/fake-legacy"
 : >"$WORK/delay.log"
 set_config 60
 
@@ -100,7 +95,7 @@ set_config 60
 # writer lock. A manual run is simulated by acquiring that same lock.
 PATH="$WORK/bin:$PATH" \
 	CFIP_LIB_DIR="$LIB" CFIP_RUNTIME_DIR="$WORK/rt2" CFIP_STATUS_DIR="$WORK/status2" \
-	CFIP_LEGACY_BIN="$WORK/fake-legacy" CFIP_INIT_DIR="$WORK/init" \
+	CFIP_INIT_DIR="$WORK/init" \
 	bash "$REAL_RUN" --run >"$WORK/run.out" 2>&1 &
 run_pid=$!
 for _ in $(seq 1 20); do

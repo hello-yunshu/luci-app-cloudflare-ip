@@ -49,7 +49,8 @@ assert.ok(hasKey(settings, 'No trustworthy direct path yet'));
 assert.ok(hasKey(settings, 'Proxy bypass is disabled'));
 assert.ok(hasKey(settings, 'Settings not applied'));
 assert.ok(hasKey(settings, 'Unable to read the measurement path status'));
-assert.ok(hasKey(settings, 'Not checked yet'));
+assert.ok(hasKey(settings, 'Not tested yet'));
+assert.ok(hasKey(settings, 'Start test'));
 assert.doesNotMatch(settings, /callRun\s*\(|--run\b|speedtest-status/,
   'rechecking must not start a full speed test');
 assert.match(settings, /cbi-value-field/);

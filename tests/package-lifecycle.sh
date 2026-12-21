@@ -108,6 +108,14 @@ if grep -Eq 'uci (-q )?(set|commit|delete) ' "$TMP/uci-calls"; then fail "postin
 [ "$(cat "$TMP/dst/env_cache.json")" = '{"cache":true}' ] || fail "env cache not migrated"
 echo 'PASS postinst online success migrates status and does not touch global LuCI language'
 
+# Any retired helper left behind by an older installation or preserved
+# overlay is removed during upgrade; the current runtime never references it.
+printf 'retired\n' >"$TMP/cf-ip-auto-legacy"
+run "$TMP/postinst" IPKG_INSTROOT=
+[ "$RC" -eq 0 ] || fail "postinst legacy cleanup rc=$RC"
+[ ! -e "$TMP/cf-ip-auto-legacy" ] || fail 'postinst retained cf-ip-auto-legacy'
+echo 'PASS postinst removes retired cf-ip-auto-legacy left by older versions'
+
 rm -rf "$TMP/dst"; mkdir -p "$TMP/dst"
 run "$TMP/postinst" IPKG_INSTROOT= HOSTS_ENABLED=1
 [ "$RC" -eq 0 ] || fail "enabled Hosts reconciliation rc=$RC"

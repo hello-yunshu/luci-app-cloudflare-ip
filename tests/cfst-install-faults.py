@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Actual legacy CFST installer, isolated artifacts/command faults; not real CFST proof."""
+"""Actual packaged CFST support installer, isolated artifacts/command faults; not real CFST proof."""
 import hashlib
 import io
 import json
@@ -12,7 +12,7 @@ import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
 BASH=os.environ.get('CFIP_TEST_BASH','bash')
-LEGACY=os.environ.get('CFIP_TEST_LEGACY',str(ROOT/'package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-legacy'))
+LEGACY=os.environ.get('CFIP_TEST_SUPPORT',str(ROOT/'package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/support.sh'))
 results=[];failures=[]
 def installed_state(target,names):
  state={}
@@ -25,7 +25,7 @@ def installed_state(target,names):
  return state
 with tempfile.TemporaryDirectory(prefix='cfip-cfst-install-') as directory:
  base=Path(directory);worker=base/'worker'
- worker.write_text(r'''source "$CFIP_TEST_LEGACY"
+ worker.write_text(r'''source "$CFIP_TEST_SUPPORT"
 CFST_DIR="$CFIP_TEST_ROOT/cfst"; BINARY_NAME=cfst; LOG_FILE="$CFIP_TEST_ROOT/log"
 log(){ :; }
 cp(){
@@ -100,7 +100,7 @@ else builtin printf rejected; exit 1; fi
   if name=='target-directory':(target/'cfst').unlink();(target/'cfst').mkdir();(target/'cfst'/'user-data').write_text('retained directory')
   digest=hashlib.sha256(archive.read_bytes()).hexdigest();new_archive=archive.read_bytes()
   if name.startswith('cached-'):(target/'cfst.tar.gz').write_bytes(new_archive);old['cfst.tar.gz']=new_archive
-  env=dict(os.environ,CFIP_TEST_LEGACY=LEGACY,CFIP_TEST_ROOT=str(root),CFIP_TEST_CASE=name,CFIP_TEST_DIGEST='' if name=='missing-digest' else ('0'*64 if name=='bad-digest' else digest),CFIP_TEST_RELEASE_DIGEST='0'*64)
+  env=dict(os.environ,CFIP_TEST_SUPPORT=LEGACY,CFIP_TEST_ROOT=str(root),CFIP_TEST_CASE=name,CFIP_TEST_DIGEST='' if name=='missing-digest' else ('0'*64 if name=='bad-digest' else digest),CFIP_TEST_RELEASE_DIGEST='0'*64)
   before=installed_state(target,old)
   run=subprocess.run([BASH,str(worker)],env=env,capture_output=True,text=True,timeout=12)
   after=installed_state(target,old)

@@ -962,6 +962,10 @@ msgstr ""
 msgid "Start"
 msgstr ""
 
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Start test"
+msgstr ""
+
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:365
 msgid "Service stopped."
 msgstr ""
@@ -2478,7 +2482,7 @@ msgid "checked at %s"
 msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Not checked in this session."
+msgid "Not checked yet."
 msgstr ""
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
@@ -3748,7 +3752,7 @@ msgstr ""
 msgid "No operation recorded yet"
 msgstr ""
 
-msgid "Not checked yet"
+msgid "Not tested yet"
 msgstr ""
 
 msgid "Path fingerprint"
@@ -3817,7 +3821,7 @@ msgstr ""
 msgid "Values below describe the saved configuration, not unsaved changes."
 msgstr ""
 
-msgid "Waiting for a measurement path check"
+msgid "No measurement path test has been run. Testing is required before a direct path can be confirmed."
 msgstr ""
 
 msgid "Waiting for configuration"

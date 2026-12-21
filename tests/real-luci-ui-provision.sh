@@ -27,7 +27,6 @@ docker cp "$PKG/htdocs/luci-static/resources/cloudflare-ip/." "$CONTAINER:/www/l
 docker cp "$PKG/root/usr/share/luci/menu.d/luci-app-cloudflare-ip.json" "$CONTAINER:/usr/share/luci/menu.d/"
 docker cp "$PKG/root/usr/share/rpcd/acl.d/luci-app-cloudflare-ip.json" "$CONTAINER:/usr/share/rpcd/acl.d/"
 docker cp "$PKG/root/usr/bin/cf-ip-auto-v2" "$CONTAINER:/usr/bin/cf-ip-auto"
-docker cp "$PKG/root/usr/bin/cf-ip-auto-legacy" "$CONTAINER:/usr/bin/cf-ip-auto-legacy"
 docker cp "$PKG/root/usr/libexec/cf-ip/." "$CONTAINER:/usr/libexec/cf-ip/"
 docker cp "$PKG/root/usr/libexec/rpcd/cf_ip" "$CONTAINER:/usr/libexec/rpcd/cf_ip"
 docker cp "$PKG/root/etc/config/cf_ip" "$CONTAINER:/etc/config/cf_ip"
@@ -47,7 +46,7 @@ PKG_FULL_VERSION="$PKG_VERSION-r$PKG_RELEASE"
 
 docker exec "$CONTAINER" sh -c "
 	set -eu
-	chmod +x /usr/bin/cf-ip-auto /usr/bin/cf-ip-auto-legacy /usr/libexec/rpcd/cf_ip /etc/init.d/cf_ip
+	chmod +x /usr/bin/cf-ip-auto /usr/libexec/rpcd/cf_ip /etc/init.d/cf_ip
 	for script in /usr/libexec/cf-ip/*.sh; do chmod +x \"\$script\"; done
 	sed -i 's|@PKG_VERSION@|$PKG_VERSION|g; s|@PKG_RELEASE@|$PKG_RELEASE|g; s|@PKG_FULL_VERSION@|$PKG_FULL_VERSION|g' \
 		/usr/bin/cf-ip-auto /usr/libexec/rpcd/cf_ip /www/luci-static/resources/cloudflare-ip/utils.js

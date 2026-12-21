@@ -9,7 +9,6 @@ mkdir -p /etc/config /etc/cf_ip /etc/crontabs /usr/bin/cfst /usr/libexec /var/lo
 cp "$ROOT/package/luci-app-cloudflare-ip/root/etc/init.d/cf_ip" /etc/init.d/cf_ip
 chmod +x /etc/init.d/cf_ip
 ln -sf "$ROOT/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2" /usr/bin/cf-ip-auto
-ln -sf "$ROOT/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-legacy" /usr/bin/cf-ip-auto-legacy
 rm -rf /usr/libexec/cf-ip
 ln -sfn "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip" /usr/libexec/cf-ip
 cat >/usr/bin/cfst/cfst <<'CFST'

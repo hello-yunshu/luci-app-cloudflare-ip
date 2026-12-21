@@ -648,7 +648,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		if (path && path.state === 'suspected')
 			return { title: _('Measurement path blocked'), desc: reasonText(path.reason, capability), tone: 'is-warning', icon: '!' };
 		if (!path || !path.mode)
-			return { title: _('Not checked yet'), desc: _('Waiting for a measurement path check'), tone: 'is-idle', icon: '?' };
+			return { title: _('Not tested yet'), desc: _('No measurement path test has been run. Testing is required before a direct path can be confirmed.'), tone: 'is-idle', icon: '?' };
 		if (path.mode === 'disabled')
 			return { title: _('Proxy bypass is disabled'), desc: _('Measurements may be affected by a transparent proxy'), tone: 'is-off', icon: '\u2013' };
 		if (path.proven === true) {
@@ -1093,7 +1093,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			recheckButton = E('button', {
 				'type': 'button',
 				'class': 'cbi-button cfi-direct-path-recheck'
-			}, _('Check again'));
+			}, (!error && !(task && task.phase) && !(path && path.mode)) ? _('Start test') : _('Check again'));
 			recheckButton.disabled = locked();
 			recheckButton.addEventListener('click', recheck);
 		}

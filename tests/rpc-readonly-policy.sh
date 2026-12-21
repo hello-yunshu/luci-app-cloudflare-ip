@@ -3,10 +3,11 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-source "$ROOT/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-legacy"
-STATUS_DIR="$TMP/status"; ENV_CACHE_FILE="$STATUS_DIR/env_cache.json"; WORK_DIR="$TMP/bin"
-load_uci_config_if_available(){ :; }
-cmd_refresh_env >"$TMP/response"
+BINARY_NAME=cfst
+source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/support.sh"
+CFIP_STATUS_DIR="$TMP/status"; ENV_CACHE_FILE="$CFIP_STATUS_DIR/env_cache.json"; CFIP_WORK_DIR="$TMP/bin"
+mkdir -p "$TMP/bin"
+cfip_refresh_env >"$TMP/response"
 test -s "$ENV_CACHE_FILE"
 cmp "$ENV_CACHE_FILE" "$TMP/response"
 jq -e '.success==true' "$ENV_CACHE_FILE" >/dev/null
@@ -21,4 +22,18 @@ mutations={'run','clear-log','refresh-env','self-update','download-cfst','mark-i
 assert mutations <= write and not mutations & read,(read,write)
 assert read | write == methods and not read & write,(methods,read,write)
 PY
+# Router-side Rill update-check cache: readable from the read ACL, written
+# only through the write ACL, and persisted as one atomic JSON record.
+RPC="$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/rpcd/cf_ip"
+jq -e '.["luci-app-cloudflare-ip"] | (.read.ubus.cf_ip | index("rill-runtime-check"))!=null and (.write.ubus.cf_ip | index("rill-runtime-check-save"))!=null' "$ACL" >/dev/null || { echo 'FAIL Rill check cache RPC ACL missing'; exit 1; }
+CACHE_DIR="$TMP/rill-check-cache"
+[ "$(CFIP_STATUS_DIR="$CACHE_DIR" sh "$RPC" call rill-runtime-check </dev/null)" = '{"success":true,"record":null}' ] || { echo 'FAIL empty cache read'; exit 1; }
+SAVED="$(printf '{"record":{"hasUpdate":true}}' | CFIP_STATUS_DIR="$CACHE_DIR" sh "$RPC" call rill-runtime-check-save)"
+printf '%s
+' "$SAVED" | jq -e '.success==true and .record.hasUpdate==true and (.record.at|type)=="number"' >/dev/null || { echo "FAIL cache save: $SAVED"; exit 1; }
+[ "$(CFIP_STATUS_DIR="$CACHE_DIR" sh "$RPC" call rill-runtime-check </dev/null)" = "$SAVED" ] || { echo 'FAIL cache did not persist across calls'; exit 1; }
+printf '{"record":{"hasUpdate":false,"at":1700000000}}' | CFIP_STATUS_DIR="$CACHE_DIR" sh "$RPC" call rill-runtime-check-save | jq -e '.success==true and .record.hasUpdate==false and .record.at==1700000000' >/dev/null || { echo 'FAIL cache retire keeps original time'; exit 1; }
+printf '{"record":{"clear":true}}' | CFIP_STATUS_DIR="$CACHE_DIR" sh "$RPC" call rill-runtime-check-save | jq -e '.success==true and .record==null' >/dev/null || { echo 'FAIL cache clear'; exit 1; }
+[ "$(CFIP_STATUS_DIR="$CACHE_DIR" sh "$RPC" call rill-runtime-check </dev/null)" = '{"success":true,"record":null}' ] || { echo 'FAIL cache file survived clear'; exit 1; }
+printf '{"record":{"hasUpdate":"bad"}}' | CFIP_STATUS_DIR="$CACHE_DIR" sh "$RPC" call rill-runtime-check-save | jq -e '.success==false' >/dev/null || { echo 'FAIL invalid record accepted'; exit 1; }
 echo 'PASS actual environment refresh writes cache; mutating methods require write ACL and all RPC methods have one policy class'

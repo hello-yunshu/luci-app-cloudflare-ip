@@ -56,6 +56,59 @@ command_result_input_mark() {
 	fi
 }
 
+rill_runtime_check_file() {
+	printf '%s\n' "${CFIP_STATUS_DIR:-/etc/cf_ip}/rill-runtime-last-check.json"
+}
+
+rill_runtime_check_read() {
+	_file="$(rill_runtime_check_file)"
+	_record=''
+	if [ -r "$_file" ]; then
+		_record="$(jq -c 'if (type=="object") and (.at|type)=="number" and (.at>0) and (.hasUpdate|type)=="boolean" then {at:(.at|floor),hasUpdate:.hasUpdate} else empty end' "$_file" 2>/dev/null || true)"
+	fi
+	if [ -n "$_record" ]; then
+		printf '{"success":true,"record":%s}\n' "$_record"
+	else
+		printf '{"success":true,"record":null}\n'
+	fi
+}
+
+rill_runtime_check_save() {
+	_input="$(head -c 4097)"
+	if [ "${#_input}" -gt 4096 ] || ! printf '%s\n' "$_input" | jq -e 'type=="object"' >/dev/null 2>&1; then
+		printf '{"success":false,"error":"invalid_request"}\n'
+		return 0
+	fi
+	_file="$(rill_runtime_check_file)"
+	if printf '%s\n' "$_input" | jq -e '.record.clear == true' >/dev/null 2>&1; then
+		rm -f "$_file" 2>/dev/null || { printf '{"success":false,"error":"cache_clear_failed"}\n'; return 0; }
+		printf '{"success":true,"record":null}\n'
+		return 0
+	fi
+	_now="$(date +%s)"
+	_record="$(printf '%s\n' "$_input" | jq -c --argjson now "$_now" '
+		.record as $r |
+		if ($r|type)=="object" and ($r.hasUpdate|type)=="boolean" then
+			{ at: (if ($r.at|type)=="number" and ($r.at|floor) > 0 then
+				((($r.at|floor)|if . > ($now + 300) then $now else . end))
+				else $now end),
+			  hasUpdate: $r.hasUpdate }
+		else empty end' 2>/dev/null || true)"
+	if [ -z "$_record" ]; then
+		printf '{"success":false,"error":"invalid_record"}\n'
+		return 0
+	fi
+	_dir="${_file%/*}"
+	mkdir -p "$_dir" 2>/dev/null || true
+	_tmp="$(mktemp "${_file}.XXXXXX" 2>/dev/null)" || { printf '{"success":false,"error":"cache_write_failed"}\n'; return 0; }
+	if printf '%s\n' "$_record" | jq -c '.' > "$_tmp" 2>/dev/null && chmod 644 "$_tmp" 2>/dev/null && mv -f "$_tmp" "$_file" 2>/dev/null; then
+		printf '{"success":true,"record":%s}\n' "$_record"
+	else
+		rm -f "$_tmp" 2>/dev/null || true
+		printf '{"success":false,"error":"cache_write_failed"}\n'
+	fi
+}
+
 service_running_state() {
 	case "$(uci -q get cf_ip.main.enabled 2>/dev/null)" in
 		1|on|true|enabled)
@@ -247,6 +300,8 @@ case "$1" in
 	"adaptive-status": {},
 	"rill-self-check": {},
 	"rill-diagnostics": {},
+	"rill-runtime-check": {},
+	"rill-runtime-check-save": { "record": "record" },
 	"rill-reset": { "expectedGeneration": "expectedGeneration" },
 	"self-update": {},
 	"start": {},
@@ -283,6 +338,12 @@ EOF
 				;;
 			mark-path-check)
 				command_result --path-check
+				;;
+			rill-runtime-check)
+				rill_runtime_check_read
+				;;
+			rill-runtime-check-save)
+				rill_runtime_check_save
 				;;
 			hosts-sync)
 				command_result --hosts-sync

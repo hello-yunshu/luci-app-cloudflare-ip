@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-source "$(dirname "$0")/../package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-legacy"
+BINARY_NAME=cfst
+source "$(dirname "$0")/../package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/support.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-uci() { return 1; }
-load_uci_config
 STATUS_DIR="$tmp"
 CFST_DIR="$tmp"
 touch "$tmp/$BINARY_NAME"

@@ -9,7 +9,7 @@ mkdir -p "$TMP/bin" "$TMP/work/cfst" "$TMP/lib" "$TMP/runtime" "$TMP/status"
 
 export CFIP_LIB_DIR="$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip"
 export CFIP_WORK_DIR="$TMP/work" CFIP_RUNTIME_DIR="$TMP/runtime" CFIP_STATUS_DIR="$TMP/status"
-export CFIP_LOG_FILE="$TMP/runtime/log" CFIP_LEGACY_BIN="$TMP/legacy"
+export CFIP_LOG_FILE="$TMP/runtime/log" CFIP_CFST_DOWNLOAD_WORKER="$TMP/worker"
 export CFIP_PROBE_EXEC="$TMP/probe-exec"
 export CFIP_MARK_CFST_BIN="$TMP/lib/cfst-mark"
 export CFIP_MARK_CURL_BIN="$TMP/lib/cfip-mark-curl"
@@ -30,9 +30,9 @@ if [[ "${CFIP_TEST_EXEC_FAIL:-0}" != 0 ]]; then exit "$CFIP_TEST_EXEC_FAIL"; fi
 exec "$@"
 SH
 chmod +x "$CFIP_PROBE_EXEC"
-cat >"$CFIP_LEGACY_BIN" <<'SH'
+cat >"$CFIP_CFST_DOWNLOAD_WORKER" <<'SH'
 #!/usr/bin/env bash
-if [[ "${1:-}" == --download-cfst ]]; then
+if [[ "${1:-}" == --download-cfst-worker ]]; then
     echo standard-download >>"$CFIP_TEST_DOWNLOAD_LOG"
     mkdir -p "$WORK_DIR_OVERRIDE/cfst"
     cp "$CFIP_TEST_STANDARD_BIN" "$WORK_DIR_OVERRIDE/cfst/cfst"
@@ -41,7 +41,7 @@ if [[ "${1:-}" == --download-cfst ]]; then
 fi
 exit 0
 SH
-chmod +x "$CFIP_LEGACY_BIN"
+chmod +x "$CFIP_CFST_DOWNLOAD_WORKER"
 cat >"$TMP/standard-cfst" <<'SH'
 #!/usr/bin/env bash
 printf 'standard\n' >>"$CFIP_TEST_CLIENT_LOG"

@@ -121,7 +121,7 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
   const data = [null, { status }, changes];
   const instance = await view.render(data);
   const pathNode = field.child;
-  function recheckButton() { return find(pathNode, node => node.tag === 'button' && /Check again/.test(text(node))); }
+  function recheckButton() { return find(pathNode, node => node.tag === 'button' && /Start test|Check again/.test(text(node))); }
   function button(re, root = pathNode) { return find(root, node => node.tag === 'button' && re.test(text(node)) && !node.disabled); }
   async function click(node) { assert.ok(node, 'button exists and is enabled'); await node.listeners.click({ currentTarget: node }); await new Promise(resolve => setImmediate(resolve)); }
   function destroy() {
@@ -156,6 +156,14 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
 }
 
 (async () => {
+  {
+    const firstOpen = await harness({ status: {} });
+    assert.match(firstOpen.text(), /Not tested yet/, 'first open must say the measurement path has not been tested');
+    assert.match(firstOpen.text(), /Testing is required/, 'first open must say a test is required');
+    assert.ok(firstOpen.button(/Start test/), 'first open offers a test action instead of Check again');
+    assert.doesNotMatch(firstOpen.text(), /Check again/, 'first open must not claim a previous check');
+    firstOpen.destroy();
+  }
   for (const leave of [true, false]) {
     let rejectCheck;
     const response = new Promise((resolve, reject) => { rejectCheck = reject; });

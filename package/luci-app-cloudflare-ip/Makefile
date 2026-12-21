@@ -56,7 +56,7 @@ define Build/Compile
 			exit 1; \
 		fi; \
 	done; \
-	for file in root/usr/bin/cf-ip-auto-v2 root/usr/bin/cf-ip-auto-legacy root/usr/libexec/rpcd/cf_ip htdocs/luci-static/resources/cloudflare-ip/utils.js; do \
+	for file in root/usr/bin/cf-ip-auto-v2 root/usr/libexec/rpcd/cf_ip htdocs/luci-static/resources/cloudflare-ip/utils.js; do \
 		sed -i 's/@PKG_VERSION@/$(PKG_VERSION)/g; s/@PKG_RELEASE@/$(PKG_RELEASE)/g; s/@PKG_FULL_VERSION@/$(PKG_VERSION)-r$(PKG_RELEASE)/g' "$(PKG_BUILD_DIR)/$$$$file" || exit 1; \
 	done
 endef
@@ -64,7 +64,6 @@ endef
 define Package/luci-app-cloudflare-ip/install
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/bin/cf-ip-auto-v2 $(1)/usr/bin/cf-ip-auto
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/bin/cf-ip-auto-legacy $(1)/usr/bin/
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_CONF) $(PKG_BUILD_DIR)/root/etc/config/cf_ip $(1)/etc/config/
 	$(INSTALL_DIR) $(1)/etc/init.d
@@ -74,7 +73,7 @@ define Package/luci-app-cloudflare-ip/install
 	$(INSTALL_DIR) $(1)/usr/libexec/rpcd
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/rpcd/cf_ip $(1)/usr/libexec/rpcd/
 	$(INSTALL_DIR) $(1)/usr/libexec/cf-ip
-	for script in writer-lock.sh common.sh config.sh status.sh source.sh candidate-scope.sh scheduler.sh cfst.sh direct-path.sh observe.sh adaptive-measurement.sh context-policy.sh probe-exec publisher.sh rill-disabled.sh candidate-rill.sh reuse.sh operational-health.sh hosts.sh mark-install.sh; do \
+	for script in writer-lock.sh common.sh config.sh status.sh source.sh candidate-scope.sh scheduler.sh cfst.sh support.sh direct-path.sh observe.sh adaptive-measurement.sh context-policy.sh probe-exec publisher.sh rill-disabled.sh candidate-rill.sh reuse.sh operational-health.sh hosts.sh mark-install.sh; do \
 		$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/$$$$script $(1)/usr/libexec/cf-ip/; \
 	done
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/migrate-self-update-url.sh $(1)/usr/libexec/cf-ip/
@@ -129,6 +128,10 @@ fi
 if [ -x /usr/libexec/cf-ip/migrate-managed-config.sh ]; then
 	/usr/libexec/cf-ip/migrate-managed-config.sh || { echo "cf-ip managed config migration failed" >&2; exit 1; }
 fi
+# Package managers remove obsolete payloads, but preserved overlays and
+# out-of-band upgrade paths can retain the retired helper; it is no longer
+# shipped or referenced by the current runtime.
+rm -f /usr/bin/cf-ip-auto-legacy
 if [ -x /etc/init.d/cf_ip ]; then
 	/etc/init.d/cf_ip enable || { echo "cf_ip enable failed" >&2; exit 1; }
 fi

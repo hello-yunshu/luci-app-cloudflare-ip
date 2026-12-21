@@ -11,6 +11,8 @@ var callSelfCheck = rpc.declare({ object: 'cf_ip', method: 'rill-self-check', ex
 var callDiagnostics = rpc.declare({ object: 'cf_ip', method: 'rill-diagnostics', expect: { '': {} } });
 var callAdaptiveStatus = rpc.declare({ object: 'cf_ip', method: 'adaptive-status', expect: { '': {} } });
 var callReset = rpc.declare({ object: 'cf_ip', method: 'rill-reset', params: [ 'expectedGeneration' ], expect: { '': {} } });
+var callRuntimeCheck = rpc.declare({ object: 'cf_ip', method: 'rill-runtime-check', expect: { '': {} } });
+var callRuntimeCheckSave = rpc.declare({ object: 'cf_ip', method: 'rill-runtime-check-save', params: [ 'record' ], expect: { '': {} } });
 var callRuntimeManagerStatus = rpc.declare({ object: 'rill-runtime-manager', method: 'status', expect: { '': {} } });
 var callRuntimeManagerRefresh = rpc.declare({ object: 'rill-runtime-manager', method: 'refresh', expect: { '': {} } });
 var callRuntimeManagerInstall = rpc.declare({ object: 'rill-runtime-manager', method: 'install', params: [ 'package' ], expect: { '': {} } });
@@ -85,15 +87,17 @@ function waitForRuntimeManagerIdle() {
 }
 
 /* "Check for updates" reloads the page, and a reload wipes the notification,
- * so the verdict is kept in same-tab storage and rendered in a labeled facts
- * row - never as a badge riding on the button. Performance Manager's Runtime
- * card uses the same split: facts in one block, buttons in another. The record
- * is dropped when the tab closes because a feed verdict goes stale quickly. */
-var RUNTIME_CHECK_KEY = 'cfi.runtime.last-check';
+ * so the verdict is kept on the router and rendered in a labeled facts row -
+ * never as a badge riding on the button. Performance Manager's Runtime card
+ * uses the same split: facts in one block, buttons in another. The record is
+ * shared by every browser and survives router reboots; its original check
+ * time is shown and a fresh manager status or package action retires a stale
+ * verdict. */
 var MANAGER_UPDATE_FLAGS = [
 	'updateAvailable', 'runtimeUpdateAvailable', 'pmUpdateAvailable',
 	'cfiUpdateAvailable', 'clientUpdateAvailable'
 ];
+var runtimeCheckRecord = null;
 
 function managerUpdatePending(result) {
 	return MANAGER_UPDATE_FLAGS.some(function(flag) {
@@ -101,66 +105,74 @@ function managerUpdatePending(result) {
 	});
 }
 
-function readRuntimeCheck() {
-	try {
-		var raw = (typeof window !== 'undefined' && window.sessionStorage)
-			? window.sessionStorage.getItem(RUNTIME_CHECK_KEY) : null;
-		if (!raw)
-			return null;
-		var record = JSON.parse(raw);
-		return (record && typeof record.at === 'number' && !isNaN(record.at)) ? record : null;
-	}
-	catch (e) {
+function normalizeRuntimeCheckRecord(record) {
+	if (!record || typeof record !== 'object')
 		return null;
-	}
+	var at = Number(record.at);
+	if (!isFinite(at) || at <= 0 || typeof record.hasUpdate !== 'boolean')
+		return null;
+	return { at: Math.floor(at), hasUpdate: record.hasUpdate };
+}
+
+function readRuntimeCheck() {
+	return runtimeCheckRecord;
+}
+
+function setRuntimeCheckRecord(record) {
+	runtimeCheckRecord = normalizeRuntimeCheckRecord(record);
+	return runtimeCheckRecord;
+}
+
+function saveRuntimeCheckEntry(entry) {
+	return callRuntimeCheckSave(entry).then(function(result) {
+		if (!result || result.success !== true)
+			throw new Error((result && (result.error || result.errorCode)) || 'runtime_check_save_failed');
+		return setRuntimeCheckRecord(result.record || null);
+	});
 }
 
 function rememberRuntimeCheck(result, at) {
-	try {
-		if (typeof window === 'undefined' || !window.sessionStorage)
-			return;
-		window.sessionStorage.setItem(RUNTIME_CHECK_KEY, JSON.stringify({
-			/* Retiring a stale verdict on page load is not a new check; keep the
-			 * timestamp of the observation the verdict came from. */
-			at: (typeof at === 'number' && !isNaN(at)) ? at : Date.now(),
-			hasUpdate: managerUpdatePending(result)
-		}));
-	}
-	catch (e) {
-		/* Private mode or a full quota: the page still reloads, it just cannot
-		 * carry the verdict over. */
-	}
+	var entry = { hasUpdate: managerUpdatePending(result) };
+	if (typeof at === 'number' && isFinite(at) && at > 0)
+		entry.at = Math.floor(at);
+	return saveRuntimeCheckEntry(entry).catch(function() {
+		/* The page can still render the current manager status; failing to
+		 * persist the verdict must not turn the package action into an error. */
+		return runtimeCheckRecord;
+	});
 }
 
 /* A package action can invalidate the earlier feed verdict. If the manager
  * cannot supply a fresh observation, forget it instead of showing an update
  * that has just been installed. */
 function forgetRuntimeCheck() {
-	try {
-		if (typeof window !== 'undefined' && window.sessionStorage)
-			window.sessionStorage.removeItem(RUNTIME_CHECK_KEY);
-	}
-	catch (e) {
-		/* Storage may be unavailable; the page still renders its empty state. */
-	}
+	setRuntimeCheckRecord(null);
+	return saveRuntimeCheckEntry({ clear: true }).catch(function() {
+		return null;
+	});
 }
 
-/* The verdict is stored in the tab, so a record written before a package
- * action can survive the reload that follows it. The manager status read on
- * page load is a fresh observation: retire a stale "update available" record
- * when that status says no update is pending. */
-function reconcileRuntimeCheck(manager) {
-	var record = readRuntimeCheck();
+/* The verdict is stored on the router, so a record written before a package
+ * action survives the reload. The manager status read on page load is a fresh
+ * observation: retire a stale "update available" record when that status says
+ * no update is pending. */
+function reconcileRuntimeCheck(manager, record) {
+	record = setRuntimeCheckRecord(record);
 	if (!record || record.hasUpdate !== true || !manager || manager.ok !== true)
-		return;
+		return Promise.resolve(record);
 	if (manager.updateAvailable === false)
-		rememberRuntimeCheck({ updateAvailable: false }, record.at);
+		return saveRuntimeCheckEntry({ hasUpdate: false, at: record.at }).catch(function() { return record; });
+	return Promise.resolve(record);
 }
 
 function runtimeCheckClock(record) {
-	var when = new Date(record.at);
-	return (when.getHours() < 10 ? '0' : '') + when.getHours() + ':' +
-		(when.getMinutes() < 10 ? '0' : '') + when.getMinutes();
+	var when = new Date(record.at * 1000);
+	var now = new Date();
+	var pad = function(value) { return (value < 10 ? '0' : '') + value; };
+	var clock = pad(when.getHours()) + ':' + pad(when.getMinutes());
+	if (when.getFullYear() === now.getFullYear() && when.getMonth() === now.getMonth() && when.getDate() === now.getDate())
+		return clock;
+	return when.getFullYear() + '-' + pad(when.getMonth() + 1) + '-' + pad(when.getDate()) + ' ' + clock;
 }
 
 function runtimeCheckVerdict(record) {
@@ -172,7 +184,7 @@ function runtimeCheckVerdict(record) {
 function runtimeCheckText() {
 	var record = readRuntimeCheck();
 	if (!record)
-		return _('Not checked in this session.');
+		return _('Not checked yet.');
 	return runtimeCheckVerdict(record) + ' · ' + _('checked at %s').format(runtimeCheckClock(record));
 }
 
@@ -186,7 +198,7 @@ function decorateRuntimeCheck(option) {
 		var record = readRuntimeCheck();
 		output.textContent = '';
 		if (!record) {
-			output.textContent = _('Not checked in this session.');
+			output.textContent = _('Not checked yet.');
 			return widget;
 		}
 		output.appendChild(E('span', {
@@ -269,22 +281,26 @@ function runRuntimeManagerAction(method, packageName, button, resultMessage, fai
 	return callRuntimeManagerAction(method, packageName).then(function(result) {
 		if (!result || result.ok !== true)
 			throw new Error((result && (result.message || result.errorCode)) || _('Package manager rejected the request.'));
-		if (method === 'refresh')
-			rememberRuntimeCheck(result);
-		return callRuntimeManagerStatus().then(function(state) { return Object.assign({ helperAvailable: true }, state || {}); }).catch(function() { return null; });
+		var saved = method === 'refresh' ? rememberRuntimeCheck(result) : Promise.resolve(null);
+		return saved.then(function() {
+			return callRuntimeManagerStatus().then(function(state) { return Object.assign({ helperAvailable: true }, state || {}); }).catch(function() { return null; });
+		});
 	}).then(function(state) {
+		var afterState = Promise.resolve(null);
 		if (state) {
 			runtimeManagementState = Object.assign({ helperAvailable: true }, state);
 			/* Refresh stores its own result above; other actions must replace
 			 * the "update available" verdict with the post-action status. */
 			if (method !== 'refresh')
-				rememberRuntimeCheck(runtimeManagementState);
+				afterState = rememberRuntimeCheck(runtimeManagementState);
 		}
 		else if (method !== 'refresh')
-			forgetRuntimeCheck();
-		ui.addNotification(null, E('p', resultMessage), 'info');
-		if (reloadPage)
-			window.setTimeout(function() { location.reload(); }, 1800);
+			afterState = forgetRuntimeCheck();
+		return afterState.then(function() {
+			ui.addNotification(null, E('p', resultMessage), 'info');
+			if (reloadPage)
+				window.setTimeout(function() { location.reload(); }, 1800);
+		});
 	}).catch(function(error) {
 		if (!runtimeRequestTimedOut(error)) {
 			utils.noticeError(failureTitle, _('CFI remains usable in Native mode. Check package manager status before retrying.'), error);
@@ -298,17 +314,18 @@ function runRuntimeManagerAction(method, packageName, button, resultMessage, fai
 				runtimeManagementState = state;
 			/* This status reply is the only observation we have after a
 			 * timed-out action, whatever the action was. */
-			if (state)
-				rememberRuntimeCheck(state);
-			ui.addNotification(null, E('p', _('The package manager request timed out, but the manager is now idle. The page will reload; check the runtime status above before retrying.')), 'warning');
-			if (reloadPage)
-				window.setTimeout(function() { location.reload(); }, 1800);
+			return Promise.resolve(state ? rememberRuntimeCheck(state) : null).then(function() {
+				ui.addNotification(null, E('p', _('The package manager request timed out, but the manager is now idle. The page will reload; check the runtime status above before retrying.')), 'warning');
+				if (reloadPage)
+					window.setTimeout(function() { location.reload(); }, 1800);
+			});
 		}).catch(function(verifyError) {
 			/* Unknown state is not permission to queue another opkg job, nor
 			 * to keep claiming that an update is still pending. */
 			runtimeManagementState = Object.assign({ helperAvailable: true }, runtimeManagementState, { busy: true });
-			forgetRuntimeCheck();
-			utils.noticeError(_('The package manager is still busy.'), _('CFI remains usable in Native mode. Do not retry until the package manager is idle.'), verifyError);
+			return forgetRuntimeCheck().then(function() {
+				utils.noticeError(_('The package manager is still busy.'), _('CFI remains usable in Native mode. Do not retry until the package manager is idle.'), verifyError);
+			});
 		});
 	}).finally(function() {
 		runtimeManagementBusy = false;
@@ -703,8 +720,13 @@ return view.extend({
 			callStatus().catch(function() { return { _statusError: true }; }),
 			{},
 			callAdaptiveStatus().catch(function() { return {}; }),
-			callRuntimeManagerStatus().then(function(result) { return Object.assign({ helperAvailable: true }, result || {}); }).catch(function() { return { ok: false, helperAvailable: false, errorCode: 'manager-unavailable' }; })
-		]);
+			callRuntimeManagerStatus().then(function(result) { return Object.assign({ helperAvailable: true }, result || {}); }).catch(function() { return { ok: false, helperAvailable: false, errorCode: 'manager-unavailable' }; }),
+			callRuntimeCheck().catch(function() { return { success: false }; })
+		]).then(function(results) {
+			var manager = results[4] || { ok: false, helperAvailable: false, errorCode: 'manager-unavailable' };
+			var cached = results[5] && results[5].success === true ? results[5].record : null;
+			return reconcileRuntimeCheck(manager, cached).then(function() { return results; });
+		});
 	},
 
 	render: function(data) {
@@ -715,7 +737,6 @@ return view.extend({
 		var adaptiveResponse = data[3] || {};
 		var runtimeManager = data[4] || { ok: false, helperAvailable: false, errorCode: 'manager-unavailable' };
 		runtimeManagementState = runtimeManager;
-		reconcileRuntimeCheck(runtimeManager);
 		var adaptive = adaptiveResponse.adaptiveMeasurement || status.adaptiveMeasurement || {};
 		var adaptiveAggregate = adaptive.aggregate || {};
 		function adaptiveNumber(value, digits) {
