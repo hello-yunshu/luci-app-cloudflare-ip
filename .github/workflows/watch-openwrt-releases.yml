@@ -104,17 +104,19 @@ jobs:
           fi
           echo "pr=${pr}" >> "$GITHUB_OUTPUT"
           echo "branch=${branch}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Wait for full qualification and merge only on success
         if: steps.candidate.outputs.pr != ''
         env:
           GH_TOKEN: ${{ secrets.PIN_PUSH_TOKEN || secrets.FEED_DISPATCH_TOKEN }}
           PR: ${{ steps.candidate.outputs.pr }}
+          HEAD_SHA: ${{ steps.candidate.outputs.sha }}
           VERSIONS: ${{ steps.detect.outputs.versions }}
         shell: bash
         run: |
           set -euo pipefail
           outcome='timeout'
-          head=$(gh pr view "${PR}" --repo "${GITHUB_REPOSITORY}" --json headRefOid --jq .headRefOid)
+          head="${HEAD_SHA}"
           checks_json='[]'
           for _ in $(seq 1 540); do
             checks_json=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/commits/${head}/check-runs?per_page=100" 2>/dev/null | jq '[.[].check_runs[] | {name: .name, state: (if .status != "completed" then "PENDING" else ((.conclusion // "cancelled") | ascii_upcase) end), bucket: (if .status != "completed" then "pending" elif (.conclusion == "success" or .conclusion == "neutral" or .conclusion == "skipped") then "pass" elif (.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "action_required" or .conclusion == "startup_failure") then "fail" else "cancel" end)}]' 2>/dev/null || echo '[]')
