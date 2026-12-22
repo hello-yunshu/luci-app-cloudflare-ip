@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 240
     steps:
       - name: Watch OpenWrt releases through shared automation
-        uses: hello-yunshu/openwrt-release-automation/.github/actions/watch-openwrt@v1.0.0
+        uses: hello-yunshu/openwrt-release-automation/.github/actions/watch-openwrt@v1.0.1
         with:
           token: ${{ secrets.PIN_PUSH_TOKEN || secrets.FEED_DISPATCH_TOKEN || github.token }}
           config: .github/openwrt-release-watch.json
