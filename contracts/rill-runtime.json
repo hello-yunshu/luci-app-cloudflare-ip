@@ -12,10 +12,10 @@
   },
   "openwrtPackage": {
     "repository": "hello-yunshu/rill-openwrt-packages",
-    "commit": "4be03ccc012092dda25364ab3b47a3c2fecef94e",
+    "commit": "b98cf5cf310c3851ec4f39449b58b6b64d787063",
     "package": "rill-runtime",
     "packageVersion": "1.10.0",
-    "packageRelease": 2,
+    "packageRelease": 4,
     "channel": "stable",
     "binary": "/usr/bin/rill-runtime"
   },
@@ -24,9 +24,9 @@
     "workflow": "qualify.yml",
     "manifestSchemaVersion": 4,
     "status": "PASS",
-    "runId": 50574608927,
+    "runId": 50843578694,
     "runAttempt": 1,
-    "manifestSha256": "1310eaae73e5bb113be1234610048ec8b2e15b8edcea943aab1f980020b5a699"
+    "manifestSha256": "17cbea75b20d18348974913bc6514afcf21e9e767341a82e6471d1299b8d30c7"
   },
   "packageMigration": {
     "legacyVersion": "2.6.0-r2",
