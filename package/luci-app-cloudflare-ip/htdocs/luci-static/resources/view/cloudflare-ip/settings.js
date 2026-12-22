@@ -527,10 +527,6 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		return !!value && MARK_ACTIVE_PHASES.indexOf(String(value.phase || '').toLowerCase()) >= 0;
 	}
 
-	function taskTerminal(value) {
-		return !!value && !taskActive(value) && !!value.phase;
-	}
-
 	function bypassOn() {
 		var value = controlValue(BYPASS_OPTION);
 		if (value !== null)

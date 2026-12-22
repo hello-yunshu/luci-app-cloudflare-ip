@@ -36,11 +36,6 @@ msgstr "Configuration saved. Restarting service..."
 msgid "Configuration applied and service is ready."
 msgstr "Configuration applied and service is ready."
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js:257
-#, javascript-format
-msgid "Unable to apply configuration: %s"
-msgstr "Unable to apply configuration: %s"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:10
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:20
 msgid "Advanced"
@@ -61,10 +56,6 @@ msgstr "Deprecated in 2.x. Package upgrades are required to update the engine."
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:33
 msgid "Script Update URL"
 msgstr "Script Update URL"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:34
-msgid "Retained only for migration compatibility; it is not used by the 2.x engine."
-msgstr "Retained only for migration compatibility; it is not used by the 2.x engine."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:35
 msgid "Deprecated / package-managed"
@@ -122,10 +113,6 @@ msgstr "Output detailed progress logs."
 msgid "Work Directory"
 msgstr "Work Directory"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:78
-msgid "Leave empty to use the script directory."
-msgstr "Leave empty to use the script directory."
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:83
 msgid "Measurement Deadline (seconds)"
 msgstr "Measurement Deadline (seconds)"
@@ -154,10 +141,6 @@ msgstr "Number of CFST results to verify against every target domain before rank
 msgid "Probe Concurrency"
 msgstr "Probe Concurrency"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:102
-msgid "Concurrent target-domain probes, bounded to protect the proxy-off window."
-msgstr "Concurrent target-domain probes, bounded to protect the proxy-off window."
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:107
 msgid "Probe Timeout (seconds)"
 msgstr "Probe Timeout (seconds)"
@@ -180,10 +163,6 @@ msgstr "Logs & Records"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:62
 msgid "Rill Diagnostics"
 msgstr "Rill Diagnostics"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:63
-msgid "This snapshot explains fallback, qualification, delayed feedback, Prefix and Colo intelligence without exposing the internal model."
-msgstr "This snapshot explains fallback, qualification, delayed feedback, Prefix and Colo intelligence without exposing the internal model."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:79
 msgid "Recent Logs"
@@ -209,11 +188,6 @@ msgstr "No logs found."
 msgid "Loading..."
 msgstr "Loading..."
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:117
-#, javascript-format
-msgid "Unable to read logs: %s"
-msgstr "Unable to read logs: %s"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:131
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:212
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:130
@@ -227,12 +201,6 @@ msgstr "Clear log file?"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:144
 msgid "Log file cleared."
 msgstr "Log file cleared."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:146
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:149
-#, javascript-format
-msgid "Unable to clear logs: %s"
-msgstr "Unable to clear logs: %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:146
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:103
@@ -253,11 +221,6 @@ msgstr "Unknown"
 msgid "Clear Logs"
 msgstr "Clear Logs"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:163
-#, javascript-format
-msgid "Last error: %s"
-msgstr "Last error: %s"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:169
 msgid "(latest 10)"
 msgstr "(latest 10)"
@@ -265,10 +228,6 @@ msgstr "(latest 10)"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:169
 msgid "IP History"
 msgstr "IP History"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:179
-msgid "Unable to load IP history. Refresh and try again."
-msgstr "Unable to load IP history. Refresh and try again."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js:185
 msgid "No IP history available"
@@ -312,10 +271,6 @@ msgstr "Unavailable / Native fallback"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:51
 msgid "Rill Intelligence"
 msgstr "Rill Intelligence"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:52
-msgid "The generic Rill Runtime is supplied by OpenWrt packaging. Cloudflare IP owns candidate validation, ranking policy, reward and proxy transactions."
-msgstr "The generic Rill Runtime is supplied by OpenWrt packaging. Cloudflare IP owns candidate validation, ranking policy, reward and proxy transactions."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:55
 msgid "Measurement Policy"
@@ -363,10 +318,6 @@ msgstr "Rill Runtime"
 
 
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:77
-msgid "Enable the optional Rill consumer. Native ranking remains authoritative when Rill is disabled or unavailable."
-msgstr "Enable the optional Rill consumer. Native ranking remains authoritative when Rill is disabled or unavailable."
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:81
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:459
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:55
@@ -381,11 +332,6 @@ msgstr "Off"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
 msgid "Shadow"
 msgstr "Shadow"
-
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:85
-msgid "Assisted is qualification-gated and uses only the Native safe envelope; any Runtime problem falls back to Native."
-msgstr "Assisted is qualification-gated and uses only the Native safe envelope; any Runtime problem falls back to Native."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:88
 msgid "Runtime Timeout (ms)"
@@ -711,11 +657,6 @@ msgstr "Rill self-check passed."
 msgid "Rill self-check fell back to Native."
 msgstr "Rill self-check fell back to Native."
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:200
-#, javascript-format
-msgid "Unable to complete self-check: %s"
-msgstr "Unable to complete self-check: %s"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:203
 msgid "Reset Learning State"
 msgstr "Reset Learning State"
@@ -735,37 +676,6 @@ msgstr "Resetting..."
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:214
 msgid "Reset rejected"
 msgstr "Reset rejected"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:215
-msgid "Rill learning state was reset."
-msgstr "Rill learning state was reset."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:217
-#, javascript-format
-msgid "Unable to reset learning state: %s"
-msgstr "Unable to reset learning state: %s"
-
-msgid "Backup list loads when this section is reached."
-msgstr "Backup list loads when this section is reached."
-
-msgid "Ruby is not installed."
-msgstr "Ruby is not installed."
-
-msgid "Ruby is installed but cannot run on this device (it exits with a segmentation fault)."
-msgstr "Ruby is installed but cannot run on this device (it exits with a segmentation fault)."
-
-msgid "Ruby is installed, but the Psych YAML module is missing."
-msgstr "Ruby is installed, but the Psych YAML module is missing."
-
-#, javascript-format
-msgid "Next step: %s"
-msgstr "Next step: %s"
-
-msgid "Use firmware with a working Ruby/Psych, or restore this backup on another device."
-msgstr "Use firmware with a working Ruby/Psych, or restore this backup on another device."
-
-msgid "Backup creation, download and delete still work; only Restore is disabled."
-msgstr "Backup creation, download and delete still work; only Restore is disabled."
 
 msgid "Actions"
 msgstr "Actions"
@@ -842,10 +752,6 @@ msgstr "Installed"
 msgid "Missing"
 msgstr "Missing"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:164
-msgid "Installed (Stopped)"
-msgstr "Installed (Stopped)"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:166
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:544
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:584
@@ -865,10 +771,6 @@ msgid "Overview"
 msgstr "Overview"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:283
-msgid "Service Running"
-msgstr "Service Running"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:283
 msgid "Service Stopped"
 msgstr "Service Stopped"
 
@@ -880,14 +782,6 @@ msgstr "Speed Test Running"
 msgid "Cloudflare IP speed test is in progress. Please wait."
 msgstr "Cloudflare IP speed test is in progress. Please wait."
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:287
-msgid "Cloudflare IP optimization service is active and running."
-msgstr "Cloudflare IP optimization service is active and running."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:288
-msgid "Cloudflare IP optimization service is not running. Click Start to begin."
-msgstr "Cloudflare IP optimization service is not running. Click Start to begin."
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:316
 msgid "Best IP Count"
 msgstr "Best IP Count"
@@ -895,10 +789,6 @@ msgstr "Best IP Count"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
 msgid "Service Enabled"
 msgstr "Service Enabled"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
-msgid "Cloudflare IP optimization service is enabled and scheduled."
-msgstr "Cloudflare IP optimization service is enabled and scheduled."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:321
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:74
@@ -923,11 +813,6 @@ msgstr "Service Control"
 msgid "Service started."
 msgstr "Service started."
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:351
-#, javascript-format
-msgid "Unable to start service: %s"
-msgstr "Unable to start service: %s"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:355
 msgid "Start"
 msgstr "Start"
@@ -940,11 +825,6 @@ msgstr "Start test"
 msgid "Service stopped."
 msgstr "Service stopped."
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:368
-#, javascript-format
-msgid "Unable to stop service: %s"
-msgstr "Unable to stop service: %s"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:372
 msgid "Stop"
 msgstr "Stop"
@@ -952,11 +832,6 @@ msgstr "Stop"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:381
 msgid "Service restarted."
 msgstr "Service restarted."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:384
-#, javascript-format
-msgid "Unable to restart service: %s"
-msgstr "Unable to restart service: %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:388
 msgid "Restart"
@@ -966,16 +841,6 @@ msgstr "Restart"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:419
 msgid "Running..."
 msgstr "Running..."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:406
-#, javascript-format
-msgid "Unable to start speed test: %s"
-msgstr "Unable to start speed test: %s"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:414
-#, javascript-format
-msgid "Speed test failed: %s"
-msgstr "Speed test failed: %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:419
 msgid "Run Speed Test"
@@ -996,12 +861,6 @@ msgstr "Updating CFST, please wait..."
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:434
 msgid "Downloading CFST, please wait..."
 msgstr "Downloading CFST, please wait..."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:438
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:444
-#, javascript-format
-msgid "Unable to update CFST: %s"
-msgstr "Unable to update CFST: %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:440
 msgid "CFST updated successfully."
@@ -1059,11 +918,6 @@ msgstr "CFST"
 msgid "Environment detection refreshed."
 msgstr "Environment detection refreshed."
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:610
-#, javascript-format
-msgid "Unable to refresh environment: %s"
-msgstr "Unable to refresh environment: %s"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:614
 msgid "Refresh Environment"
 msgstr "Refresh Environment"
@@ -1075,14 +929,6 @@ msgstr "Settings"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:26
 msgid "Service"
 msgstr "Service"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:29
-msgid "Enable Service"
-msgstr "Enable Service"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:30
-msgid "Enable scheduled optimization. Manual runs remain available while this is off; Hosts and LAN publishing are independent optional outputs."
-msgstr "Enable scheduled optimization. Manual runs remain available while this is off; Hosts and LAN publishing are independent optional outputs."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:34
 msgid "Run Schedule"
@@ -1135,14 +981,6 @@ msgstr "Cron duration (e.g. 6h, 30m) or 5-field crontab expression."
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:52
 msgid "Speed Test"
 msgstr "Speed Test"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:56
-msgid "Select which proxy service to update."
-msgstr "Select which proxy service to update."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:62
-msgid "None (No proxy service detected)"
-msgstr "None (No proxy service detected)"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:68
 msgid "IP Count"
@@ -1394,15 +1232,6 @@ msgstr "Refresh Sources"
 msgid "Refreshing..."
 msgstr "Refreshing..."
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:74
-msgid "Sources refreshed; candidate pool prepared."
-msgstr "Sources refreshed; candidate pool prepared."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:74
-#, javascript-format
-msgid "Unable to refresh sources: %s"
-msgstr "Unable to refresh sources: %s"
-
 msgid "Service readiness check was cancelled."
 msgstr "Service readiness check was cancelled."
 
@@ -1426,12 +1255,6 @@ msgstr "Task startup was not confirmed. Check status and logs before retrying."
 
 msgid "The started task has not published its status. Check status and logs before retrying."
 msgstr "The started task has not published its status. Check status and logs before retrying."
-
-msgid "Unable to confirm speed test status: %s"
-msgstr "Unable to confirm speed test status: %s"
-
-msgid "Installed (Status Unknown)"
-msgstr "Installed (Status Unknown)"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Adaptive Measurement"
@@ -1500,10 +1323,6 @@ msgstr "Full Audit"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Guarded (qualified only)"
 msgstr "Guarded (qualified only)"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Install rill-runtime-preview matching your OpenWrt release and CPU architecture."
-msgstr "Install rill-runtime-preview matching your OpenWrt release and CPU architecture."
 
 #: package/luci-app-cloudflare-ip/root/usr/share/luci/menu.d/luci-app-cloudflare-ip.json
 msgid "Intelligence"
@@ -1578,14 +1397,6 @@ msgid "Rill learning state was reset. Reloading status."
 msgstr "Rill learning state was reset. Reloading status."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Runtime installation"
-msgstr "Runtime installation"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Runtime is optional; Native mode remains available without it."
-msgstr "Runtime is optional; Native mode remains available without it."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Scheduler Contract"
 msgstr "Scheduler Contract"
 
@@ -1604,16 +1415,8 @@ msgid "System Health"
 msgstr "System Health"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
-msgid "The source registry RPC failed: %s"
-msgstr "The source registry RPC failed: %s"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
 msgid "Unable to load source registry"
 msgstr "Unable to load source registry"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
-msgid "Unable to load source status: %s"
-msgstr "Unable to load source status: %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Unavailable"
@@ -1648,10 +1451,6 @@ msgid "fresh at"
 msgstr "fresh at"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "insufficient"
-msgstr "insufficient"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "last fallback"
 msgstr "last fallback"
 
@@ -1664,10 +1463,6 @@ msgid "next in runs"
 msgstr "next in runs"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "off"
-msgstr "off"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "policy current"
 msgstr "policy current"
 
@@ -1676,24 +1471,12 @@ msgid "runs"
 msgstr "runs"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "shadow"
-msgstr "shadow"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "unavailable"
 msgstr "unavailable"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
 msgid "Sources refreshed; candidate pool prepared. Unsaved edits were kept."
 msgstr "Sources refreshed; candidate pool prepared. Unsaved edits were kept."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Unknown (environment check failed)"
-msgstr "Unknown (environment check failed)"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Unable to check the proxy environment: %s"
-msgstr "Unable to check the proxy environment: %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
 msgid "Assisted"
@@ -1807,10 +1590,6 @@ msgstr "Timeout"
 msgid "Unhealthy"
 msgstr "Unhealthy"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
-msgid "Unknown (%s)"
-msgstr "Unknown (%s)"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Copy"
 msgstr "Copy"
@@ -1824,10 +1603,6 @@ msgid "Copy command was rejected"
 msgstr "Copy command was rejected"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Unable to copy: %s"
-msgstr "Unable to copy: %s"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Show advanced diagnostics"
 msgstr "Show advanced diagnostics"
 
@@ -1839,17 +1614,9 @@ msgstr "Hide advanced diagnostics"
 msgid "Open Logs & Records"
 msgstr "Open Logs & Records"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Open Intelligence"
-msgstr "Open Intelligence"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
 msgid "Not run yet"
 msgstr "Not run yet"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js
-msgid "Diagnostics unavailable. Refresh the page or check the service status, then try again."
-msgstr "Diagnostics unavailable. Refresh the page or check the service status, then try again."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js
 msgid "Technical details"
@@ -1888,9 +1655,6 @@ msgstr "Permission denied"
 msgid "Refresh and try again; the previous rows are unchanged."
 msgstr "Refresh and try again; the previous rows are unchanged."
 
-msgid "Retry the environment check. If it keeps failing, open Logs & Records for the service state."
-msgstr "Retry the environment check. If it keeps failing, open Logs & Records for the service state."
-
 msgid "Retry the page; the source rows below are unavailable until the RPC succeeds."
 msgstr "Retry the page; the source rows below are unavailable until the RPC succeeds."
 
@@ -1917,12 +1681,6 @@ msgstr "Source returned an unsupported list"
 
 msgid "Source returned no usable addresses"
 msgstr "Source returned no usable addresses"
-
-msgid "The backup file is still present."
-msgstr "The backup file is still present."
-
-msgid "The backup was not applied; the current configuration is unchanged."
-msgstr "The backup was not applied; the current configuration is unchanged."
 
 msgid "The clipboard is unavailable and the copy fallback was rejected."
 msgstr "The clipboard is unavailable and the copy fallback was rejected."
@@ -1951,20 +1709,11 @@ msgstr "The previous log file was preserved."
 msgid "The previous service state was preserved."
 msgstr "The previous service state was preserved."
 
-msgid "The proxy selection may be incomplete until the environment check succeeds."
-msgstr "The proxy selection may be incomplete until the environment check succeeds."
-
 msgid "The service state was not changed."
 msgstr "The service state was not changed."
 
 msgid "Unable to apply configuration."
 msgstr "Unable to apply configuration."
-
-msgid "Unable to check the proxy environment."
-msgstr "Unable to check the proxy environment."
-
-msgid "Unable to check the proxy environment. Retry from Overview and expand the technical details there."
-msgstr "Unable to check the proxy environment. Retry from Overview and expand the technical details there."
 
 msgid "Unable to clear logs."
 msgstr "Unable to clear logs."
@@ -1980,9 +1729,6 @@ msgstr "Unable to copy technical details."
 
 msgid "Unable to copy."
 msgstr "Unable to copy."
-
-msgid "Unable to delete backup."
-msgstr "Unable to delete backup."
 
 msgid "Unable to load"
 msgstr "Unable to load"
@@ -2005,9 +1751,6 @@ msgstr "Unable to reset learning state."
 msgid "Unable to restart service."
 msgstr "Unable to restart service."
 
-msgid "Unable to restore backup."
-msgstr "Unable to restore backup."
-
 msgid "Unable to start service."
 msgstr "Unable to start service."
 
@@ -2022,12 +1765,6 @@ msgstr "Unknown state codes"
 
 msgid "Rolled back"
 msgstr "Rolled back"
-
-msgid "New nodes did not pass the live check; the previous configuration was restored automatically."
-msgstr "New nodes did not pass the live check; the previous configuration was restored automatically."
-
-msgid "If the same IP fails again next run, raise Probe Timeout in Advanced settings or check the target domain."
-msgstr "If the same IP fails again next run, raise Probe Timeout in Advanced settings or check the target domain."
 
 msgid "All"
 msgstr "All"
@@ -2059,9 +1796,6 @@ msgstr "Duration"
 msgid "Measurement & Ranking"
 msgstr "Measurement & Ranking"
 
-msgid "Service Handling"
-msgstr "Service Handling"
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:224
 msgid "Unable to load status"
 msgstr "Unable to load status"
@@ -2074,25 +1808,6 @@ msgstr "Retry the page. If it keeps failing, open Logs & Records."
 msgid "Value"
 msgstr "Value"
 
-msgid "Application Behavior"
-msgstr "Application Behavior"
-
-msgid "Configuration Apply"
-msgstr "Configuration Apply"
-
-msgid "not installed"
-msgstr "not installed"
-
-msgid "unknown"
-msgstr "unknown"
-
-msgid "Updated node: %s; candidate: %s."
-msgstr "Updated node: %s; candidate: %s."
-
-msgid "CFI parses the active global node and the complete static leaf/_shunt reference closure. It updates only one exact-matching SOCKS leaf using the top-ranked candidate. ACL roots, extra SOCKS services, chains, URLTest/balancing/interface nodes, batch nodes, unknown protocols, and invalid references fail closed."
-msgstr "CFI parses the active global node and the complete static leaf/_shunt reference closure. It updates only one exact-matching SOCKS leaf using the top-ranked candidate. ACL roots, extra SOCKS services, chains, URLTest/balancing/interface nodes, batch nodes, unknown protocols, and invalid references fail closed."
-
-
 msgid "Runtime management helper is not installed. Update CFI from the unified package feed to enable one-click management."
 msgstr "Runtime management helper is not installed. Update CFI from the unified package feed to enable one-click management."
 
@@ -2101,9 +1816,6 @@ msgstr "Unable to query Runtime package manager."
 
 msgid "Runtime is not supported for this OpenWrt release or architecture."
 msgstr "Runtime is not supported for this OpenWrt release or architecture."
-
-msgid "Runtime is installed from the Stable channel; CFI will not replace it."
-msgstr "Runtime is installed from the Stable channel; CFI will not replace it."
 
 msgid "Runtime source or channel is unknown; CFI will not update it."
 msgstr "Runtime source or channel is unknown; CFI will not update it."
@@ -2116,9 +1828,6 @@ msgstr "Preview Runtime is installed and compatible."
 
 msgid "Runtime update is available."
 msgstr "Runtime update is available."
-
-msgid "Runtime is already up to date."
-msgstr "Runtime is already up to date."
 
 msgid "Runtime is not installed. CFI Native mode remains available."
 msgstr "Runtime is not installed. CFI Native mode remains available."
@@ -2201,7 +1910,6 @@ msgstr "Refreshes the trusted unified feed package index. Runtime is optional; C
 msgid "Install Rill Runtime"
 msgstr "Install Rill Runtime"
 
-
 msgid "Runtime package action completed. Reloading status."
 msgstr "Runtime package action completed. Reloading status."
 
@@ -2211,21 +1919,14 @@ msgstr "Unable to install Rill Runtime."
 msgid "Install"
 msgstr "Install"
 
-msgid "Installs only the package-managed Preview Runtime for this router release and architecture. Stable or unknown Runtime installations are preserved."
-msgstr "Installs only the package-managed Preview Runtime for this router release and architecture. Stable or unknown Runtime installations are preserved."
-
 msgid "Update Rill Runtime"
 msgstr "Update Rill Runtime"
-
 
 msgid "Unable to update Rill Runtime."
 msgstr "Unable to update Rill Runtime."
 
 msgid "Update"
 msgstr "Update"
-
-msgid "Updates only a compatible Preview Runtime. Stable, unknown-source, and incompatible installations are not replaced."
-msgstr "Updates only a compatible Preview Runtime. Stable, unknown-source, and incompatible installations are not replaced."
 
 msgid "Update CFI"
 msgstr "Update CFI"
@@ -2278,17 +1979,11 @@ msgstr "Repair"
 msgid "Repairing..."
 msgstr "Repairing..."
 
-msgid "Reinstall the same trusted Preview Runtime package to restore its missing executable? This will not upgrade the Runtime."
-msgstr "Reinstall the same trusted Preview Runtime package to restore its missing executable? This will not upgrade the Runtime."
-
 msgid "Runtime repair completed. Reloading status."
 msgstr "Runtime repair completed. Reloading status."
 
 msgid "Unable to repair Rill Runtime."
 msgstr "Unable to repair Rill Runtime."
-
-msgid "Reinstalls the same trusted Preview package only when its executable is missing. It does not change Runtime versions."
-msgstr "Reinstalls the same trusted Preview package only when its executable is missing. It does not change Runtime versions."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Legacy Preview Runtime is installed. Remove rill-runtime-preview, then install Stable rill-runtime."
@@ -2443,32 +2138,8 @@ msgid "Not enabled"
 msgstr "Not enabled"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Waiting for the next valid optimization result"
-msgstr "Waiting for the next valid optimization result"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Hosts file updated; DNS not verified"
-msgstr "Hosts file updated; DNS not verified"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Hosts file updated and local DNS verified"
-msgstr "Hosts file updated and local DNS verified"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Updated with domain conflicts"
-msgstr "Updated with domain conflicts"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Update failed"
 msgstr "Update failed"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "DNS response does not match the Hosts mapping"
-msgstr "DNS response does not match the Hosts mapping"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Status unavailable"
-msgstr "Status unavailable"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Waiting for a compatible current result."
@@ -2543,36 +2214,16 @@ msgid "The Hosts operation failed."
 msgstr "The Hosts operation failed."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Last synchronization: %s"
-msgstr "Last synchronization: %s"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Details: %s"
 msgstr "Details: %s"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "DNS data refresh failed; the Hosts file remains updated."
-msgstr "DNS data refresh failed; the Hosts file remains updated."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "These names already exist outside the CFI block and were left unchanged: %s"
 msgstr "These names already exist outside the CFI block and were left unchanged: %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Selected IP addresses: %s"
-msgstr "Selected IP addresses: %s"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Only %s of the requested IP addresses are available; all available addresses are used."
-msgstr "Only %s of the requested IP addresses are available; all available addresses are used."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Current CFI-managed mappings"
 msgstr "Current CFI-managed mappings"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "The last verified mappings remain in the Hosts file until a new compatible optimization result is available."
-msgstr "The last verified mappings remain in the Hosts file until a new compatible optimization result is available."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "The file update does not confirm that clients use this Hosts data. DNS may be served by another resolver, cached, or rewritten by a local DNS chain."
@@ -2583,32 +2234,8 @@ msgid "The local DNS response does not match the CFI-managed mappings. The Hosts
 msgstr "The local DNS response does not match the CFI-managed mappings. The Hosts entries were kept; check whether the active DNS service reads /etc/hosts."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Enable Hosts in Basic Settings to apply mappings. You can still edit and save this list while disabled."
-msgstr "Enable Hosts in Basic Settings to apply mappings. You can still edit and save this list while disabled."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Open Basic Settings"
-msgstr "Open Basic Settings"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "No current compatible result is available. Saving will keep the configuration and wait for the next optimization; it will not start a speed test."
-msgstr "No current compatible result is available. Saving will keep the configuration and wait for the next optimization; it will not start a speed test."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Target domains"
-msgstr "Target domains"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Enter one domain per line, such as www.cloudflare.com. Leave out https:// and any path. List each subdomain separately."
-msgstr "Enter one domain per line, such as www.cloudflare.com. Leave out https:// and any path. List each subdomain separately."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Number of optimized IPs"
 msgstr "Number of optimized IPs"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Save"
-msgstr "Save"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Sync current optimized result"
@@ -2623,16 +2250,8 @@ msgid "Apply the latest compatible optimization result to the saved domain list.
 msgstr "Apply the latest compatible optimization result to the saved domain list."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "All available"
-msgstr "All available"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Hosts configuration saved."
 msgstr "Hosts configuration saved."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Unable to save Hosts configuration: %s"
-msgstr "Unable to save Hosts configuration: %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Hosts synchronization finished."
@@ -2643,28 +2262,8 @@ msgid "Hosts synchronization failed: %s"
 msgstr "Hosts synchronization failed: %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "If fewer IPs are available, all available IPs are used. IPv4 and IPv6 share this total; one address is not guaranteed to include both families."
-msgstr "If fewer IPs are available, all available IPs are used. IPv4 and IPv6 share this total; one address is not guaranteed to include both families."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Hosts"
 msgstr "Hosts"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Enable Hosts Domain Optimization"
-msgstr "Enable Hosts Domain Optimization"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Apply the shared optimized result to the domains on the Hosts page. Turning this off does not stop candidate optimization or LAN publishing."
-msgstr "Apply the shared optimized result to the domains on the Hosts page. Turning this off does not stop candidate optimization or LAN publishing."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Hosts synchronization failed"
-msgstr "Hosts synchronization failed"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Save the domain list and IP count before syncing the current result."
-msgstr "Save the domain list and IP count before syncing the current result."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "A domain name is too long."
@@ -2747,28 +2346,12 @@ msgid "Unable to read the Hosts status from the router. Reload this page; if the
 msgstr "Unable to read the Hosts status from the router. Reload this page; if the problem continues, check whether the CFI service is running."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Local DNS sample check: %s/%s domains at %s"
-msgstr "Local DNS sample check: %s/%s domains at %s"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Hosts configuration was saved, but applying it failed: %s"
-msgstr "Hosts configuration was saved, but applying it failed: %s"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Hosts synchronization finished with a warning: %s"
 msgstr "Hosts synchronization finished with a warning: %s"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "The Hosts setting could not be applied. Open the Hosts page for details."
-msgstr "The Hosts setting could not be applied. Open the Hosts page for details."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "The pending DNS refresh could not be recorded safely. The Hosts file was left for recovery on the next run."
 msgstr "The pending DNS refresh could not be recorded safely. The Hosts file was left for recovery on the next run."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "This covers only the sampled domains and the selected address families. It does not guarantee that every client or application uses this Hosts data."
-msgstr "This covers only the sampled domains and the selected address families. It does not guarantee that every client or application uses this Hosts data."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Only IPv4 mappings are present; the IPv6 (AAAA) path is not verified."
@@ -2785,10 +2368,6 @@ msgstr "Configuration applied, but Hosts was not updated."
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "The configuration was saved and applied. Retry the Hosts synchronization from the Hosts page."
 msgstr "The configuration was saved and applied. Retry the Hosts synchronization from the Hosts page."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "The Hosts mapping was not updated."
-msgstr "The Hosts mapping was not updated."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js
 msgid ""
@@ -2807,14 +2386,6 @@ msgstr "%s mapped"
 #, javascript-format
 msgid "%s/%s domains sampled"
 msgstr "%s/%s domains sampled"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
-"Add at least one domain, or disable Hosts in Basic Settings to remove"
-" the managed mappings."
-msgstr ""
-"Add at least one domain, or disable Hosts in Basic Settings to remove"
-" the managed mappings."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Add domain"
@@ -2856,28 +2427,6 @@ msgstr "Domain bindings"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid ""
-"Each domain requests its own number of IPs from the shared optimization"
-" result. IPv4 and IPv6 share that number; when fewer addresses are"
-" available the domain receives all of them."
-msgstr ""
-"Each domain requests its own number of IPs from the shared"
-" optimization result. IPv4 and IPv6 share that number; when fewer"
-" addresses are available the domain receives all of them."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Enable Hosts in Basic Settings before synchronizing."
-msgstr "Enable Hosts in Basic Settings before synchronizing."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
-"Enable Hosts in Basic Settings to apply mappings. You can still edit"
-" the list while disabled."
-msgstr ""
-"Enable Hosts in Basic Settings to apply mappings. You can still edit"
-" the list while disabled."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
 "Hosts configuration saved. The mappings will be written when a"
 " compatible result is available."
 msgstr ""
@@ -2891,15 +2440,6 @@ msgstr "Hosts mappings"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Insufficient IPs"
 msgstr "Insufficient IPs"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-#, javascript-format
-msgid "Last DNS check: %s"
-msgstr "Last DNS check: %s"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid "Last synchronization"
-msgstr "Last synchronization"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Local DNS check"
@@ -2920,16 +2460,6 @@ msgid ""
 msgstr ""
 "No compatible result is available yet; the next optimization run"
 " provides one."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
-"No current compatible result is available. Saving keeps the"
-" configuration and waits for the next optimization; it does not start a"
-" speed test."
-msgstr ""
-"No current compatible result is available. Saving keeps the"
-" configuration and waits for the next optimization; it does not start"
-" a speed test."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "No domains configured"
@@ -2993,14 +2523,6 @@ msgstr "The Hosts configuration was saved, but applying it failed: %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid ""
-"The Hosts file was not updated. The saved optimization result and the"
-" domain list were kept, so the operation can be retried."
-msgstr ""
-"The Hosts file was not updated. The saved optimization result and the"
-" domain list were kept, so the operation can be retried."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
 "The last verified mappings remain in the Hosts file until a new"
 " compatible optimization result is available. This operation did not"
 " expand them."
@@ -3047,16 +2569,6 @@ msgstr "Waiting for result"
 msgid "Written"
 msgstr "Written"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid ""
-"The generic Rill Runtime is supplied by OpenWrt packaging. Cloudflare"
-" IP owns candidate validation, ranking policy and reward evidence; it"
-" no longer writes any proxy configuration."
-msgstr ""
-"The generic Rill Runtime is supplied by OpenWrt packaging. Cloudflare"
-" IP owns candidate validation, ranking policy and reward evidence; it"
-" no longer writes any proxy configuration."
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
 msgid "Not configured"
 msgstr "Not configured"
@@ -3076,18 +2588,6 @@ msgstr "Enter a valid DNS hostname."
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "Enter at least one verification domain."
 msgstr "Enter at least one verification domain."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid ""
-"Every candidate IP must reach each of these hosts over HTTPS. Use the"
-" real public hostnames your clients connect to, one per entry, without"
-" https:// or any path. Without at least one entry no candidate can be"
-" qualified and nothing is published."
-msgstr ""
-"Every candidate IP must reach each of these hosts over HTTPS. Use the"
-" real public hostnames your clients connect to, one per entry, without"
-" https:// or any path. Without at least one entry no candidate can be"
-" qualified and nothing is published."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "File Handling"
@@ -3119,14 +2619,8 @@ msgstr "External conflict"
 msgid "Hosts configuration saved with an application or DNS warning. Review the status above; existing external entries were preserved."
 msgstr "Hosts configuration saved with an application or DNS warning. Review the status above; existing external entries were preserved."
 
-msgid "Last operation"
-msgstr "Last operation"
-
 msgid "Mapping state unknown"
 msgstr "Mapping state unknown"
-
-msgid "Partial: conflicts"
-msgstr "Partial: conflicts"
 
 msgid "Managed mappings removed"
 msgstr "Managed mappings removed"
@@ -3158,9 +2652,6 @@ msgstr "No current compatible result is available. Saving keeps the configuratio
 msgid "Independent of Rill. Shadow records counterfactual evidence without changing production probe order; its savings estimate is not measured speedup. Guarded changes probing only after fresh, complete audit evidence qualifies."
 msgstr "Independent of Rill. Shadow records counterfactual evidence without changing production probe order; its savings estimate is not measured speedup. Guarded changes probing only after fresh, complete audit evidence qualifies."
 
-msgid "RPC failure"
-msgstr "RPC failure"
-
 msgid "Saved value needs correction"
 msgstr "Saved value needs correction"
 
@@ -3185,14 +2676,8 @@ msgstr "The update failed and rollback could not be verified. Do not assume the 
 msgid "This historical request is %s, while Basic Settings currently retains %s IPs. The shared pool is never expanded silently; reduce this value or adjust IP Count deliberately."
 msgstr "This historical request is %s, while Basic Settings currently retains %s IPs. The shared pool is never expanded silently; reduce this value or adjust IP Count deliberately."
 
-msgid "Unable to refresh Hosts status: %s. The displayed mapping evidence is stale or unknown; retry after checking the service."
-msgstr "Unable to refresh Hosts status: %s. The displayed mapping evidence is stale or unknown; retry after checking the service."
-
 msgid "Written; DNS differs"
 msgstr "Written; DNS differs"
-
-msgid "Last successful Hosts write/synchronization: %s"
-msgstr "Last successful Hosts write/synchronization: %s"
 
 msgid "The previous DNS sample belongs to a different mapping and is not current for the addresses shown now."
 msgstr "The previous DNS sample belongs to a different mapping and is not current for the addresses shown now."
@@ -3205,9 +2690,6 @@ msgstr "Application state unknown"
 
 msgid "Reload the page and confirm the saved Hosts configuration before synchronizing."
 msgstr "Reload the page and confirm the saved Hosts configuration before synchronizing."
-
-msgid "The Hosts configuration may have been saved, but its saved list could not be read back (%s). The submitted rows remain in the form; reload the page and confirm them before saving or deleting again."
-msgstr "The Hosts configuration may have been saved, but its saved list could not be read back (%s). The submitted rows remain in the form; reload the page and confirm them before saving or deleting again."
 
 #: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Unable to refresh Hosts status. The displayed mapping may be outdated. Check the service and try again."
@@ -3286,10 +2768,6 @@ msgid "HTTPS candidate probes strip inherited proxy variables and use curl --nop
 msgstr "HTTPS candidate probes strip inherited proxy variables and use curl --noproxy. That does not exclude transparent DNAT/TUN routing or prove the CFST path is direct; no proxy-path warning is not proof of a direct path."
 
 #: v3.0.0-2 current UI
-msgid "Measurement path warning: a previous probe or read-only firewall inventory suggested transparent proxy/DNAT intervention. Direct-network quality is not proven. CFI does not stop proxy clients or change firewall rules; inspect your routing and proxy configuration manually before treating results as direct-ISP measurements."
-msgstr "Measurement path warning: a previous probe or read-only firewall inventory suggested transparent proxy/DNAT intervention. Direct-network quality is not proven. CFI does not stop proxy clients or change firewall rules; inspect your routing and proxy configuration manually before treating results as direct-ISP measurements."
-
-#: v3.0.0-2 current UI
 msgid "Open Hosts diagnostics"
 msgstr "Open Hosts diagnostics"
 
@@ -3334,10 +2812,6 @@ msgid "The paused state was retained. Fix the reported configuration problem and
 msgstr "The paused state was retained. Fix the reported configuration problem and try again."
 
 #: v3.0.0-2 current UI
-msgid "This describes the mapping currently in the Hosts file. The Last Result below remains the most recent speed-test/publication run, including historical warnings; a later manual synchronization does not rewrite that run result."
-msgstr "This describes the mapping currently in the Hosts file. The Last Result below remains the most recent speed-test/publication run, including historical warnings; a later manual synchronization does not rewrite that run result."
-
-#: v3.0.0-2 current UI
 msgid "Unable to resume service."
 msgstr "Unable to resume service."
 
@@ -3348,10 +2822,6 @@ msgstr "Upgrade migration needs confirmation"
 #: v3.0.0-2 current UI
 msgid "Verification domains were carried forward from the legacy CFI proxy section. Review them before resuming."
 msgstr "Verification domains were carried forward from the legacy CFI proxy section. Review them before resuming."
-
-#: v3.0.0-2 current UI
-msgid "dnsmasq integration: %s; runtime projection: %s; daemon namespace readback: %s"
-msgstr "dnsmasq integration: %s; runtime projection: %s; daemon namespace readback: %s"
 
 #: v3.0.0-2 current UI
 msgid "missing"
@@ -3458,10 +2928,6 @@ msgid "Previous mapping still loaded"
 msgstr "Previous mapping still loaded"
 
 #: htdocs/luci-static/resources/view/cloudflare-ip/overview.js
-msgid "Measurement protection"
-msgstr "Measurement protection"
-
-#: htdocs/luci-static/resources/view/cloudflare-ip/overview.js
 msgid "Proxy bypass unavailable"
 msgstr "Proxy bypass unavailable"
 
@@ -3479,12 +2945,6 @@ msgstr "CFST and HTTPS probes use the OpenClash bypass. Other tunnels and upstre
 
 msgid "Bypass proxy"
 msgstr "Bypass proxy"
-
-msgid "Check IPv4 and IPv6 routes for the selected IP type before testing. If CFI cannot bypass a detected proxy, it keeps the previous results."
-msgstr "Check IPv4 and IPv6 routes for the selected IP type before testing. If CFI cannot bypass a detected proxy, it keeps the previous results."
-
-msgid "Bypass disabled"
-msgstr "Bypass disabled"
 
 msgid "Route checks passed"
 msgstr "Route checks passed"
@@ -3564,10 +3024,6 @@ msgid "No trustworthy direct path yet"
 msgstr "No trustworthy direct path yet"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
-msgid "Only a packet-mark exemption was found. Measurement clients cannot set socket marks, so CFI does not claim a direct path."
-msgstr "Only a packet-mark exemption was found. Measurement clients cannot set socket marks, so CFI does not claim a direct path."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js
 msgid "Process identity exemption matched"
 msgstr "Process identity exemption matched"
 
@@ -3607,9 +3063,6 @@ msgstr "ready"
 msgid "unverified"
 msgstr "unverified"
 
-msgid "A previous run detected a measurement path change, so its results were not published."
-msgstr "A previous run detected a measurement path change, so its results were not published."
-
 msgid "Add a domain to apply optimized results."
 msgstr "Add a domain to apply optimized results."
 
@@ -3640,17 +3093,11 @@ msgstr "Configuration state"
 msgid "Current mapping records"
 msgstr "Current mapping records"
 
-msgid "Diagnostics"
-msgstr "Diagnostics"
-
 msgid "Direct path mechanism"
 msgstr "Direct path mechanism"
 
 msgid "Direct-condition checks cover local OUTPUT rules and routing only; they do not prove an end-to-end direct connection or provide evidence for the current measurement run."
 msgstr "Direct-condition checks cover local OUTPUT rules and routing only; they do not prove an end-to-end direct connection or provide evidence for the current measurement run."
-
-msgid "Disable"
-msgstr "Disable"
 
 msgid "Disable Hosts mappings?"
 msgstr "Disable Hosts mappings?"
@@ -3685,12 +3132,6 @@ msgstr "Hosts mappings are disabled, but CFI-managed mappings are still present.
 msgid "Hosts mappings disabled, but the CFI-managed mappings are still present. Review the error and retry, or inspect the Hosts file."
 msgstr "Hosts mappings disabled, but the CFI-managed mappings are still present. Review the error and retry, or inspect the Hosts file."
 
-msgid "Hosts mappings disabled. CFI-managed mappings were removed; the domain list was kept."
-msgstr "Hosts mappings disabled. CFI-managed mappings were removed; the domain list was kept."
-
-msgid "Hosts mappings enabled."
-msgstr "Hosts mappings enabled."
-
 msgid "Hosts mappings enabled. The current result will be applied when a compatible result is available."
 msgstr "Hosts mappings enabled. The current result will be applied when a compatible result is available."
 
@@ -3706,20 +3147,11 @@ msgstr "Legacy iptables rules redirect local HTTPS traffic. CFI does not change 
 msgid "Mapping state"
 msgstr "Mapping state"
 
-msgid "Measurement evidence"
-msgstr "Measurement evidence"
-
 msgid "Measurement executor"
 msgstr "Measurement executor"
 
 msgid "Measurements may be affected by a transparent proxy"
 msgstr "Measurements may be affected by a transparent proxy"
-
-msgid "No local output interception detected"
-msgstr "No local output interception detected"
-
-msgid "No measurement evidence in this run."
-msgstr "No measurement evidence in this run."
 
 msgid "No operation recorded yet"
 msgstr "No operation recorded yet"
@@ -3751,23 +3183,14 @@ msgstr "Run the IP optimization automatically on the selected schedule. Manual r
 msgid "Save and apply, then verify again"
 msgstr "Save and apply, then verify again"
 
-msgid "Saved configuration"
-msgstr "Saved configuration"
-
 msgid "Settings not applied"
 msgstr "Settings not applied"
 
 msgid "The Hosts setting could not be read back. Reload the page to confirm the actual state."
 msgstr "The Hosts setting could not be read back. Reload the page to confirm the actual state."
 
-msgid "The current network environment can attempt a direct measurement"
-msgstr "The current network environment can attempt a direct measurement"
-
 msgid "The measurement path could not be classified."
 msgstr "The measurement path could not be classified."
-
-msgid "The saved configuration has been applied"
-msgstr "The saved configuration has been applied"
 
 msgid "Traffic mark exemption"
 msgstr "Traffic mark exemption"
@@ -3783,9 +3206,6 @@ msgstr "Unable to read the measurement path status"
 
 msgid "Unsaved domain edits are not applied by this action."
 msgstr "Unsaved domain edits are not applied by this action."
-
-msgid "Unsaved or unapplied changes are present"
-msgstr "Unsaved or unapplied changes are present"
 
 msgid "Unsupported"
 msgstr "Unsupported"
@@ -3877,9 +3297,6 @@ msgstr "Hosts was disabled in UCI, but the live managed mapping state is unknown
 msgid "No recorded candidate scope; destination-sensitive checks remain unconfirmed."
 msgstr "No recorded candidate scope; destination-sensitive checks remain unconfirmed."
 
-msgid "No staged bypass/IP-type change detected; other unsaved edits may still be present"
-msgstr "No staged bypass/IP-type change detected; other unsaved edits may still be present"
-
 msgid "Only the recorded scope and applied configuration were checked; future candidates need confirmation"
 msgstr "Only the recorded scope and applied configuration were checked; future candidates need confirmation"
 
@@ -3918,9 +3335,6 @@ msgstr "The saved Hosts enabled setting could not be read from UCI. Reload the p
 
 msgid "UCI applied basis: bypass_proxy=%s, ip_type=%s. The status check is evidence for this basis only."
 msgstr "UCI applied basis: bypass_proxy=%s, ip_type=%s. The status check is evidence for this basis only."
-
-msgid "Unsaved or unapplied changes are present; the path facts below are not for those drafts"
-msgstr "Unsaved or unapplied changes are present; the path facts below are not for those drafts"
 
 msgid "confirmed or not applicable"
 msgstr "confirmed or not applicable"

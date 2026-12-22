@@ -743,20 +743,6 @@ cfip_dp_scope_json() {
     jq -Rsc 'split("\n") | map(explode | map(select(.!=32 and .!=9 and .!=10 and .!=13)) | implode) | map(select(length>0)) | unique' <<<"$ips"
 }
 
-# Upstream identity evidence is intentionally small and version-pinned by the
-# actual generated rules, not by "large uid/gid". Values below are only clues:
-# cfip_dp_identity_eligible additionally requires the installed upstream
-# generator to declare the same dedicated direct identity. No account/group is
-# created or modified. OpenClash's conventional nobody/nogroup is 65534.
-cfip_dp_upstream_identity_hint() {
-    local kind="$1" value="$2"
-    case "$kind:$value" in
-        g:65534) printf 'openclash-direct-gid' ;;
-        g:9911) printf 'passwall-direct-gid' ;;
-        g:9912) printf 'passwall2-direct-gid' ;;
-        *) return 1 ;;
-    esac
-}
 
 cfip_dp_read_small_file() {
     local file="$1"
