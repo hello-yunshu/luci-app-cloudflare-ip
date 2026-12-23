@@ -41,6 +41,16 @@ assert.equal(panel.parseQuickInput('wss://example.com/ws').port, 443);
 assert.equal(panel.parseQuickInput('grpc://example.com/svc').port, 80);
 assert.equal(panel.parseQuickInput('grpcs://example.com:9443/svc').adapter, 'grpcs');
 assert.equal(panel.parseQuickInput('cf-best.home.arpa/ws').ok, false);
+for (const reserved of ['localhost/x', 'foo.local/x', 'foo.invalid/x', 'foo.onion/x', 'foo.arpa/x'])
+    assert.equal(panel.parseQuickInput(reserved).ok, false, reserved);
+assert.equal(panel.errorLabel('connect'), 'Connection failed');
+assert.equal(panel.errorLabel('dns'), 'DNS resolution failed');
+assert.equal(panel.errorLabel('http_or_transport'), 'Connection or HTTP transport failed');
+assert.equal(panel.errorLabel('invalid_host'), 'The host is invalid');
+assert.equal(panel.errorLabel('reserved_host'), 'Local or reserved domains cannot be used as validation targets.');
+assert.equal(panel.errorLabel('some_unknown_code'), 'Validation failed');
+assert.match(panelSource, /isUpdate \? _\('Updated: '\)/);
+assert.match(panelSource, /canRedetect/);
 assert.equal(panel.parseQuickInput('bad\nhost').ok, false);
 assert.equal(panel.parseQuickInput('example.com/' + 'a'.repeat(1025)).ok, false);
 assert.equal(panel.parseQuickInput('user@example.com').ok, false);
@@ -51,7 +61,7 @@ for (const unknown of ['ftp://example.com', 'file:///etc/passwd', 'example.com/a
 assert.deepEqual(panel.parseHeaders('Accept: application/json\nX-Test: a'), { Accept: 'application/json', 'X-Test': 'a' });
 assert.throws(() => panel.parseHeaders('Authorization: Bearer x'), /not allowed/);
 assert.throws(() => panel.parseHeaders('Bad Header: x'), /Header names/);
-assert.match(panel.contractText({ adapter: 'wss', port: 443, path: '/ws', method: 'GET' }), /WSS.*\/ws.*101 Upgrade/);
+assert.match(panel.contractText({ adapter: 'wss', port: 443, path: '/ws', method: 'GET' }), /WSS.*\/ws.*101 Switching Protocols/);
 assert.match(panel.contractText({ adapter: 'grpcs', port: 443, path: '/svc', method: 'POST' }), /HTTP\/2 200 application\/grpc/);
 
 // Settings page keeps the legacy option and embeds the panel without a new page/menu.

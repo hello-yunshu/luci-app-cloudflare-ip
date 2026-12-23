@@ -55,7 +55,7 @@ last_argv | jq -e '[.argv[]|select(startswith("Sec-WebSocket-Key: "))]|length==1
 
 FAKE_SCENARIO="ws-noaccept"
 rec="$(cfip_vp_probe_target 203.0.113.10 ipv4 "$(target ws example.com 80 /ws)" 3)"
-assert "$rec" '.success==true and .errorClass=="none"' "WS accepts omitted Sec-WebSocket-Accept"
+assert "$rec" '.success==false and .errorClass=="ws_accept_mismatch"' "WS rejects omitted Sec-WebSocket-Accept"
 FAKE_SCENARIO="ws-wrongaccept"
 rec="$(cfip_vp_probe_target 203.0.113.10 ipv4 "$(target ws example.com 80 /ws)" 3)"
 assert "$rec" '.success==false and .errorClass=="ws_accept_mismatch"' "WS rejects wrong Sec-WebSocket-Accept"

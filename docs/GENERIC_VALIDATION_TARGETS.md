@@ -41,13 +41,13 @@
 
 - `adapter`：`http`、`https`、`ws`、`wss`、`grpc`、`grpcs`、`tls`、`tcp`。
 - 端口默认：http/ws/grpc 80；https/wss/grpcs/tls/tcp 443。`http://`/`https://` URL 输入仍会继续自动识别 WebSocket/gRPC。
-- HTTP/HTTPS：检查状态码、方法、路径、Headers、HTTP 版本、可选响应头与 `Content-Type` 前缀。`expectedStatus` 默认 `200-499`。`httpVersion` 支持 `auto`、`1.0`、`1.1`、`2`。
-- WS/WSS：要求 `101` 且 Upgrade/Connection 响应头正确；配置 `subprotocol` 时要求响应 `Sec-WebSocket-Protocol` 完全匹配，否则 `ws_subprotocol_mismatch`。收到 `101` 后立即受控结束，不进行帧收发。
+- HTTP/HTTPS：检查状态码、方法、路径、Headers、HTTP 版本、可选响应头与 `Content-Type` 前缀。`expectedStatus` 默认 `200-499`，接受单个数字（如 `[400]`，字符串 `"400"` 会归一化为 `400`）、状态范围（如 `"200-499"`）和类别（如 `"2xx"`）；HTTP/HTTPS/WS/WSS/gRPC/gRPCs 至少需要一项，TCP/TLS 使用 `[]`。`httpVersion` 支持 `auto`、`1.1`、`2`。
+- WS/WSS：要求 `101`、Upgrade/Connection 响应头正确，且 `Sec-WebSocket-Accept` 必须存在并与 RFC 6455 计算值完全一致，缺失或不匹配返回 `ws_accept_mismatch`。配置 `subprotocol` 时要求响应 `Sec-WebSocket-Protocol` 完全匹配，否则 `ws_subprotocol_mismatch`。收到 `101` 后立即受控结束，不进行帧收发。
 - gRPC/gRPCs：强制 HTTP/2（TLS 时 ALPN `h2`），发送空 gRPC 帧，检查 `200` 与 `application/grpc`；`grpc-status` 非 0 不单独判失败；无响应头返回 `grpc_no_response`。缺少 HTTP/2 返回 `http2_unsupported`。需要独立 `cloudflare-ip-mark` 包中的 `cfip-mark-curl` helper；helper 不存在时明确返回 `protocol_unsupported_in_mode`，并按整轮执行条件错误处理。
 - TLS：SNI 与 ALPN 校验；证书与主机名校验始终开启，不提供 `-k`/`--insecure`。
 - TCP：仅做 TCP 连接；mark 模式下没有可用的 mark TCP helper 时返回 `protocol_unsupported_in_mode` + `executorFailure:true`，不误报协议失败。
 - `dnsAnchor:true` 的目标需要 DNS Anchor：用上游解析器解析目标域名，只把得到的公网地址加入候选保护集合；不再按 hosts 映射或旧结果取 IP。
-- `auth.mode` 只允许 `none`；不发送 Cookie、认证头、业务 payload 或 UUID；自定义 Header 仅允许非认证、非敏感用途。
+- `auth.mode` 支持 `none`、`basic`、`digest`（凭据需手工配置且日志/状态中脱敏，界面不提供凭据输入）；不发送 Cookie、业务 payload 或 UUID；自定义 Header 仅允许非认证、非敏感用途。
 
 兼容旧配置示例（不写 `validation_targets`）：
 
@@ -57,7 +57,7 @@ uci set cf_ip.main.validation_targets=''
 uci set cf_ip.main.dns_resolver=''
 ```
 
-设置通用目标后旧列表保留但不执行：
+验证域名与高级验证互补，配置后两者都会保留并全部参与验证：
 
 ```
 uci set cf_ip.main.validation_targets='[{"host":"example.com","adapter":"https","path":"/"}]'
@@ -71,7 +71,7 @@ uci set cf_ip.main.dns_resolver='223.5.5.5'
 1. 输入可为域名、`domain/path`、完整 URL、带端口主机，或显式 `ws://`、`wss://`、`grpc://`、`grpcs://` 前缀；`http://`/`https://` 仍会继续识别 WS 与 gRPC。
 2. 拒绝本地 Hosts 别名和仅本地可解析域名；带非法控制字符、换行或 Header 名非法的输入拒绝。
 3. 多 IP 检查按解析出的地址逐个做稳定性复测，检测过程中不修改 Hosts 或 UCI。
-4. 探测顺序：TLS 基线可用性 → HTTP/1.1 根路径与目标路径 → 随机路径对照 → WebSocket Upgrade → gRPC HTTP/2。随机路径与目标路径同样返回成功（如 catch-all 302/404/101/200 gRPC）时判为不确定，不保存误判结果。
+4. 探测顺序：候选 IP 的 TCP 端口可达性检查 → HTTP/1.1 目标路径、根路径与随机缺失路径基线对照 → WebSocket Upgrade → gRPC HTTP/2；TLS 是否可用由实际 HTTPS/WS/TLS 握手结果判定。目标路径与随机路径返回相同响应（如 catch-all 302/404/101/200 gRPC）时判为不确定，不保存误判结果。
 5. gRPC 无响应头时，若普通 HTTP 也不成立，进入「不确定」回退，不把候选 IP 当业务失败；若普通 HTTP 稳定则保存普通 HTTP。
 6. 不确定或失败时只展示最少回退选项：重新检测、仅 TLS 握手（明确提示只验证握手不代表业务路径）、手动配置。用户可见文案包括「检测结果不确定」「TLS 握手仅验证握手，不验证目标路径」等，并返回机器可读错误码。
 7. 敏感请求头在结果中脱敏，不把响应头或 stderr 原文直接回显；所有输入通过结构化参数/数组传给 helper，不拼 shell 字符串。
@@ -106,6 +106,7 @@ uci set cf_ip.main.dns_resolver='223.5.5.5'
 ## Reuse / Rill 边界
 
 - Reuse 校验目标配置指纹、全局 `dns_resolver`、适配器/自动检测规则版本；任一变化使旧复用结果失效。
+- `validation-targets-status.json` 写入当前目标配置指纹；汇总时指纹缺失或与当前配置不一致会把 `lastValidation` 置为 `null`，避免旧目标数量和旧结果被当作当前配置的验证结果展示。
 - 执行条件/协议不支持错误（`protocol_unsupported_in_mode`、`http2_unsupported`、`executorFailure`）视为整轮错误：写 `reuse-unsupported` 事件，中止本轮，保留旧结果和 Hosts，不记为候选质量失败。
 - Rill 只能参与探索与排序，不能绕过「所有启用目标通过」、受保护候选名额和显式 `speedtest_cfcolo` 硬约束。
 - `cfip_adaptive_context_fingerprint` 已升级 `version:2`，包含 `targets`（目标指纹）、`resolver`、`validationMode`；Rill 的 `cfip_rill_context_json` 在 generic 模式下也包含目标指纹与 resolver，旧 Rill 特征/历史不会再被沿用。
@@ -117,7 +118,7 @@ uci set cf_ip.main.dns_resolver='223.5.5.5'
 - WS/gRPC/自动检测依赖独立 `cloudflare-ip-mark` 包提供的 `cfip-mark-curl` helper；未安装时明确报 `protocol_unsupported_in_mode` 并整轮中止，不会静默降级为普通 HTTP 或误报候选失败。
 - 链路本地 IPv6 resolver `fe80::1%iface` 已通过配置校验与测试，但尚未在所有 OpenWrt/busybox nslookup 版本上做实机验证。
 - 当前 DNS 查询记录的是「UDP/TCP 53 均先证明 + nslookup 选择传输」，未强制或记录单次实际使用的传输协议。
-- 仅完成 Node 语法检查与后端/夹具测试；真实浏览器/窄屏/i18n 文案渲染未做端到端验收。
+- 自动化测试覆盖 Node 语法检查、后端/夹具/前端纯函数与 i18n 文案契约；真实浏览器、窄屏和主题下的渲染仍需在每次发布前复核。
 - 自动检测规则版本（当前 `rulesVersion:1`）变化时应递增该版本，使目标指纹与 Rill/adaptive 上下文一起失效。
 
 ## 后续扩展适配器

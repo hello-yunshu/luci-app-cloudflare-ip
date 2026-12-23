@@ -281,9 +281,7 @@ return view.extend({
 		var running = activeRun || scheduleState === 'scheduled';
 		var lastRun = data.last_run ? utils.formatTimestamp(data.last_run) : '-';
 		var lastResult = data.last_result || '-';
-		var ipType = data.ip_type || uci.get('cf_ip', 'main', 'ip_type') || '-';
 		var ipCount = data.ip_count || 0;
-		var speedtestProtocol = data.speedtest_protocol || uci.get('cf_ip', 'main', 'speedtest_protocol') || '-';
 		var bestIps = data.best_ips || [];
 		var cfstVersion = data.cfst_version || '-';
 		var scriptVersion = data.script_version || '-';
@@ -414,14 +412,54 @@ return view.extend({
 			E('div', { 'class': 'cfi-stat-label' }, _('Best IP Count'))
 		]));
 
+		var lastRunText = _('Not run yet');
+		var lastRunClass = 'cfi-stat-value';
+		if (lastResult && lastResult !== '-' && lastResult !== 'unknown' && lastResult !== 'scheduled') {
+			lastRunText = translateStatus(lastResult);
+			if (lastResult === 'success' || (typeof lastResult === 'string' && lastResult.indexOf('success') === 0))
+				lastRunClass = 'cfi-stat-value green';
+			else if (lastResult === 'error' || lastResult === 'warning')
+				lastRunClass = 'cfi-stat-value red';
+		}
 		statsGrid.appendChild(E('div', { 'class': 'cbi-section cfi-stat-card' }, [
-			E('div', { 'class': 'cfi-stat-value' }, ipType.toUpperCase()),
-			E('div', { 'class': 'cfi-stat-label' }, _('IP Type'))
+			E('div', { 'class': lastRunClass }, lastRunText),
+			E('div', { 'class': 'cfi-stat-label' }, _('Last Run'))
 		]));
 
+		var validation = data.validation && typeof data.validation === 'object' ? data.validation : null;
+		var lastValidation = validation && validation.lastValidation && typeof validation.lastValidation === 'object' ? validation.lastValidation : null;
+		var validationStatuses = lastValidation && Array.isArray(lastValidation.targetStatus)
+			? lastValidation.targetStatus.filter(function(t) { return t && t.enabled !== false; })
+			: [];
+		var validationTotal = validationStatuses.length;
+		var validationPassed = validationStatuses.filter(function(t) { return t.lastSuccess === true; }).length;
+		var validationText = _('Not verified');
+		var validationClass = 'cfi-stat-value';
+		if (validationTotal > 0) {
+			validationText = String(validationPassed) + '/' + String(validationTotal);
+			validationClass = validationPassed === validationTotal ? 'cfi-stat-value green' : 'cfi-stat-value red';
+		}
 		statsGrid.appendChild(E('div', { 'class': 'cbi-section cfi-stat-card' }, [
-			E('div', { 'class': 'cfi-stat-value' }, speedtestProtocol.toUpperCase()),
-			E('div', { 'class': 'cfi-stat-label' }, _('Speed Test Protocol'))
+			E('div', { 'class': validationClass }, validationText),
+			E('div', { 'class': 'cfi-stat-label' }, _('Validation Passed'))
+		]));
+
+		var hostsEnabled = uci.get('cf_ip', 'hosts', 'enabled') === '1';
+		var hostsHealth = data.hostsHealth && typeof data.hostsHealth === 'object' ? data.hostsHealth : {};
+		var hostsText = _('Not verified');
+		var hostsClass = 'cfi-stat-value';
+		if (!hostsEnabled) {
+			hostsText = _('Not enabled');
+		} else if (hostsHealth.current === true && hostsHealth.dnsCurrent === true) {
+			hostsText = _('Normal');
+			hostsClass = 'cfi-stat-value green';
+		} else if (typeof hostsHealth.current === 'boolean' || typeof hostsHealth.dnsCurrent === 'boolean' || typeof hostsHealth.dnsState === 'string') {
+			hostsText = _('Abnormal');
+			hostsClass = 'cfi-stat-value red';
+		}
+		statsGrid.appendChild(E('div', { 'class': 'cbi-section cfi-stat-card' }, [
+			E('div', { 'class': hostsClass }, hostsText),
+			E('div', { 'class': 'cfi-stat-label' }, _('Hosts & DNS'))
 		]));
 
 		container.appendChild(statsGrid);
@@ -543,16 +581,6 @@ return view.extend({
 		infoSection.appendChild(E('h3', {}, _('Service Information')));
 
 		var infoTable = E('table', { 'class': 'table' });
-
-		var verifyTargets = uci.get('cf_ip', 'main', 'validation_domains');
-		if (!Array.isArray(verifyTargets))
-			verifyTargets = verifyTargets ? [ String(verifyTargets) ] : [];
-		infoTable.appendChild(E('tr', { 'class': 'tr' }, [
-			E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Verification Domains')),
-			E('td', { 'class': 'td' }, verifyTargets.length
-				? verifyTargets.join(', ')
-				: E('span', { 'class': 'label important' }, '\u2718 ' + _('Not configured')))
-		]));
 
 		infoTable.appendChild(E('tr', { 'class': 'tr' }, [
 			E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Last Run Time')),

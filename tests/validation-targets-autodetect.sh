@@ -126,6 +126,11 @@ out="$(run_auto '{"input":"ws://example.com/ws"}')"
 json_assert "$out" '.success==true and .config.adapter=="ws" and .config.port==80 and .summary.tlsAvailable==false' "forced ws plaintext port 80"
 
 # http:// fixes transport only; WS is still auto-detected.
+MOCK_WS="fail"; MOCK_GRPC="fail"; MOCK_HTTP="app"; MOCK_TLS="fail"
+out="$(run_auto '{"host":"example.com","port":80,"path":"/app","scheme":"http"}')"
+json_assert "$out" '.success==true and .config.adapter=="http" and .config.port==80 and .config.path=="/app" and .config.expectedStatus==[200]' "structured scheme http fixes transport"
+MOCK_TLS="ok"
+
 MOCK_WS="ok"; MOCK_GRPC="ok"; MOCK_HTTP="app"
 out="$(run_auto '{"input":"http://example.com:80/ws","input":"http://example.com/ws"}')"
 json_assert "$out" '.success==true and .config.adapter=="ws" and .config.port==80' "http scheme still detects WebSocket"
@@ -185,7 +190,7 @@ json_assert "$out" '.success==true and .config.adapter=="https" and .config.port
 json_assert "$out" '.config.headers=={} and .config.expectHeader==null and .config.dnsAnchor==true and .config.ipFamily=="auto" and .config.sni=="example.com"' "detected config contains no auth/headers"
 MOCK_DNS="multi"
 out="$(run_auto '{"input":"https://example.com/app"}')"
-json_assert "$out" '.success==false and .errorCode=="multi_ip_mismatch" and .uncertain==true' "multi-IP mismatch is uncertain"
+json_assert "$out" '.success==false and .errorCode=="multi_ip_mismatch" and .uncertain==true and (.probes|length)>0 and (.probes|map(.detail)|all(.==null))' "multi-IP mismatch is uncertain and keeps safe probes"
 MOCK_DNS="single"; MOCK_HTTP="timeout"; MOCK_TCP="fail"
 out="$(run_auto '{"input":"example.com/app"}')"
 json_assert "$out" '.success==false and .errorCode=="tcp_unreachable"' "unreachable TCP fails"

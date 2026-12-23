@@ -307,10 +307,13 @@
 #view .cfi-vt-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; min-width: 0; }
 #view .cfi-vt-card-title { flex: 1 1 9rem; min-width: 0; font-size: .875rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 #view .cfi-vt-card-actions { display: flex; flex-wrap: wrap; gap: .3rem; margin-inline-start: auto; }
-#view .cfi-vt-card-actions .btn,
-#view .cfi-vt-fallback .btn {
+#view .cfi-vt-card-actions .btn {
 	padding: .15rem .5rem; min-height: 0; height: auto;
 	line-height: 1.45; font-size: .72rem; white-space: nowrap;
+}
+#view .cfi-vt-fallback .btn {
+	padding: .2rem .65rem; min-height: 1.75rem; height: auto;
+	line-height: 1.4; font-size: .75rem; white-space: nowrap;
 }
 #view .cfi-vt-contract {
 	align-self: flex-start; max-width: 100%; box-sizing: border-box;
@@ -335,26 +338,56 @@
 #view .cfi-vt-field textarea { min-height: 4rem; resize: vertical; }
 #view .cfi-vt-hint { font-size: .68rem; opacity: .7; line-height: 1.4; overflow-wrap: anywhere; }
 #view .cfi-vt-inline { display: flex; align-items: center; gap: .4rem; font-size: .78rem; }
-#view .cfi-vt-error { color: var(--error-color, #c0392b); font-size: .75rem; overflow-wrap: anywhere; }
-#view .cfi-vt-fallback { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .45rem; margin-block-start: .1rem; }
+#view .cfi-vt-error {
+	display: flex; align-items: flex-start; gap: .4rem;
+	color: var(--error-color, #c0392b);
+	font-size: .78rem; font-weight: 500; line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+#view .cfi-vt-error:empty { display: none; }
+#view .cfi-vt-error::before {
+	content: '!';
+	flex: 0 0 auto;
+	display: inline-flex; align-items: center; justify-content: center;
+	width: 1rem; height: 1rem; margin-block-start: .1rem;
+	border-radius: 50%;
+	background: color-mix(in srgb, currentColor 14%, transparent);
+	font-size: .68rem; font-weight: 700; line-height: 1;
+}
+#view .cfi-vt-quick-result:empty { display: none; }
+#view .cfi-vt-quick-result:not(:empty) { margin-block-start: .55rem; }
+#view .cfi-vt-fallback { display: flex; flex-direction: column; align-items: stretch; gap: .4rem; margin-block-start: 0; }
+#view .cfi-vt-fallback-msg { min-width: 0; }
+#view .cfi-vt-fallback-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; }
+#view .cfi-vt-fallback > .cfi-vt-note { margin: 0; }
 #view .cfi-vt-candidates {
-	max-width: 35rem; margin-block-start: .55rem;
-	border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+	max-width: 35rem; margin-block-start: .55rem; padding: .5rem .7rem;
+	border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+	border-radius: .5rem;
+	background: color-mix(in srgb, currentColor 3%, transparent);
 }
-#view .cfi-vt-candidates > summary { cursor: pointer; padding-block: .45rem .25rem; font-size: .8125rem; font-weight: 600; opacity: .9; }
+#view .cfi-vt-candidates > summary { display: flex; align-items: center; gap: .35rem; cursor: pointer; list-style: none; font-size: .78rem; font-weight: 500; line-height: 1.4; opacity: .9; }
+#view .cfi-vt-candidates > summary::-webkit-details-marker { display: none; }
+#view .cfi-vt-candidates > summary::before {
+	content: ''; flex: 0 0 auto; width: 0; height: 0;
+	border-top: .22rem solid transparent; border-bottom: .22rem solid transparent;
+	border-left: .34rem solid currentColor; opacity: .66;
+	transition: transform .15s;
+}
+#view .cfi-vt-candidates[open] > summary::before { transform: rotate(90deg); }
 #view .cfi-vt-candidates > summary:hover { opacity: 1; }
-#view .cfi-vt-candidates[open] > summary { padding-block-end: .35rem; }
-#view .cfi-vt-candidates-body { display: flex; flex-direction: column; padding-block: .1rem .2rem; }
-#view .cfi-vt-cand-row {
-	display: grid; grid-template-columns: minmax(7rem, auto) minmax(0, 1fr) auto;
-	align-items: center; gap: .25rem .55rem; padding: .4rem .1rem;
-	border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
-	font-size: .75rem; line-height: 1.45;
-}
-#view .cfi-vt-cand-row:first-child { border-top: 0; }
+#view .cfi-vt-candidates-summary { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .6rem; }
+#view .cfi-vt-candidates-title { display: inline; }
+#view .cfi-vt-candidates-counts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+#view .cfi-vt-cand-count { font-size: .66rem; line-height: 1.4; }
+#view .cfi-vt-cand-count.is-muted { opacity: .78; }
+#view .cfi-vt-candidates-body { margin-block-start: .3rem; }
+#view .cfi-vt-cand-table { width: 100%; margin: 0; font-size: .72rem; }
+#view .cfi-vt-cand-table .th { padding: .15rem .25rem; font-size: .68rem; font-weight: 500; opacity: .68; white-space: nowrap; text-align: start; }
+#view .cfi-vt-cand-table .td { padding: .22rem .25rem; vertical-align: middle; }
 #view .cfi-vt-cand-ip {
 	font-family: var(--monospace-font, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-	font-size: .72rem; font-weight: 500; overflow-wrap: anywhere;
+	font-size: .7rem; font-weight: 500; overflow-wrap: anywhere;
 }
 #view .cfi-vt-cand-badge {
 	justify-self: start; padding: .05rem .4rem; border-radius: .75rem;
@@ -365,15 +398,14 @@
 #view .cfi-vt-cand-badge.is-warn { background: color-mix(in srgb, currentColor 11%, transparent); font-weight: 500; }
 #view .cfi-vt-cand-badge.is-bad { color: var(--error-color, #c0392b); background: color-mix(in srgb, var(--error-color, #c0392b) 12%, transparent); }
 #view .cfi-vt-cand-badge.is-muted { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent); opacity: .64; }
-#view .cfi-vt-cand-meta { justify-self: end; min-width: 0; font-size: .7rem; opacity: .72; text-align: end; overflow-wrap: anywhere; }
+#view .cfi-vt-cand-meta { min-width: 0; font-size: .7rem; opacity: .72; text-align: start; overflow-wrap: anywhere; }
 #view .cfi-vt-cand-anchor {
-	padding: .45rem .1rem .15rem; margin-block-start: .1rem;
-	border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-	font-size: .7rem; opacity: .7;
+	padding: .3rem .25rem 0; margin-block-start: .1rem;
+	font-size: .7rem; opacity: .68;
 }
 @media (max-width: 480px) {
-	#view .cfi-vt-cand-row { grid-template-columns: minmax(0, 1fr) auto; }
-	#view .cfi-vt-cand-meta { grid-column: 1 / -1; justify-self: start; text-align: start; }
+	#view .cfi-vt-cand-table .td { padding-inline: .15rem; }
+	#view .cfi-vt-cand-meta { font-size: .65rem; }
 }
 @media (max-width: 600px) {
 	#view .cfi-vt-form-grid { grid-template-columns: minmax(0, 1fr); }

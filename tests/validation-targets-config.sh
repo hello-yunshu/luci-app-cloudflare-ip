@@ -22,6 +22,26 @@ json_assert "$res" '.[0].port==9443 and .[0].expectedStatus==[200] and .[0].meth
 res="$(cfip_vt_normalize_targets '[{"host":"ex.com","adapter":"tls","port":8443,"sni":"edge.ex.com","alpn":["h2","http/1.1"]}]')" || fail "tls target"
 json_assert "$res" '.[0].expectedStatus==[] and .[0].validationLevel=="tls"' "tls target"
 
+# Single numeric status codes are accepted as numbers or strings; empty lists
+# for HTTP-like adapters are rejected.
+for single in '[{"host":"ex.com","adapter":"https","expectedStatus":[400]}]' '[{"host":"ex.com","adapter":"https","expectedStatus":["400"]}]'; do
+    res="$(cfip_vt_normalize_targets "$single")" || fail "single numeric status should normalize"
+    json_assert "$res" '.[0].expectedStatus|all(.[]; type=="number")' "expected status entries normalized to numbers"
+done
+res="$(cfip_vt_normalize_targets '[{"host":"ex.com","adapter":"https","expectedStatus":["400"]}]')"
+json_assert "$res" '.[0].expectedStatus==[400]' "string single status becomes number"
+res="$(cfip_vt_normalize_targets '[{"host":"ex.com","adapter":"https","expectedStatus":["200-299","101"]}]')" || fail "mixed range/status should normalize"
+json_assert "$res" '.[0].expectedStatus==["200-299",101]' "mixed range/status keeps range and converts single status"
+for bad in     '[{"host":"ex.com","adapter":"https","expectedStatus":[]}]'     '[{"host":"ex.com","adapter":"ws","expectedStatus":[]}]'     '[{"host":"ex.com","adapter":"https","expectedStatus":["700"]}]'; do
+    if cfip_vt_normalize_targets "$bad" >/dev/null 2>&1; then fail "accepted invalid expectedStatus: $bad"; fi
+done
+CFIP_VT_LAST_ERROR=""
+if cfip_vt_normalize_targets '[{"host":"ex.com","adapter":"https","expectedStatus":[]}]' >/dev/null 2>&1; then fail "empty expectedStatus accepted"; fi
+[[ "$CFIP_VT_LAST_ERROR" == *"expectedStatus must contain at least one"* ]] || fail "empty expectedStatus error detail lost: $CFIP_VT_LAST_ERROR"
+# Non-subshell calls expose the normalized JSON globally, keeping the concrete error.
+cfip_vt_normalize_targets '[{"host":"ex.com","adapter":"https","expectedStatus":["400"]}]' >/dev/null || fail "non-subshell normalization failed"
+json_assert "$CFIP_VT_NORMALIZED_JSON" '.[0].expectedStatus==[400]' "global normalized JSON"
+
 # Rejections and safety boundaries.
 for bad in \
     '[{"host":"cf-best.home.arpa","adapter":"https"}]' \
@@ -94,5 +114,19 @@ parse_out="$(printf 'Server:\t192.0.2.53\nAddress 1:\t192.0.2.53#53\n\nName:\tex
 grep -qx '203.0.113.7' <<<"$parse_out" || fail "answer address missing"
 grep -qx '2001:db8::7' <<<"$parse_out" || fail "AAAA answer missing"
 if grep -q '192.0.2.53' <<<"$parse_out"; then fail "server address leaked into answers"; fi
+
+# Validation status is ignored unless it was written for the current config.
+CFIP_RUNTIME_DIR="$tmp/runtime"; mkdir -p "$CFIP_RUNTIME_DIR"
+cur="$(cfip_vt_normalize_targets '[{"id":"r1","host":"ex.com","adapter":"https"}]')"
+cur_fp="$(cfip_vt_fingerprint "$cur" "")"
+printf '{"fingerprint":"old","completedAt":1,"targetStatus":[]}' >"$CFIP_RUNTIME_DIR/validation-targets-status.json"
+summary="$(CFIP_VALIDATION_TARGETS_FINGERPRINT="$cur_fp" cfip_vt_status_summary_json "$cur" generic "")"
+json_assert "$summary" '.lastValidation==null' "stale validation status must be hidden"
+printf '{"completedAt":1,"targetStatus":[]}' >"$CFIP_RUNTIME_DIR/validation-targets-status.json"
+summary="$(CFIP_VALIDATION_TARGETS_FINGERPRINT="$cur_fp" cfip_vt_status_summary_json "$cur" generic "")"
+json_assert "$summary" '.lastValidation==null' "legacy status without fingerprint must be hidden"
+printf '{"fingerprint":"%s","completedAt":1,"targetStatus":[]}' "$cur_fp" >"$CFIP_RUNTIME_DIR/validation-targets-status.json"
+summary="$(CFIP_VALIDATION_TARGETS_FINGERPRINT="$cur_fp" cfip_vt_status_summary_json "$cur" generic "")"
+json_assert "$summary" '.lastValidation!=null and .lastValidation.completedAt==1' "matching fingerprint status stays visible"
 
 printf 'PASS generic validation target config, redaction, fingerprint, resolver validation and legacy view\n'

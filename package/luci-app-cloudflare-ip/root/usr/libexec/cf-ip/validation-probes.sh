@@ -260,6 +260,9 @@ cfip_vp_ws_accept() {
     # directly so shell variables never need to carry NUL bytes.
     local key="$1" hex i j k b0 b1 b2 out chars
     hex="$(printf '%s258EAFA5-E914-47DA-95CA-C5AB0DC85B11' "$key" | sha1sum 2>/dev/null | awk '{print $1}')"
+    if [[ ! "$hex" =~ ^[0-9a-fA-F]{40}$ ]]; then
+        hex="$(printf '%s258EAFA5-E914-47DA-95CA-C5AB0DC85B11' "$key" | openssl dgst -sha1 2>/dev/null | awk '{print $NF}')"
+    fi
     [[ "$hex" =~ ^[0-9a-fA-F]{40}$ ]] || return 1
     chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
     out=""
@@ -273,7 +276,7 @@ cfip_vp_ws_accept() {
     done
     b0=$((16#${hex:36:2})); b1=$((16#${hex:38:2}))
     out="${out}${chars:$((b0 >> 2)):1}${chars:$((((b0 & 3) << 4) | (b1 >> 4))):1}${chars:$(((b1 & 15) << 2)):1}"
-    printf '%s' "$out"
+    printf '%s=' "$out"
 }
 
 # Core curl adapter. $1 ip, $2 family, $3 target JSON, $4 timeout seconds.
@@ -392,6 +395,9 @@ cfip_vp_probe_curl() {
         ws|wss)
             local ws_key
             ws_key="$(head -c 16 /dev/urandom 2>/dev/null | base64 2>/dev/null | tr -d '\n' || true)"
+            if [[ ${#ws_key} -ne 24 ]] && command -v openssl >/dev/null 2>&1; then
+                ws_key="$(openssl rand -base64 16 2>/dev/null | tr -d '\n' || true)"
+            fi
             [[ ${#ws_key} -eq 24 ]] || ws_key="dGhlIHNhbXBsZSBub25jZQ=="
             args+=(--http1.1 -X GET -H 'Connection: Upgrade' -H 'Upgrade: websocket'
                    -H "Sec-WebSocket-Key: $ws_key" -H 'Sec-WebSocket-Version: 13')
@@ -492,15 +498,15 @@ cfip_vp_probe_curl() {
                 if (( rc == 0 || rc == 28 || rc == 42 )) && [[ "$code" == 101 ]] \
                    && cfip_vp_header_contains "$hdrfile" Upgrade websocket \
                    && cfip_vp_header_contains "$hdrfile" Connection upgrade; then
-                    local ws_accept ws_expected ws_a ws_e
+                    local ws_accept ws_expected
                     ws_accept="$(cfip_vp_header_value "$hdrfile" Sec-WebSocket-Accept 2>/dev/null || true)"
                     ws_accept="${ws_accept// /}"
                     ws_expected="$(cfip_vp_ws_accept "${ws_key:-dGhlIHNhbXBsZSBub25jZQ==}" 2>/dev/null || true)"
-                    ws_a="${ws_accept%%=*}"; ws_e="${ws_expected%%=*}"
+                    ws_expected="${ws_expected// /}"
                     local ws_subproto
                     ws_subproto="$(cfip_vp_header_value "$hdrfile" Sec-WebSocket-Protocol 2>/dev/null || true)"
                     ws_subproto="${ws_subproto// /}"
-                    if [[ -n "$ws_accept" ]] && { [[ -z "$ws_expected" ]] || [[ "$ws_a" != "$ws_e" ]]; }; then
+                    if [[ -z "$ws_accept" || -z "$ws_expected" || "$ws_accept" != "$ws_expected" ]]; then
                         err=ws_accept_mismatch
                     elif [[ -n "$subprotocol" && "$ws_subproto" != "${subprotocol// /}" ]]; then
                         err=ws_subprotocol_mismatch

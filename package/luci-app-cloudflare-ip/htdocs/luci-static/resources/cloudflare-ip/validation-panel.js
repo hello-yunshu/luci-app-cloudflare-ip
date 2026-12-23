@@ -16,6 +16,9 @@ var ERROR_LABELS = {
 	tls_handshake_failed: _('TLS handshake failed'),
 	connection_refused: _('Connection refused'),
 	connection_failed: _('Connection failed'),
+	connect: _('Connection failed'),
+	http_or_transport: _('Connection or HTTP transport failed'),
+	dns: _('DNS resolution failed'),
 	dns_failed: _('DNS resolution failed'),
 	http_status_mismatch: _('HTTP status did not match'),
 	http_status_unexpected: _('Unexpected HTTP response'),
@@ -26,9 +29,16 @@ var ERROR_LABELS = {
 	grpc_status_failed: _('gRPC status was not OK'),
 	grpc_no_response: _('gRPC did not return response headers within the budget'),
 	http2_unsupported: _('HTTP/2 is not supported by the active measurement executor'),
+	invalid_host: _('The host is invalid'),
+	invalid_port: _('The port is invalid'),
+	invalid_scheme: _('The URL scheme is not supported'),
+	reserved_host: _('Local or reserved domains cannot be used as validation targets.'),
+	cfi_hosts_alias: _('CFI Hosts aliases cannot be used as validation targets.'),
 	adapter_unsupported: _('This adapter is not supported by the active measurement executor'),
 	protocol_unsupported_in_mode: _('This protocol is not supported in the active measurement mode'),
 	measurement_budget: _('Measurement time budget was exhausted'),
+	measurement_path_intervention: _('The measurement path was redirected'),
+	http2_required: _('HTTP/2 is required'),
 	no_enabled_targets: _('No enabled advanced validation'),
 	multi_target_failed: _('A validation rule failed'),
 	resolution_failed: _('Direct DNS resolution failed'),
@@ -55,7 +65,13 @@ var ERROR_LABELS = {
 
 function errorLabel(code) {
 	if (!code) return '';
-	return ERROR_LABELS[code] || String(code);
+	return ERROR_LABELS[code] || _('Validation failed');
+}
+
+function appendTechnicalDetails(container, result) {
+	if (!container || !result || !result.error || result.error === result.errorCode) return;
+	if (typeof utils === 'undefined' || !utils || typeof utils.technicalDetails !== 'function') return;
+	try { container.appendChild(utils.technicalDetails({ message: String(result.error) })); } catch (e) {}
 }
 
 function parseTargets(raw) {
@@ -171,6 +187,8 @@ function parseQuickInput(raw) {
 	if (!validHost(host)) return { ok: false, error: _('Enter a valid hostname or IP address.') };
 	if (host === 'cf-best.home.arpa' || host === 'cf-pool.home.arpa' || host.endsWith('.home.arpa'))
 		return { ok: false, error: _('CFI local Hosts aliases cannot be used in advanced validation.') };
+	if (/^(localhost|.+\.(localhost|local|invalid|onion|arpa))$/.test(host))
+		return { ok: false, error: _('Local or reserved domains cannot be used as validation targets.') };
 	var defaultPort = scheme ? DEFAULT_PORTS[scheme] : 443;
 	var port = portText === '' ? defaultPort : Number(portText);
 	if (!portText && scheme && DEFAULT_PORTS[scheme] == null) defaultPort = 443;
@@ -213,15 +231,15 @@ function contractText(t) {
 	} else if (adapter === 'tls') {
 		parts.push(_('TLS handshake + certificate validation') + (t.sni ? ' (SNI ' + t.sni + ')' : ''));
 	} else if (adapter === 'ws' || adapter === 'wss') {
-		parts.push((t.method || 'GET') + ' ' + (t.path || '/') + ' → 101 Upgrade');
-		if (t.subprotocol) parts.push('subprotocol ' + t.subprotocol);
+		parts.push((t.method || 'GET') + ' ' + (t.path || '/') + ' → 101 ' + _('Switching Protocols'));
+		if (t.subprotocol) parts.push(_('Subprotocol') + ' ' + t.subprotocol);
 	} else if (adapter === 'grpc' || adapter === 'grpcs') {
 		parts.push('POST ' + (t.path || '/') + ' → HTTP/2 200 application/grpc');
 	} else {
 		var status = Array.isArray(t.expectedStatus) && t.expectedStatus.length ? t.expectedStatus.join(',') : '200-499';
 		parts.push((t.method || 'GET') + ' ' + (t.path || '/') + ' → ' + status);
 		if (t.expectContentTypePrefix) parts.push('Content-Type ' + t.expectContentTypePrefix);
-		if (t.expectHeader && t.expectHeader.name) parts.push('Header ' + t.expectHeader.name);
+		if (t.expectHeader && t.expectHeader.name) parts.push(_('Header') + ' ' + t.expectHeader.name);
 	}
 	if (t.sni && (adapter === 'http' || adapter === 'https' || adapter === 'grpc' || adapter === 'grpcs')) parts.push('SNI ' + t.sni);
 	if (t.dnsAnchor) parts.push(_('DNS Anchor'));
@@ -328,7 +346,7 @@ function attach(rendered, status) {
 	var quickIn = input('text', '', { 'class': 'cbi-input-text cfi-vt-input', placeholder: _('example.com/ws or https://example.com:443/path'), 'aria-label': _('Domain or URL') });
 	var quickBtn = makeEl('button', { type: 'button', 'class': 'btn cbi-button cfi-vt-add', text: _('Auto-detect and add') });
 	var quickStatus = makeEl('div', { 'class': 'cfi-vt-note' });
-	var quickResult = makeEl('div');
+	var quickResult = makeEl('div', { 'class': 'cfi-vt-quick-result' });
 	var busy = false;
 	panel.appendChild(makeEl('div', { 'class': 'cfi-vt-quick' }, [ quickIn, quickBtn ]));
 	panel.appendChild(quickStatus);
@@ -341,42 +359,70 @@ function attach(rendered, status) {
 	if (validation && validation.lastValidation && Array.isArray(validation.lastValidation.candidates)) {
 		var candRows = validation.lastValidation.candidates.filter(function(c) { return c && c.ip; });
 		if (candRows.length) {
-			candBox = makeEl('details', { 'class': 'cfi-vt-candidates' });
-			candBox.appendChild(makeEl('summary', { text: _('Diagnostics: candidate IPs from the last run') + ' (' + String(candRows.length) + ')' }));
+			var counts = { ok: 0, low: 0, flaky: 0, bad: 0 };
+			var candTableBody = makeEl('tbody');
+			var candTable = makeEl('table', { 'class': 'table cfi-vt-cand-table' }, [
+				makeEl('thead', {}, makeEl('tr', { 'class': 'tr table-titles' }, [
+					makeEl('th', { 'class': 'th', text: _('IP Address') }),
+					makeEl('th', { 'class': 'th', text: _('Result') }),
+					makeEl('th', { 'class': 'th', text: _('Details') })
+				])),
+				candTableBody
+			]);
 			var candBody = makeEl('div', { 'class': 'cfi-vt-candidates-body' });
+			candBody.appendChild(makeEl('div', { 'class': 'cfi-table-scroll' }, candTable));
 			candRows.forEach(function(c) {
 				var label, tone;
 				if (c.eligible !== true) {
 					label = _('Failed') + (c.errorClass ? ': ' + errorLabel(c.errorClass) : '');
 					tone = 'is-bad';
+					counts.bad++;
 				} else if (c.reviewed !== true) {
 					label = _('Low confidence (not re-reviewed)');
 					tone = 'is-muted';
+					counts.low++;
 				} else if (c.review && c.review.flaky === true) {
 					label = _('Flaky');
 					tone = 'is-warn';
+					counts.flaky++;
 				} else if (c.lowConfidence === true) {
 					label = _('Low confidence');
 					tone = 'is-muted';
+					counts.low++;
 				} else {
 					label = _('Qualified');
 					tone = 'is-ok';
+					counts.ok++;
 				}
 				var meta = [];
 				if (c.colo) meta.push(_('colo') + ' ' + String(c.colo));
 				if (c.review && c.review.sampleCount) meta.push(_('samples') + ' ' + String(c.review.sampleCount));
 				if (c.protected === true) meta.push(_('protected'));
-				var rowChildren = [
-					makeEl('span', { 'class': 'cfi-vt-cand-ip', text: String(c.ip) }),
-					makeEl('span', { 'class': 'cfi-vt-cand-badge ' + tone, text: label })
-				];
-				if (meta.length)
-					rowChildren.push(makeEl('span', { 'class': 'cfi-vt-cand-meta', text: meta.join(' · ') }));
-				candBody.appendChild(makeEl('div', { 'class': 'cfi-vt-cand-row' }, rowChildren));
+				candTableBody.appendChild(makeEl('tr', { 'class': 'tr' }, [
+					makeEl('td', { 'class': 'td cfi-vt-cand-ip', text: String(c.ip) }),
+					makeEl('td', { 'class': 'td' }, [
+						makeEl('span', { 'class': 'cfi-vt-cand-badge ' + tone, text: label })
+					]),
+					makeEl('td', { 'class': 'td cfi-vt-cand-meta', text: meta.join(' · ') })
+				]));
 			});
 			if (validation.lastValidation.anchorColos && validation.lastValidation.anchorColos.length)
 				candBody.appendChild(makeEl('div', { 'class': 'cfi-vt-cand-anchor', text: _('Anchor colos this round:') + validation.lastValidation.anchorColos.join(', ') }));
-			candBox.appendChild(candBody);
+			var summaryItems = [];
+			if (counts.ok) summaryItems.push({ tone: 'is-ok', text: String(counts.ok) + ' ' + _('Passed') });
+			if (counts.low) summaryItems.push({ tone: 'is-muted', text: String(counts.low) + ' ' + _('Low confidence') });
+			if (counts.flaky) summaryItems.push({ tone: 'is-warn', text: String(counts.flaky) + ' ' + _('Flaky') });
+			if (counts.bad) summaryItems.push({ tone: 'is-bad', text: String(counts.bad) + ' ' + _('Failed') });
+			var summaryCounts = makeEl('span', { 'class': 'cfi-vt-candidates-counts' }, summaryItems.map(function(item) {
+				return makeEl('span', { 'class': 'cfi-vt-cand-badge cfi-vt-cand-count ' + item.tone, text: item.text });
+			}));
+			candBox = makeEl('details', { 'class': 'cfi-vt-candidates' }, [
+				makeEl('summary', {}, makeEl('span', { 'class': 'cfi-vt-candidates-summary' }, [
+					makeEl('span', { 'class': 'cfi-vt-candidates-title', text: _('Candidate IPs from the last validation') + ' (' + String(candRows.length) + ')' }),
+					summaryCounts
+				])),
+				candBody
+			]);
 		}
 	}
 
@@ -410,18 +456,23 @@ function attach(rendered, status) {
 		var info = target.id ? targetStatus[target.id] : null;
 		if (!validation || !validation.lastValidation)
 			return { text: _('No completed validation run for this configuration yet.'), cls: '' };
+		if (info && info.lastSuccess) {
+			if (Number(info.failedCount || 0) > 0) {
+				var passed = Number(info.passedCount || 0);
+				var total = passed + Number(info.failedCount || 0);
+				return { text: _('Last run: rule passed') + ' — ' + String(passed) + '/' + String(total) + ' ' + _('probes passed'), cls: 'ok' };
+			}
+			return { text: _('Last run: all probes passed.'), cls: 'ok' };
+		}
 		if (info && info.lastError)
 			return { text: _('Last failure: ') + errorLabel(info.lastError), cls: 'bad' };
-		if (info && info.lastSuccess)
-			return { text: _('Last run: all probes passed.'), cls: 'ok' };
 		return { text: _('Not yet evaluated in the last completed run.'), cls: '' };
 	}
 
-	function setBusy(flag, message) {
+	function setBusy(flag) {
 		busy = !!flag;
 		quickBtn.disabled = busy;
 		quickIn.disabled = busy;
-		quickStatus.textContent = message || '';
 	}
 
 	function sync() {
@@ -498,7 +549,7 @@ function attach(rendered, status) {
 					path: String(refs.path.value || '/').trim() || '/',
 					method: refs.method.value,
 					httpVersion: refs.httpVersion.value,
-					expectedStatus: String(refs.expectedStatus.value || '').split(',').map(function(v) { return v.trim(); }).filter(function(v) { return v.length > 0; }),
+					expectedStatus: String(refs.expectedStatus.value || '').split(',').map(function(v) { return v.trim(); }).filter(function(v) { return v.length > 0; }).map(function(v) { return /^[0-9]{3}$/.test(v) ? Number(v) : v; }),
 					expectContentTypePrefix: String(refs.expectContentTypePrefix.value || '').trim() || null,
 					expectHeader: (String(refs.expectHeaderName.value || '').trim() && (adapter === 'http' || adapter === 'https'))
 						? { name: String(refs.expectHeaderName.value).trim(), contains: String(refs.expectHeaderContains.value || '') }
@@ -581,19 +632,21 @@ function attach(rendered, status) {
 			var cardError = makeEl('div', { 'class': 'cfi-vt-error' });
 			var advParts = buildAdvanced(t, cardError);
 			var statusText = enabled ? statusLine(t) : { text: _('Disabled'), cls: '' };
+			var canRedetect = [ 'tcp', 'tls' ].indexOf(String(t.adapter || '').toLowerCase()) === -1;
+			var cardActions = [];
+			if (canRedetect)
+				cardActions.push(makeEl('button', { type: 'button', 'class': 'btn cbi-button cfi-vt-action', text: _('Re-detect'), onclick: function() { redetectTarget(t, card); } }));
+			cardActions.push(makeEl('button', { type: 'button', 'class': 'btn cbi-button cbi-button-remove cfi-vt-action', text: _('Delete'), onclick: function() {
+				if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(_('Delete this validation rule?'))) return;
+				var idx = state.targets.indexOf(t);
+				if (idx >= 0) state.targets.splice(idx, 1);
+				sync();
+			} }));
 			var card = makeEl('div', { 'class': 'cfi-vt-card' + (enabled ? '' : ' is-disabled'), 'data-target-id': t.id || '' }, [
 				makeEl('div', { 'class': 'cfi-vt-card-head' }, [
 					toggle,
 					makeEl('div', { 'class': 'cfi-vt-card-title', text: t.name || ((t.host || '') + ':' + (t.port || 443)) }),
-					makeEl('div', { 'class': 'cfi-vt-card-actions' }, [
-						makeEl('button', { type: 'button', 'class': 'btn cbi-button cfi-vt-action', text: _('Re-detect'), onclick: function() { redetectTarget(t, card); } }),
-						makeEl('button', { type: 'button', 'class': 'btn cbi-button cbi-button-remove cfi-vt-action', text: _('Delete'), onclick: function() {
-							if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(_('Delete this validation rule?'))) return;
-							var idx = state.targets.indexOf(t);
-							if (idx >= 0) state.targets.splice(idx, 1);
-							sync();
-						} })
-					])
+					makeEl('div', { 'class': 'cfi-vt-card-actions' }, cardActions)
 				]),
 				makeEl('div', { 'class': 'cfi-vt-contract', text: contractText(t) }),
 				makeEl('div', { 'class': 'cfi-vt-status ' + statusText.cls, text: statusText.text }),
@@ -650,18 +703,27 @@ function attach(rendered, status) {
 	function makeFallback(container, req, result) {
 		container.replaceChildren();
 		container.style.display = 'flex';
-		var msg = makeEl('div', { 'class': 'cfi-vt-error', text: errorLabel(result && (result.errorCode || result.error)) || _('Detection was not conclusive.') });
+		container.style.flexDirection = 'column';
+		container.style.alignItems = 'stretch';
+		container.style.gap = '.45rem';
+		var msg = makeEl('div', { 'class': 'cfi-vt-fallback-msg' }, [
+			makeEl('div', { 'class': 'cfi-vt-error', text: errorLabel(result && (result.errorCode || result.error)) || _('Detection was not conclusive.') })
+		]);
+		appendTechnicalDetails(msg, result);
 		container.appendChild(msg);
+		var actions = makeEl('div', { 'class': 'cfi-vt-fallback-actions' });
+		container.appendChild(actions);
 		var retry = makeEl('button', { type: 'button', 'class': 'btn cbi-button cfi-vt-action', text: _('Retry detection') });
-		container.appendChild(retry);
+		actions.appendChild(retry);
 		var tlsBtn = null;
 		if (result && result.tlsAvailable === true) {
 			tlsBtn = makeEl('button', { type: 'button', 'class': 'btn cbi-button cfi-vt-action', text: _('TLS handshake only') });
-			container.appendChild(tlsBtn);
-			container.appendChild(makeEl('span', { 'class': 'cfi-vt-note', text: _('TLS handshake only verifies the handshake, not the website path.') }));
+			actions.appendChild(tlsBtn);
 		}
 		var manual = makeEl('button', { type: 'button', 'class': 'btn cbi-button cfi-vt-action', text: _('Manual configuration') });
-		container.appendChild(manual);
+		actions.appendChild(manual);
+		if (tlsBtn)
+			container.appendChild(makeEl('div', { 'class': 'cfi-vt-note', text: _('TLS handshake only verifies the handshake, not the website path.') }));
 		manual.addEventListener('click', function() {
 			addManual(req || result.suggestion || {});
 			container.replaceChildren();
@@ -698,42 +760,47 @@ function attach(rendered, status) {
 		return true;
 	}
 
-	function runDetect(req, statusEl, resultEl, onSuccess, onFallback, fallbackContainer) {
+	function runDetect(req, statusEl, resultEl, onSuccess, onFallback, fallbackContainer, busyBtn, isUpdate) {
 		if (busy) return;
-		setBusy(true, _('Detecting…'));
+		var busyLabel = busyBtn ? busyBtn.textContent : '';
+		setBusy(true);
+		if (busyBtn) busyBtn.textContent = _('Detecting…');
 		if (statusEl) statusEl.textContent = _('Detecting…');
+		quickStatus.textContent = '';
 		quickResult.replaceChildren();
 		Promise.resolve().then(function() {
 			return utils.callTargetAutodetect(req);
 		}).then(function(result) {
+			quickStatus.textContent = '';
 			if (result && result.success === true && result.config) {
 				onSuccess(result);
-				quickStatus.textContent = _('Added: ') + describeResult(result);
+				quickStatus.textContent = (isUpdate ? _('Updated: ') : _('Added: ')) + describeResult(result) + ' — ' + _('Click Save & Apply at the bottom to keep this rule.');
 				return;
 			}
 			var uncertain = result && (result.uncertain === true || [ 'grpc_no_response', 'multi_ip_mismatch', 'unstable', 'path_indistinguishable', 'path_unconfirmed', 'measurement_budget' ].indexOf(result.errorCode) !== -1);
 			if (uncertain) {
 				if (onFallback) {
 					var host = makeFallback(fallbackContainer, req, result);
-					if (host) host.addEventListener('click', function() { runDetect(req, statusEl, resultEl, onSuccess, onFallback, fallbackContainer); });
+					if (host) host.addEventListener('click', function() { runDetect(req, statusEl, resultEl, onSuccess, onFallback, fallbackContainer, host); });
 				} else {
 					var retry = makeFallback(resultEl, req, result);
-					retry.addEventListener('click', function() { runDetect(req, statusEl, resultEl, onSuccess, onFallback, resultEl); });
+					retry.addEventListener('click', function() { runDetect(req, statusEl, resultEl, onSuccess, onFallback, resultEl, retry); });
 				}
 				if (statusEl) statusEl.textContent = '';
 			} else {
-				var errText = errorLabel(result && (result.errorCode || result.error)) || _('Detection failed.');
+				var errText = errorLabel(result && result.errorCode) || _('Detection failed.');
 				if (statusEl) statusEl.textContent = '';
-				if (result && result.error && result.error !== result.errorCode)
-					errText = errorLabel(result.errorCode) + ': ' + result.error;
-				(resultEl || quickResult).replaceChildren(makeEl('div', { 'class': 'cfi-vt-error', text: errText }));
+				var errOut = resultEl || quickResult;
+				errOut.replaceChildren(makeEl('div', { 'class': 'cfi-vt-error', text: errText }));
+				appendTechnicalDetails(errOut, result);
 			}
 		}, function(err) {
 			var text = err && (err.errorCode || err.code) ? errorLabel(err.errorCode || err.code) : (err && err.message ? err.message : String(err));
 			quickStatus.textContent = '';
 			(resultEl || quickResult).replaceChildren(makeEl('div', { 'class': 'cfi-vt-error', text: text }));
 		}).then(function() {
-			setBusy(false, quickStatus.textContent);
+			setBusy(false);
+			if (busyBtn) busyBtn.textContent = busyLabel;
 		});
 	}
 
@@ -741,7 +808,7 @@ function attach(rendered, status) {
 		var fb = card.querySelector ? card.querySelector('.cfi-vt-fallback') : null;
 		if (!fb) return;
 		var req = requestForTarget(t);
-		runDetect(req, null, quickResult, function(result) { applyDetected(result, t); }, true, fb);
+		runDetect(req, null, quickResult, function(result) { applyDetected(result, t); }, true, fb, null, true);
 	}
 
 	quickBtn.addEventListener('click', function() {
@@ -765,7 +832,7 @@ function attach(rendered, status) {
 			applyDetected(result, null);
 			quickIn.value = '';
 			quickResult.replaceChildren();
-		}, false, null);
+		}, false, null, quickBtn);
 	});
 
 	sync();

@@ -18,6 +18,19 @@ function statusMap(rows) {
   var out={}; (rows||[]).forEach(function(x){ out[x.id]=x; }); return out;
 }
 
+function sourceDisplayName(entry) {
+  var names = {
+    'cloudflare-official-v4': _('Cloudflare Official IPv4'),
+    'cloudflare-official-v6': _('Cloudflare Official IPv6'),
+    'lancelotrar-best-cf-ipv4': _('LancelotRar best-cf-ips'),
+    'dustinwin-bestcf-cmcc': _('DustinWin BestCF CMCC'),
+    'dustinwin-bestcf-cucc': _('DustinWin BestCF CUCC'),
+    'dustinwin-bestcf-ctcc': _('DustinWin BestCF CTCC'),
+    'svips-best-ips': _('svip-s measured seed IPs')
+  };
+  return (entry && names[entry.id]) || (entry && entry.name) || '';
+}
+
 function stateTone(entry) {
   if (entry && entry.success === true)
     return entry.stale ? 'orange' : 'green';
@@ -55,7 +68,7 @@ return view.extend({
     o=s.option(form.MultiValue,'builtin_sources',_('Built-in Sources'),_('Official sources are authoritative ranges. Community sources are untrusted seed IPs and are always re-tested locally.'));
     reg.forEach(function(x){
       var group=x.group==='official'?_('Official'):x.group==='carrier'?_('Carrier-specific'):x.group==='measured'?_('Measured Seeds'):_('Recommended Community');
-      o.value(x.id, x.group==='official' ? x.name : group+' · '+x.name);
+      o.value(x.id, x.group==='official' ? sourceDisplayName(x) : group+' · '+sourceDisplayName(x));
     });
     o.rmempty=false;
     // Native multiple-select shows at most three chips and hard-clips long
@@ -137,7 +150,7 @@ return view.extend({
           E('td',{'class':'td','data-title':_('Last Error')},utils.sourceErrorNode(q.lastError))
         ]));
       }
-      reg.forEach(function(x){ seen[x.id]=true; appendRow(x.name,rows[x.id]); });
+      reg.forEach(function(x){ seen[x.id]=true; appendRow(sourceDisplayName(x),rows[x.id]); });
       Object.keys(rows).filter(function(id){return !seen[id];}).sort().forEach(function(id){appendRow(id,rows[id]);});
     }
     if (!stData._rpcError) renderSources(stData);

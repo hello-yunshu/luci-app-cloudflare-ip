@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: luci-app-cloudflare-ip\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-04 04:08+0800\n"
-"PO-Revision-Date: 2026-09-04 00:00+0800\n"
+"PO-Revision-Date: 2026-12-23 22:00+0800\n"
 "Last-Translator: yunshu\n"
 "Language-Team: English\n"
 "Language: en\n"
@@ -316,8 +316,6 @@ msgstr "Deterministic Early Stop"
 msgid "Rill Runtime"
 msgstr "Rill Runtime"
 
-
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:81
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:459
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:55
@@ -453,8 +451,6 @@ msgstr "None"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:129
 msgid "last error"
 msgstr "last error"
-
-
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
 msgid "Native"
@@ -1408,8 +1404,6 @@ msgstr "Selected: %d"
 msgid "Selection"
 msgstr "Selection"
 
-
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "System Health"
 msgstr "System Health"
@@ -2025,47 +2019,37 @@ msgstr "Removing..."
 msgid "Uninstall"
 msgstr "Uninstall"
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Evaluation Freshness (seconds)"
 msgstr "Evaluation Freshness (seconds)"
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Evidence Expiry (seconds)"
 msgstr "Evidence Expiry (seconds)"
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Minimum Feedback Samples"
 msgstr "Minimum Feedback Samples"
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Safe Envelope Size"
 msgstr "Safe Envelope Size"
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Age at which the last comparable evaluation stops counting as "
-"full-confidence evidence."
-msgstr "Age at which the last comparable evaluation stops counting as "
-"full-confidence evidence."
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Age at which the last comparable evaluation stops counting as full-confidence evidence."
+msgstr "Age at which the last comparable evaluation stops counting as full-confidence evidence."
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Age at which stale evidence expires and the run falls back to Native "
-"selection. Must be at least the freshness window."
-msgstr "Age at which stale evidence expires and the run falls back to Native "
-"selection. Must be at least the freshness window."
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Age at which stale evidence expires and the run falls back to Native selection. Must be at least the freshness window."
+msgstr "Age at which stale evidence expires and the run falls back to Native selection. Must be at least the freshness window."
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Attributed feedback required before Assisted mode may take over. At one "
-"run every six hours, 30 samples is roughly ten days; lowering it "
-"shortens the wait and weakens the evidence."
-msgstr "Attributed feedback required before Assisted mode may take over. At one "
-"run every six hours, 30 samples is roughly ten days; lowering it "
-"shortens the wait and weakens the evidence."
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Attributed feedback required before Assisted mode may take over. At one run every six hours, 30 samples is roughly ten days; lowering it shortens the wait and weakens the evidence."
+msgstr "Attributed feedback required before Assisted mode may take over. At one run every six hours, 30 samples is roughly ten days; lowering it shortens the wait and weakens the evidence."
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "How many leading Native candidates Assisted mode may reorder. Larger "
-"values widen the search space and the possible regret."
-msgstr "How many leading Native candidates Assisted mode may reorder. Larger "
-"values widen the search space and the possible regret."
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "How many leading Native candidates Assisted mode may reorder. Larger values widen the search space and the possible regret."
+msgstr "How many leading Native candidates Assisted mode may reorder. Larger values widen the search space and the possible regret."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Evidence Freshness"
@@ -2096,10 +2080,8 @@ msgid "Reset required"
 msgstr "Reset required"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Fresh evidence keeps full confidence, stale evidence lowers it, expired "
-"evidence falls back to Native selection."
-msgstr "Fresh evidence keeps full confidence, stale evidence lowers it, expired "
-"evidence falls back to Native selection."
+msgid "Fresh evidence keeps full confidence, stale evidence lowers it, expired evidence falls back to Native selection."
+msgstr "Fresh evidence keeps full confidence, stale evidence lowers it, expired evidence falls back to Native selection."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Last update check"
@@ -2370,12 +2352,8 @@ msgid "The configuration was saved and applied. Retry the Hosts synchronization 
 msgstr "The configuration was saved and applied. Retry the Hosts synchronization from the Hosts page."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js
-msgid ""
-"Concurrent target-domain probes, bounded so a run cannot exceed its"
-" measurement deadline."
-msgstr ""
-"Concurrent target-domain probes, bounded so a run cannot exceed its"
-" measurement deadline."
+msgid "Concurrent target-domain probes, bounded so a run cannot exceed its measurement deadline."
+msgstr "Concurrent target-domain probes, bounded so a run cannot exceed its measurement deadline."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 #, javascript-format
@@ -2426,12 +2404,8 @@ msgid "Domain bindings"
 msgstr "Domain bindings"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
-"Hosts configuration saved. The mappings will be written when a"
-" compatible result is available."
-msgstr ""
-"Hosts configuration saved. The mappings will be written when a"
-" compatible result is available."
+msgid "Hosts configuration saved. The mappings will be written when a compatible result is available."
+msgstr "Hosts configuration saved. The mappings will be written when a compatible result is available."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Hosts mappings"
@@ -2454,12 +2428,8 @@ msgid "More addresses"
 msgstr "More addresses"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
-"No compatible result is available yet; the next optimization run"
-" provides one."
-msgstr ""
-"No compatible result is available yet; the next optimization run"
-" provides one."
+msgid "No compatible result is available yet; the next optimization run provides one."
+msgstr "No compatible result is available yet; the next optimization run provides one."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "No domains configured"
@@ -2487,14 +2457,8 @@ msgid "Number of optimized IPs for domain %s"
 msgstr "Number of optimized IPs for domain %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
-"Only the sampled domains and the selected address families were"
-" checked. This does not guarantee that every client or application uses"
-" these mappings."
-msgstr ""
-"Only the sampled domains and the selected address families were"
-" checked. This does not guarantee that every client or application"
-" uses these mappings."
+msgid "Only the sampled domains and the selected address families were checked. This does not guarantee that every client or application uses these mappings."
+msgstr "Only the sampled domains and the selected address families were checked. This does not guarantee that every client or application uses these mappings."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Pending changes"
@@ -2522,14 +2486,8 @@ msgid "The Hosts configuration was saved, but applying it failed: %s"
 msgstr "The Hosts configuration was saved, but applying it failed: %s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
-"The last verified mappings remain in the Hosts file until a new"
-" compatible optimization result is available. This operation did not"
-" expand them."
-msgstr ""
-"The last verified mappings remain in the Hosts file until a new"
-" compatible optimization result is available. This operation did not"
-" expand them."
+msgid "The last verified mappings remain in the Hosts file until a new compatible optimization result is available. This operation did not expand them."
+msgstr "The last verified mappings remain in the Hosts file until a new compatible optimization result is available. This operation did not expand them."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "The managed mappings could not be read."
@@ -2537,20 +2495,12 @@ msgstr "The managed mappings could not be read."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 #, javascript-format
-msgid ""
-"The mappings for %s remain in the Hosts file until this change is"
-" saved."
-msgstr ""
-"The mappings for %s remain in the Hosts file until this change is"
-" saved."
+msgid "The mappings for %s remain in the Hosts file until this change is saved."
+msgstr "The mappings for %s remain in the Hosts file until this change is saved."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
-"The same domain is listed twice with different IP counts. Keep one"
-" entry per domain."
-msgstr ""
-"The same domain is listed twice with different IP counts. Keep one"
-" entry per domain."
+msgid "The same domain is listed twice with different IP counts. Keep one entry per domain."
+msgstr "The same domain is listed twice with different IP counts. Keep one entry per domain."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "The update failed and the previous Hosts file contents were restored."
@@ -2586,20 +2536,12 @@ msgid "Enter a valid DNS hostname."
 msgstr "Enter a valid DNS hostname."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Enter at least one verification domain."
-msgstr "Enter at least one verification domain."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "File Handling"
 msgstr "File Handling"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid ""
-"Optional read-only result endpoint for other LAN tools. CFI does not"
-" need it to update the Hosts file."
-msgstr ""
-"Optional read-only result endpoint for other LAN tools. CFI does not"
-" need it to update the Hosts file."
+msgid "Optional read-only result endpoint for other LAN tools. CFI does not need it to update the Hosts file."
+msgstr "Optional read-only result endpoint for other LAN tools. CFI does not need it to update the Hosts file."
 
 msgid "%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked."
 msgstr "%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked."
@@ -2639,9 +2581,6 @@ msgstr "The saved Hosts configuration is unconfirmed. Reload the page and read i
 
 msgid "The saved Hosts configuration is unconfirmed. Reload the page before resetting the submitted rows."
 msgstr "The saved Hosts configuration is unconfirmed. Reload the page before resetting the submitted rows."
-
-msgid "Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. This is not a Hosts alias or proxy server name. Without at least one entry no candidate can be qualified and no new trusted result is published."
-msgstr "Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. This is not a Hosts alias or proxy server name. Without at least one entry no candidate can be qualified and no new trusted result is published."
 
 msgid "Each alias takes its own leading N addresses from one shared ranked result, not a separate speed test. IPv4 and IPv6 share that count; fewer real addresses are shown as insufficient rather than duplicated."
 msgstr "Each alias takes its own leading N addresses from one shared ranked result, not a separate speed test. IPv4 and IPv6 share that count; fewer real addresses are shown as insufficient rather than duplicated."
@@ -3998,9 +3937,6 @@ msgstr "Some sources could not be updated. Check the source status below."
 msgid "1-30, optional."
 msgstr "1-30, optional."
 
-msgid "A validation target failed"
-msgstr "A validation target failed"
-
 msgid "ALPN"
 msgstr "ALPN"
 
@@ -4010,14 +3946,11 @@ msgstr "ALPN negotiation did not match"
 msgid "Adapter"
 msgstr "Adapter"
 
-msgid "Add a domain or URL above and use Auto-detect and add. Without generic targets CFI keeps the legacy HTTPS GET / behavior."
-msgstr "Add a domain or URL above and use Auto-detect and add. Without generic targets CFI keeps the legacy HTTPS GET / behavior."
-
 msgid "Added: "
 msgstr "Added: "
 
-msgid "Advanced: upstream DNS"
-msgstr "Advanced: upstream DNS"
+msgid "Click Save & Apply at the bottom to keep this rule."
+msgstr "Click Save & Apply at the bottom to keep this rule."
 
 msgid "Anchor colos this round:"
 msgstr "Anchor colos this round: "
@@ -4030,9 +3963,6 @@ msgstr "Auto (WAN DNS)"
 
 msgid "Auto-detect and add"
 msgstr "Auto-detect and add"
-
-msgid "CFI local Hosts aliases cannot be validation targets."
-msgstr "CFI local Hosts aliases cannot be validation targets."
 
 msgid "Certificate validation failed"
 msgstr "Certificate validation failed"
@@ -4067,9 +3997,6 @@ msgstr "DNS resolution failed"
 msgid "Defaults to host when it is a domain name"
 msgstr "Defaults to host when it is a domain name"
 
-msgid "Delete this validation target?"
-msgstr "Delete this validation target?"
-
 msgid "Detecting…"
 msgstr "Detecting…"
 
@@ -4079,20 +4006,11 @@ msgstr "Detection failed."
 msgid "Detection was not conclusive."
 msgstr "Detection was not conclusive."
 
-msgid "Different resolved addresses disputed the target"
-msgstr "Different resolved addresses disputed the target"
-
 msgid "Direct DNS resolution failed"
 msgstr "Direct DNS resolution failed"
 
 msgid "Domain or URL"
 msgstr "Domain or URL"
-
-msgid "Enable target"
-msgstr "Enable target"
-
-msgid "Enable this target"
-msgstr "Enable this target"
 
 msgid "Enter a domain or URL."
 msgstr "Enter a domain or URL."
@@ -4105,12 +4023,6 @@ msgstr "Enter a valid hostname or IP address."
 
 msgid "Enter one DNS server IP address, without a port, path or protocol."
 msgstr "Enter one DNS server IP address, without a port, path or protocol."
-
-msgid "Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. Kept but ignored while generic validation targets are enabled. Without any enabled target no candidate can be qualified and no new trusted result is published."
-msgstr "Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. Kept but ignored while generic validation targets are enabled. Without any enabled target no candidate can be qualified and no new trusted result is published."
-
-msgid "Every enabled target must pass for a candidate IP to qualify; latency uses the slowest target. Probes always connect to the candidate IP with certificate and hostname verification enabled. Self-signed bypass, proxy overrides and raw curl arguments are not exposed."
-msgstr "Every enabled target must pass for a candidate IP to qualify; latency uses the slowest target. Probes always connect to the candidate IP with certificate and hostname verification enabled. Self-signed bypass, proxy overrides and raw curl arguments are not exposed."
 
 msgid "Expected Content-Type prefix"
 msgstr "Expected Content-Type prefix"
@@ -4172,17 +4084,8 @@ msgstr "Invalid IPv6 address."
 msgid "Last failure: "
 msgstr "Last failure: "
 
-msgid "Diagnostics: candidate IPs from the last run"
-msgstr "Diagnostics: candidate IPs from the last run"
-
 msgid "Last run: all probes passed."
 msgstr "Last run: all probes passed."
-
-msgid "Leave empty to use the WAN DNS resolver. A single IPv4 or IPv6 address is queried directly for DNS Anchor and auto-detection."
-msgstr "Leave empty to use the WAN DNS resolver. A single IPv4 or IPv6 address is queried directly for DNS Anchor and auto-detection."
-
-msgid "Legacy verification domains are kept but do not participate while generic targets are enabled."
-msgstr "Legacy verification domains are kept but do not participate while generic targets are enabled."
 
 msgid "Link-local IPv6 DNS servers require an interface scope, for example fe80::1%br-lan."
 msgstr "Link-local IPv6 DNS servers require an interface scope, for example fe80::1%br-lan."
@@ -4205,20 +4108,8 @@ msgstr "Method"
 msgid "Must start with / and contain no spaces."
 msgstr "Must start with / and contain no spaces."
 
-msgid "New target"
-msgstr "New target"
-
 msgid "No completed validation run for this configuration yet."
 msgstr "No completed validation run for this configuration yet."
-
-msgid "No enabled target participates in DNS Anchor"
-msgstr "No enabled target participates in DNS Anchor"
-
-msgid "No enabled validation targets"
-msgstr "No enabled validation targets"
-
-msgid "No generic targets. Legacy verification domains remain active."
-msgstr "No generic targets. Legacy verification domains remain active."
 
 msgid "No upstream DNS resolver is available"
 msgstr "No upstream DNS resolver is available"
@@ -4234,9 +4125,6 @@ msgstr "Only http, https, ws, wss, grpc and grpcs addresses are accepted."
 
 msgid "Optional response header that must be present."
 msgstr "Optional response header that must be present."
-
-msgid "Optional single DNS server used for DNS Anchor resolution and auto-detection. Leave empty to use the WAN resolver; a filled value is never silently replaced."
-msgstr "Optional single DNS server used for DNS Anchor resolution and auto-detection. Leave empty to use the WAN resolver; a filled value is never silently replaced."
 
 msgid "Optional substring expected in the response header."
 msgstr "Optional substring expected in the response header."
@@ -4265,9 +4153,6 @@ msgstr "Protected candidates exceed the maximum probe count"
 msgid "Re-detect"
 msgstr "Re-detect"
 
-msgid "Resolve this target domain through the upstream resolver and protect its resolved addresses during candidate selection."
-msgstr "Resolve this target domain through the upstream resolver and protect its resolved addresses during candidate selection."
-
 msgid "Retry detection"
 msgstr "Retry detection"
 
@@ -4285,9 +4170,6 @@ msgstr "TLS handshake failed"
 
 msgid "TLS handshake only"
 msgstr "TLS handshake only"
-
-msgid "TLS handshake only verifies the handshake, not the target path."
-msgstr "TLS handshake only verifies the handshake, not the target path."
 
 msgid "TLS server name; must be a DNS hostname."
 msgstr "TLS server name; must be a DNS hostname."
@@ -4310,9 +4192,6 @@ msgstr "The direct DNS path could not be proven in this measurement mode"
 msgid "The direct path cannot be distinguished from an existing policy route"
 msgstr "The direct path cannot be distinguished from an existing policy route"
 
-msgid "The direct path for this target could not be confirmed"
-msgstr "The direct path for this target could not be confirmed"
-
 msgid "The mark-mode DNS probe helper is unavailable"
 msgstr "The mark-mode DNS probe helper is unavailable"
 
@@ -4321,18 +4200,6 @@ msgstr "The measurement executor could not run"
 
 msgid "The path is too long or contains control characters."
 msgstr "The path is too long or contains control characters."
-
-msgid "The target TCP port is unreachable"
-msgstr "The target TCP port is unreachable"
-
-msgid "The target input is invalid"
-msgstr "The target input is invalid"
-
-msgid "The target path is invalid"
-msgstr "The target path is invalid"
-
-msgid "The target response was unstable across probes"
-msgstr "The target response was unstable across probes"
 
 msgid "The upstream DNS resolver is invalid"
 msgstr "The upstream DNS resolver is invalid"
@@ -4360,15 +4227,6 @@ msgstr "Use global timeout"
 
 msgid "Validation"
 msgstr "Validation"
-
-msgid "Validation Targets"
-msgstr "Validation Targets"
-
-msgid "Validation targets must be a JSON array."
-msgstr "Validation targets must be a JSON array."
-
-msgid "Validation targets must be valid JSON."
-msgstr "Validation targets must be valid JSON."
 
 msgid "WebSocket Sec-WebSocket-Accept did not match"
 msgstr "WebSocket Sec-WebSocket-Accept did not match"
@@ -4403,9 +4261,6 @@ msgstr "protected"
 msgid "samples"
 msgstr "samples"
 
-msgid "targets enabled"
-msgstr "targets enabled"
-
 msgid "CFI is enabled in UCI, but its managed cron entry is missing. Use Repair Schedule below to restore it. The previous run history remains unchanged."
 msgstr "CFI is enabled in UCI, but its managed cron entry is missing. Use Repair Schedule below to restore it. The previous run history remains unchanged."
 
@@ -4433,43 +4288,6 @@ msgstr "The service is busy. Wait for the current task to finish and try again."
 msgid "The service is disabled. Enable it in Settings before repairing the schedule."
 msgstr "The service is disabled. Enable it in Settings before repairing the schedule."
 
-msgid "Legacy simple validation: every candidate IP must reach each listed host over HTTPS GET /, with certificate and hostname verification. Enter hostnames only, without a scheme or path. Kept but ignored as soon as any validation target is enabled."
-msgstr "Checks whether candidate IPs can open your website normally over HTTPS, including the certificate. Enter one domain per line, for example www.cloudflare.com, without https:// or a path. This list stops taking part once a validation target is enabled."
-
-msgid "Generic validation rules: define protocol, port, path and expected response for each target. Once any target is enabled, these rules replace the verification domains above, and every enabled target must pass. Leave this list empty to keep using verification domains."
-msgstr "Sets a more specific check for a website, including connection type, port, path and expected response. Use Auto-detect and add to fill it automatically, or edit it under Advanced. Enabled targets replace the verification domains above; leave empty to keep using verification domains."
-
-msgid "Used only for DNS Anchor resolution of validation targets and for auto-detection. It does not change the router DNS or how candidate IPs are probed. Leave empty to use WAN DNS, or enter a single DNS IP such as 223.5.5.5 without a port or path. A filled value is never silently replaced."
-msgstr "Sets the DNS server used for auto-detection and for validation targets that need a domain lookup first. It does not change the router's own DNS or how speed testing connects. Leave empty for WAN DNS, or enter one DNS address such as 223.5.5.5 without a port or path."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "A custom validation rule failed"
-msgstr "A custom validation rule failed"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Adds detailed checks for specific protocols, ports, paths or expected responses. When configured, every verification domain above and every enabled rule here must pass. Leave this list empty to use verification domains only."
-msgstr "Adds detailed checks for specific protocols, ports, paths or expected responses. When configured, every verification domain above and every enabled rule here must pass. Leave this list empty to use verification domains only."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "CFI local Hosts aliases cannot be used in validation rules."
-msgstr "CFI local Hosts aliases cannot be used in validation rules."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Checks whether candidate IPs can open your sites over HTTPS, including the certificate. Enter one hostname per line, such as www.cloudflare.com, without https:// or a path. These domains always participate; leave this list empty if you only use custom validation rules."
-msgstr "Checks whether candidate IPs can open your sites over HTTPS, including the certificate. Enter one hostname per line, such as www.cloudflare.com, without https:// or a path. These domains always participate; leave this list empty if you only use custom validation rules."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Custom Validation Rules"
-msgstr "Custom Validation Rules"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Custom validation rules must be a JSON array."
-msgstr "Custom validation rules must be a JSON array."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Custom validation rules must be valid JSON."
-msgstr "Custom validation rules must be valid JSON."
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "Delete this validation rule?"
 msgstr "Delete this validation rule?"
@@ -4483,24 +4301,8 @@ msgid "Enable this rule"
 msgstr "Enable this rule"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Every verification domain and every enabled custom rule must pass for a candidate IP to qualify; latency uses the slowest check. Probes always connect to the candidate IP with certificate and hostname verification enabled. Self-signed bypass, proxy overrides and raw curl arguments are not exposed."
-msgstr "Every verification domain and every enabled custom rule must pass for a candidate IP to qualify; latency uses the slowest check. Probes always connect to the candidate IP with certificate and hostname verification enabled. Self-signed bypass, proxy overrides and raw curl arguments are not exposed."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "New rule"
 msgstr "New rule"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "No custom validation rules"
-msgstr "No custom validation rules"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "No custom validation rules are enabled. Verification domains above still apply."
-msgstr "No custom validation rules are enabled. Verification domains above still apply."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "No enabled custom validation rules"
-msgstr "No enabled custom validation rules"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "No enabled rule participates in DNS Anchor"
@@ -4509,10 +4311,6 @@ msgstr "No enabled rule participates in DNS Anchor"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "Resolve this rule hostname through the upstream resolver and protect its resolved addresses during candidate selection."
 msgstr "Resolve this rule hostname through the upstream resolver and protect its resolved addresses during candidate selection."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Sets the DNS server used for DNS Anchor resolution of custom validation rules and for auto-detection. It does not change the router DNS or how candidate IPs are probed. Leave empty for WAN DNS, or enter one DNS IP such as 223.5.5.5 without a port or path. A filled value is never silently replaced."
-msgstr "Sets the DNS server used for DNS Anchor resolution of custom validation rules and for auto-detection. It does not change the router DNS or how candidate IPs are probed. Leave empty for WAN DNS, or enter one DNS IP such as 223.5.5.5 without a port or path. A filled value is never silently replaced."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "TLS handshake only verifies the handshake, not the website path."
@@ -4539,24 +4337,8 @@ msgid "The rule response was unstable across probes"
 msgstr "The rule response was unstable across probes"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Verification domains above are checked on their own. Add a domain or URL and use Auto-detect and add if you need to check a specific port, path, protocol or response. Every verification domain and every enabled custom rule must pass."
-msgstr "Verification domains above are checked on their own. Add a domain or URL and use Auto-detect and add if you need to check a specific port, path, protocol or response. Every verification domain and every enabled custom rule must pass."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "rules enabled"
-msgstr "rules enabled"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Adds detailed checks for specific protocols, ports, paths or expected responses. Use Auto-detect and add to fill a rule automatically, or edit it under Advanced. When configured, every verification domain above and every enabled rule here must pass. Leave this list empty to use verification domains only."
-msgstr "Adds detailed checks for specific protocols, ports, paths or expected responses. Use Auto-detect and add to fill a rule automatically, or edit it under Advanced. When configured, every verification domain above and every enabled rule here must pass. Leave this list empty to use verification domains only."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "A validation rule failed"
 msgstr "A validation rule failed"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Adds detailed checks for specific protocols, ports, paths or expected responses. Use Auto-detect and add to fill a rule; every verification domain and enabled rule must pass. Leave empty to use verification domains only."
-msgstr "Adds detailed checks for specific protocols, ports, paths or expected responses. Use Auto-detect and add to fill a rule; every verification domain and enabled rule must pass. Leave empty to use verification domains only."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "Advanced Validation"
@@ -4575,48 +4357,8 @@ msgid "CFI local Hosts aliases cannot be used in advanced validation."
 msgstr "CFI local Hosts aliases cannot be used in advanced validation."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Checks whether candidate IPs can open your sites over HTTPS, including the certificate. Enter one hostname per line, such as www.cloudflare.com, without https:// or a path. These domains always participate; leave this list empty if you only use advanced validation."
-msgstr "Checks whether candidate IPs can open your sites over HTTPS, including the certificate. Enter one hostname per line, such as www.cloudflare.com, without https:// or a path. These domains always participate; leave this list empty if you only use advanced validation."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Every verification domain and enabled advanced validation must pass for a candidate IP to qualify; latency uses the slowest check. Probes connect directly to the candidate IP and verify the certificate and hostname."
-msgstr "Every verification domain and enabled advanced validation must pass for a candidate IP to qualify; latency uses the slowest check. Probes connect directly to the candidate IP and verify the certificate and hostname."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "No advanced validation"
-msgstr "No advanced validation"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "No advanced validation is enabled. Verification domains above still apply."
-msgstr "No advanced validation is enabled. Verification domains above still apply."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "No enabled advanced validation"
 msgstr "No enabled advanced validation"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Sets the DNS server used for DNS Anchor resolution of advanced validation and for auto-detection. It does not change the router DNS or how candidate IPs are probed. Leave empty for WAN DNS, or enter one DNS IP such as 223.5.5.5 without a port or path. A filled value is never silently replaced."
-msgstr "Sets the DNS server used for DNS Anchor resolution of advanced validation and for auto-detection. It does not change the router DNS or how candidate IPs are probed. Leave empty for WAN DNS, or enter one DNS IP such as 223.5.5.5 without a port or path. A filled value is never silently replaced."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Verification domains above are checked on their own. Add a domain or URL to check a specific port, path, protocol or response; every domain and enabled advanced check must pass."
-msgstr "Verification domains above are checked on their own. Add a domain or URL to check a specific port, path, protocol or response; every domain and enabled advanced check must pass."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "enabled"
-msgstr "enabled"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Adds detailed checks for specific protocols, ports, paths or expected responses. Every verification domain and enabled rule must pass; leave empty to use verification domains only."
-msgstr "Adds detailed checks for specific protocols, ports, paths or expected responses. Every verification domain and enabled rule must pass; leave empty to use verification domains only."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Verification domains above are checked on their own. Add a domain or URL to check a specific port, path or response; every domain and enabled advanced validation must pass."
-msgstr "Verification domains above are checked on their own. Add a domain or URL to check a specific port, path or response; every domain and enabled advanced validation must pass."
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
-msgid "All verification domains and enabled advanced validation must pass; latency uses the slowest check."
-msgstr "All verification domains and enabled advanced validation must pass; latency uses the slowest check."
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "Checks whether candidate IPs can open your sites over HTTPS and verifies the certificate. Enter one hostname per line, such as www.cloudflare.com, without https:// or a path; always active, leave empty if you only use advanced validation."
@@ -4629,3 +4371,106 @@ msgstr "Adds checks for a specific protocol, port, path or expected response. Ev
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "Resolves domains needed by advanced validation and auto-detection; does not change router DNS or probing. Leave empty for WAN DNS, or enter one DNS IP such as 223.5.5.5 without a port or path."
 msgstr "Resolves domains needed by advanced validation and auto-detection; does not change router DNS or probing. Leave empty for WAN DNS, or enter one DNS IP such as 223.5.5.5 without a port or path."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
+msgid "Candidate IPs from the last validation"
+msgstr "Candidate IPs from the last validation"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
+msgid "Passed"
+msgstr "Passed"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
+msgid "Details"
+msgstr "Details"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
+msgid "Header"
+msgstr "Header"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
+msgid "Subprotocol"
+msgstr "Subprotocol"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
+msgid "Switching Protocols"
+msgstr "Switching Protocols"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "Cloudflare Official IPv4"
+msgstr "Cloudflare Official IPv4"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "Cloudflare Official IPv6"
+msgstr "Cloudflare Official IPv6"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "LancelotRar best-cf-ips"
+msgstr "LancelotRar best-cf-ips"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "DustinWin BestCF CMCC"
+msgstr "DustinWin BestCF CMCC"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "DustinWin BestCF CUCC"
+msgstr "DustinWin BestCF CUCC"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "DustinWin BestCF CTCC"
+msgstr "DustinWin BestCF CTCC"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "svip-s measured seed IPs"
+msgstr "svip-s measured seed IPs"
+
+msgid "CFI Hosts aliases cannot be used as validation targets."
+msgstr "CFI Hosts aliases cannot be used as validation targets."
+
+msgid "Connection or HTTP transport failed"
+msgstr "Connection or HTTP transport failed"
+
+msgid "HTTP/2 is required"
+msgstr "HTTP/2 is required"
+
+msgid "Last run: rule passed"
+msgstr "Last run: rule passed"
+
+msgid "Local or reserved domains cannot be used as validation targets."
+msgstr "Local or reserved domains cannot be used as validation targets."
+
+msgid "The URL scheme is not supported"
+msgstr "The URL scheme is not supported"
+
+msgid "The host is invalid"
+msgstr "The host is invalid"
+
+msgid "The measurement path was redirected"
+msgstr "The measurement path was redirected"
+
+msgid "The port is invalid"
+msgstr "The port is invalid"
+
+msgid "Updated: "
+msgstr "Updated: "
+
+msgid "Validation failed"
+msgstr "Validation failed"
+
+msgid "probes passed"
+msgstr "probes passed"
+
+msgid "Abnormal"
+msgstr "Abnormal"
+
+msgid "Hosts & DNS"
+msgstr "Hosts & DNS"
+
+msgid "Last Run"
+msgstr "Last Run"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Validation Passed"
+msgstr "Validation Passed"

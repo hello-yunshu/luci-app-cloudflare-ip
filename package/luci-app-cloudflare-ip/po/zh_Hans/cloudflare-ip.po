@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: luci-app-cloudflare-ip\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-04 04:08+0800\n"
-"PO-Revision-Date: 2026-09-04 00:00+0800\n"
+"PO-Revision-Date: 2026-12-23 22:00+0800\n"
 "Last-Translator: yunshu\n"
 "Language-Team: Chinese (Simplified)\n"
 "Language: zh_Hans\n"
@@ -70,8 +70,7 @@ msgid "GitHub Mirror"
 msgstr "GitHub 镜像"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:46
-msgid ""
-"GitHub download proxy URL. Leave empty for direct downloads. Must end with /."
+msgid "GitHub download proxy URL. Leave empty for direct downloads. Must end with /."
 msgstr "GitHub 下载代理 URL。留空直接从 GitHub 下载。必须以 / 结尾。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:51
@@ -99,9 +98,8 @@ msgid "Startup Delay"
 msgstr "启动延迟"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:68
-msgid ""
-"Random delay upper bound (seconds). Empty/random = 0~300s, 0 = no delay."
-msgstr "随机延迟上限（秒）。留空/random = 0~300秒，0 = 不等待。"
+msgid "Random delay upper bound (seconds). Empty/random = 0~300s, 0 = no delay."
+msgstr "随机延迟上限（秒）。留空或填 random 时为 0~300 秒，0 表示不延迟。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:73
 msgid "Verbose Logging"
@@ -120,32 +118,23 @@ msgid "Measurement Deadline (seconds)"
 msgstr "测量截止时间（秒）"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:84
-msgid ""
-"Measurement deadline for stop, CFST, probes, apply and normal restart. "
-"Recovery has a separate deadline."
-msgstr ""
-"停止服务、CFST、探测、应用和正常重启使用此测量截止时间；恢复操作使用独立的截"
-"止时间。"
+msgid "Measurement deadline for stop, CFST, probes, apply and normal restart. Recovery has a separate deadline."
+msgstr "停止服务、CFST、探测、应用和正常重启使用此测量截止时间；恢复操作使用独立的截止时间。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:89
 msgid "Recovery Deadline (seconds)"
 msgstr "恢复截止时间（秒）"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:90
-msgid ""
-"Independent fail-safe deadline for rollback, restoring service state and "
-"recovery health checks. Allowed: 10-120 seconds."
-msgstr ""
-"回滚、恢复服务状态和恢复健康检查使用独立的故障保护截止时间，允许范围为 10–"
-"120 秒。"
+msgid "Independent fail-safe deadline for rollback, restoring service state and recovery health checks. Allowed: 10-120 seconds."
+msgstr "回滚、恢复服务状态和恢复健康检查使用独立的故障保护截止时间，允许范围为 10–120 秒。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:95
 msgid "Probe Top Candidates"
 msgstr "探测候选数量"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:96
-msgid ""
-"Number of CFST results to verify against every target domain before ranking."
+msgid "Number of CFST results to verify against every target domain before ranking."
 msgstr "排名前，针对每个目标域名验证的 CFST 结果数量。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js:101
@@ -250,11 +239,11 @@ msgstr "IP 地址"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:17
 msgid "Status unavailable / Native fallback"
-msgstr "状态不可用 / 回退到 原生模式"
+msgstr "状态不可用 / 回退到原生模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:24
 msgid "Assisted requested → Shadow fallback"
-msgstr "请求 辅助模式，已回退到 观察模式"
+msgstr "请求辅助模式，已回退到观察模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:24
 msgid "consumer not qualified"
@@ -270,18 +259,18 @@ msgstr "版本未知"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:30
 msgid "Disabled / Native ranking"
-msgstr "已禁用 / 使用 原生模式 排名"
+msgstr "已禁用 / 使用原生排序"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:32
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:145
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:150
 msgid "Unavailable / Native fallback"
-msgstr "不可用 / 回退到 原生模式"
+msgstr "不可用 / 回退到原生模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:36
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:51
 msgid "Rill Intelligence"
-msgstr "Rill 智能"
+msgstr "Rill 智能优选"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:55
 msgid "Measurement Policy"
@@ -327,8 +316,6 @@ msgstr "确定性提前停止"
 msgid "Rill Runtime"
 msgstr "Rill 运行环境"
 
-
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:81
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:459
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:55
@@ -342,7 +329,7 @@ msgstr "关闭"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:83
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
 msgid "Shadow"
-msgstr "影子模式"
+msgstr "观察模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:88
 msgid "Runtime Timeout (ms)"
@@ -370,7 +357,7 @@ msgstr "运行环境通道"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Installed Runtime package channel. Only Stable is accepted."
-msgstr "已安装的运行环境包通道，仅接受 Stable。"
+msgstr "已安装的运行环境包通道，仅接受稳定版（Stable）。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Runtime Protocol"
@@ -382,7 +369,7 @@ msgstr "未运行"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Protocol surface reported by the Runtime process; the Stable package still speaks the legacy \"preview\" protocol."
-msgstr "运行环境进程上报的协议面；Stable 包使用的仍是旧版 “preview” 协议。"
+msgstr "运行环境进程上报的协议版本；稳定版软件包仍使用旧版 preview 协议。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:104
 msgid "Runtime API"
@@ -390,7 +377,7 @@ msgstr "运行环境 API"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:106
 msgid "Feature Schema"
-msgstr "特征 Schema"
+msgstr "特征结构"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:111
 msgid "State / Model Generation"
@@ -465,11 +452,9 @@ msgstr "无"
 msgid "last error"
 msgstr "最近错误"
 
-
-
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:132
 msgid "Native"
-msgstr "原生排序"
+msgstr "原生模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:134
 msgid "Qualification"
@@ -501,7 +486,7 @@ msgstr "决策选择"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:155
 msgid "Native top1"
-msgstr "原生模式 首选"
+msgstr "原生首选"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:155
 msgid "Rill top1"
@@ -537,7 +522,7 @@ msgstr "胜出"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:162
 msgid "Native Holdout"
-msgstr "原生模式 留出验证"
+msgstr "原生留出验证"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:165
 msgid "failures"
@@ -577,7 +562,7 @@ msgstr "复用 / 完整优选"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:177
 msgid "Native hard gate"
-msgstr "原生模式 强制门槛"
+msgstr "原生硬性门槛"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:177
 msgid "none"
@@ -605,7 +590,7 @@ msgstr "已探测"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:181
 msgid "Native vs Rill"
-msgstr "原生模式 与 Rill"
+msgstr "原生模式与 Rill"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:182
 msgid "Rill"
@@ -621,7 +606,7 @@ msgstr "遗憾值"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:183
 msgid "Prefix Intelligence"
-msgstr "Prefix 智能"
+msgstr "前缀分析"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:184
 msgid "high quality"
@@ -637,7 +622,7 @@ msgstr "已跟踪"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:185
 msgid "Colo Intelligence"
-msgstr "Colo 智能"
+msgstr "机房分析"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:186
 msgid "latest"
@@ -649,7 +634,7 @@ msgstr "已观测"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:188
 msgid "Shadow Self-check"
-msgstr "观察模式 自检"
+msgstr "观察模式自检"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:189
 msgid "Run self-check"
@@ -666,7 +651,7 @@ msgstr "Rill 自检通过。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:198
 msgid "Rill self-check fell back to Native."
-msgstr "Rill 自检未通过，已回退到 原生模式。"
+msgstr "Rill 自检未通过，已回退到原生模式。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:203
 msgid "Reset Learning State"
@@ -678,7 +663,7 @@ msgstr "重置学习状态"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:207
 msgid "Reset Rill learning state? Native configuration will not be changed."
-msgstr "是否重置 Rill 学习状态？不会修改 原生模式 配置。"
+msgstr "是否重置 Rill 学习状态？不会修改原生模式配置。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:211
 msgid "Resetting..."
@@ -746,9 +731,7 @@ msgid "Close"
 msgstr "关闭"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:147
-msgid ""
-"Service action completed, but the speed test is still in progress. "
-"Refreshing current status."
+msgid "Service action completed, but the speed test is still in progress. Refreshing current status."
 msgstr "服务操作已完成，但测速仍在进行中。正在刷新当前状态。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:155
@@ -948,9 +931,7 @@ msgid "Run Schedule"
 msgstr "运行计划"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:35
-msgid ""
-"Select how often the speed test runs. The service computes the next run time "
-"automatically."
+msgid "Select how often the speed test runs. The service computes the next run time automatically."
 msgstr "选择测速运行频率，服务会自动计算下次运行时间。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:36
@@ -1002,11 +983,8 @@ msgid "IP Count"
 msgstr "保留 IP 数量"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:69
-msgid ""
-"Number of best IPs to keep. If fewer IPs qualify, the result reports "
-"degraded candidate count and never duplicates an IP."
-msgstr ""
-"保留的优选 IP 数量。如果合格 IP 不足，会报告降级候选数量，绝不复制同一 IP。"
+msgid "Number of best IPs to keep. If fewer IPs qualify, the result reports degraded candidate count and never duplicates an IP."
+msgstr "保留的优选 IP 数量。如果合格 IP 不足，会报告降级候选数量，绝不复制同一 IP。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:75
 msgid "Select which IP addresses to test."
@@ -1025,12 +1003,8 @@ msgid "Data Center Filter"
 msgstr "数据中心筛选"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:90
-msgid ""
-"Filter by Cloudflare data center in HTTPing mode. Comma-separated, e.g. "
-"HKG,NRT,LAX. Only effective with HTTPing."
-msgstr ""
-"HTTPing 模式下按 Cloudflare 数据中心筛选。逗号分隔，如 HKG,NRT,LAX。仅 "
-"HTTPing 模式生效。"
+msgid "Filter by Cloudflare data center in HTTPing mode. Comma-separated, e.g. HKG,NRT,LAX. Only effective with HTTPing."
+msgstr "HTTPing 模式下按 Cloudflare 数据中心筛选。逗号分隔，如 HKG,NRT,LAX。仅 HTTPing 模式生效。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:94
 msgid "Download Test Count"
@@ -1053,8 +1027,7 @@ msgid "Speed Test Threads"
 msgstr "测速线程数"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:107
-msgid ""
-"CFST measurement concurrency. This controls load, not the candidate budget."
+msgid "CFST measurement concurrency. This controls load, not the candidate budget."
 msgstr "CFST 测量并发数。此项控制负载，不控制候选数量。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:112
@@ -1078,9 +1051,7 @@ msgid "Average Latency Ceiling (ms)"
 msgstr "平均延迟上限（ms）"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:125
-msgid ""
-"Skip IPs with average latency above this value. Leave empty for no upper "
-"limit."
+msgid "Skip IPs with average latency above this value. Leave empty for no upper limit."
 msgstr "跳过平均延迟超过此值的 IP。留空表示不设上限。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:135
@@ -1088,9 +1059,7 @@ msgid "Keep CFST Across Upgrades"
 msgstr "升级时保留 CFST"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js:136
-msgid ""
-"Preserve CFST binary during OpenWrt sysupgrade so it survives system "
-"upgrades."
+msgid "Preserve CFST binary during OpenWrt sysupgrade so it survives system upgrades."
 msgstr "在 OpenWrt 系统升级时保留 CFST 二进制文件，升级后无需重新下载。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:21
@@ -1106,24 +1075,16 @@ msgid "CFST Candidate IP Count"
 msgstr "CFST 候选 IP 数量"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:24
-msgid ""
-"Maximum unique IPs supplied to one CFST run. Allocation is automatic: a "
-"small local-history share, a majority community share, and the remainder "
-"official-range exploration; unused quota flows to the other pools."
-msgstr ""
-"单次 CFST 运行提供的唯一 IP 最大数量。系统会自动分配：少量来自本地历史，主要"
-"来自社区，其余用于官方网段探索；未用额度会分配给其他来源。"
+msgid "Maximum unique IPs supplied to one CFST run. Allocation is automatic: a small local-history share, a majority community share, and the remainder official-range exploration; unused quota flows to the other pools."
+msgstr "单次 CFST 运行提供的唯一 IP 最大数量。系统会自动分配：少量来自本地历史，主要来自社区，其余用于官方网段探索；未用额度会分配给其他来源。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:26
 msgid "Built-in Sources"
 msgstr "内置来源"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:26
-msgid ""
-"Official sources are authoritative ranges. Community sources are untrusted "
-"seed IPs and are always re-tested locally."
-msgstr ""
-"官方来源提供权威网段。社区来源是不受信任的种子 IP，始终会在本地重新测速。"
+msgid "Official sources are authoritative ranges. Community sources are untrusted seed IPs and are always re-tested locally."
+msgstr "官方来源提供权威网段。社区来源是不受信任的种子 IP，始终会在本地重新测速。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:28
 msgid "Carrier-specific"
@@ -1146,13 +1107,8 @@ msgid "Custom Sources"
 msgstr "自定义来源"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:33
-msgid ""
-"Custom sources accept HTTPS text lists containing IP, IP:port, IPv6, "
-"bracketed IPv6:port, or CIDR. Only the IP/CIDR is retained; domains are "
-"rejected."
-msgstr ""
-"自定义来源支持包含 IP、IP:port、IPv6、带方括号的 IPv6:port 或 CIDR 的 HTTPS "
-"文本列表。仅保留 IP/CIDR；拒绝域名。"
+msgid "Custom sources accept HTTPS text lists containing IP, IP:port, IPv6, bracketed IPv6:port, or CIDR. Only the IP/CIDR is retained; domains are rejected."
+msgstr "自定义来源支持包含 IP、IP:port、IPv6、带方括号的 IPv6:port 或 CIDR 的 HTTPS 文本列表。仅保留 IP/CIDR；拒绝域名。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:35
 msgid "Enabled"
@@ -1164,7 +1120,7 @@ msgstr "名称"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:37
 msgid "HTTPS URL"
-msgstr "HTTPS URL"
+msgstr "HTTPS 地址"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:37
 msgid "Kind"
@@ -1207,9 +1163,7 @@ msgid "LAN auto-detect"
 msgstr "自动检测局域网地址"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:45
-msgid ""
-"Leave empty to use the current LAN IPv4 automatically. Public or 0.0.0.0 "
-"bindings are refused."
+msgid "Leave empty to use the current LAN IPv4 automatically. Public or 0.0.0.0 bindings are refused."
 msgstr "留空则自动使用当前局域网 IPv4。拒绝公共地址或 0.0.0.0 绑定。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:46
@@ -1225,15 +1179,8 @@ msgid "Runtime Source Status"
 msgstr "运行环境来源状态"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:51
-msgid ""
-"Each run allocates roughly 1/8 to fresh history champions, 5/8 to community "
-"seeds, and 1/4 to Cloudflare official range exploration. Missing pools flow "
-"to other sources. All candidates are deduplicated and measured locally in "
-"one CFST run; community ports are never reused."
-msgstr ""
-"每次运行大致将 1/8 分配给新的历史优选项，5/8 分配给社区种子，1/4 用于 "
-"Cloudflare 官方网段探索。来源不足时，额度会流向其他来源。所有候选会去重，并在"
-"一次 CFST 运行中本地测量；不会复用社区来源中的端口。"
+msgid "Each run allocates roughly 1/8 to fresh history champions, 5/8 to community seeds, and 1/4 to Cloudflare official range exploration. Missing pools flow to other sources. All candidates are deduplicated and measured locally in one CFST run; community ports are never reused."
+msgstr "每次运行大致将 1/8 分配给新的历史优选项，5/8 分配给社区种子，1/4 用于 Cloudflare 官方网段探索。来源不足时，额度会流向其他来源。所有候选会去重，并在一次 CFST 运行中本地测量；不会复用社区来源中的端口。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:54
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js:63
@@ -1327,7 +1274,7 @@ msgstr "候选智能"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Candidate Shadow"
-msgstr "候选影子模式"
+msgstr "候选观察模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/diagnostics.js
 msgid "Clear"
@@ -1359,7 +1306,7 @@ msgstr "启用自适应测量"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Fixed package-managed Preview Runtime path; custom executable paths are rejected."
-msgstr "固定为包管理的 Preview 运行环境路径；拒绝自定义可执行文件路径。"
+msgstr "固定为软件包管理的预览版运行环境路径；拒绝自定义可执行文件路径。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js
 msgid "Fixed to /usr/bin or /usr/share/cf-ip. CFST is downloaded and executed as root only from these directories."
@@ -1371,7 +1318,7 @@ msgstr "完整审计"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Guarded (qualified only)"
-msgstr "受保护（仅资格校验通过时）"
+msgstr "保护模式（仅资格校验通过时）"
 
 #: package/luci-app-cloudflare-ip/root/usr/share/luci/menu.d/luci-app-cloudflare-ip.json
 msgid "Intelligence"
@@ -1456,8 +1403,6 @@ msgstr "已选 %d 项"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Selection"
 msgstr "选择"
-
-
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "System Health"
@@ -1557,7 +1502,7 @@ msgstr "已禁用"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
 msgid "Guarded"
-msgstr "受保护"
+msgstr "保护模式"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js
 msgid "Healthy"
@@ -1867,10 +1812,10 @@ msgid "Runtime source or channel is unknown; CFI will not update it."
 msgstr "运行环境来源或渠道未知；CFI 不会更新它。"
 
 msgid "The installed Preview Runtime is incompatible or its compatibility is unknown; CFI will not update it."
-msgstr "已安装的 Preview 运行环境不兼容或兼容性未知；CFI 不会更新它。"
+msgstr "已安装的预览版运行环境不兼容或兼容性未知；CFI 不会更新它。"
 
 msgid "Preview Runtime is installed and compatible."
-msgstr "已安装兼容的 Preview 运行环境。"
+msgstr "已安装兼容的预览版运行环境。"
 
 msgid "Runtime update is available."
 msgstr "有可用的运行环境更新。"
@@ -1885,16 +1830,16 @@ msgid "Uninstall Rill Runtime"
 msgstr "卸载 Rill 运行环境"
 
 msgid "Remove the Rill Runtime package? CFI will fall back to Native mode. You can reinstall it at any time."
-msgstr "确定移除 Rill 运行环境包？CFI 将回退到 原生模式。可随时重新安装。"
+msgstr "确定移除 Rill 运行环境包？CFI 将回退到原生模式，可随时重新安装。"
 
 msgid "Rill Runtime removed. CFI will use Native mode."
-msgstr "Rill 运行环境已移除。CFI 将使用 原生模式。"
+msgstr "Rill 运行环境已移除，CFI 将使用原生模式。"
 
 msgid "Unable to remove Rill Runtime."
 msgstr "无法移除 Rill 运行环境。"
 
 msgid "Removes only the shared Stable Runtime package. CFI Native mode remains fully functional without it."
-msgstr "仅移除共享的 Stable 运行环境包。CFI 原生模式不受影响。"
+msgstr "仅移除共享的稳定版运行环境软件包。CFI 原生模式不受影响。"
 
 msgid "Package manager rejected the request."
 msgstr "软件包管理器拒绝了该请求。"
@@ -2033,35 +1978,35 @@ msgstr "无法修复 Rill 运行环境。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Legacy Preview Runtime is installed. Remove rill-runtime-preview, then install Stable rill-runtime."
-msgstr "已安装旧版 Preview 运行环境。请先卸载 rill-runtime-preview，再安装 Stable rill-runtime。"
+msgstr "已安装旧版预览运行环境。请先卸载 rill-runtime-preview，再安装稳定版 rill-runtime。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Stable Runtime is installed."
-msgstr "已安装 Stable 运行环境。"
+msgstr "已安装稳定版运行环境。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Install the optional Stable Rill Runtime? CFI Native mode will remain available."
-msgstr "要安装可选的 Stable Rill 运行环境吗？CFI 原生模式仍可使用。"
+msgstr "要安装可选的稳定版 Rill 运行环境吗？CFI 原生模式仍可使用。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Installs the package-managed Stable Runtime for this router release and architecture. A legacy Preview Runtime must be removed explicitly first."
-msgstr "仅安装与此路由器版本和架构匹配的软件包管理版 Stable 运行环境。必须先手动卸载旧版 Preview 运行环境。"
+msgstr "安装与当前路由器版本和架构匹配、由软件包管理的稳定版运行环境。必须先手动卸载旧版预览运行环境。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Reinstall the same trusted Stable Runtime package to restore its missing executable? This will not upgrade the Runtime."
-msgstr "要重新安装相同且可信的 Stable 运行环境软件包以恢复缺失的可执行文件吗？此操作不会升级运行环境。"
+msgstr "要重新安装同一份可信的稳定版运行环境软件包，以恢复缺失的可执行文件吗？此操作不会升级运行环境。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Reinstalls the same trusted Stable package only when its executable is missing. It does not change Runtime versions."
-msgstr "仅当可执行文件缺失时重新安装相同且可信的 Stable 软件包，不会更改运行环境版本。"
+msgstr "仅当可执行文件缺失时，重新安装同一份可信的稳定版软件包；不会更改运行环境版本。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Update the shared Stable Rill Runtime? Other installed consumers will be checked before changes."
-msgstr "要更新共享的 Stable Rill 运行环境吗？更改前会检查其他已安装的使用方。"
+msgstr "要更新共享的稳定版 Rill 运行环境吗？更改前会检查其他已安装的使用方。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Updates only the compatible Stable Runtime. Unknown-source, legacy Preview, and incompatible installations are not replaced."
-msgstr "仅更新兼容的 Stable 运行环境。来源未知、旧版 Preview 或不兼容的安装不会被替换。"
+msgstr "仅更新兼容的稳定版运行环境。来源未知、旧版预览或不兼容的安装不会被替换。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Removing..."
@@ -2071,42 +2016,37 @@ msgstr "正在移除..."
 msgid "Uninstall"
 msgstr "卸载"
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Evaluation Freshness (seconds)"
 msgstr "评估新鲜度（秒）"
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Evidence Expiry (seconds)"
 msgstr "证据过期时间（秒）"
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Minimum Feedback Samples"
 msgstr "最少反馈样本数"
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Safe Envelope Size"
 msgstr "安全包络大小"
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Age at which the last comparable evaluation stops counting as "
-"full-confidence evidence."
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Age at which the last comparable evaluation stops counting as full-confidence evidence."
 msgstr "最近一次可比评估超过该时长后，不再计入高置信度证据。"
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Age at which stale evidence expires and the run falls back to Native "
-"selection. Must be at least the freshness window."
-msgstr "陈旧证据超过该时长即过期，运行回退到 原生模式 选择。必须不小于评估新鲜度窗口。"
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Age at which stale evidence expires and the run falls back to Native selection. Must be at least the freshness window."
+msgstr "陈旧证据超过该时长即过期，运行回退到原生模式选择。必须不小于评估新鲜度窗口。"
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Attributed feedback required before Assisted mode may take over. At one "
-"run every six hours, 30 samples is roughly ten days; lowering it "
-"shortens the wait and weakens the evidence."
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "Attributed feedback required before Assisted mode may take over. At one run every six hours, 30 samples is roughly ten days; lowering it shortens the wait and weakens the evidence."
 msgstr "辅助模式接管前所需的有效反馈数。每 6 小时运行一次时，30 条约需十天；调低会缩短等待，也会削弱证据强度。"
 
-#: #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "How many leading Native candidates Assisted mode may reorder. Larger "
-"values widen the search space and the possible regret."
-msgstr "辅助模式可在多少个 原生模式 领先候选中重排。数值越大，可选空间与可能的损失同时增加。"
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
+msgid "How many leading Native candidates Assisted mode may reorder. Larger values widen the search space and the possible regret."
+msgstr "辅助模式可在多少个原生模式领先候选中重排。数值越大，可选空间与可能的损失同时增加。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Evidence Freshness"
@@ -2126,7 +2066,7 @@ msgstr "暂无证据"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Guarded assisted"
-msgstr "受保护协助"
+msgstr "保护辅助"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Regression"
@@ -2137,9 +2077,8 @@ msgid "Reset required"
 msgstr "需要重置"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
-msgid "Fresh evidence keeps full confidence, stale evidence lowers it, expired "
-"evidence falls back to Native selection."
-msgstr "新鲜的证据保持完整置信度，陈旧证据降低置信度，过期证据回退到 原生模式 选择。"
+msgid "Fresh evidence keeps full confidence, stale evidence lowers it, expired evidence falls back to Native selection."
+msgstr "新鲜的证据保持完整置信度，陈旧证据降低置信度，过期证据回退到原生模式选择。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Last update check"
@@ -2410,9 +2349,7 @@ msgid "The configuration was saved and applied. Retry the Hosts synchronization 
 msgstr "配置已保存并应用。请到 Hosts 页面重试同步。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/advanced.js
-msgid ""
-"Concurrent target-domain probes, bounded so a run cannot exceed its"
-" measurement deadline."
+msgid "Concurrent target-domain probes, bounded so a run cannot exceed its measurement deadline."
 msgstr "目标域名并发探测，数量受限以确保单次运行不会超出测量时限。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
@@ -2464,9 +2401,7 @@ msgid "Domain bindings"
 msgstr "域名绑定"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
-"Hosts configuration saved. The mappings will be written when a"
-" compatible result is available."
+msgid "Hosts configuration saved. The mappings will be written when a compatible result is available."
 msgstr "Hosts 配置已保存。待有兼容的优选结果后才会写入映射。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
@@ -2490,9 +2425,7 @@ msgid "More addresses"
 msgstr "更多地址"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
-"No compatible result is available yet; the next optimization run"
-" provides one."
+msgid "No compatible result is available yet; the next optimization run provides one."
 msgstr "暂无兼容结果，下一次优选运行后会提供。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
@@ -2521,10 +2454,7 @@ msgid "Number of optimized IPs for domain %s"
 msgstr "域名 %s 的优选 IP 数量"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
-"Only the sampled domains and the selected address families were"
-" checked. This does not guarantee that every client or application uses"
-" these mappings."
+msgid "Only the sampled domains and the selected address families were checked. This does not guarantee that every client or application uses these mappings."
 msgstr "仅校验了被抽样的域名及所选地址族，不能保证每个客户端或应用都使用这些映射。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
@@ -2553,10 +2483,7 @@ msgid "The Hosts configuration was saved, but applying it failed: %s"
 msgstr "Hosts 配置已保存，但应用失败：%s"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
-"The last verified mappings remain in the Hosts file until a new"
-" compatible optimization result is available. This operation did not"
-" expand them."
+msgid "The last verified mappings remain in the Hosts file until a new compatible optimization result is available. This operation did not expand them."
 msgstr "最近一次验证通过的映射会保留在 Hosts 文件中，直到出现新的兼容优选结果。本次操作未扩大映射范围。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
@@ -2565,15 +2492,11 @@ msgstr "无法读取受管映射。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 #, javascript-format
-msgid ""
-"The mappings for %s remain in the Hosts file until this change is"
-" saved."
+msgid "The mappings for %s remain in the Hosts file until this change is saved."
 msgstr "在保存该更改之前，%s 的映射仍保留在 Hosts 文件中。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
-msgid ""
-"The same domain is listed twice with different IP counts. Keep one"
-" entry per domain."
+msgid "The same domain is listed twice with different IP counts. Keep one entry per domain."
 msgstr "同一域名以不同 IP 数量重复出现；每个域名只能保留一条。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
@@ -2610,21 +2533,15 @@ msgid "Enter a valid DNS hostname."
 msgstr "请输入有效的 DNS 主机名。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Enter at least one verification domain."
-msgstr "请至少填写一个验证域名。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "File Handling"
 msgstr "文件处理"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid ""
-"Optional read-only result endpoint for other LAN tools. CFI does not"
-" need it to update the Hosts file."
+msgid "Optional read-only result endpoint for other LAN tools. CFI does not need it to update the Hosts file."
 msgstr "供其他局域网工具使用的可选只读结果端点。CFI 更新 Hosts 文件并不需要它。"
 
 msgid "%s configured domain(s) have no address in the managed block yet and were not counted as DNS-checked."
-msgstr "%s 个已配置域名在受管 block 中尚无地址，未计入已完成 DNS 检查。"
+msgstr "%s 个已配置域名在托管区块中尚无地址，未计入 DNS 检查。"
 
 msgid "%s sampled domain(s) did not complete every expected A/AAAA comparison, so this is not a verified pass."
 msgstr "%s 个抽样域名未完成全部预期的 A/AAAA 比较，因此不能判定为验证通过。"
@@ -2662,9 +2579,6 @@ msgstr "已保存的 Hosts 配置尚未确认。请重新加载页面并从 UCI 
 msgid "The saved Hosts configuration is unconfirmed. Reload the page before resetting the submitted rows."
 msgstr "已保存的 Hosts 配置尚未确认。请重新加载页面后再重置已提交的行。"
 
-msgid "Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. This is not a Hosts alias or proxy server name. Without at least one entry no candidate can be qualified and no new trusted result is published."
-msgstr "测速后，CFI 会逐个检查候选 IP 能否通过 HTTPS 连接你的目标网站。请填写你实际使用且有权测试的 Cloudflare 站点域名，至少一个，每条一个。例如，网址是 https://www.cloudflare.com/learning/，就只填 www.cloudflare.com。不要填本地 Hosts 别名。若填多个域名，候选 IP 必须通过所有域名的检查才会保留。"
-
 msgid "Each alias takes its own leading N addresses from one shared ranked result, not a separate speed test. IPv4 and IPv6 share that count; fewer real addresses are shown as insufficient rather than duplicated."
 msgstr "各域名共用一次测速结果，按排名取前 N 个 IP。IPv4 和 IPv6 合计，数量不足时只写入可用地址。"
 
@@ -2672,7 +2586,7 @@ msgid "No current compatible result is available. Saving keeps the configuration
 msgstr "当前没有兼容的有效结果。保存会保留配置并等待下次优选；Hosts 同步不会启动测速。"
 
 msgid "Independent of Rill. Shadow records counterfactual evidence without changing production probe order; its savings estimate is not measured speedup. Guarded changes probing only after fresh, complete audit evidence qualifies."
-msgstr "独立于 Rill。影子模式记录反事实证据，但不改变生产探测顺序；其节省估算不是实测加速。只有新鲜、完整的审计证据通过资格后，受保护模式才会调整探测。"
+msgstr "独立于 Rill。观察模式记录反事实证据，但不改变生产探测顺序；其节省估算不是实测加速。只有新鲜、完整的审计证据通过资格后，保护模式才会调整探测。"
 
 msgid "Saved value needs correction"
 msgstr "已保存的值需要修正"
@@ -2687,7 +2601,7 @@ msgid "The legacy Hosts IP count is invalid. Correct it in the domain list; the 
 msgstr "旧版 Hosts IP 数量无效。请在域名列表中修正；原配置和映射均已保留。"
 
 msgid "The live managed block could not be read. CFI is not showing an empty mapping list and will not remove or rebuild it from unknown state. Check the Hosts file, its permissions and CFI service access before retrying."
-msgstr "无法读取实时受管 block。CFI 不会将其显示为空映射列表，也不会在未知状态下删除或重建。请检查 Hosts 文件、权限及 CFI 服务访问后重试。"
+msgstr "无法读取实时托管区块。CFI 不会将其显示为空映射列表，也不会在未知状态下删除或重建。请检查 Hosts 文件、权限及 CFI 服务访问后重试。"
 
 msgid "The saved Hosts binding list contains an invalid entry. Correct or remove that entry before saving; existing mappings were left unchanged."
 msgstr "已保存的 Hosts 绑定列表包含无效条目。请在保存前修正或删除该条目；现有映射保持不变。"
@@ -2696,7 +2610,7 @@ msgid "The update failed and rollback could not be verified. Do not assume the f
 msgstr "更新失败且无法验证回滚结果。不要假定文件未改变；重试前请检查文件和保留的恢复日志。"
 
 msgid "This historical request is %s, while Basic Settings currently retains %s IPs. The shared pool is never expanded silently; reduce this value or adjust IP Count deliberately."
-msgstr "此历史请求为 %s，而基本设置当前保留 %s 个 IP。系统不会暗地扩充共享结果池；请降低该值，或有意识地调整 IP 数量。"
+msgstr "此历史请求为 %s，而当前设置保留 %s 个 IP。系统不会暗地扩充共享结果池；请降低该值，或有意识地调整 IP 数量。"
 
 msgid "Written; DNS differs"
 msgstr "已写入；DNS 不一致"
@@ -2743,7 +2657,7 @@ msgstr "由于未能迁移出有效的真实验证域名，自动优选已暂停
 
 #: v3.0.0-2 current UI
 msgid "CFI is enabled in UCI, but the managed cron entry is missing or the current runtime configuration did not pass read-only validation. Open Settings to check the schedule, verification domains and Rill/runtime settings, then restart the service. The previous run history remains unchanged."
-msgstr "CFI 已在 UCI 中启用，但托管 cron 条目缺失，或当前运行配置未通过只读校验。请打开基本设置检查定时计划、验证域名以及 Rill/运行环境设置，然后重启服务。此前的运行历史保持不变。"
+msgstr "CFI 已在 UCI 中启用，但托管 cron 条目缺失，或当前运行配置未通过只读校验。请打开设置检查定时计划、验证域名以及 Rill/运行环境设置，然后重启服务。此前的运行历史保持不变。"
 
 #: v3.0.0-2 current UI
 msgid "CFI only manages Hosts aliases. The optimized IP is the TCP connection address; the original node domain or your chosen alias still determines TLS SNI and HTTP Host, and the proxy protocol keeps its own parameters. Replacing those fields with the IP would usually break certificate validation or routing."
@@ -2859,7 +2773,7 @@ msgstr "服务状态未知"
 
 #: v3.0.0-2 current UI
 msgid "The current UCI and cron schedule could not be read reliably. CFI does not infer that scheduling is healthy or stopped from stale status alone. Check Settings and the system log before starting or stopping the service."
-msgstr "无法可靠读取当前 UCI 与 cron 调度状态。CFI 不会仅凭旧状态推断调度正常或已停止。启动或停止服务前，请检查基本设置和系统日志。"
+msgstr "无法可靠读取当前 UCI 与 cron 调度状态。CFI 不会仅凭旧状态推断调度正常或已停止。启动或停止服务前，请检查设置和系统日志。"
 
 #: v3.0.0-2 current UI
 msgid "Cloudflare IP optimization is enabled and its managed schedule is present. The next run follows the configured cron schedule."
@@ -2871,7 +2785,7 @@ msgstr "CFI dnsmasq 运行时投影缺失，通常发生在 /tmp 被清理或路
 
 #: v3.0.0-2 current UI
 msgid "The dnsmasq/ujail namespace still exposes an older projection generation. Retry synchronization and inspect the CFI drop-in, addn-hosts path and daemon namespace readback. Do not restart OpenClash or replace firewall/DNS forwarding rules."
-msgstr "dnsmasq/ujail 命名空间仍在读取旧一代投影。请重试同步，并检查 CFI drop-in、addn-hosts 路径和守护进程命名空间回读。不要为此重启 OpenClash，也不要替换防火墙或 DNS 转发规则。"
+msgstr "dnsmasq/ujail 命名空间仍在读取旧一代投影。请重试同步，并检查 CFI 配置片段、addn-hosts 路径和守护进程命名空间回读。不要为此重启 OpenClash，也不要替换防火墙或 DNS 转发规则。"
 
 #: htdocs/luci-static/resources/view/cloudflare-ip/hosts.js
 msgid "Last DNS check"
@@ -3101,7 +3015,7 @@ msgid "CFI will not publish results without a trustworthy direct path"
 msgstr "无法确认可信直连路径时，不会发布测速结果"
 
 msgid "CFST, HTTPS verification, Reuse, Adaptive and Rill sampling share one measurement execution context."
-msgstr "CFST、HTTPS 验证、Reuse、Adaptive 与 Rill 采样共用同一测量执行上下文。"
+msgstr "CFST、HTTPS 验证、复用与自适应测量以及 Rill 采样共用同一测量执行上下文。"
 
 msgid "Check again"
 msgstr "重新检查"
@@ -3335,10 +3249,10 @@ msgid "The Hosts file has no CFI mappings, but DNS integration or projection cle
 msgstr "Hosts 文件中没有 CFI 映射，但无法确认 DNS 集成或投影清理。不能将其报告为完整的 DNS 清理。"
 
 msgid "The Hosts file has no CFI mappings, but a CFI DNS drop-in or runtime projection remains. DNS cleanup is not confirmed; inspect the dnsmasq integration before assuming removal completed."
-msgstr "Hosts 文件中没有 CFI 映射，但仍有 CFI DNS drop-in 或运行时投影。DNS 清理尚未确认；在认定移除完成前请检查 dnsmasq 集成。"
+msgstr "Hosts 文件中没有 CFI 映射，但仍有 CFI DNS 配置片段或运行时投影。DNS 清理尚未确认；在认定移除完成前请检查 dnsmasq 集成。"
 
 msgid "The Hosts file was cleared, but CFI DNS drop-in/runtime state remains. Hosts file cleanup is visible; DNS cleanup is not complete. Review the status before retrying."
-msgstr "Hosts 文件已清空，但 CFI DNS drop-in/运行时状态仍存在。可见的是 Hosts 文件已清理；DNS 清理尚未完成。重试前请检查状态。"
+msgstr "Hosts 文件已清空，但 CFI DNS 配置片段/运行时状态仍存在。可见的是 Hosts 文件已清理；DNS 清理尚未完成。重试前请检查状态。"
 
 msgid "The checked network scope can attempt a direct measurement; the next candidate set is still confirmed before running"
 msgstr "已检查的网络范围可尝试直连测量；下一批候选仍会在运行前再次确认"
@@ -3887,7 +3801,7 @@ msgstr "运行环境详情"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Install the stable Rill Runtime below before turning on Auto. You can also leave Rill off."
-msgstr "如需自动模式，请先在下方安装正式版 Rill 运行环境。也可以保持关闭。"
+msgstr "如需自动模式，请先在下方安装稳定版 Rill 运行环境。也可以保持关闭。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js
 msgid "Rill is off. Choose Auto and save to let Rill learn and assist when ready."
@@ -4020,9 +3934,6 @@ msgstr "部分来源未能更新，请查看来源状态。"
 msgid "1-30, optional."
 msgstr "1-30，可选。"
 
-msgid "A validation target failed"
-msgstr "某个验证目标失败"
-
 msgid "ALPN"
 msgstr "ALPN"
 
@@ -4032,17 +3943,14 @@ msgstr "ALPN 协商结果不匹配"
 msgid "Adapter"
 msgstr "适配器"
 
-msgid "Add a domain or URL above and use Auto-detect and add. Without generic targets CFI keeps the legacy HTTPS GET / behavior."
-msgstr "在上方输入域名或 URL，然后点击“自动检测并添加”。没有通用目标时，CFI 保持原有 HTTPS GET / 行为。"
-
 msgid "Added: "
 msgstr "已添加："
 
-msgid "Advanced: upstream DNS"
-msgstr "高级：上游 DNS"
+msgid "Click Save & Apply at the bottom to keep this rule."
+msgstr "点击页面底部的“保存并应用”后生效。"
 
 msgid "Anchor colos this round:"
-msgstr "本轮 Anchor 机房："
+msgstr "本轮基准机房："
 
 msgid "Authentication credentials are not entered here. Self-signed certificate skipping, proxy overrides and raw curl arguments are not exposed."
 msgstr "此处不输入认证凭据，也不提供跳过自签名证书、代理覆盖或原始 curl 参数。"
@@ -4052,9 +3960,6 @@ msgstr "自动（WAN DNS）"
 
 msgid "Auto-detect and add"
 msgstr "自动检测并添加"
-
-msgid "CFI local Hosts aliases cannot be validation targets."
-msgstr "CFI 本地 Hosts 别名不能作为验证目标。"
 
 msgid "Certificate validation failed"
 msgstr "证书校验失败"
@@ -4081,16 +3986,13 @@ msgid "Custom headers"
 msgstr "自定义请求头"
 
 msgid "DNS Anchor"
-msgstr "DNS Anchor"
+msgstr "解析基准"
 
 msgid "DNS resolution failed"
 msgstr "DNS 解析失败"
 
 msgid "Defaults to host when it is a domain name"
 msgstr "域名为空时默认使用主机名"
-
-msgid "Delete this validation target?"
-msgstr "删除这个验证目标？"
 
 msgid "Detecting…"
 msgstr "正在检测…"
@@ -4101,20 +4003,11 @@ msgstr "检测失败。"
 msgid "Detection was not conclusive."
 msgstr "检测结果不确定。"
 
-msgid "Different resolved addresses disputed the target"
-msgstr "多个解析地址对目标的检测结果不一致"
-
 msgid "Direct DNS resolution failed"
 msgstr "直连 DNS 解析失败"
 
 msgid "Domain or URL"
 msgstr "域名或 URL"
-
-msgid "Enable target"
-msgstr "启用目标"
-
-msgid "Enable this target"
-msgstr "启用此目标"
 
 msgid "Enter a domain or URL."
 msgstr "请输入域名或 URL。"
@@ -4127,12 +4020,6 @@ msgstr "请输入有效的主机名或 IP 地址。"
 
 msgid "Enter one DNS server IP address, without a port, path or protocol."
 msgstr "请输入一个 DNS 服务器 IP 地址，不要包含端口、路径或协议。"
-
-msgid "Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. Kept but ignored while generic validation targets are enabled. Without any enabled target no candidate can be qualified and no new trusted result is published."
-msgstr "每个候选 IP 都必须通过 HTTPS 连接这些主机。请填写你有权测试的真实可访问主机名，每行一个，不要包含 https:// 或路径。启用通用验证目标后本列表保留但不参与；没有任何启用的目标时不会产生合格候选或发布新的可信结果。"
-
-msgid "Every enabled target must pass for a candidate IP to qualify; latency uses the slowest target. Probes always connect to the candidate IP with certificate and hostname verification enabled. Self-signed bypass, proxy overrides and raw curl arguments are not exposed."
-msgstr "候选 IP 必须通过所有启用的目标才算合格；延迟取最慢的目标。探测始终连接候选 IP 并开启证书与主机名校验，不提供跳过自签名证书、代理覆盖或原始 curl 参数。"
 
 msgid "Expected Content-Type prefix"
 msgstr "期望的 Content-Type 前缀"
@@ -4194,17 +4081,8 @@ msgstr "无效的 IPv6 地址。"
 msgid "Last failure: "
 msgstr "上次失败："
 
-msgid "Diagnostics: candidate IPs from the last run"
-msgstr "诊断：本轮候选 IP"
-
 msgid "Last run: all probes passed."
 msgstr "最近一轮：所有探针通过。"
-
-msgid "Leave empty to use the WAN DNS resolver. A single IPv4 or IPv6 address is queried directly for DNS Anchor and auto-detection."
-msgstr "留空则使用 WAN DNS 解析器。填写一个 IPv4 或 IPv6 地址后，DNS Anchor 与自动检测只向该地址直接查询。"
-
-msgid "Legacy verification domains are kept but do not participate while generic targets are enabled."
-msgstr "旧版验证域名仍会保留，但启用通用目标后不再参与。"
 
 msgid "Link-local IPv6 DNS servers require an interface scope, for example fe80::1%br-lan."
 msgstr "链路本地 IPv6 DNS 服务器需要接口作用域，例如 fe80::1%br-lan。"
@@ -4227,20 +4105,8 @@ msgstr "方法"
 msgid "Must start with / and contain no spaces."
 msgstr "必须以 / 开头且不能包含空格。"
 
-msgid "New target"
-msgstr "新目标"
-
 msgid "No completed validation run for this configuration yet."
 msgstr "此配置尚未完成一次验证运行。"
-
-msgid "No enabled target participates in DNS Anchor"
-msgstr "没有启用的目标参与 DNS Anchor"
-
-msgid "No enabled validation targets"
-msgstr "没有启用的验证目标"
-
-msgid "No generic targets. Legacy verification domains remain active."
-msgstr "没有通用目标，旧版验证域名仍然生效。"
 
 msgid "No upstream DNS resolver is available"
 msgstr "没有可用的上游 DNS 解析器"
@@ -4257,9 +4123,6 @@ msgstr "只接受 http、https、ws、wss、grpc 和 grpcs 地址。"
 msgid "Optional response header that must be present."
 msgstr "可选，必须存在的响应头。"
 
-msgid "Optional single DNS server used for DNS Anchor resolution and auto-detection. Leave empty to use the WAN resolver; a filled value is never silently replaced."
-msgstr "可选的单个 DNS 服务器，用于 DNS Anchor 解析和自动检测。留空则使用 WAN 解析器；填写后不会静默改用其他解析器。"
-
 msgid "Optional substring expected in the response header."
 msgstr "可选，响应头中期望包含的子串。"
 
@@ -4267,7 +4130,7 @@ msgid "Optional, e.g. text/html or application/grpc."
 msgstr "可选，例如 text/html 或 application/grpc。"
 
 msgid "Participate in DNS Anchor resolution"
-msgstr "参与 DNS Anchor 解析"
+msgstr "参与解析基准查询"
 
 msgid "Path"
 msgstr "路径"
@@ -4287,9 +4150,6 @@ msgstr "受保护候选数量超过最大探测数量"
 msgid "Re-detect"
 msgstr "重新检测"
 
-msgid "Resolve this target domain through the upstream resolver and protect its resolved addresses during candidate selection."
-msgstr "通过上游解析器解析此目标域名，并在候选筛选时保护解析得到的地址。"
-
 msgid "Retry detection"
 msgstr "重试检测"
 
@@ -4307,9 +4167,6 @@ msgstr "TLS 握手失败"
 
 msgid "TLS handshake only"
 msgstr "仅 TLS 握手"
-
-msgid "TLS handshake only verifies the handshake, not the target path."
-msgstr "仅 TLS 握手只验证握手，不验证目标业务路径。"
 
 msgid "TLS server name; must be a DNS hostname."
 msgstr "TLS 服务器名称，必须是 DNS 主机名。"
@@ -4332,29 +4189,14 @@ msgstr "当前测量模式下无法证明 DNS 直连路径"
 msgid "The direct path cannot be distinguished from an existing policy route"
 msgstr "无法区分直连路径与现有策略路由"
 
-msgid "The direct path for this target could not be confirmed"
-msgstr "无法确认此目标的直连路径"
-
 msgid "The mark-mode DNS probe helper is unavailable"
-msgstr "mark 模式的 DNS 探测 helper 不可用"
+msgstr "Mark 模式的 DNS 探测辅助程序不可用"
 
 msgid "The measurement executor could not run"
 msgstr "测量执行器无法运行"
 
 msgid "The path is too long or contains control characters."
 msgstr "路径过长或包含控制字符。"
-
-msgid "The target TCP port is unreachable"
-msgstr "目标 TCP 端口不可达"
-
-msgid "The target input is invalid"
-msgstr "目标输入无效"
-
-msgid "The target path is invalid"
-msgstr "目标路径无效"
-
-msgid "The target response was unstable across probes"
-msgstr "多次探测中目标响应不稳定"
 
 msgid "The upstream DNS resolver is invalid"
 msgstr "上游 DNS 解析器无效"
@@ -4382,15 +4224,6 @@ msgstr "使用全局超时"
 
 msgid "Validation"
 msgstr "验证"
-
-msgid "Validation Targets"
-msgstr "验证目标"
-
-msgid "Validation targets must be a JSON array."
-msgstr "验证目标必须是 JSON 数组。"
-
-msgid "Validation targets must be valid JSON."
-msgstr "验证目标必须是有效的 JSON。"
 
 msgid "WebSocket Sec-WebSocket-Accept did not match"
 msgstr "WebSocket Sec-WebSocket-Accept 不匹配"
@@ -4425,9 +4258,6 @@ msgstr "受保护"
 msgid "samples"
 msgstr "样本数"
 
-msgid "targets enabled"
-msgstr "个目标已启用"
-
 msgid "CFI is enabled in UCI, but its managed cron entry is missing. Use Repair Schedule below to restore it. The previous run history remains unchanged."
 msgstr "CFI 已在 UCI 中启用，但托管 cron 条目缺失。可点击下方“修复定时任务”恢复，此前的运行历史保持不变。"
 
@@ -4444,53 +4274,16 @@ msgid "Unable to repair schedule."
 msgstr "无法修复定时任务。"
 
 msgid "The scheduling state was not changed. Check Settings and the system log, then try again."
-msgstr "调度状态未改变。请检查基本设置和系统日志后重试。"
+msgstr "调度状态未改变。请检查设置和系统日志后重试。"
 
 msgid "The configuration did not pass validation. Fix it in Settings before repairing the schedule."
-msgstr "配置未通过校验。请先在基本设置中修正，再修复定时任务。"
+msgstr "配置未通过校验。请先在设置中修正，再修复定时任务。"
 
 msgid "The service is busy. Wait for the current task to finish and try again."
 msgstr "服务当前繁忙。请等待当前任务结束后重试。"
 
 msgid "The service is disabled. Enable it in Settings before repairing the schedule."
-msgstr "服务当前未启用。请先在基本设置中启用服务，再修复定时任务。"
-
-msgid "Legacy simple validation: every candidate IP must reach each listed host over HTTPS GET /, with certificate and hostname verification. Enter hostnames only, without a scheme or path. Kept but ignored as soon as any validation target is enabled."
-msgstr "用来检查候选 IP 能否正常打开你的网站，按 HTTPS 访问并校验证书。每行填一个域名，例如 www.cloudflare.com，不要带 https:// 或路径。启用验证目标后，这里不再参与检查。"
-
-msgid "Generic validation rules: define protocol, port, path and expected response for each target. Once any target is enabled, these rules replace the verification domains above, and every enabled target must pass. Leave this list empty to keep using verification domains."
-msgstr "用来给网站设置更具体的检查规则，可以指定连接方式、端口、路径和返回结果。点击「自动检测并添加」自动填入，也可以在「高级」里修改。启用后替代上面的验证域名，留空就继续用验证域名。"
-
-msgid "Used only for DNS Anchor resolution of validation targets and for auto-detection. It does not change the router DNS or how candidate IPs are probed. Leave empty to use WAN DNS, or enter a single DNS IP such as 223.5.5.5 without a port or path. A filled value is never silently replaced."
-msgstr "用来给自动检测网址、以及需要先查域名解析结果的验证目标指定 DNS 服务器。它不会改路由器本身的 DNS，也不影响测速。留空就用 WAN DNS，要填就只填一个 DNS 地址，例如 223.5.5.5，不要带端口或路径。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "A custom validation rule failed"
-msgstr "一条自定义验证规则未通过"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Adds detailed checks for specific protocols, ports, paths or expected responses. When configured, every verification domain above and every enabled rule here must pass. Leave this list empty to use verification domains only."
-msgstr "用来给网站添加更细的检查规则，可以指定协议、端口、路径和期望响应。配置后，上方的验证域名和这里所有启用的规则都要通过才算合格；只按验证域名检查时可以留空。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "CFI local Hosts aliases cannot be used in validation rules."
-msgstr "CFI 本地 Hosts 别名不能用于验证规则。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Checks whether candidate IPs can open your sites over HTTPS, including the certificate. Enter one hostname per line, such as www.cloudflare.com, without https:// or a path. These domains always participate; leave this list empty if you only use custom validation rules."
-msgstr "用来检查候选 IP 能否通过 HTTPS 正常打开你的网站并校验证书。每行填一个域名，例如 www.cloudflare.com，不要带 https:// 或路径。填写的域名会始终参与检查；只使用自定义验证规则时可以留空。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Custom Validation Rules"
-msgstr "自定义验证规则"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Custom validation rules must be a JSON array."
-msgstr "自定义验证规则必须是 JSON 数组。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Custom validation rules must be valid JSON."
-msgstr "自定义验证规则必须是有效的 JSON。"
+msgstr "服务当前未启用。请先在设置中启用服务，再修复定时任务。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "Delete this validation rule?"
@@ -4505,36 +4298,16 @@ msgid "Enable this rule"
 msgstr "启用这条规则"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Every verification domain and every enabled custom rule must pass for a candidate IP to qualify; latency uses the slowest check. Probes always connect to the candidate IP with certificate and hostname verification enabled. Self-signed bypass, proxy overrides and raw curl arguments are not exposed."
-msgstr "所有验证域名和所有启用的自定义验证规则都必须通过，候选 IP 才算合格；延迟按最慢的一项计算。探测始终连接候选 IP 并开启证书与主机名校验，不提供跳过自签名证书、代理覆盖或原始 curl 参数。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "New rule"
 msgstr "新规则"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "No custom validation rules"
-msgstr "未添加自定义验证规则"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "No custom validation rules are enabled. Verification domains above still apply."
-msgstr "没有启用的自定义验证规则；上方填写的验证域名仍会正常参与检查。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "No enabled custom validation rules"
-msgstr "没有启用的自定义验证规则"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "No enabled rule participates in DNS Anchor"
-msgstr "没有启用的规则参与 DNS Anchor"
+msgstr "没有启用的规则参与解析基准查询"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "Resolve this rule hostname through the upstream resolver and protect its resolved addresses during candidate selection."
 msgstr "通过上游 DNS 解析这条规则的域名，并在筛选候选 IP 时保护解析出的地址。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Sets the DNS server used for DNS Anchor resolution of custom validation rules and for auto-detection. It does not change the router DNS or how candidate IPs are probed. Leave empty for WAN DNS, or enter one DNS IP such as 223.5.5.5 without a port or path. A filled value is never silently replaced."
-msgstr "用来给需要先查域名解析结果的自定义验证规则和自动检测指定 DNS 服务器。它不会改路由器本身的 DNS，也不影响测速。留空就用 WAN DNS，要填就只填一个 DNS 地址，例如 223.5.5.5，不要带端口或路径。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "TLS handshake only verifies the handshake, not the website path."
@@ -4561,24 +4334,8 @@ msgid "The rule response was unstable across probes"
 msgstr "这条规则的响应在多次探测中不稳定"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Verification domains above are checked on their own. Add a domain or URL and use Auto-detect and add if you need to check a specific port, path, protocol or response. Every verification domain and every enabled custom rule must pass."
-msgstr "当前只按上方填写的验证域名检查。需要检查特定端口、路径、协议或响应时，在上方输入域名或 URL 并点击「自动检测并添加」。所有验证域名和所有启用的自定义验证规则都要通过才算合格。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "rules enabled"
-msgstr "条规则已启用"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Adds detailed checks for specific protocols, ports, paths or expected responses. Use Auto-detect and add to fill a rule automatically, or edit it under Advanced. When configured, every verification domain above and every enabled rule here must pass. Leave this list empty to use verification domains only."
-msgstr "用来给网站添加更细的检查规则，可以指定协议、端口、路径和期望响应。点击「自动检测并添加」自动填入，也可以在「高级」里修改。配置后，上方的验证域名和这里所有启用的规则都要通过才算合格；只按验证域名检查时可以留空。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "A validation rule failed"
 msgstr "一条验证规则未通过"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Adds detailed checks for specific protocols, ports, paths or expected responses. Use Auto-detect and add to fill a rule; every verification domain and enabled rule must pass. Leave empty to use verification domains only."
-msgstr "高级验证用来设置更细的检查规则，可以指定协议、端口、路径和期望响应。点击「自动检测并添加」可快速填入；所有验证域名和已启用的规则都要通过才算合格，只按域名检查时留空即可。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "Advanced Validation"
@@ -4597,48 +4354,8 @@ msgid "CFI local Hosts aliases cannot be used in advanced validation."
 msgstr "CFI 本地 Hosts 别名不能用于高级验证。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Checks whether candidate IPs can open your sites over HTTPS, including the certificate. Enter one hostname per line, such as www.cloudflare.com, without https:// or a path. These domains always participate; leave this list empty if you only use advanced validation."
-msgstr "用来检查候选 IP 能否通过 HTTPS 正常打开你的网站并校验证书。每行填一个域名，例如 www.cloudflare.com，不要带 https:// 或路径。填写的域名会始终参与检查；只使用高级验证时可以留空。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Every verification domain and enabled advanced validation must pass for a candidate IP to qualify; latency uses the slowest check. Probes connect directly to the candidate IP and verify the certificate and hostname."
-msgstr "所有验证域名和已启用的高级验证都必须通过，候选 IP 才算合格；延迟按最慢的一项计算。探测始终直连候选 IP 并校验证书和域名。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "No advanced validation"
-msgstr "未添加高级验证"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "No advanced validation is enabled. Verification domains above still apply."
-msgstr "没有启用的高级验证；上方填写的验证域名仍会正常参与检查。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "No enabled advanced validation"
 msgstr "没有启用的高级验证"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Sets the DNS server used for DNS Anchor resolution of advanced validation and for auto-detection. It does not change the router DNS or how candidate IPs are probed. Leave empty for WAN DNS, or enter one DNS IP such as 223.5.5.5 without a port or path. A filled value is never silently replaced."
-msgstr "用来给需要先查域名解析结果的高级验证和自动检测指定 DNS 服务器。它不会改路由器本身的 DNS，也不影响测速。留空就用 WAN DNS，要填就只填一个 DNS 地址，例如 223.5.5.5，不要带端口或路径。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Verification domains above are checked on their own. Add a domain or URL to check a specific port, path, protocol or response; every domain and enabled advanced check must pass."
-msgstr "当前只按上方填写的验证域名检查。需要更细的检查时，输入域名或 URL 添加规则；所有验证域名和已启用的高级验证都要通过才算合格。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "enabled"
-msgstr "项已启用"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Adds detailed checks for specific protocols, ports, paths or expected responses. Every verification domain and enabled rule must pass; leave empty to use verification domains only."
-msgstr "用来设置更细的检查规则，可指定协议、端口、路径和期望响应。所有验证域名和已启用的规则都要通过；留空只检查域名。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
-msgid "Verification domains above are checked on their own. Add a domain or URL to check a specific port, path or response; every domain and enabled advanced validation must pass."
-msgstr "当前只按上方验证域名检查。需要检查特定端口、路径或响应时，输入域名或 URL 添加规则；所有验证域名和已启用的高级验证都要通过。"
-
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
-msgid "All verification domains and enabled advanced validation must pass; latency uses the slowest check."
-msgstr "所有验证域名和已启用的高级验证都要通过；延迟按最慢一项计算。"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "Checks whether candidate IPs can open your sites over HTTPS and verifies the certificate. Enter one hostname per line, such as www.cloudflare.com, without https:// or a path; always active, leave empty if you only use advanced validation."
@@ -4651,3 +4368,106 @@ msgstr "为特定协议、端口、路径或期望响应增加检查。所有验
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
 msgid "Resolves domains needed by advanced validation and auto-detection; does not change router DNS or probing. Leave empty for WAN DNS, or enter one DNS IP such as 223.5.5.5 without a port or path."
 msgstr "解析高级验证和自动检测所需域名，不会修改路由器 DNS 或测速方式。留空使用 WAN DNS；填写时只填一个 DNS 地址，例如 223.5.5.5，不要带端口或路径。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
+msgid "Candidate IPs from the last validation"
+msgstr "最近一次验证的候选 IP"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
+msgid "Passed"
+msgstr "合格"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
+msgid "Details"
+msgstr "详情"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
+msgid "Header"
+msgstr "响应头"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
+msgid "Subprotocol"
+msgstr "子协议"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
+msgid "Switching Protocols"
+msgstr "切换协议"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "Cloudflare Official IPv4"
+msgstr "Cloudflare 官方 IPv4"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "Cloudflare Official IPv6"
+msgstr "Cloudflare 官方 IPv6"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "LancelotRar best-cf-ips"
+msgstr "LancelotRar 优选 CF IP"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "DustinWin BestCF CMCC"
+msgstr "DustinWin BestCF 移动"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "DustinWin BestCF CUCC"
+msgstr "DustinWin BestCF 联通"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "DustinWin BestCF CTCC"
+msgstr "DustinWin BestCF 电信"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/sources.js
+msgid "svip-s measured seed IPs"
+msgstr "svip-s 实测种子 IP"
+
+msgid "CFI Hosts aliases cannot be used as validation targets."
+msgstr "CFI Hosts 别名不能用作验证目标。"
+
+msgid "Connection or HTTP transport failed"
+msgstr "连接或 HTTP 传输失败"
+
+msgid "HTTP/2 is required"
+msgstr "需要 HTTP/2"
+
+msgid "Last run: rule passed"
+msgstr "上次运行：规则通过"
+
+msgid "Local or reserved domains cannot be used as validation targets."
+msgstr "本地域名或保留域名不能用作验证目标。"
+
+msgid "The URL scheme is not supported"
+msgstr "不支持该 URL 协议"
+
+msgid "The host is invalid"
+msgstr "主机名无效"
+
+msgid "The measurement path was redirected"
+msgstr "测量路径被重定向"
+
+msgid "The port is invalid"
+msgstr "端口无效"
+
+msgid "Updated: "
+msgstr "已更新："
+
+msgid "Validation failed"
+msgstr "验证失败"
+
+msgid "probes passed"
+msgstr "项探测通过"
+
+msgid "Abnormal"
+msgstr "异常"
+
+msgid "Hosts & DNS"
+msgstr "Hosts 与 DNS"
+
+msgid "Last Run"
+msgstr "上次运行"
+
+msgid "Normal"
+msgstr "正常"
+
+msgid "Validation Passed"
+msgstr "验证通过"

@@ -22,6 +22,7 @@ CFIP_DNS_RESOLVER=""
 : "${CFIP_VALIDATION_MODE:=legacy}"
 CFIP_TARGETS_FINGERPRINT=""
 CFIP_VT_LAST_ERROR=""
+CFIP_VT_NORMALIZED_JSON=""
 
 cfip_vt_is_ipv6_literal() {
     local ip="$1"
@@ -97,6 +98,7 @@ def status_entry_ok:
     if isnum then (intlike and .>=100 and .<=599)
     elif type=="string" then
         (.=="1xx" or .=="2xx" or .=="3xx" or .=="4xx" or .=="5xx")
+        or (length==3 and (explode|all(.[]; .>=48 and .<=57)) and (tonumber>=100 and tonumber<=599))
         or ((split("-")) as $p | ($p|length)==2 and ($p[0]|digits) and ($p[1]|digits)
             and ($p[0]|length)==3 and ($p[1]|length)==3
             and ($p[0]|tonumber)>=100 and ($p[1]|tonumber)<=599
@@ -147,7 +149,9 @@ def header_name_ok: token and ((ascii_downcase) | oneof(["host","connection","up
        elif (($adapter_l=="http" or $adapter_l=="https") and ($method|oneof(["GET","HEAD","POST","PUT","OPTIONS"]))) then null
        else "method is not supported for this adapter" end),
       (if ($httpv|oneof(["auto","1.1","2"])) then null else "httpVersion must be auto, 1.1 or 2" end),
-      (if ($expected|type)=="array" and ($expected|length)<=8 and all($expected[]; status_entry_ok) then null else "expectedStatus contains an invalid status or range" end),
+      (if ($expected|type)!="array" or ($expected|length)>8 or all($expected[]; status_entry_ok)|not then "expectedStatus contains an invalid status or range"
+       elif ($expected|length)==0 and ($adapter_l|oneof(["http","https","ws","wss","grpc","grpcs"])) then "expectedStatus must contain at least one status or range"
+       else null end),
       (if ($ctp_raw|length)<=64 and ($ctp_raw|printable) then null else "expectContentTypePrefix is invalid" end),
       (if ($timeout==null) then null
        elif (($timeout|isnum) and ($timeout|intlike) and $timeout>=1 and $timeout<=30) then null
@@ -185,7 +189,7 @@ def header_name_ok: token and ((ascii_downcase) | oneof(["host","connection","up
           path: $path,
           method: (if $method=="" then null else $method end),
           httpVersion: (if ($adapter_l=="http" or $adapter_l=="https") then $httpv else null end),
-          expectedStatus: $expected,
+          expectedStatus: ($expected | map(if type=="string" then (if length==3 and (explode|all(.[]; .>=48 and .<=57)) then tonumber else . end) else . end)),
           expectContentTypePrefix: (if $ctp_raw=="" then null else $ctp_raw end),
           expectHeader: (if $eh==null then null else {name:($eh.name|tostring),contains:(($eh.contains//"")|tostring)} end),
           headers: $headers,
@@ -224,6 +228,7 @@ cfip_vt_auto_id() {
 cfip_vt_normalize_targets() {
     local raw="${1:-[]}" program out='[]' item norm out_count=0 n
     CFIP_VT_LAST_ERROR=""
+    CFIP_VT_NORMALIZED_JSON=""
     if [[ -z "$raw" || "$raw" == "null" ]]; then raw='[]'; fi
     if ! jq -e 'type=="array"' <<<"$raw" >/dev/null 2>&1; then
         CFIP_VT_LAST_ERROR="validation_targets must be a JSON array"; return 1
@@ -273,6 +278,7 @@ cfip_vt_normalize_targets() {
         out="$(jq -cn --argjson a "$out" --argjson t "$norm" '$a+[$t]')"
         out_count=$((out_count+1))
     done < <(jq -c '.[]' <<<"$raw")
+    CFIP_VT_NORMALIZED_JSON="$out"
     printf '%s' "$out"
 }
 
@@ -1012,15 +1018,19 @@ cfip_vt_autodetect() {
     if [[ -n "$raw_input" ]]; then
         parsed="$(cfip_vt_autodetect_parse "$raw_input")"
     else
-        local h p pa ad
+        local h p pa ad sch prefix
         h="$(jq -r '.host // ""' <<<"$args")"; p="$(jq -r '.port // 443' <<<"$args")"
         pa="$(jq -r '.path // "/"' <<<"$args")"; ad="$(jq -r '.adapter // ""' <<<"$args")"
+        sch="$(jq -r '.scheme // ""' <<<"$args")"
         local hfmt="$h"
         if [[ "$hfmt" == *:* && "$hfmt" != \[* ]]; then hfmt="[$hfmt]"; fi
-        parsed="$(cfip_vt_autodetect_parse "${ad:+$ad://}${hfmt}:${p}${pa}" 2>/dev/null || printf '{}')"
-        if [[ "$(jq -r '.ok // false' <<<"$parsed" 2>/dev/null)" != true ]]; then
-            local sch; sch="$(jq -r '.scheme // ""' <<<"$args")"
-            parsed="$(cfip_vt_autodetect_parse "${sch:+$sch://}${hfmt}:${p}${pa}" 2>/dev/null || printf '{}')"
+        if [[ -n "$ad" ]]; then prefix="$ad://"
+        elif [[ -n "$sch" ]]; then prefix="$sch://"
+        else prefix=""
+        fi
+        parsed="$(cfip_vt_autodetect_parse "${prefix}${hfmt}:${p}${pa}" 2>/dev/null || printf '{}')"
+        if [[ "$(jq -r '.ok // false' <<<"$parsed" 2>/dev/null)" != true && -z "$ad" && -z "$sch" ]]; then
+            parsed="$(cfip_vt_autodetect_parse "${hfmt}:${p}${pa}" 2>/dev/null || printf '{}')"
         fi
     fi
     if [[ "$(jq -r '.ok // false' <<<"$parsed" 2>/dev/null)" != true ]]; then
@@ -1071,6 +1081,7 @@ cfip_vt_autodetect() {
               '{host:$host,port:$port,path:$path,scheme:(if $scheme=="" then null else $scheme end),ipFamily:$fam}')"
         fi
         local safe_samples
+        [[ -n "$samples_file" ]] && _cfip_auto_load_samples
         safe_samples="$(jq -cn --argjson s "$samples" '$s | map(if has("responseHeaders") then .responseHeaders |= with_entries(select(.key as $k | (["set-cookie","cookie","authorization","proxy-authorization","www-authenticate","proxy-authenticate","x-auth-token","x-api-key","api-key"] | index($k)) == null)) else . end | del(.detail))')"
         local out
         out="$(jq -cn --arg code "$code" --arg msg "$msg" --argjson tls "$tls_avail" --argjson uncertain "$uncertain" \
@@ -1562,5 +1573,10 @@ cfip_vt_status_summary_json() {
       --arg resolver "$resolver" --argjson fingerprint "$(jq -cn --arg f "$fp" 'if $f=="" then null else $f end')" \
       --argjson dnsAnchor "$dns" --argjson lastValidation "$val" \
       '{schemaVersion:1,mode:$mode,dnsResolver:(if $resolver=="" then null else $resolver end),
-        fingerprint:$fingerprint,targets:$targets,dnsAnchor:$dnsAnchor,lastValidation:$lastValidation}'
+        fingerprint:$fingerprint,targets:$targets,dnsAnchor:$dnsAnchor,
+        lastValidation:(if $lastValidation==null then null
+          elif $fingerprint==null then null
+          elif ($lastValidation.fingerprint // null)==null then null
+          elif $lastValidation.fingerprint==$fingerprint then $lastValidation
+          else null end)}'
 }

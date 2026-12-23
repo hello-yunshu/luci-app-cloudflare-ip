@@ -337,10 +337,11 @@ validate_config() {
     enabled_targets='[]'
     enabled_count=0
     if [[ -n "$raw_targets" && "$raw_targets" != "[]" ]]; then
-        if ! normalized_targets="$(cfip_vt_normalize_targets "$CFIP_VALIDATION_TARGETS")"; then
+        if ! cfip_vt_normalize_targets "$CFIP_VALIDATION_TARGETS" >/dev/null; then
             cfip_json_error "main.validation_targets is invalid: ${CFIP_VT_LAST_ERROR:-configuration error}"
             return 1
         fi
+        normalized_targets="$CFIP_VT_NORMALIZED_JSON"
         enabled_targets="$(jq -c '[.[]|select(.enabled!=false)]' <<<"$normalized_targets")"
         enabled_count="$(jq 'length' <<<"$enabled_targets")"
     fi
@@ -1346,19 +1347,25 @@ cfip_generic_probe_pipeline() {
     _sh=$(( $(jq 'length' <<<"$final_shortlist" 2>/dev/null || printf 0) ))
     _rv=$(( $(jq '[.[]|select(.selectionState=="reviewed")]|length' "$CFIP_PROBED_FILE" 2>/dev/null || printf 0) ))
     jq -cn --argjson selected "$_sh" --argjson probed "$_cf" --argjson reviewed "$_rv" --arg anchor "$anchor_state" --argjson cols "$anchor_colos" --argjson protected "$(jq '[.[]|select(.protected==true)]|length' "$CFIP_PROBED_FILE" 2>/dev/null || printf 0)"       '{adaptiveSelectedK:$selected,adaptiveProbed:$probed,reviewedCount:$reviewed,protectedCount:$protected,anchorColos:$cols,adaptiveFallback:false,expansionCount:0,genericMode:true,dnsAnchorState:$anchor,selectedProtection:true}' | cfip_atomic_write "$CFIP_PROBE_METRICS_FILE"
-    jq -c --argjson targets "$CFIP_VALIDATION_TARGETS_JSON" --argjson coarse "$_cf" --argjson shortlist "$_sh"        --argjson reviewed "$_rv" --arg anchor "$anchor_state" --argjson cols "$anchor_colos" --argjson protected "$(jq '[.[]|select(.protected==true)]|length' "$CFIP_PROBED_FILE" 2>/dev/null || printf 0)" '
+    jq -c --arg fp "${CFIP_VALIDATION_TARGETS_FINGERPRINT:-}" --argjson targets "$CFIP_VALIDATION_TARGETS_JSON" --argjson coarse "$_cf" --argjson shortlist "$_sh"        --argjson reviewed "$_rv" --arg anchor "$anchor_state" --argjson cols "$anchor_colos" --argjson protected "$(jq '[.[]|select(.protected==true)]|length' "$CFIP_PROBED_FILE" 2>/dev/null || printf 0)" '
       . as $probed |
       {schemaVersion:1,mode:"generic",completedAt:(now|floor),
+       fingerprint:(if $fp=="" then null else $fp end),
        targetCount:($targets|length),enabledTargetCount:([$targets[]|select(.enabled!=false)]|length),
        coarseProbedCount:$coarse,shortlistCount:$shortlist,reviewedCount:$reviewed,
        eligibleCount:([$probed[]|select(.eligible==true)]|length),
        protectedCount:([$probed[]|select(.protected==true)]|length),
        protectedTotal:$protected,anchorColos:$cols,
        dnsAnchorState:$anchor,
-       targetStatus:[$targets[] | . as $t | {id:$t.id,name:$t.name,enabled:($t.enabled!=false),host:$t.host,port:$t.port,adapter:$t.adapter,
+       targetStatus:[$targets[] | . as $t |
+         ([$probed[].probes[].targetResults[]? | select(.targetId==$t.id)]) as $tr
+         | ($tr | map(select(.success==true)) | length) as $ok
+         | ($tr | map(select(.success!=true)) | length) as $bad
+         | {id:$t.id,name:$t.name,enabled:($t.enabled!=false),host:$t.host,port:$t.port,adapter:$t.adapter,
          contract:{ipFamily:$t.ipFamily,validationLevel:$t.validationLevel,path:$t.path,method:$t.method,httpVersion:$t.httpVersion,expectedStatus:$t.expectedStatus,dnsAnchor:$t.dnsAnchor,sni:$t.sni,authMode:($t.auth.mode // "none")},
-         lastError:([$probed[].probes[].targetResults[]? | select(.targetId==$t.id and .success!=true) | .errorClass][0] // null),
-         lastSuccess:([$probed[].probes[].targetResults[]? | select(.targetId==$t.id and .success==true)]|length > 0)}],
+         passedCount:$ok,failedCount:$bad,
+         lastError:(if $ok==0 and $bad>0 then ([$tr[] | select(.success!=true) | .errorClass][0] // null) else null end),
+         lastSuccess:($ok>0)}],
        candidates:[$probed[]|{ip,eligible,protected,origin,dnsAnchor,anchorDomain,selectionState,reviewed:(.reviewed==true),lowConfidence:(.lowConfidence==true),colo,colos,review:(if .review then {sampleCount:.review.sampleCount,successCount:.review.successCount,flaky:.review.flaky,median:.review.median,worst:.review.worst,errorClass:.review.errorClass} else null end),probeSummary:.probeSummary,errorClass:([.probes[]|select(.success!=true)|.errorClass][0] // null)}]}'       "$CFIP_PROBED_FILE" | cfip_atomic_write "$CFIP_RUNTIME_DIR/validation-targets-status.json"
     return 0
 }
@@ -2014,9 +2021,12 @@ cmd_status(){
     if [[ -f "$CFIP_TXN_RESULT_FILE" ]] && jq -e '.reason=="measurement_path_intervention" or .reason=="measurement_path_rule_intervention"' "$CFIP_TXN_RESULT_FILE" >/dev/null 2>&1; then
         measurement_risk="$(jq -c '{state:"suspected",reason:.reason,directPathProven:false}' "$CFIP_TXN_RESULT_FILE" 2>/dev/null || printf null)"
     fi
+    local validation_summary='{}'
+    validation_summary="$( (load_config aux >/dev/null 2>&1 && cfip_vt_status_summary_json "${CFIP_VALIDATION_TARGETS_JSON:-[]}" "${CFIP_VALIDATION_MODE:-legacy}" "${CFIP_DNS_RESOLVER:-}") 2>/dev/null || printf '{}')"
+    jq -e 'type=="object"' <<<"$validation_summary" >/dev/null 2>&1 || validation_summary='{}'
     if [[ -f "$CFIP_STATUS_FILE" ]]; then
         jq -es --argjson current "$metadata" --arg version "$version" --arg schedule "$schedule" \
-          --arg enabled "$enabled" --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" --argjson markCapability "$mark_capability" --argjson markTask "$mark_task" --argjson scopeFragment "$scope_fragment" --argjson markPath "$mark_path" '
+          --arg enabled "$enabled" --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" --argjson markCapability "$mark_capability" --argjson markTask "$mark_task" --argjson scopeFragment "$scope_fragment" --argjson markPath "$mark_path" --argjson validation "$validation_summary" '
           if length != 1 or (.[0]|type) != "object" then error("invalid status file") else .[0] end |
           . + ($current|del(.env,.directPath,.cfstExecutor)) + {
             env:((if (.env|type)=="object" then .env else {} end)
@@ -2040,13 +2050,14 @@ cmd_status(){
             cfst_version:(if $version=="" then null else $version end),
             cfst_executor:$current.cfstExecutor,
             markCapability:$markCapability,markInstallTask:$markTask,
-            markPath:(if ($markPath|type)=="object" then $markPath else null end)
+            markPath:(if ($markPath|type)=="object" then $markPath else null end),
+            validation:$validation
           } | . + $scopeFragment' "$CFIP_STATUS_FILE" || { cfip_json_error "status file is empty or invalid"; return 1; }
         return
     fi
     jq -cn --argjson current "$metadata" --arg cfstVersion "$version" --arg schedule "$schedule" --arg enabled "$enabled" \
-      --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" --argjson markCapability "$mark_capability" --argjson markTask "$mark_task" --argjson scopeFragment "$scope_fragment" --argjson markPath "$mark_path" \
-      '($current|del(.directPath)) + {schemaVersion:2,cfst_executor:$current.cfstExecutor,running:false,enabled:($enabled=="true"),active_run:false,phase:"idle",last_result:"unknown",best_ips:[],scheduleState:$schedule,configValid:(if $configValid=="true" then true elif $configValid=="false" then false else null end),configError:(if $configError=="" then null else $configError end),schedulingHealthy:(($schedule=="scheduled" or $schedule=="disabled" or $schedule=="unknown") and ($configValid!="false")),migration:$migration,hostsHealth:$hostsHealth,measurementPath:(if ($current.directPath|type)=="object" then $current.directPath else $measurementRisk end),measurementPathCurrent:(if ($current.directPath|type)=="object" then $current.directPath else null end),measurementPathLastRun:(if ($lastRun|type)=="object" then $lastRun else null end),cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),markCapability:$markCapability,markInstallTask:$markTask,markPath:(if ($markPath|type)=="object" then $markPath else null end),intelligence:{available:false}} + $scopeFragment'
+      --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" --argjson markCapability "$mark_capability" --argjson markTask "$mark_task" --argjson scopeFragment "$scope_fragment" --argjson markPath "$mark_path" --argjson validation "$validation_summary" \
+      '($current|del(.directPath)) + {schemaVersion:2,cfst_executor:$current.cfstExecutor,running:false,enabled:($enabled=="true"),active_run:false,phase:"idle",last_result:"unknown",best_ips:[],scheduleState:$schedule,configValid:(if $configValid=="true" then true elif $configValid=="false" then false else null end),configError:(if $configError=="" then null else $configError end),schedulingHealthy:(($schedule=="scheduled" or $schedule=="disabled" or $schedule=="unknown") and ($configValid!="false")),migration:$migration,hostsHealth:$hostsHealth,measurementPath:(if ($current.directPath|type)=="object" then $current.directPath else $measurementRisk end),measurementPathCurrent:(if ($current.directPath|type)=="object" then $current.directPath else null end),measurementPathLastRun:(if ($lastRun|type)=="object" then $lastRun else null end),cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),markCapability:$markCapability,markInstallTask:$markTask,markPath:(if ($markPath|type)=="object" then $markPath else null end),validation:$validation,intelligence:{available:false}} + $scopeFragment'
 }
 cmd_check_env(){
     load_config aux >/dev/null 2>&1 || true
@@ -2311,10 +2322,11 @@ cmd_validate_targets(){
     else
         resolver=''
     fi
-    if ! normalized="$(cfip_vt_normalize_targets "$targets")"; then
+    if ! cfip_vt_normalize_targets "$targets" >/dev/null; then
         jq -cn --arg e "${CFIP_VT_LAST_ERROR:-validation targets are invalid}" '{success:false,valid:false,error:$e}'
         return 1
     fi
+    normalized="$CFIP_VT_NORMALIZED_JSON"
     enabled="$(jq -c '[.[]|select(.enabled!=false)]' <<<"$normalized")"
     enabled_count="$(jq 'length' <<<"$enabled")"
     jq -cn --argjson targets "$(cfip_vt_redact_targets "$normalized")" --argjson count "$enabled_count" --arg resolver "$resolver" \
