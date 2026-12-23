@@ -113,6 +113,16 @@ echo 'disabled staged settings permit an absent verification domain; enable/run 
 before_validation="$(snapshot_state)"
 staged="$($BIN --validate-config '{"cf_ip.main.validation_domains":"two.example"}')"
 jq -e '.success == true and .valid == true and .validation_domains == ["two.example"]' <<<"$staged" >/dev/null
+custom_rule='[{"id":"rule-one","enabled":true,"host":"two.example","adapter":"https","port":443,"path":"/health"}]'
+rule_only="$($BIN --validate-config "$(jq -cn --argjson t "$custom_rule" '{"cf_ip.main.enabled":"1","cf_ip.main.validation_domains":"","cf_ip.main.validation_targets":($t|tostring)}')")"
+jq -e '.success == true and .valid == true and .validation_mode == "generic" and .validation_domains == ["two.example"] and (.validation_targets|length) == 1 and .validation_targets[0].id == "rule-one"' <<<"$rule_only" >/dev/null
+both="$($BIN --validate-config "$(jq -cn --argjson t "$custom_rule" '{"cf_ip.main.enabled":"1","cf_ip.main.validation_domains":"one.example","cf_ip.main.validation_targets":($t|tostring)}')")"
+jq -e '.success == true and .valid == true and .validation_mode == "generic" and (.validation_targets|length) == 2 and ([.validation_targets[].origin]|sort) == ["generic","legacy"] and .validation_domains == ["one.example","two.example"]' <<<"$both" >/dev/null
+disabled_rule='[{"id":"rule-off","enabled":false,"host":"two.example","adapter":"https"}]'
+if "$BIN" --validate-config "$(jq -cn --argjson t "$disabled_rule" '{"cf_ip.main.enabled":"1","cf_ip.main.validation_domains":"","cf_ip.main.validation_targets":($t|tostring)}')" >/dev/null 2>&1; then
+    echo 'enabled service with only disabled custom rules was accepted' >&2; exit 1
+fi
+echo 'simple domains and custom rules are complementary and all enabled checks participate'
 after_validation="$(snapshot_state)"
 if [[ "$before_validation" != "$after_validation" ]]; then
     echo 'staged validation changed persisted Rill state or lineage' >&2

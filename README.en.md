@@ -49,3 +49,7 @@ Proxy bypass during measurement is a separate setting. Install `cloudflare-ip-ma
 Do not install both IPK and APK. For manual downloads, match `luci-app-cloudflare-ip_*.ipk` or `luci-app-cloudflare-ip-*.apk` against the same release’s `qualification.json` and `sha256sums.txt`. Check the SHA-256 digest and verify the source independently. See [package naming](scripts/package_identity.py).
 
 [CFST](https://github.com/XIU2/CloudflareSpeedTest) · [LAN protocol](docs/LAN_RESULT_PROTOCOL.md) · [GPL-3.0](LICENSE)
+
+## Generic validation targets
+
+For HTTP/HTTPS, WebSocket, gRPC, TLS and TCP validation targets, DNS Anchor, upstream `dns_resolver`, read-only auto-detection and smart filtering, see [docs/GENERIC_VALIDATION_TARGETS.md](docs/GENERIC_VALIDATION_TARGETS.md) (Chinese). Legacy `validation_domains` remains compatible when `validation_targets` is empty.

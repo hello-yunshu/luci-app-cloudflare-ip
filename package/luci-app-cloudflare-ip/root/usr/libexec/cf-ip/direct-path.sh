@@ -90,21 +90,23 @@ def metal: (.meta? | type)=="object";
 # true/false are definite answers; null means the right-hand expression is not
 # completely modelled. In particular, never turn a mixed/unknown set into an
 # empty set and conclude that a port condition cannot match.
-def port_has_443:
-    if isnum then (.==443)
+def port_has($target):
+    if isnum then (.==$target)
     elif type=="string" then
-        if (.=="443" or .=="https") then true
-        elif (.=="80" or .=="http") then false
-        elif digits then (tonumber==443)
+        if digits then (tonumber==$target)
+        elif (.=="https" or .=="http" or .=="domain" or .=="dns" or .=="ssh" or .=="smtp") then
+            ((.=="https" and $target==443) or (.=="http" and $target==80)
+             or ((.=="domain" or .=="dns") and $target==53)
+             or (.=="ssh" and $target==22) or (.=="smtp" and $target==25))
         else null end
     elif (type=="object") and ((.set?|type)=="array") then
         reduce .set[] as $p ({known:true, hit:false};
-            ($p|port_has_443) as $v
+            ($p|port_has($target)) as $v
             | if $v==null then .known=false elif $v then .hit=true else . end)
         | if .known then .hit else null end
     elif (type=="object") and ((.range?|type)=="array") and (.range|length)==2
           and (.range[0]|isnum) and (.range[1]|isnum) then
-        (.range[0]<=443 and 443<=.range[1])
+        (.range[0]<=$target and $target<=.range[1])
     else null end;
 def numset:
     if isnum then [.]
@@ -142,6 +144,50 @@ def v4spec:
 def specs:
     (if type=="object" and (.set?|type)=="array" then .set else [.] end)
     | map(v4spec) | if any(.[]; .==null) then [] else . end;
+def ishexgrp: explode | (length>=1 and length<=4) and all(.[]; (.>=48 and .<=57) or (.>=97 and .<=102));
+# Expand an IPv6 literal to 32 lowercase hex digits. Null means unparsable.
+def v6hex:
+    if type!="string" then null else
+    ascii_downcase as $s
+    | if (($s|explode | all(.[]; (.>=48 and .<=57) or (.>=97 and .<=102) or .==58))|not) then null
+      else ($s|split("::")) as $dc
+        | if ($dc|length)==1 then
+            ($s|split(":")) as $g
+            | if ($g|length)==8 and all($g[]; ishexgrp)
+              then ($g|map(("0000"+.) as $p | $p[(($p|length)-4):])|join(""))
+              else null end
+          elif ($dc|length)==2 then
+            (if $dc[0]=="" then [] else ($dc[0]|split(":")) end) as $l
+            | (if $dc[1]=="" then [] else ($dc[1]|split(":")) end) as $r
+            | if (($l|length)+($r|length))>=8 then null
+              else ($l + [range(0; 8-(($l|length)+($r|length))) | "0"] + $r) as $g
+                | if all($g[]; ishexgrp)
+                  then ($g|map(("0000"+.) as $p | $p[(($p|length)-4):])|join(""))
+                  else null end
+              end
+          else null end
+      end end;
+def hexbits:
+    {"0":"0000","1":"0001","2":"0010","3":"0011","4":"0100","5":"0101","6":"0110","7":"0111",
+     "8":"1000","9":"1001","a":"1010","b":"1011","c":"1100","d":"1101","e":"1110","f":"1111"} as $m
+    | explode | map($m[[.]|implode] // "") | join("");
+def v6spec:
+    (if type=="string" then .
+     elif type=="object" and (.prefix?|type)=="object" then
+        ((.prefix.addr|tostring) + "/" + (.prefix.len|tostring))
+     else "" end) as $raw
+    | ($raw|split("/")) as $parts
+    | if (($parts|length)>=1 and ($parts|length)<=2) then
+        ($parts[0]|v6hex) as $h
+        | ($parts[1] // "128") as $ps
+        | if ($h!=null and ($ps|digits) and ($ps|tonumber)<=128)
+          then {bits:$h, len:($ps|tonumber)} else null end
+      else null end;
+def v6specs:
+    (if type=="object" and (.set?|type)=="array" then .set else [.] end)
+    | map(v6spec) | if any(.[]; .==null) then [] else . end;
+def v6_in($h; $spec):
+    (($h|hexbits)[0:$spec.len]) == (($spec.bits|hexbits)[0:$spec.len]);
 def cond_token($c):
     if ($c.k=="g" or $c.k=="u") then
         (($c.v|numset)) as $s
@@ -160,11 +206,19 @@ def cond_token($c):
     else "?" end;
 
 def cand_in_group($c; $g):
-    ($c|v4num) as $ip
-    | if $ip==null then false
-      else ( [ $g.specs[] | . as $cidr | v4_in($ip; $cidr) ] | any ) as $hit
-        | if $g.neg then ($hit|not) else $hit end
-      end;
+    if $g.fam=="6" then
+        ($c|v6hex) as $h
+        | if $h==null then false
+          else ([ $g.specs[] | . as $cidr | v6_in($h; $cidr) ] | any) as $hit
+            | if $g.neg then ($hit|not) else $hit end
+          end
+    else
+        ($c|v4num) as $ip
+        | if $ip==null then false
+          else ( [ $g.specs[] | . as $cidr | v4_in($ip; $cidr) ] | any ) as $hit
+            | if $g.neg then ($hit|not) else $hit end
+          end
+    end;
 
 def rule_scan($cands; $known):
     reduce (.expr // [])[] as $e (
@@ -179,8 +233,8 @@ def rule_scan($cands; $known):
                     elif ($k=="skgid" or $k=="skuid" or $k=="mark") then .unknown=true
                     elif ($k=="l4proto") then
                         if (($m.op|equality_op)|not) or (($rt|type)!="string") then .unknown=true
-                        elif ($rt=="tcp" and $m.op=="==") or ($rt!="tcp" and $m.op=="!=") then .
-                        elif ($rt=="tcp" and $m.op=="!=") or ($rt!="tcp" and $m.op=="==") then .appl="no"
+                        elif (($rt|ascii_downcase)==$proto and $m.op=="==") or (($rt|ascii_downcase)!=$proto and $m.op=="!=") then .
+                        elif (($rt|ascii_downcase)==$proto and $m.op=="!=") or (($rt|ascii_downcase)!=$proto and $m.op=="==") then .appl="no"
                         else .unknown=true end
                     elif ($k=="nfproto") then
                         if (($m.op|equality_op)|not) then .unknown=true
@@ -205,24 +259,28 @@ def rule_scan($cands; $known):
               elif (($l.payload?|type)=="object") then
                   ($l.payload) as $p
                   | if (($m.op|equality_op)|not) then .unknown=true
-                    elif ($p.protocol=="udp" or $p.protocol=="sctp" or $p.protocol=="dccp") then
-                        # `!= udp` may still select TCP. Only equality to a
-                        # non-measured protocol definitely excludes this run.
+                    elif (($p.protocol=="tcp" or $p.protocol=="udp" or $p.protocol=="sctp" or $p.protocol=="dccp") and ($p.protocol|ascii_downcase)!=$proto) then
+                        # A rule for another transport cannot select this probe.
                         if $m.op=="==" then .appl="no" else .unknown=true end
                     elif ($p.protocol=="ip" and $p.field=="daddr") then
                         .fam="4"
                         | (($rt|specs)) as $s
                         | if ($s|length)>0 then
-                            .daddr_groups += [{specs:$s, neg:($m.op=="!=")}]
+                            .daddr_groups += [{fam:"4",specs:$s, neg:($m.op=="!=")}]
                          else .unknown=true end
-                    elif ($p.protocol=="ip6" and $p.field=="daddr") then .fam="6" | .unknown=true
+                    elif ($p.protocol=="ip6" and $p.field=="daddr") then
+                        .fam="6"
+                        | (($rt|v6specs)) as $s
+                        | if ($s|length)>0 then
+                            .daddr_groups += [{fam:"6",specs:$s, neg:($m.op=="!=")}]
+                         else .unknown=true end
                     elif ($p.field=="sport") then
                         # The probe's ephemeral source port is not pinned or
                         # evidenced, so neither equality nor inequality can
                         # safely exclude a source-port condition.
                         .unknown=true
                     elif ($p.field=="dport") then
-                        (($rt|port_has_443)) as $hit
+                        (($rt|port_has($port))) as $hit
                         | if $hit==null then .unknown=true
                           elif $m.op=="==" and $hit then .
                           elif $m.op=="==" then .appl="no"
@@ -304,8 +362,144 @@ JQ
 # is the real scope for this run.
 cfip_dp_compile() {
     local json="$1" cands="${2:-[]}" known="${3:-false}" program
+    local probe_proto="${CFIP_DP_PROBE_PROTO:-tcp}" probe_port="${CFIP_DP_PROBE_PORT:-443}"
+    [[ "$probe_proto" =~ ^(tcp|udp)$ ]] || probe_proto=tcp
+    [[ "$probe_port" =~ ^[0-9]+$ ]] && ((probe_port>=1 && probe_port<=65535)) || probe_port=443
     program="$(cfip_dp_compile_program)" || return 1
-    printf '%s' "$json" | jq -r --argjson cands "$cands" --argjson known "$known" "$program" 2>/dev/null
+    printf '%s' "$json" | jq -r --argjson cands "$cands" --argjson known "$known" \
+        --arg proto "$probe_proto" --argjson port "$probe_port" "$program" 2>/dev/null
+}
+
+# Prove one transport tuple (L4 protocol + port + exact destination + address
+# family) against the same structured nftables inventory and route evidence as
+# the 443 resolver. DNS anchors and non-443 target transports use this instead
+# of borrowing the tcp/443 proof. Outputs:
+#   CFIP_DP_TARGET_MODE = native|identity|mark|unsupported
+#   CFIP_DP_TARGET_REASON, CFIP_DP_TARGET_PROVEN (true|false)
+#   CFIP_DP_TARGET_UID/GID/MARK/MASK
+cfip_dp_prove_protocol_path() {
+    local proto="$1" port="$2" daddr="$3" family="$4"
+    local json compiled scope state st key val uid=0 gid=0 solved=false mark_mask mark_value role=""
+    CFIP_DP_TARGET_MODE=unsupported; CFIP_DP_TARGET_REASON=""; CFIP_DP_TARGET_PROVEN=false
+    CFIP_DP_TARGET_UID=""; CFIP_DP_TARGET_GID=""; CFIP_DP_TARGET_MARK=""; CFIP_DP_TARGET_MASK=""
+    CFIP_DP_TARGET_ROUTE=""; CFIP_DP_TARGET_ROUTE_EVIDENCE=""
+
+    if [[ "${CFIP_BYPASS_PROXY:-1}" == 0 ]]; then
+        CFIP_DP_TARGET_REASON=bypass_disabled; return 1
+    fi
+    case "$proto" in tcp|udp) ;; *) CFIP_DP_TARGET_REASON=unsupported_protocol; return 1 ;; esac
+    [[ "$port" =~ ^[0-9]+$ ]] && ((port>=1 && port<=65535)) || { CFIP_DP_TARGET_REASON=invalid_port; return 1; }
+    if [[ "$family" == 4 ]]; then
+        if declare -F cfip_is_ipv4 >/dev/null 2>&1; then cfip_is_ipv4 "$daddr" || { CFIP_DP_TARGET_REASON=invalid_destination; return 1; }
+        else [[ "$daddr" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { CFIP_DP_TARGET_REASON=invalid_destination; return 1; }; fi
+    elif [[ "$family" == 6 ]]; then
+        if declare -F cfip_is_ipv6 >/dev/null 2>&1; then cfip_is_ipv6 "$daddr" || { CFIP_DP_TARGET_REASON=invalid_destination; return 1; }
+        else [[ "$daddr" == *:* ]] || { CFIP_DP_TARGET_REASON=invalid_destination; return 1; }; fi
+    else
+        CFIP_DP_TARGET_REASON=invalid_family; return 1
+    fi
+
+    cfip_dp_snapshot || { CFIP_DP_TARGET_REASON=inventory_unavailable; return 1; }
+    json="$CFIP_DP_SNAPSHOT_JSON"
+    # Legacy iptables has no structured walker for arbitrary transports.
+    local legacy_rc=1
+    if declare -F cfip_dp_legacy_state >/dev/null 2>&1; then
+        cfip_dp_legacy_state "${CFIP_MEASUREMENT_RULE_FIXTURE:-}" false || legacy_rc=$?
+        if ((legacy_rc==0)); then CFIP_DP_TARGET_REASON=legacy_iptables_interception; return 1; fi
+        if ((legacy_rc==2)); then CFIP_DP_TARGET_REASON=legacy_inventory_unreadable; return 1; fi
+    fi
+
+    scope="$(jq -cn --arg a "$daddr" '[$a]')"
+    compiled="$(CFIP_DP_PROBE_PROTO="$proto" CFIP_DP_PROBE_PORT="$port" cfip_dp_compile "$json" "$scope" true)" || {
+        CFIP_DP_TARGET_REASON=rule_compile_failed; return 1; }
+    [[ -n "$compiled" ]] || { CFIP_DP_TARGET_REASON=rule_compile_failed; return 1; }
+    state="$(cfip_dp_walk "$compiled" 0 0 "$family")"
+
+    route_check() {
+        local r_uid="$1" r_mark="${2:-}" r_rc=0
+        unset CFIP_DP_ROUTE_MARK CFIP_DP_ROUTE_MARK_EXACT
+        if [[ -n "$r_mark" ]]; then export CFIP_DP_ROUTE_MARK="$r_mark" CFIP_DP_ROUTE_MARK_EXACT=1; fi
+        cfip_dp_route_family "$family" "$r_uid" "$scope" || r_rc=$?
+        unset CFIP_DP_ROUTE_MARK CFIP_DP_ROUTE_MARK_EXACT
+        CFIP_DP_TARGET_ROUTE="${CFIP_DP_ROUTE_KIND:-none}"
+        CFIP_DP_TARGET_ROUTE_EVIDENCE="${CFIP_DP_ROUTE_EVIDENCE:-}"
+        return "$r_rc"
+    }
+
+    case "$state" in
+        direct)
+            if route_check 0 && [[ "$CFIP_DP_ROUTE_KIND" == direct ]]; then
+                CFIP_DP_TARGET_MODE=native; CFIP_DP_TARGET_REASON=direct_egress; CFIP_DP_TARGET_PROVEN=true
+            else
+                CFIP_DP_TARGET_REASON=route_not_direct
+            fi
+            ;;
+        intercept|uncertain)
+            # An unknown rule is conservatively non-direct for uid/gid 0, but
+            # an explicit socket identity or mark exemption before that rule
+            # can still prove a direct path. Re-walk with each candidate just
+            # like cfip_dp_resolve does; never accept the uncertain result.
+            while read -r key val; do
+                [[ -n "$key" ]] || continue
+                cfip_dp_identity_eligible "$key" "$val" || continue
+                if [[ "$key" == g ]]; then uid=0; gid="$val"; else uid="$val"; gid=65534; fi
+                cfip_dp_enforcement_ready "$uid" "$gid" || continue
+                st="$(cfip_dp_walk "$compiled" "$uid" "$gid" "$family")"
+                [[ "$st" == direct ]] || continue
+                if route_check "$uid" && [[ "$CFIP_DP_ROUTE_KIND" == direct ]]; then
+                    CFIP_DP_TARGET_MODE=identity; CFIP_DP_TARGET_REASON=identity_exempt
+                    CFIP_DP_TARGET_PROVEN=true; CFIP_DP_TARGET_UID="$uid"; CFIP_DP_TARGET_GID="$gid"
+                    solved=true; break
+                fi
+            done < <(cfip_dp_identity_candidates "$compiled" "$family" | sort -u)
+            if [[ "$solved" != true ]]; then
+                local mark_seen=false mark_bypass=false
+                cfip_dp_mark_bypass_detected "$compiled" "$family" && mark_bypass=true
+                while IFS=/ read -r mark_mask mark_value; do
+                    [[ -n "$mark_value" ]] || continue
+                    mark_seen=true
+                    [[ "$mark_mask" =~ ^[0-9]+$ && "$mark_value" =~ ^[0-9]+$ ]] || continue
+                    ((mark_value>0 && mark_value<=2147483647 && mark_mask!=0)) || continue
+                    st="$(cfip_dp_walk "$compiled" 0 0 "$family" "$mark_value")"
+                    [[ "$st" == direct ]] || continue
+                    cfip_dp_mark_enforcement_ready "$mark_value" "$mark_mask" || continue
+                    if route_check 0 "$mark_value" && [[ "$CFIP_DP_ROUTE_KIND" == direct ]]; then
+                        CFIP_DP_TARGET_MODE=mark; CFIP_DP_TARGET_REASON=socket_mark_exempt
+                        CFIP_DP_TARGET_PROVEN=true; CFIP_DP_TARGET_MARK="$mark_value"; CFIP_DP_TARGET_MASK="$mark_mask"
+                        solved=true; break
+                    fi
+                done < <(cfip_dp_mark_candidates "$compiled" "$family")
+                if [[ "$solved" != true ]]; then
+                    if [[ "$state" == uncertain ]]; then
+                        CFIP_DP_TARGET_REASON=rule_semantics_uncertain
+                    elif [[ "$mark_seen" == true ]] && declare -F cfip_mark_curl_bin >/dev/null 2>&1 && cfip_mark_curl_bin >/dev/null 2>&1; then
+                        CFIP_DP_TARGET_REASON=mark_execution_not_proven
+                    elif [[ "$mark_bypass" == true ]]; then
+                        CFIP_DP_TARGET_REASON=socket_mark_not_enforceable
+                    else
+                        CFIP_DP_TARGET_REASON=local_output_interception_unresolved
+                    fi
+                fi
+            fi
+            ;;
+        deferred) CFIP_DP_TARGET_REASON=candidate_scope_pending ;;
+        blocked) CFIP_DP_TARGET_REASON=family_unusable ;;
+        uncertain) CFIP_DP_TARGET_REASON=rule_semantics_uncertain ;;
+        accepted|continue|"") CFIP_DP_TARGET_REASON=rule_semantics_uncertain ;;
+        *) CFIP_DP_TARGET_REASON=rule_semantics_uncertain ;;
+    esac
+    [[ "$CFIP_DP_TARGET_PROVEN" == true ]] || return 1
+    return 0
+}
+
+cfip_dp_protocol_proof_json() {
+    jq -cn --arg proto "$1" --argjson port "$2" --arg daddr "$3" --argjson family "$4" \
+      --arg mode "${CFIP_DP_TARGET_MODE:-unsupported}" --arg reason "${CFIP_DP_TARGET_REASON:-unknown}" \
+      --argjson proven "${CFIP_DP_TARGET_PROVEN:-false}" --arg uid "${CFIP_DP_TARGET_UID:-}" \
+      --arg gid "${CFIP_DP_TARGET_GID:-}" --arg mark "${CFIP_DP_TARGET_MARK:-}" --arg mask "${CFIP_DP_TARGET_MASK:-}" \
+      '{schemaVersion:1,protocol:$proto,port:$port,destination:$daddr,family:$family,mode:$mode,reason:$reason,proven:$proven,
+        identity:(if $uid=="" then null else {uid:($uid|tonumber),gid:($gid|tonumber)} end),
+        mark:(if $mark=="" then null else {value:($mark|tonumber),mask:($mask|tonumber)} end)}'
 }
 
 cfip_dp_walk_program() {
@@ -1761,6 +1955,9 @@ cfip_dp_check() {
     # match. Callers must capture an authoritative scope before this check.
     [[ -n "${CFIP_MEASUREMENT_PATH_FINGERPRINT:-}" && -n "${CFIP_DP_FINGERPRINT:-}" ]] || return 1
     if [[ "$CFIP_DP_FINGERPRINT" != "$CFIP_MEASUREMENT_PATH_FINGERPRINT" ]]; then
+        if declare -F cfip_log >/dev/null 2>&1; then
+            cfip_log "measurement path fingerprint changed: baseline=$CFIP_MEASUREMENT_PATH_FINGERPRINT current=$CFIP_DP_FINGERPRINT baselineScope=$(jq 'length' <<<"${CFIP_MEASUREMENT_PATH_SCOPE_JSON:-[]}" 2>/dev/null || printf 0) currentScope=$(jq 'length' <<<"${CFIP_DP_SCOPE_JSON:-[]}" 2>/dev/null || printf 0)"
+        fi
         return 2
     fi
     # The unscoped startup pass may legitimately be native/pending. Once the

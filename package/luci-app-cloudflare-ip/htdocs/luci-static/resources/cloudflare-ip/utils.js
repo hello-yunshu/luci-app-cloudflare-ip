@@ -29,6 +29,12 @@ var callReadConfig = rpc.declare({ object: 'uci', method: 'get', params: [ 'conf
 var callStatus = rpc.declare({ object: 'cf_ip', method: 'status', expect: { '': {} } });
 var callCheckEnv = rpc.declare({ object: 'cf_ip', method: 'check-env', expect: { '': {} } });
 var callValidateConfig = rpc.declare({ object: 'cf_ip', method: 'validate-config', params: [ 'candidate' ], expect: { '': {} } });
+var callValidateTargets = rpc.declare({ object: 'cf_ip', method: 'validate-targets', params: [ 'targets', 'dnsResolver' ], expect: { '': {} } });
+var callTargetAutodetect = rpc.declare({
+	object: 'cf_ip', method: 'target-autodetect',
+	params: { input: 'input', host: 'host', port: 'port', path: 'path', family: 'family', adapter: 'adapter', scheme: 'scheme', sni: 'sni', resolver: 'resolver', timeoutSec: 'timeoutSec' },
+	expect: { '': {} }
+});
 var callServiceRestart = rpc.declare({ object: 'cf_ip', method: 'restart', expect: { '': {} } });
 var callHostsSyncRpc = rpc.declare({ object: 'cf_ip', method: 'hosts-sync', expect: { '': {} } });
 var callHostsEnableRpc = rpc.declare({ object: 'cf_ip', method: 'hosts-enable', params: [ 'enabled' ], expect: { '': {} } });
@@ -479,7 +485,7 @@ function requireSuccess(result) {
 
 function buildStagedCandidate() {
 	var sections = {
-		main: [ 'enabled', 'ip_count', 'validation_domains', 'ip_type', 'bypass_proxy', 'speedtest_protocol', 'speedtest_cfcolo',
+		main: [ 'enabled', 'ip_count', 'validation_domains', 'validation_targets', 'dns_resolver', 'ip_type', 'bypass_proxy', 'speedtest_protocol', 'speedtest_cfcolo',
 			'speedtest_dn', 'speedtest_dt', 'speedtest_threads', 'speedtest_ping_count', 'speedtest_tll',
 			'speedtest_tl', 'startup_delay', 'work_dir', 'cron_interval', 'cron_custom',
 			'cfst_persist', 'candidate_budget', 'probe_top_count', 'probe_concurrency', 'probe_timeout',
@@ -675,7 +681,7 @@ function loadSharedCSS() {
 		var link = E('link', {
 			'id': 'cfi-shared-css',
 			'rel': 'stylesheet',
-			'href': L.resource('cloudflare-ip/cloudflare-ip.css') + '?v=@PKG_FULL_VERSION@&ui=cfi-hosts-switch-11'
+			'href': L.resource('cloudflare-ip/cloudflare-ip.css') + '?v=@PKG_FULL_VERSION@&ui=cfi-hosts-switch-20'
 		});
 		document.head.appendChild(link);
 	}
@@ -917,6 +923,8 @@ return baseclass.extend({
 	callHostsSync: callHostsSyncRpc,
 	callHostsEnable: callHostsEnableRpc,
 	callValidateConfig: callValidateConfig,
+	callValidateTargets: callValidateTargets,
+	callTargetAutodetect: callTargetAutodetect,
 	buildStagedCandidate: buildStagedCandidate,
 	callServiceRestart: callServiceRestart,
 	createHandleSave: createHandleSave,

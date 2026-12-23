@@ -16,7 +16,7 @@ CFIP_ADAPTIVE_READONLY="${CFIP_ADAPTIVE_READONLY:-false}"
 # qualification thresholds do not change the plan being evaluated.
 cfip_adaptive_context_fingerprint() {
     local payload digest
-    payload="$(jq -cenS --arg domains "${CFIP_TARGET_DOMAINS:-}" \
+    payload="$(jq -cenS --arg domains "${CFIP_TARGET_DOMAINS:-${CFIP_VALIDATION_CONTEXT_KEY:-}}" \
       --arg family "${CFIP_IP_TYPE:-ipv4}" --arg protocol "${CFIP_SPEEDTEST_PROTOCOL:-tcp}" \
       --arg colo "${CFIP_SPEEDTEST_CFCOLO:-}" --arg bypass "${CFIP_BYPASS_PROXY:-1}" \
       --arg sources "${CFIP_BUILTIN_SOURCES:-}" --arg policy "${CFIP_SOURCE_POLICY:-balanced}" \
@@ -24,14 +24,17 @@ cfip_adaptive_context_fingerprint() {
       --arg top "${CFIP_PROBE_TOP_COUNT:-8}" --arg timeout "${CFIP_PROBE_TIMEOUT:-8}" \
       --arg ratio "${CFIP_ADAPTIVE_TARGET_RATIO_PERCENT:-25}" --arg explore "${CFIP_ADAPTIVE_EXPLORATION_RATIO_PERCENT:-10}" \
       --arg min "${CFIP_ADAPTIVE_MIN_PROBE_COUNT:-8}" --arg max "${CFIP_ADAPTIVE_MAX_PROBE_COUNT:-60}" \
-      --arg batch "${CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE:-8}" '
+      --arg batch "${CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE:-8}" \
+      --arg targets "${CFIP_VALIDATION_TARGETS_FINGERPRINT:-}" --arg resolver "${CFIP_DNS_RESOLVER:-}" \
+      --arg validationMode "${CFIP_VALIDATION_MODE:-legacy}" '
       def names: ascii_downcase | explode |
         map(if .==44 or .==32 or (.>=9 and .<=13) then 32 else . end) |
         implode | split(" ") | map(select(length>0)) | unique;
-      {version:1,domains:($domains|names),family:$family,protocol:$protocol,colo:($colo|names),
+      {version:2,domains:($domains|names),targets:$targets,resolver:$resolver,validationMode:$validationMode,
+       family:$family,protocol:$protocol,colo:($colo|names),
        bypass:$bypass,sources:($sources|names),policy:$policy,count:$count,budget:$budget,
        top:$top,timeout:$timeout,ratio:$ratio,explore:$explore,min:$min,max:$max,batch:$batch}
-      | select(.domains|length>0)')" || return 1
+      | select((.domains|length)>0 or (.targets|length)>0)')" || return 1
     digest="$(printf '%s' "$payload" | sha256sum)" || return 1
     digest="${digest%% *}"
     [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || return 1
@@ -83,7 +86,7 @@ cfip_adaptive_evidence_json() {
 
 cfip_adaptive_contract_json() {
     jq -cn --argjson version "$CFIP_ADAPTIVE_FEATURE_CONTRACT_VERSION" \
-      '{version:$version,fields:["cfstRank","family","sourceCount","sources","origin","sourceStale","sourceReliability","historyMedianTotalMs","historyP95TotalMs","historyEWMA","historyConsecutiveFailures","historyLastSeen","historyLastSuccess","prefixHistory","coloHistory","previousWinner","candidateId","ip"],forbiddenFields:["probes","probeSummary","eligible","lossRate","avgLatencyMs","downloadMBps","sent","received","targetProbe","currentRunMetrics"],rule:"Only pre-probe fields may reach the adaptive scheduler."}'
+      '{version:$version,fields:["cfstRank","family","sourceCount","sources","origin","sourceStale","sourceReliability","historyMedianTotalMs","historyP95TotalMs","historyEWMA","historyConsecutiveFailures","historyLastSeen","historyLastSuccess","prefixHistory","coloHistory","previousWinner","candidateId","ip","protected","dnsAnchor","anchorDomain","anchorResolver"],forbiddenFields:["probes","probeSummary","eligible","lossRate","avgLatencyMs","downloadMBps","sent","received","targetProbe","currentRunMetrics"],rule:"Only pre-probe fields may reach the adaptive scheduler."}'
 }
 
 # Add the declared history/source names before the scheduler sees a candidate.
@@ -120,7 +123,7 @@ cfip_adaptive_orders_json() {
     [[ -s "$input" ]] || return 1
     jq -cn --argjson scheduler "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson contract "$CFIP_ADAPTIVE_FEATURE_CONTRACT_VERSION" --argjson now "${CFIP_ADAPTIVE_NOW:-$(date +%s)}" --slurpfile source "$input" '
       ($source[0] | if type=="array" then . else [] end) as $candidates |
-      ($candidates|map({candidateId:(.candidateId // ("cfst:" + (.ip|tostring))),ip:(.ip|tostring),family:(.family // "unknown"),cfstRank:(.cfstRank // 999999),sourceCount:(.sourceCount // 0),sources:(.sources // []),origin:(.origin // "unknown"),sourceStale:(.sourceStale // false),sourceReliability:(.sourceReliability // 0.5),historyMedianTotalMs:(.historyMedianTotalMs // null),historyP95TotalMs:(.historyP95TotalMs // null),historyEWMA:(.historyEWMA // null),historyConsecutiveFailures:(.historyConsecutiveFailures // 0),historyLastSeen:(.historyLastSeen // 0),historyLastSuccess:(.historyLastSuccess // 0),prefixHistory:(.prefixHistory // null),coloHistory:(.coloHistory // null),previousWinner:(.previousWinner // false)})) as $raw |
+      ($candidates|map({candidateId:(.candidateId // (if .protected==true then ("protected:" + (.ip|tostring)) else ("cfst:" + (.ip|tostring)) end)),ip:(.ip|tostring),family:(.family // "unknown"),cfstRank:(.cfstRank // 999999),sourceCount:(.sourceCount // 0),sources:(.sources // []),origin:(.origin // "unknown"),sourceStale:(.sourceStale // false),sourceReliability:(.sourceReliability // 0.5),historyMedianTotalMs:(.historyMedianTotalMs // null),historyP95TotalMs:(.historyP95TotalMs // null),historyEWMA:(.historyEWMA // null),historyConsecutiveFailures:(.historyConsecutiveFailures // 0),historyLastSeen:(.historyLastSeen // 0),historyLastSuccess:(.historyLastSuccess // 0),prefixHistory:(.prefixHistory // null),coloHistory:(.coloHistory // null),previousWinner:(.previousWinner // false),protected:(.protected // false),dnsAnchor:(.dnsAnchor // false),anchorDomain:(.anchorDomain // null),anchorResolver:(.anchorResolver // null)})) as $raw |
       (reduce $raw[] as $candidate ([]; if any(.[]; .ip==$candidate.ip) then . else .+[$candidate] end)) as $c |
       ($c|sort_by(.cfstRank,.ip)) as $cfst |
       def fresh: type=="number" and .>0 and .<=$now and .>=($now-604800);
@@ -142,8 +145,9 @@ cfip_adaptive_orders_json() {
 }
 
 cfip_adaptive_write_plan() {
-    local input="$1" output="$2" orders candidates n ratio min max explore_ratio explore_count k selected remaining anchors anchor previous family ip
+    local input="$1" output="$2" orders candidates n ratio min max explore_ratio explore_count k planned_k selected remaining anchors anchor previous family ip
     local tail exploration ranked_fill seed hash rotation boundary run_sequence candidates_file orders_file selected_file remaining_file anchors_file exploration_file ranked_file
+    local protected_count protected_ips max_allowed expanded=false
     orders="$(cfip_adaptive_orders_json "$input")" || return 1
     candidates="$(jq -c '.candidates' <<<"$orders")"; n="$(jq 'length' <<<"$candidates")"
     ratio="${CFIP_ADAPTIVE_TARGET_RATIO_PERCENT:-25}"; min="${CFIP_ADAPTIVE_MIN_PROBE_COUNT:-8}"; max="${CFIP_ADAPTIVE_MAX_PROBE_COUNT:-60}"; explore_ratio="${CFIP_ADAPTIVE_EXPLORATION_RATIO_PERCENT:-10}"
@@ -156,7 +160,29 @@ cfip_adaptive_write_plan() {
         ((wider > max)) && wider="$max"
         ((wider > k)) && k="$wider"
     fi
-    anchors='[]'
+    planned_k="$k"
+    protected_ips="$(jq -c '[.candidates[]|select(.protected==true)|.ip]' <<<"$orders")"
+    protected_count="$(jq 'length' <<<"$protected_ips")"
+    max_allowed="$max"; ((max_allowed > n)) && max_allowed="$n"
+    if (( protected_count > max_allowed )); then
+        # Never silently truncate protected candidates. Record every protected
+        # item that cannot fit even after expanding k to the hard cap.
+        jq -cn --argjson o "$orders" --argjson plannedK "$planned_k" --argjson max "$max" --argjson cap "$max_allowed" --argjson p "$protected_ips" '
+          {schemaVersion:1,success:false,error:"protected_candidates_unplaced",
+           plannedK:$plannedK,requestedK:$plannedK,maxProbeCount:$max,effectiveMax:$cap,
+           protectedCount:($p|length),protectedUnplaced:($p[$cap:]),
+           selectedIps:[],candidateCount:$o.candidateCount}' | cfip_atomic_write "$output"
+        return 1
+    fi
+    if (( protected_count > k )); then
+        k="$protected_count"
+        expanded=true
+    fi
+    if [[ "$expanded" == true ]]; then
+        anchors="$(jq -cn --argjson p "$protected_ips" '$p')"
+    else
+        anchors='[]'
+    fi
     previous="$(jq -r 'first(.scoredCandidates[]|select(.previousWinner==true)|.ip) // empty' <<<"$orders")"
     [[ -n "$previous" ]] && anchors="$(jq -cn --argjson a "$anchors" --arg ip "$previous" 'reduce ($a+[$ip])[] as $v ([];if index($v) then . else .+[$v] end)')"
     if [[ "${CFIP_IP_TYPE:-ipv4}" == both ]]; then
@@ -173,6 +199,11 @@ cfip_adaptive_write_plan() {
     # History objects are statistics, not distinct network identities.
     anchor="$(jq -r '.baselineOrder[0] // empty' <<<"$orders")"
     [[ -n "$anchor" ]] && anchors="$(jq -cn --argjson a "$anchors" --arg ip "$anchor" 'reduce ($a+[$ip])[] as $v ([];if index($v) then . else .+[$v] end)')"
+    # Protected candidates always lead mandatory anchors, so even if other
+    # legacy anchors exceed k the protected set is never sliced away.
+    if (( protected_count > 0 )); then
+        anchors="$(jq -cn --argjson p "$protected_ips" --argjson a "$anchors" 'reduce ($p+$a)[] as $v ([];if index($v) then . else .+[$v] end)')"
+    fi
     run_sequence="${CFIP_ADAPTIVE_RUN_SEQUENCE:-0}"; [[ "$run_sequence" =~ ^[0-9]+$ ]] || run_sequence=0
     seed="${CFIP_ADAPTIVE_CONTEXT_FINGERPRINT:-none}:$run_sequence"
     hash="$(printf '%s' "$seed" | sha256sum | cut -c1-16)"
@@ -191,8 +222,21 @@ cfip_adaptive_write_plan() {
            and ($scored[$free[$pool|length]] - $scored[$pool[-1]]) <= 1
        then ($pool|length)-1 else $offset end) as $offset |
       if ($pool|length)==0 or $e==0 then [] else [range(0; ([$e,($pool|length)]|min)) as $i | $pool[(($offset+$i)%($pool|length))]] end')"
-    ranked_fill="$(jq -cn --argjson order "$(jq -c '.adaptiveOrder' <<<"$orders")" --argjson anchors "$anchors" --argjson exploration "$exploration" '[$order[] as $ip | select(($anchors|index($ip)) == null and ($exploration|index($ip)) == null) | $ip]')"
-    selected="$(jq -cn --argjson a "$anchors" --argjson e "$exploration" --argjson r "$ranked_fill" --argjson k "$k" 'reduce ($a+$e+$r)[] as $ip ([];if index($ip) then . else .+[$ip] end)|.[0:$k]')"
+    # Ordinary candidates are filled in bounded strata (CFST source, Rill /
+    # exploration, other origins) round-robin so one source cannot occupy all
+    # remaining slots; adaptive order is retained inside each stratum.
+    ranked_fill="$(jq -cn --argjson order "$(jq -c '.adaptiveOrder' <<<"$orders")" --argjson candidates "$candidates" --argjson anchors "$anchors" --argjson exploration "$exploration" '
+      ($candidates | map({key:.ip, value:.}) | from_entries) as $byip |
+      def stratum:
+        . as $c |
+        if ([ $c.sources[]? | tostring | ascii_downcase
+              | select(contains("rill") or contains("recommend") or contains("explor")) ] | length > 0) then "rill"
+        else (($c.sources[0] // $c.origin // "cfst") | tostring | ascii_downcase) end;
+      ([$order[] as $ip | select(($anchors|index($ip)) == null and ($exploration|index($ip)) == null) | $byip[$ip]]
+       | map(select(. != null)) | group_by(stratum)) as $groups |
+      ([ $groups[] | length ] | max // 0) as $maxlen |
+      [range(0; $maxlen) as $i | $groups[] | .[$i] | select(. != null) | .ip]')"
+    selected="$(jq -cn --argjson a "$anchors" --argjson e "$exploration" --argjson r "$ranked_fill" --argjson k "$k" --argjson prot "$protected_ips" 'reduce ($prot+$a+$e+$r)[] as $ip ([];if index($ip) then . else .+[$ip] end)|.[0:$k]')"
     candidates_file="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-candidates.XXXXXX")" || return 1
     printf '%s\n' "$candidates" >"$candidates_file"
     remaining="$(jq -cn --slurpfile c "$candidates_file" --argjson selected "$selected" '$c[0]|map(select((.ip as $ip|$selected|index($ip))==null))')" || { rm -f "$candidates_file"; return 1; }
@@ -203,8 +247,8 @@ cfip_adaptive_write_plan() {
     exploration_file="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-exploration.XXXXXX")" || { rm -f "$candidates_file" "$orders_file" "$selected_file" "$remaining_file" "$anchors_file"; return 1; }
     ranked_file="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-ranked.XXXXXX")" || { rm -f "$candidates_file" "$orders_file" "$selected_file" "$remaining_file" "$anchors_file" "$exploration_file"; return 1; }
     printf '%s\n' "$orders" >"$orders_file"; printf '%s\n' "$selected" >"$selected_file"; printf '%s\n' "$remaining" >"$remaining_file"; printf '%s\n' "$anchors" >"$anchors_file"; printf '%s\n' "$exploration" >"$exploration_file"; printf '%s\n' "$ranked_fill" >"$ranked_file"
-    jq -cn --slurpfile orders "$orders_file" --slurpfile selected "$selected_file" --slurpfile remaining "$remaining_file" --slurpfile anchors "$anchors_file" --slurpfile exploration "$exploration_file" --slurpfile ranked "$ranked_file" --argjson k "$k" --argjson offset "$rotation" --argjson run "$run_sequence" --arg mode "${CFIP_ADAPTIVE_EFFECTIVE_MODE:-shadow}" --argjson ratio "$ratio" --argjson min "$min" --argjson max "$max" \
-      '$orders[0]+{selectedK:$k,selectedIps:$selected[0],remainingCandidates:$remaining[0],mandatoryAnchorIps:$anchors[0],explorationIps:$exploration[0],rankedFillIps:$ranked[0],explorationOffset:$offset,runSequence:$run,effectiveMode:$mode,targetRatioPercent:$ratio,minProbeCount:$min,maxProbeCount:$max,mandatoryAnchors:$anchors[0]}' | cfip_atomic_write "$output"
+    jq -cn --slurpfile orders "$orders_file" --slurpfile selected "$selected_file" --slurpfile remaining "$remaining_file" --slurpfile anchors "$anchors_file" --slurpfile exploration "$exploration_file" --slurpfile ranked "$ranked_file" --argjson k "$k" --argjson plannedK "$planned_k" --argjson prot "$protected_ips" --argjson expanded "$expanded" --argjson offset "$rotation" --argjson run "$run_sequence" --arg mode "${CFIP_ADAPTIVE_EFFECTIVE_MODE:-shadow}" --argjson ratio "$ratio" --argjson min "$min" --argjson max "$max" \
+      '$orders[0]+{success:true,selectedK:$k,plannedK:$plannedK,selectedIps:$selected[0],remainingCandidates:$remaining[0],mandatoryAnchorIps:$anchors[0],protectedIps:$prot,protectedCount:($prot|length),protectedExpanded:$expanded,protectedUnplaced:[],explorationIps:$exploration[0],rankedFillIps:$ranked[0],explorationOffset:$offset,runSequence:$run,effectiveMode:$mode,targetRatioPercent:$ratio,minProbeCount:$min,maxProbeCount:$max,mandatoryAnchors:$anchors[0]}' | cfip_atomic_write "$output"
     rm -f "$candidates_file" "$orders_file" "$selected_file" "$remaining_file" "$anchors_file" "$exploration_file" "$ranked_file"
 }
 
@@ -279,16 +323,37 @@ cfip_adaptive_probe_rows() {
 }
 
 cfip_adaptive_prepare_probe_input() {
-    local input="$1" output="$2" plan="$3" enriched effective
+    local input="$1" output="$2" plan="$3" enriched merged effective protected="${CFIP_PROTECTED_CANDIDATES_JSON:-[]}"
     effective="$(cfip_adaptive_effective_mode)"; CFIP_ADAPTIVE_EFFECTIVE_MODE="$effective"
-    enriched="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-enriched.XXXXXX")" || return 1
-    cfip_adaptive_enrich_preprobe "$input" "$enriched" || { rm -f "$enriched"; return 1; }
-    cfip_adaptive_write_plan "$enriched" "$plan" || { rm -f "$enriched"; return 1; }
+    [[ "$protected" =~ ^\[.*\]$ ]] || protected='[]'
+    merged="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-merged.XXXXXX")" || return 1
+    enriched="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-merged.XXXXXX")" || { rm -f "$merged"; return 1; }
+    if ! jq -cn --slurpfile cur "$input" --argjson prot "$protected" '
+      (($cur[0] // []) | if type=="array" then . else [] end) as $base |
+      ($base + [ $prot[] | {
+          ip:.ip, family:(.family // (if (.ip|contains(":")) then "ipv6" else "ipv4" end)),
+          cfstRank:999999, sourceCount:0, sources:[(.origin // "protected")],
+          origin:(.origin // "protected"), sourceStale:false, sourceReliability:0.5,
+          protected:true, dnsAnchor:(.dnsAnchor // (.origin=="dns-anchor")),
+          anchorDomain:(.anchorDomain // null), anchorResolver:(.anchorResolver // null)
+        } ])
+      | reduce .[] as $c ([]; if any(.[]; .ip==$c.ip) then
+          map(if .ip==$c.ip then . + (if $c.protected==true then {protected:true,
+              dnsAnchor:(.dnsAnchor==true or $c.dnsAnchor==true),
+              anchorDomain:(.anchorDomain // $c.anchorDomain),
+              anchorResolver:(.anchorResolver // $c.anchorResolver)} else {} end) else . end)
+        else .+[$c] end)
+      | sort_by((if .protected==true then 0 else 1 end), .cfstRank, .ip)' >"$merged" 2>/dev/null; then
+        rm -f "$merged" "$enriched"; return 1
+    fi
+    if ! cfip_adaptive_enrich_preprobe "$merged" "$enriched"; then rm -f "$merged" "$enriched"; return 1; fi
+    if ! cfip_adaptive_write_plan "$enriched" "$plan"; then rm -f "$merged" "$enriched"; return 1; fi
     rm -f "$enriched"
-    if [[ "$effective" != guarded ]]; then cat "$input" | cfip_atomic_write "$output"; return $?; fi
+    if [[ "$effective" != guarded ]]; then cfip_atomic_write "$output" array <"$merged"; local rc=$?; rm -f "$merged"; return "$rc"; fi
     local rows
-    rows="$(cfip_adaptive_probe_rows "$input" "$plan")" || return 1
+    rows="$(cfip_adaptive_probe_rows "$merged" "$plan")" || { rm -f "$merged"; return 1; }
     jq -c '.selected' <<<"$rows" | cfip_atomic_write "$output"
+    rm -f "$merged"
 }
 
 cfip_adaptive_note_run() {
@@ -320,7 +385,7 @@ cfip_adaptive_make_audit_record() {
     audit_complete=false; censor_reason=""
     [[ "$probe_rc" == 0 ]] || censor_reason="probe_infrastructure"
     [[ "$candidate_count" =~ ^[1-9][0-9]*$ && "$actual_count" == "$candidate_count" && "$unique_count" == "$candidate_count" && "$candidate_ips" == "$probed_ips" ]] || censor_reason="${censor_reason:-missing_or_duplicate_candidate_result}"
-    if [[ -z "$censor_reason" ]] && ! jq -e 'all(.[]; (.ip|type)=="string" and (.probes|type)=="array" and (.probeSummary|type)=="object" and (.probeSummary.probeCount == (.probes|length)) and all(.probes[]; (.errorClass // "") != "measurement_budget" and (.errorClass // "") != "probe_infrastructure" and (.errorClass // "") != "partial_batch"))' <<<"$full_json" >/dev/null 2>&1; then censor_reason="incomplete_probe_result"; fi
+    if [[ -z "$censor_reason" ]] && ! jq -e --arg generic "$([[ "${CFIP_VALIDATION_MODE:-legacy}" == generic ]] && printf true || printf false)" 'all(.[]; (.ip|type)=="string" and (.probes|type)=="array" and (.probeSummary|type)=="object" and (($generic=="true") or (.probeSummary.probeCount == (.probes|length))) and all(.probes[]; (.errorClass // "") != "measurement_budget" and (.errorClass // "") != "probe_infrastructure" and (.errorClass // "") != "partial_batch"))' <<<"$full_json" >/dev/null 2>&1; then censor_reason="incomplete_probe_result"; fi
     [[ -z "$censor_reason" ]] && audit_complete=true; audit_censored=true; [[ "$audit_complete" == true ]] && audit_censored=false
     production_probed="$(jq -c 'map(.ip)' <<<"$full_json" 2>/dev/null || printf '[]')"
     production_selected="$(jq -c --argjson n "${CFIP_IP_COUNT:-3}" '.[0:$n]|map(.ip)' <<<"$native_json" 2>/dev/null || printf '[]')"

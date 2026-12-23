@@ -44,6 +44,7 @@ CFI 在路由器上筛选 Cloudflare IP，再用你指定的网站做 HTTPS 验�
 | --- | --- |
 | 给一个域名分配多个 IP | [在 Hosts 页添加映射，设置每个域名取前几个地址](docs/wiki/Hosts-and-DNS.md) |
 | 让 OpenClash、PassWall 或 HomeProxy 使用优选 IP | [用备用节点验证地址、SNI 和实际连接](docs/wiki/Proxy-Integration.md) |
+| 配置 HTTP/WS/gRPC/TLS/TCP 多目标验证、DNS Anchor 与自动检测 | [通用验证目标](docs/GENERIC_VALIDATION_TARGETS.md) |
 | 排查测速绕过代理失败 | [检查当前候选范围和可选 Mark 组件](docs/wiki/Proxy-Integration.md#106-mark-组件安装升级与卸载) |
 | 缩短测速时间或了解为何复用了旧 IP | [测速参数](docs/wiki/Test-Settings.md) · [复用与 Rill](docs/wiki/Intelligent-Optimization.md) |
 | 让局域网工具读取结果 | [局域网发布](docs/wiki/Advanced-and-LAN.md) |

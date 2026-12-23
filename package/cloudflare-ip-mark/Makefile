@@ -5,7 +5,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cloudflare-ip-mark-exec
 include $(TOPDIR)/package-version.mk
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_SOURCE:=cfst-v2.3.5.tar.gz
 PKG_SOURCE_URL:=https://github.com/XIU2/CloudflareSpeedTest/archive/refs/tags
 PKG_SOURCE_URL_FILE:=v2.3.5.tar.gz

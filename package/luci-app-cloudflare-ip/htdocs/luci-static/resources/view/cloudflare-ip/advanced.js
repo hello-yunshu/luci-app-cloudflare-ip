@@ -107,6 +107,25 @@ return view.extend({
 		o.default = '8';
 		o.rmempty = false;
 
+		s = m.section(form.TypedSection, 'lan', _('LAN Result Publisher'),
+			_('Optional read-only result endpoint for other LAN tools. CFI does not need it to update the Hosts file.'));
+		s.anonymous = true;
+
+		o = s.option(form.Flag, 'enabled', _('Enable LAN Publisher'));
+		o.default = '0';
+		o.rmempty = false;
+
+		o = s.option(form.Value, 'bind_address', _('Bind IPv4'),
+			_('Leave empty to use the current LAN IPv4 automatically. Public or 0.0.0.0 bindings are refused.'));
+		o.placeholder = _('LAN auto-detect');
+
+		o = s.option(form.Value, 'port', _('HTTP Port'));
+		o.datatype = 'range(1024,65535)';
+		o.default = '12345';
+
+		o = s.option(form.DummyValue, '_paths', _('Published Paths'));
+		o.cfgvalue = function() { return '/ip.txt · /best-ipv4.txt · /best-ipv6.txt · /result.json'; };
+
 		utils.createHandleSave(m, this);
 		utils.createHandleSaveApply(m, this);
 

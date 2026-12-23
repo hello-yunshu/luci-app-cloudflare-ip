@@ -22,6 +22,7 @@ WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 
 # Non-test files, or tests whose execution environment is not available in CI.
 EXCLUDED = {
+    "tests/fixtures/fake-cfip-mark-curl.py": "restricted helper test double imported by shell tests",
     "tests/fixtures/cfst/malformed.csv": "test fixture data",
     "tests/fixtures/cfst/mixed-normal.csv": "test fixture data",
     "tests/fixtures/cfst/tcp-normal.csv": "test fixture data",

@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-cloudflare-ip
 include $(PKG_MAKEFILE_DIR)package-version.mk
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_MAINTAINER:=yunshu
 PKG_LICENSE:=GPL-3.0
 
@@ -73,7 +73,7 @@ define Package/luci-app-cloudflare-ip/install
 	$(INSTALL_DIR) $(1)/usr/libexec/rpcd
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/rpcd/cf_ip $(1)/usr/libexec/rpcd/
 	$(INSTALL_DIR) $(1)/usr/libexec/cf-ip
-	for script in writer-lock.sh common.sh config.sh status.sh source.sh candidate-scope.sh scheduler.sh cfst.sh support.sh direct-path.sh observe.sh adaptive-measurement.sh context-policy.sh probe-exec publisher.sh rill-disabled.sh candidate-rill.sh reuse.sh operational-health.sh hosts.sh mark-install.sh; do \
+	for script in writer-lock.sh common.sh config.sh status.sh source.sh candidate-scope.sh scheduler.sh cfst.sh support.sh direct-path.sh observe.sh adaptive-measurement.sh context-policy.sh validation-probes.sh validation-targets.sh probe-exec publisher.sh rill-disabled.sh candidate-rill.sh reuse.sh operational-health.sh hosts.sh mark-install.sh; do \
 		$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/$$$$script $(1)/usr/libexec/cf-ip/; \
 	done
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/migrate-self-update-url.sh $(1)/usr/libexec/cf-ip/

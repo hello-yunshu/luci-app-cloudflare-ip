@@ -4016,3 +4016,638 @@ msgstr "有效缓存"
 
 msgid "Some sources could not be updated. Check the source status below."
 msgstr "部分来源未能更新，请查看来源状态。"
+
+msgid "1-30, optional."
+msgstr "1-30，可选。"
+
+msgid "A validation target failed"
+msgstr "某个验证目标失败"
+
+msgid "ALPN"
+msgstr "ALPN"
+
+msgid "ALPN negotiation did not match"
+msgstr "ALPN 协商结果不匹配"
+
+msgid "Adapter"
+msgstr "适配器"
+
+msgid "Add a domain or URL above and use Auto-detect and add. Without generic targets CFI keeps the legacy HTTPS GET / behavior."
+msgstr "在上方输入域名或 URL，然后点击“自动检测并添加”。没有通用目标时，CFI 保持原有 HTTPS GET / 行为。"
+
+msgid "Added: "
+msgstr "已添加："
+
+msgid "Advanced: upstream DNS"
+msgstr "高级：上游 DNS"
+
+msgid "Anchor colos this round:"
+msgstr "本轮 Anchor 机房："
+
+msgid "Authentication credentials are not entered here. Self-signed certificate skipping, proxy overrides and raw curl arguments are not exposed."
+msgstr "此处不输入认证凭据，也不提供跳过自签名证书、代理覆盖或原始 curl 参数。"
+
+msgid "Auto (WAN DNS)"
+msgstr "自动（WAN DNS）"
+
+msgid "Auto-detect and add"
+msgstr "自动检测并添加"
+
+msgid "CFI local Hosts aliases cannot be validation targets."
+msgstr "CFI 本地 Hosts 别名不能作为验证目标。"
+
+msgid "Certificate validation failed"
+msgstr "证书校验失败"
+
+msgid "Comma-separated codes or ranges, e.g. 200-299,101."
+msgstr "用逗号分隔状态码或范围，例如 200-299,101。"
+
+msgid "Comma-separated h2 and/or http/1.1."
+msgstr "用逗号分隔 h2 和/或 http/1.1。"
+
+msgid "Connection failed"
+msgstr "连接失败"
+
+msgid "Connection refused"
+msgstr "连接被拒绝"
+
+msgid "Content-Type did not match"
+msgstr "Content-Type 不匹配"
+
+msgid "Credentials, query strings and fragments are not accepted."
+msgstr "不接受包含凭据、查询字符串或片段的地址。"
+
+msgid "Custom headers"
+msgstr "自定义请求头"
+
+msgid "DNS Anchor"
+msgstr "DNS Anchor"
+
+msgid "DNS resolution failed"
+msgstr "DNS 解析失败"
+
+msgid "Defaults to host when it is a domain name"
+msgstr "域名为空时默认使用主机名"
+
+msgid "Delete this validation target?"
+msgstr "删除这个验证目标？"
+
+msgid "Detecting…"
+msgstr "正在检测…"
+
+msgid "Detection failed."
+msgstr "检测失败。"
+
+msgid "Detection was not conclusive."
+msgstr "检测结果不确定。"
+
+msgid "Different resolved addresses disputed the target"
+msgstr "多个解析地址对目标的检测结果不一致"
+
+msgid "Direct DNS resolution failed"
+msgstr "直连 DNS 解析失败"
+
+msgid "Domain or URL"
+msgstr "域名或 URL"
+
+msgid "Enable target"
+msgstr "启用目标"
+
+msgid "Enable this target"
+msgstr "启用此目标"
+
+msgid "Enter a domain or URL."
+msgstr "请输入域名或 URL。"
+
+msgid "Enter a valid DNS server IP address."
+msgstr "请输入有效的 DNS 服务器 IP 地址。"
+
+msgid "Enter a valid hostname or IP address."
+msgstr "请输入有效的主机名或 IP 地址。"
+
+msgid "Enter one DNS server IP address, without a port, path or protocol."
+msgstr "请输入一个 DNS 服务器 IP 地址，不要包含端口、路径或协议。"
+
+msgid "Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. Kept but ignored while generic validation targets are enabled. Without any enabled target no candidate can be qualified and no new trusted result is published."
+msgstr "每个候选 IP 都必须通过 HTTPS 连接这些主机。请填写你有权测试的真实可访问主机名，每行一个，不要包含 https:// 或路径。启用通用验证目标后本列表保留但不参与；没有任何启用的目标时不会产生合格候选或发布新的可信结果。"
+
+msgid "Every enabled target must pass for a candidate IP to qualify; latency uses the slowest target. Probes always connect to the candidate IP with certificate and hostname verification enabled. Self-signed bypass, proxy overrides and raw curl arguments are not exposed."
+msgstr "候选 IP 必须通过所有启用的目标才算合格；延迟取最慢的目标。探测始终连接候选 IP 并开启证书与主机名校验，不提供跳过自签名证书、代理覆盖或原始 curl 参数。"
+
+msgid "Expected Content-Type prefix"
+msgstr "期望的 Content-Type 前缀"
+
+msgid "Expected header contains"
+msgstr "期望的响应头包含"
+
+msgid "Expected header name"
+msgstr "期望的响应头名称"
+
+msgid "Expected response header did not match"
+msgstr "期望的响应头不匹配"
+
+msgid "Expected response header was missing"
+msgstr "缺少期望的响应头"
+
+msgid "Expected status"
+msgstr "期望状态码"
+
+msgid "Failed"
+msgstr "失败"
+
+msgid "Flaky"
+msgstr "不稳定"
+
+msgid "HTTP status did not match"
+msgstr "HTTP 状态码不匹配"
+
+msgid "HTTP version"
+msgstr "HTTP 版本"
+
+msgid "HTTP/2 is not supported by the active measurement executor"
+msgstr "当前测量执行器不支持 HTTP/2"
+
+msgid "Header is not allowed: "
+msgstr "不允许的请求头："
+
+msgid "Header names may contain only letters, digits and hyphens."
+msgstr "请求头名称只能包含字母、数字和连字符。"
+
+msgid "Headers must use Name: value, one per line."
+msgstr "请求头必须使用“Name: value”格式，每行一个。"
+
+msgid "Host"
+msgstr "主机"
+
+msgid "Host is required."
+msgstr "必须填写主机。"
+
+msgid "IP family"
+msgstr "IP 地址族"
+
+msgid "IPv6 addresses must use brackets."
+msgstr "IPv6 地址必须使用方括号。"
+
+msgid "Invalid IPv6 address."
+msgstr "无效的 IPv6 地址。"
+
+msgid "Last failure: "
+msgstr "上次失败："
+
+msgid "Diagnostics: candidate IPs from the last run"
+msgstr "诊断：本轮候选 IP"
+
+msgid "Last run: all probes passed."
+msgstr "最近一轮：所有探针通过。"
+
+msgid "Leave empty to use the WAN DNS resolver. A single IPv4 or IPv6 address is queried directly for DNS Anchor and auto-detection."
+msgstr "留空则使用 WAN DNS 解析器。填写一个 IPv4 或 IPv6 地址后，DNS Anchor 与自动检测只向该地址直接查询。"
+
+msgid "Legacy verification domains are kept but do not participate while generic targets are enabled."
+msgstr "旧版验证域名仍会保留，但启用通用目标后不再参与。"
+
+msgid "Link-local IPv6 DNS servers require an interface scope, for example fe80::1%br-lan."
+msgstr "链路本地 IPv6 DNS 服务器需要接口作用域，例如 fe80::1%br-lan。"
+
+msgid "Low confidence"
+msgstr "低置信度"
+
+msgid "Low confidence (not re-reviewed)"
+msgstr "低置信度（未复核）"
+
+msgid "Manual configuration"
+msgstr "手动配置"
+
+msgid "Measurement time budget was exhausted"
+msgstr "测量时间预算已耗尽"
+
+msgid "Method"
+msgstr "方法"
+
+msgid "Must start with / and contain no spaces."
+msgstr "必须以 / 开头且不能包含空格。"
+
+msgid "New target"
+msgstr "新目标"
+
+msgid "No completed validation run for this configuration yet."
+msgstr "此配置尚未完成一次验证运行。"
+
+msgid "No enabled target participates in DNS Anchor"
+msgstr "没有启用的目标参与 DNS Anchor"
+
+msgid "No enabled validation targets"
+msgstr "没有启用的验证目标"
+
+msgid "No generic targets. Legacy verification domains remain active."
+msgstr "没有通用目标，旧版验证域名仍然生效。"
+
+msgid "No upstream DNS resolver is available"
+msgstr "没有可用的上游 DNS 解析器"
+
+msgid "Not yet evaluated in the last completed run."
+msgstr "在最近一次完成的运行中尚未评估。"
+
+msgid "One Name: value per line. Sensitive and protocol-managed headers are refused."
+msgstr "每行一个“Name: value”；敏感请求头和协议管理的请求头会被拒绝。"
+
+msgid "Only http, https, ws, wss, grpc and grpcs addresses are accepted."
+msgstr "只接受 http、https、ws、wss、grpc 和 grpcs 地址。"
+
+msgid "Optional response header that must be present."
+msgstr "可选，必须存在的响应头。"
+
+msgid "Optional single DNS server used for DNS Anchor resolution and auto-detection. Leave empty to use the WAN resolver; a filled value is never silently replaced."
+msgstr "可选的单个 DNS 服务器，用于 DNS Anchor 解析和自动检测。留空则使用 WAN 解析器；填写后不会静默改用其他解析器。"
+
+msgid "Optional substring expected in the response header."
+msgstr "可选，响应头中期望包含的子串。"
+
+msgid "Optional, e.g. text/html or application/grpc."
+msgstr "可选，例如 text/html 或 application/grpc。"
+
+msgid "Participate in DNS Anchor resolution"
+msgstr "参与 DNS Anchor 解析"
+
+msgid "Path"
+msgstr "路径"
+
+msgid "Port"
+msgstr "端口"
+
+msgid "Port must be 1-65535."
+msgstr "端口必须在 1-65535 之间。"
+
+msgid "Port must follow the host."
+msgstr "端口必须紧跟在主机名后。"
+
+msgid "Protected candidates exceed the maximum probe count"
+msgstr "受保护候选数量超过最大探测数量"
+
+msgid "Re-detect"
+msgstr "重新检测"
+
+msgid "Resolve this target domain through the upstream resolver and protect its resolved addresses during candidate selection."
+msgstr "通过上游解析器解析此目标域名，并在候选筛选时保护解析得到的地址。"
+
+msgid "Retry detection"
+msgstr "重试检测"
+
+msgid "SNI"
+msgstr "SNI"
+
+msgid "TCP connect"
+msgstr "TCP 连接"
+
+msgid "TLS handshake + certificate validation"
+msgstr "TLS 握手 + 证书校验"
+
+msgid "TLS handshake failed"
+msgstr "TLS 握手失败"
+
+msgid "TLS handshake only"
+msgstr "仅 TLS 握手"
+
+msgid "TLS handshake only verifies the handshake, not the target path."
+msgstr "仅 TLS 握手只验证握手，不验证目标业务路径。"
+
+msgid "TLS server name; must be a DNS hostname."
+msgstr "TLS 服务器名称，必须是 DNS 主机名。"
+
+msgid "The DNS resolver must be a non-loopback unicast address."
+msgstr "DNS 解析器必须是非回环单播地址。"
+
+msgid "The TLS server name is invalid"
+msgstr "TLS 服务器名称无效"
+
+msgid "The address contains spaces or control characters."
+msgstr "地址包含空格或控制字符。"
+
+msgid "The detected configuration could not be validated"
+msgstr "无法校验检测得到的配置"
+
+msgid "The direct DNS path could not be proven in this measurement mode"
+msgstr "当前测量模式下无法证明 DNS 直连路径"
+
+msgid "The direct path cannot be distinguished from an existing policy route"
+msgstr "无法区分直连路径与现有策略路由"
+
+msgid "The direct path for this target could not be confirmed"
+msgstr "无法确认此目标的直连路径"
+
+msgid "The mark-mode DNS probe helper is unavailable"
+msgstr "mark 模式的 DNS 探测 helper 不可用"
+
+msgid "The measurement executor could not run"
+msgstr "测量执行器无法运行"
+
+msgid "The path is too long or contains control characters."
+msgstr "路径过长或包含控制字符。"
+
+msgid "The target TCP port is unreachable"
+msgstr "目标 TCP 端口不可达"
+
+msgid "The target input is invalid"
+msgstr "目标输入无效"
+
+msgid "The target path is invalid"
+msgstr "目标路径无效"
+
+msgid "The target response was unstable across probes"
+msgstr "多次探测中目标响应不稳定"
+
+msgid "The upstream DNS resolver is invalid"
+msgstr "上游 DNS 解析器无效"
+
+msgid "This adapter is not supported by the active measurement executor"
+msgstr "当前测量执行器不支持此适配器"
+
+msgid "This protocol is not supported in the active measurement mode"
+msgstr "当前测量模式不支持此协议"
+
+msgid "Timed out"
+msgstr "超时"
+
+msgid "Timeout (seconds)"
+msgstr "超时（秒）"
+
+msgid "Unexpected HTTP response"
+msgstr "意外的 HTTP 响应"
+
+msgid "Upstream DNS"
+msgstr "上游 DNS"
+
+msgid "Use global timeout"
+msgstr "使用全局超时"
+
+msgid "Validation"
+msgstr "验证"
+
+msgid "Validation Targets"
+msgstr "验证目标"
+
+msgid "Validation targets must be a JSON array."
+msgstr "验证目标必须是 JSON 数组。"
+
+msgid "Validation targets must be valid JSON."
+msgstr "验证目标必须是有效的 JSON。"
+
+msgid "WebSocket Sec-WebSocket-Accept did not match"
+msgstr "WebSocket Sec-WebSocket-Accept 不匹配"
+
+msgid "WebSocket subprotocol"
+msgstr "WebSocket 子协议"
+
+msgid "WebSocket subprotocol did not match"
+msgstr "WebSocket 子协议不匹配"
+
+msgid "WebSocket upgrade was rejected"
+msgstr "WebSocket 升级被拒绝"
+
+msgid "colo"
+msgstr "机房"
+
+msgid "example.com/ws or https://example.com:443/path"
+msgstr "example.com/ws 或 https://example.com:443/path"
+
+msgid "gRPC did not return response headers within the budget"
+msgstr "gRPC 在时间预算内没有返回响应头"
+
+msgid "gRPC requires HTTP/2."
+msgstr "gRPC 需要 HTTP/2。"
+
+msgid "gRPC status was not OK"
+msgstr "gRPC 状态不是 OK"
+
+msgid "protected"
+msgstr "受保护"
+
+msgid "samples"
+msgstr "样本数"
+
+msgid "targets enabled"
+msgstr "个目标已启用"
+
+msgid "CFI is enabled in UCI, but its managed cron entry is missing. Use Repair Schedule below to restore it. The previous run history remains unchanged."
+msgstr "CFI 已在 UCI 中启用，但托管 cron 条目缺失。可点击下方“修复定时任务”恢复，此前的运行历史保持不变。"
+
+msgid "Repair Schedule"
+msgstr "修复定时任务"
+
+msgid "Repairing schedule..."
+msgstr "正在修复定时任务..."
+
+msgid "Schedule repaired. The previous run history was preserved."
+msgstr "定时任务已修复，此前的运行历史保持不变。"
+
+msgid "Unable to repair schedule."
+msgstr "无法修复定时任务。"
+
+msgid "The scheduling state was not changed. Check Settings and the system log, then try again."
+msgstr "调度状态未改变。请检查基本设置和系统日志后重试。"
+
+msgid "The configuration did not pass validation. Fix it in Settings before repairing the schedule."
+msgstr "配置未通过校验。请先在基本设置中修正，再修复定时任务。"
+
+msgid "The service is busy. Wait for the current task to finish and try again."
+msgstr "服务当前繁忙。请等待当前任务结束后重试。"
+
+msgid "The service is disabled. Enable it in Settings before repairing the schedule."
+msgstr "服务当前未启用。请先在基本设置中启用服务，再修复定时任务。"
+
+msgid "Legacy simple validation: every candidate IP must reach each listed host over HTTPS GET /, with certificate and hostname verification. Enter hostnames only, without a scheme or path. Kept but ignored as soon as any validation target is enabled."
+msgstr "用来检查候选 IP 能否正常打开你的网站，按 HTTPS 访问并校验证书。每行填一个域名，例如 www.cloudflare.com，不要带 https:// 或路径。启用验证目标后，这里不再参与检查。"
+
+msgid "Generic validation rules: define protocol, port, path and expected response for each target. Once any target is enabled, these rules replace the verification domains above, and every enabled target must pass. Leave this list empty to keep using verification domains."
+msgstr "用来给网站设置更具体的检查规则，可以指定连接方式、端口、路径和返回结果。点击「自动检测并添加」自动填入，也可以在「高级」里修改。启用后替代上面的验证域名，留空就继续用验证域名。"
+
+msgid "Used only for DNS Anchor resolution of validation targets and for auto-detection. It does not change the router DNS or how candidate IPs are probed. Leave empty to use WAN DNS, or enter a single DNS IP such as 223.5.5.5 without a port or path. A filled value is never silently replaced."
+msgstr "用来给自动检测网址、以及需要先查域名解析结果的验证目标指定 DNS 服务器。它不会改路由器本身的 DNS，也不影响测速。留空就用 WAN DNS，要填就只填一个 DNS 地址，例如 223.5.5.5，不要带端口或路径。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "A custom validation rule failed"
+msgstr "一条自定义验证规则未通过"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Adds detailed checks for specific protocols, ports, paths or expected responses. When configured, every verification domain above and every enabled rule here must pass. Leave this list empty to use verification domains only."
+msgstr "用来给网站添加更细的检查规则，可以指定协议、端口、路径和期望响应。配置后，上方的验证域名和这里所有启用的规则都要通过才算合格；只按验证域名检查时可以留空。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "CFI local Hosts aliases cannot be used in validation rules."
+msgstr "CFI 本地 Hosts 别名不能用于验证规则。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Checks whether candidate IPs can open your sites over HTTPS, including the certificate. Enter one hostname per line, such as www.cloudflare.com, without https:// or a path. These domains always participate; leave this list empty if you only use custom validation rules."
+msgstr "用来检查候选 IP 能否通过 HTTPS 正常打开你的网站并校验证书。每行填一个域名，例如 www.cloudflare.com，不要带 https:// 或路径。填写的域名会始终参与检查；只使用自定义验证规则时可以留空。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Custom Validation Rules"
+msgstr "自定义验证规则"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Custom validation rules must be a JSON array."
+msgstr "自定义验证规则必须是 JSON 数组。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Custom validation rules must be valid JSON."
+msgstr "自定义验证规则必须是有效的 JSON。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Delete this validation rule?"
+msgstr "删除这条验证规则？"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Different resolved addresses gave conflicting results for the rule"
+msgstr "不同解析地址返回了相互矛盾的验证结果"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Enable this rule"
+msgstr "启用这条规则"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Every verification domain and every enabled custom rule must pass for a candidate IP to qualify; latency uses the slowest check. Probes always connect to the candidate IP with certificate and hostname verification enabled. Self-signed bypass, proxy overrides and raw curl arguments are not exposed."
+msgstr "所有验证域名和所有启用的自定义验证规则都必须通过，候选 IP 才算合格；延迟按最慢的一项计算。探测始终连接候选 IP 并开启证书与主机名校验，不提供跳过自签名证书、代理覆盖或原始 curl 参数。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "New rule"
+msgstr "新规则"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "No custom validation rules"
+msgstr "未添加自定义验证规则"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "No custom validation rules are enabled. Verification domains above still apply."
+msgstr "没有启用的自定义验证规则；上方填写的验证域名仍会正常参与检查。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "No enabled custom validation rules"
+msgstr "没有启用的自定义验证规则"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "No enabled rule participates in DNS Anchor"
+msgstr "没有启用的规则参与 DNS Anchor"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Resolve this rule hostname through the upstream resolver and protect its resolved addresses during candidate selection."
+msgstr "通过上游 DNS 解析这条规则的域名，并在筛选候选 IP 时保护解析出的地址。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Sets the DNS server used for DNS Anchor resolution of custom validation rules and for auto-detection. It does not change the router DNS or how candidate IPs are probed. Leave empty for WAN DNS, or enter one DNS IP such as 223.5.5.5 without a port or path. A filled value is never silently replaced."
+msgstr "用来给需要先查域名解析结果的自定义验证规则和自动检测指定 DNS 服务器。它不会改路由器本身的 DNS，也不影响测速。留空就用 WAN DNS，要填就只填一个 DNS 地址，例如 223.5.5.5，不要带端口或路径。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "TLS handshake only verifies the handshake, not the website path."
+msgstr "仅 TLS 握手只检查握手是否成功，不检查网站路径。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "The direct path for this rule could not be confirmed"
+msgstr "无法确认这条规则的直连路径"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "The rule TCP port is unreachable"
+msgstr "这条规则的 TCP 端口无法连接"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "The rule input is invalid"
+msgstr "规则输入无效"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "The rule path is invalid"
+msgstr "规则路径无效"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "The rule response was unstable across probes"
+msgstr "这条规则的响应在多次探测中不稳定"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Verification domains above are checked on their own. Add a domain or URL and use Auto-detect and add if you need to check a specific port, path, protocol or response. Every verification domain and every enabled custom rule must pass."
+msgstr "当前只按上方填写的验证域名检查。需要检查特定端口、路径、协议或响应时，在上方输入域名或 URL 并点击「自动检测并添加」。所有验证域名和所有启用的自定义验证规则都要通过才算合格。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "rules enabled"
+msgstr "条规则已启用"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Adds detailed checks for specific protocols, ports, paths or expected responses. Use Auto-detect and add to fill a rule automatically, or edit it under Advanced. When configured, every verification domain above and every enabled rule here must pass. Leave this list empty to use verification domains only."
+msgstr "用来给网站添加更细的检查规则，可以指定协议、端口、路径和期望响应。点击「自动检测并添加」自动填入，也可以在「高级」里修改。配置后，上方的验证域名和这里所有启用的规则都要通过才算合格；只按验证域名检查时可以留空。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "A validation rule failed"
+msgstr "一条验证规则未通过"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Adds detailed checks for specific protocols, ports, paths or expected responses. Use Auto-detect and add to fill a rule; every verification domain and enabled rule must pass. Leave empty to use verification domains only."
+msgstr "高级验证用来设置更细的检查规则，可以指定协议、端口、路径和期望响应。点击「自动检测并添加」可快速填入；所有验证域名和已启用的规则都要通过才算合格，只按域名检查时留空即可。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Advanced Validation"
+msgstr "高级验证"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Advanced validation must be a JSON array."
+msgstr "高级验证必须是 JSON 数组。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Advanced validation must be valid JSON."
+msgstr "高级验证必须是有效的 JSON。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "CFI local Hosts aliases cannot be used in advanced validation."
+msgstr "CFI 本地 Hosts 别名不能用于高级验证。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Checks whether candidate IPs can open your sites over HTTPS, including the certificate. Enter one hostname per line, such as www.cloudflare.com, without https:// or a path. These domains always participate; leave this list empty if you only use advanced validation."
+msgstr "用来检查候选 IP 能否通过 HTTPS 正常打开你的网站并校验证书。每行填一个域名，例如 www.cloudflare.com，不要带 https:// 或路径。填写的域名会始终参与检查；只使用高级验证时可以留空。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Every verification domain and enabled advanced validation must pass for a candidate IP to qualify; latency uses the slowest check. Probes connect directly to the candidate IP and verify the certificate and hostname."
+msgstr "所有验证域名和已启用的高级验证都必须通过，候选 IP 才算合格；延迟按最慢的一项计算。探测始终直连候选 IP 并校验证书和域名。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "No advanced validation"
+msgstr "未添加高级验证"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "No advanced validation is enabled. Verification domains above still apply."
+msgstr "没有启用的高级验证；上方填写的验证域名仍会正常参与检查。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "No enabled advanced validation"
+msgstr "没有启用的高级验证"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Sets the DNS server used for DNS Anchor resolution of advanced validation and for auto-detection. It does not change the router DNS or how candidate IPs are probed. Leave empty for WAN DNS, or enter one DNS IP such as 223.5.5.5 without a port or path. A filled value is never silently replaced."
+msgstr "用来给需要先查域名解析结果的高级验证和自动检测指定 DNS 服务器。它不会改路由器本身的 DNS，也不影响测速。留空就用 WAN DNS，要填就只填一个 DNS 地址，例如 223.5.5.5，不要带端口或路径。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Verification domains above are checked on their own. Add a domain or URL to check a specific port, path, protocol or response; every domain and enabled advanced check must pass."
+msgstr "当前只按上方填写的验证域名检查。需要更细的检查时，输入域名或 URL 添加规则；所有验证域名和已启用的高级验证都要通过才算合格。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "enabled"
+msgstr "项已启用"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Adds detailed checks for specific protocols, ports, paths or expected responses. Every verification domain and enabled rule must pass; leave empty to use verification domains only."
+msgstr "用来设置更细的检查规则，可指定协议、端口、路径和期望响应。所有验证域名和已启用的规则都要通过；留空只检查域名。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Verification domains above are checked on their own. Add a domain or URL to check a specific port, path or response; every domain and enabled advanced validation must pass."
+msgstr "当前只按上方验证域名检查。需要检查特定端口、路径或响应时，输入域名或 URL 添加规则；所有验证域名和已启用的高级验证都要通过。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/validation-panel.js
+msgid "All verification domains and enabled advanced validation must pass; latency uses the slowest check."
+msgstr "所有验证域名和已启用的高级验证都要通过；延迟按最慢一项计算。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Checks whether candidate IPs can open your sites over HTTPS and verifies the certificate. Enter one hostname per line, such as www.cloudflare.com, without https:// or a path; always active, leave empty if you only use advanced validation."
+msgstr "检查候选 IP 能否通过 HTTPS 正常访问你的网站并校验证书。每行填一个域名，例如 www.cloudflare.com，不带 https:// 或路径；始终参与检查，只使用高级验证时可留空。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Adds checks for a specific protocol, port, path or expected response. Every verification domain and enabled rule must pass; leave empty to check domains only."
+msgstr "为特定协议、端口、路径或期望响应增加检查。所有验证域名和已启用的规则都要通过；留空只检查域名。"
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/settings.js
+msgid "Resolves domains needed by advanced validation and auto-detection; does not change router DNS or probing. Leave empty for WAN DNS, or enter one DNS IP such as 223.5.5.5 without a port or path."
+msgstr "解析高级验证和自动检测所需域名，不会修改路由器 DNS 或测速方式。留空使用 WAN DNS；填写时只填一个 DNS 地址，例如 223.5.5.5，不要带端口或路径。"

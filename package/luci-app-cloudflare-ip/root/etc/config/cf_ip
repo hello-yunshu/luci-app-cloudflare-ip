@@ -4,6 +4,8 @@ config service 'main'
 	# Real verification targets every candidate must reach over HTTPS. They are
 	# independent of the Hosts aliases below and never derived from a proxy.
 	option validation_domains ''
+	option validation_targets ''
+	option dns_resolver ''
 	option ip_type 'ipv4'
 	option bypass_proxy '1'
 	option speedtest_protocol 'tcp'

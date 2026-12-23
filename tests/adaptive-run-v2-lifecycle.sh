@@ -397,7 +397,7 @@ test ! -e "$TMP/s2-history"
 unknown_run="$(ls -td "$CFIP_RUNTIME_DIR"/run-* | head -n1)"
 jq -e '.reason=="measurement_path_rule_intervention" and .snapshotSaved==false
     and .measurementPath.proven==false
-    and (.detail|test("firewall_inventory_unavailable|rule_inventory_unreadable|legacy_inventory_unreadable"))' \
+    and ((.detail // "") | (contains("firewall_inventory_unavailable") or contains("rule_inventory_unreadable") or contains("legacy_inventory_unreadable")))' \
     "$unknown_run/transaction.json" >/dev/null
 grep -q 'measurement direct path unavailable or changed' "$CFIP_LOG_FILE"
 echo 'PASS S2 unreadable rule inventory blocks publication instead of proving a direct path'

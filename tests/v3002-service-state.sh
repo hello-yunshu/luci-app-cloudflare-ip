@@ -5,7 +5,7 @@ RPC="$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/rpcd/cf_ip"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 # Extract the state predicates and action body; the full RPC dispatcher would
 # execute its argument case and require rpcd's invocation shape.
-sed -n '/^service_running_state()/,/^}/p;/^service_stopped_state()/,/^}/p;/^service_action_unlocked()/,/^}/p' "$RPC" >"$TMP/funcs"
+sed -n '/^service_running_state()/,/^}/p;/^service_stopped_state()/,/^}/p;/^service_action_unlocked()/,/^}/p;/^repair_schedule_unlocked()/,/^}/p;/^repair_schedule()/,/^}/p' "$RPC" >"$TMP/funcs"
 # shellcheck disable=SC1090
 source "$TMP/funcs"
 uci() {
@@ -103,4 +103,81 @@ printf '%s\n' '{"enabled":false,"scheduleState":"disabled","active_run":false}' 
 CFIP_TEST_STATUS="$TMP/status" service_action_unlocked stop >"$TMP/stop-result.json"
 jq -e '.success==true and .running==false' "$TMP/stop-result.json" >/dev/null || { cat "$TMP/stop-result.json"; exit 1; }
 grep -Fqx 'set cf_ip.main.enabled=0' "$TMP/uci-calls" || exit 1
-echo 'PASS v3.0.0-2 RPC start/stop state, explicit UCI switch and normalized current status'
+# Schedule repair validates the committed configuration, then uses the real
+# init start reconciler under the writer lock. It must not touch UCI itself.
+uci() {
+    case "$1" in
+        set|commit) echo "UNEXPECTED UCI $*" >&2; return 1 ;;
+    esac
+    if [[ "$*" == *'get cf_ip.main.enabled'* ]]; then printf '%s
+' "${CFIP_TEST_ENABLED:-1}"; return 0; fi
+    return 1
+}
+sleep() { :; }
+CF_IP_AUTO_BIN="$TMP/repair-auto"
+cat >"$TMP/repair-auto" <<'SH'
+#!/bin/sh
+case "$1" in
+    --validate-config) cat "$CFIP_TEST_VALIDATION" ;;
+    --status) cat "$CFIP_TEST_STATUS" ;;
+    *) exit 1 ;;
+esac
+SH
+chmod +x "$CF_IP_AUTO_BIN"
+INIT_SCRIPT="$TMP/repair-init"
+cat >"$INIT_SCRIPT" <<'INIT'
+#!/bin/sh
+printf '%s
+' "$1" >>"$CFIP_TEST_REPAIR_CALLS"
+exit "${CFIP_TEST_INIT_RC:-0}"
+INIT
+chmod +x "$INIT_SCRIPT"
+export CFIP_TEST_REPAIR_CALLS="$TMP/repair-calls"
+export CFIP_TEST_VALIDATION="$TMP/validation"
+export CFIP_TEST_STATUS="$TMP/repair-status"
+CFIP_TEST_LOCK_STATE="$TMP/lock-state"
+cf_ip_rpc_lock_acquire() {
+    printf 'acquire:' >>"$CFIP_TEST_LOCK_STATE"
+    if [[ "${CFIP_TEST_LOCK_RC:-0}" -ne 0 ]]; then CF_IP_WRITER_LOCK_ERROR=busy; CF_IP_WRITER_LOCK_RC=1; return 1; fi
+    return 0
+}
+cf_ip_rpc_lock_release() { printf 'release:' >>"$CFIP_TEST_LOCK_STATE"; return 0; }
+printf '%s
+' '{"success":true,"valid":true}' >"$CFIP_TEST_VALIDATION"
+printf '%s
+' '{"enabled":true,"scheduleState":"scheduled","schedulingHealthy":true,"active_run":false}' >"$CFIP_TEST_STATUS"
+: >"$CFIP_TEST_REPAIR_CALLS"; : >"$CFIP_TEST_LOCK_STATE"
+CFIP_TEST_ENABLED=1 repair_schedule >"$TMP/repair-ok.json"
+jq -e '.success==true and .action=="repair-schedule" and .running==true' "$TMP/repair-ok.json" >/dev/null || { cat "$TMP/repair-ok.json"; exit 1; }
+grep -Fqx start "$CFIP_TEST_REPAIR_CALLS" || { cat "$CFIP_TEST_REPAIR_CALLS"; exit 1; }
+[ "$(cat "$CFIP_TEST_LOCK_STATE")" = 'acquire:release:' ] || { cat "$CFIP_TEST_LOCK_STATE"; exit 1; }
+
+: >"$CFIP_TEST_REPAIR_CALLS"; : >"$CFIP_TEST_LOCK_STATE"
+printf '%s
+' '{"success":true,"valid":false,"error":"invalid schedule"}' >"$CFIP_TEST_VALIDATION"
+CFIP_TEST_ENABLED=1 repair_schedule >"$TMP/repair-invalid.json"
+jq -e '.success==false and .error=="invalid_configuration" and .configError=="invalid schedule"' "$TMP/repair-invalid.json" >/dev/null || { cat "$TMP/repair-invalid.json"; exit 1; }
+[ ! -s "$CFIP_TEST_REPAIR_CALLS" ] || { echo 'invalid configuration reached init' >&2; exit 1; }
+
+: >"$CFIP_TEST_REPAIR_CALLS"; : >"$CFIP_TEST_LOCK_STATE"
+printf '%s
+' '{"success":true,"valid":true}' >"$CFIP_TEST_VALIDATION"
+CFIP_TEST_ENABLED=0 repair_schedule >"$TMP/repair-disabled.json"
+jq -e '.success==false and .error=="service_disabled"' "$TMP/repair-disabled.json" >/dev/null || { cat "$TMP/repair-disabled.json"; exit 1; }
+[ ! -s "$CFIP_TEST_REPAIR_CALLS" ] || { echo 'disabled service reached init' >&2; exit 1; }
+
+: >"$CFIP_TEST_REPAIR_CALLS"; : >"$CFIP_TEST_LOCK_STATE"
+CFIP_TEST_ENABLED=1 CFIP_TEST_LOCK_RC=1 repair_schedule >"$TMP/repair-busy.json"
+jq -e '.success==false and .error=="busy"' "$TMP/repair-busy.json" >/dev/null || { cat "$TMP/repair-busy.json"; exit 1; }
+[ ! -s "$CFIP_TEST_REPAIR_CALLS" ] || { echo 'busy repair reached init' >&2; exit 1; }
+
+: >"$CFIP_TEST_REPAIR_CALLS"; : >"$CFIP_TEST_LOCK_STATE"
+CFIP_TEST_ENABLED=1 CFIP_TEST_INIT_RC=1 repair_schedule >"$TMP/repair-init-fail.json"
+jq -e '.success==false and .error=="init_action_failed" and .rc==1' "$TMP/repair-init-fail.json" >/dev/null || { cat "$TMP/repair-init-fail.json"; exit 1; }
+
+: >"$CFIP_TEST_REPAIR_CALLS"; : >"$CFIP_TEST_LOCK_STATE"
+printf '%s
+' '{"enabled":true,"scheduleState":"missing","schedulingHealthy":false,"active_run":false}' >"$CFIP_TEST_STATUS"
+CFIP_TEST_ENABLED=1 repair_schedule >"$TMP/repair-missing.json"
+jq -e '.success==false and .error=="schedule_not_repaired"' "$TMP/repair-missing.json" >/dev/null || { cat "$TMP/repair-missing.json"; exit 1; }
+echo 'PASS v3.0.0-2 RPC start/stop state, explicit UCI switch, normalized current status and schedule repair'
