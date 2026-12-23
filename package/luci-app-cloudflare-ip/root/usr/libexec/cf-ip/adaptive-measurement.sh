@@ -150,6 +150,8 @@ cfip_adaptive_write_plan() {
     local protected_count protected_ips max_allowed expanded=false
     orders="$(cfip_adaptive_orders_json "$input")" || return 1
     candidates="$(jq -c '.candidates' <<<"$orders")"; n="$(jq 'length' <<<"$candidates")"
+    candidates_file="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-candidates.XXXXXX")" || return 1
+    printf '%s\n' "$candidates" >"$candidates_file"
     ratio="${CFIP_ADAPTIVE_TARGET_RATIO_PERCENT:-25}"; min="${CFIP_ADAPTIVE_MIN_PROBE_COUNT:-8}"; max="${CFIP_ADAPTIVE_MAX_PROBE_COUNT:-60}"; explore_ratio="${CFIP_ADAPTIVE_EXPLORATION_RATIO_PERCENT:-10}"
     [[ "$ratio" =~ ^[0-9]+$ ]] || ratio=25; [[ "$min" =~ ^[1-9][0-9]*$ ]] || min=8; [[ "$max" =~ ^[1-9][0-9]*$ ]] || max=60; [[ "$explore_ratio" =~ ^[0-9]+$ ]] || explore_ratio=10
     k="$(jq -nr --argjson n "$n" --argjson ratio "$ratio" --argjson min "$min" --argjson max "$max" --argjson required "${CFIP_IP_COUNT:-1}" '([$required,(($n*$ratio+99)/100|floor),$min]|max) as $v|[$v,$n,$max]|min')"
@@ -167,11 +169,12 @@ cfip_adaptive_write_plan() {
     if (( protected_count > max_allowed )); then
         # Never silently truncate protected candidates. Record every protected
         # item that cannot fit even after expanding k to the hard cap.
-        jq -cn --argjson o "$orders" --argjson plannedK "$planned_k" --argjson max "$max" --argjson cap "$max_allowed" --argjson p "$protected_ips" '
+        jq -cn --slurpfile o <(printf '%s\n' "$orders") --argjson plannedK "$planned_k" --argjson max "$max" --argjson cap "$max_allowed" --argjson p "$protected_ips" '
           {schemaVersion:1,success:false,error:"protected_candidates_unplaced",
            plannedK:$plannedK,requestedK:$plannedK,maxProbeCount:$max,effectiveMax:$cap,
            protectedCount:($p|length),protectedUnplaced:($p[$cap:]),
-           selectedIps:[],candidateCount:$o.candidateCount}' | cfip_atomic_write "$output"
+           selectedIps:[],candidateCount:$o[0].candidateCount}' | cfip_atomic_write "$output"
+        rm -f "$candidates_file"
         return 1
     fi
     if (( protected_count > k )); then
@@ -225,8 +228,8 @@ cfip_adaptive_write_plan() {
     # Ordinary candidates are filled in bounded strata (CFST source, Rill /
     # exploration, other origins) round-robin so one source cannot occupy all
     # remaining slots; adaptive order is retained inside each stratum.
-    ranked_fill="$(jq -cn --argjson order "$(jq -c '.adaptiveOrder' <<<"$orders")" --argjson candidates "$candidates" --argjson anchors "$anchors" --argjson exploration "$exploration" '
-      ($candidates | map({key:.ip, value:.}) | from_entries) as $byip |
+    ranked_fill="$(jq -cn --argjson order "$(jq -c '.adaptiveOrder' <<<"$orders")" --slurpfile c "$candidates_file" --argjson anchors "$anchors" --argjson exploration "$exploration" '
+      ($c[0] | map({key:.ip, value:.}) | from_entries) as $byip |
       def stratum:
         . as $c |
         if ([ $c.sources[]? | tostring | ascii_downcase
@@ -237,8 +240,6 @@ cfip_adaptive_write_plan() {
       ([ $groups[] | length ] | max // 0) as $maxlen |
       [range(0; $maxlen) as $i | $groups[] | .[$i] | select(. != null) | .ip]')"
     selected="$(jq -cn --argjson a "$anchors" --argjson e "$exploration" --argjson r "$ranked_fill" --argjson k "$k" --argjson prot "$protected_ips" 'reduce ($prot+$a+$e+$r)[] as $ip ([];if index($ip) then . else .+[$ip] end)|.[0:$k]')"
-    candidates_file="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-candidates.XXXXXX")" || return 1
-    printf '%s\n' "$candidates" >"$candidates_file"
     remaining="$(jq -cn --slurpfile c "$candidates_file" --argjson selected "$selected" '$c[0]|map(select((.ip as $ip|$selected|index($ip))==null))')" || { rm -f "$candidates_file"; return 1; }
     orders_file="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-orders.XXXXXX")" || { rm -f "$candidates_file"; return 1; }
     selected_file="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-selected.XXXXXX")" || { rm -f "$candidates_file" "$orders_file"; return 1; }
@@ -401,10 +402,10 @@ cfip_adaptive_make_audit_record() {
     if [[ "$inside" != true ]]; then
         # Compare the first retained native choice with the full winner.
         local comparison
-        comparison="$(jq -r --argjson ranked "$native_json" --argjson chosen "$planned" '
+        comparison="$(jq -r --slurpfile ranked <(printf '%s\n' "$native_json") --argjson chosen "$planned" '
           (map(select(.eligible==true)) | INDEX(.ip)) as $byIp |
-          ($ranked[0].ip // "") as $best |
-          (first($ranked[].ip | select(. as $ip | $chosen|index($ip))) // "") as $alt |
+          ($ranked[0][0].ip // "") as $best |
+          (first($ranked[0][].ip | select(. as $ip | $chosen|index($ip))) // "") as $alt |
           $byIp[$best].probeSummary.totalMs as $a | $byIp[$alt].probeSummary.totalMs as $b |
           if ([$a,$b]|all(type=="number" and .>0)) then
             ([0,($b-$a)]|max) as $delta |
@@ -448,8 +449,8 @@ cfip_adaptive_patch_final_selection() {
         mode="$(jq -r '.effectiveMode // "native"' "$decision" 2>/dev/null || printf native)"
         [[ "$mode" == assisted ]] && authority=rill
     fi
-    jq -cn --argjson audit "$(cat "$audit")" --argjson selected "$selected_json" --argjson applied "$applied" --arg mode "$mode" --arg authority "$authority" \
-      '$audit + {productionSelectedCandidates:($selected|map(.ip)),finalSelectedCandidates:($selected|map(.ip)),appliedCandidates:(if $applied then ($selected|map(.ip)) else [] end),transactionApplied:$applied,candidateDecisionMode:$mode,candidateAuthority:$authority,appliedCandidateRecall:(if (($audit.fullNativeWinner // null) != null and (($selected|map(.ip))|index($audit.fullNativeWinner))) then 1 else 0 end)}' | cfip_atomic_write "$audit"
+    jq -cn --slurpfile a "$audit" --argjson selected "$selected_json" --argjson applied "$applied" --arg mode "$mode" --arg authority "$authority" \
+      '($a[0] + {productionSelectedCandidates:($selected|map(.ip)),finalSelectedCandidates:($selected|map(.ip)),appliedCandidates:(if $applied then ($selected|map(.ip)) else [] end),transactionApplied:$applied,candidateDecisionMode:$mode,candidateAuthority:$authority,appliedCandidateRecall:(if (($a[0].fullNativeWinner // null) != null and (($selected|map(.ip))|index($a[0].fullNativeWinner))) then 1 else 0 end)})' | cfip_atomic_write "$audit"
 }
 
 cfip_adaptive_probe() {
