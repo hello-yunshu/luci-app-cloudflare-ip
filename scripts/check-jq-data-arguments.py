@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Reject common unbounded jq argument patterns in shipped shell code."""
+"""Reject jq-regex-only calls and common unbounded jq argument patterns.
+
+OpenWrt's jq is built without ONIGURUMA, so jq's regex functions fail at
+runtime. sub/gsub are valid awk functions and are left to the runtime wrapper
+in tests/jq-portable-runtime.sh; the remaining jq-only names are checked here.
+"""
 
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "package"
+JQ_REGEX_ONLY = re.compile(r"\b(?:test|capture|scan|splits)\s*\(")
 ARG = re.compile(
     r'--arg(?:json)?\s+(\w+)\s+"\$(?:'
     r'\((cat|tail)\s|'
@@ -38,6 +44,10 @@ def main():
         for number, line in enumerate(data.decode().splitlines(), 1):
             if line.lstrip().startswith("#"):
                 continue
+            match = JQ_REGEX_ONLY.search(line)
+            if match:
+                print(f"{path.relative_to(ROOT.parent)}:{number}: {match.group().strip()} requires ONIGURUMA, unavailable in OpenWrt jq")
+                failed = True
             for name, reader, variable in ARG.findall(line):
                 key = path.name, name
                 if reader and remaining.get(key, 0) > 0:

@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.2.1-4 — 通用验证目标与智能筛选（2026-12-23）
+
+- 新增通用验证目标：HTTP/HTTPS、WebSocket、gRPC、TLS、TCP 五类探针，支持端口、路径、方法、Headers、HTTP 版本、状态码、Content-Type、响应头、SNI、ALPN、超时与期望配置；旧 `validation_domains` 保留兼容，配置 `validation_targets` 后切换为通用目标。
+- 新增设置页内嵌验证目标面板与只读自动检测（仅路由器后端执行，15 秒预算）：域名/路径/URL/显式协议前缀输入，多 IP 稳定性与随机路径 catch-all 检查，失败或不确定时给出最少回退选项；不新增页面或菜单。
+- 新增 DNS Anchor 与 `dns_resolver`：显式上游 resolver 只向该地址做 UDP/TCP 53 查询，不使用系统解析或 hosts 映射；支持带接口作用域的链路本地 IPv6；443 与非 443 目标端口按候选 IP 逐一证明 TCP 路径；mark 模式缺少 DNS helper 时跳过 Anchor 并记录原因。
+- 新增智能筛选：受保护候选（DNS Anchor/当前结果）进入 adaptive 计划前置且不被预算截断，超容量时整轮受控失败；每轮仅从成功 Anchor 的 `CF-RAY` 计算 colo（不写回 `speedtest_cfcolo`）；短名单优先受保护/延迟窗口/本轮 anchor colo；额外采样复核中位数、flaky、低置信度与未复核回退；显式 `speedtest_cfcolo` 保持硬约束。
+- 执行器/协议不支持错误作为整轮错误处理并保留旧结果与 Hosts；reuse 校验目标指纹、resolver 与规则版本；adaptive/Rill 环境上下文纳入目标和 resolver，变化后旧特征与历史不再沿用。
+- 新增文档 `docs/GENERIC_VALIDATION_TARGETS.md` 与测试 `tests/validation-targets-config.sh`、`tests/validation-targets-autodetect.sh`、`tests/validation-probes.sh`、`tests/validation-targets-filtering.sh`；CI 增加筛选测试与 `cfip-mark-curl` 编译检查。
+- 更新 `cloudflare-ip-mark-exec` 的受限测量 helper `cfip-mark-curl`：支持响应头输出、收到响应头后提前结束（`--abort-after-headers`）、按状态码中止（`--abort-on-status`）、从环境变量读取认证信息（`--auth-env`）与通用写出版本，用于 WebSocket/gRPC 等协议验证；同步提升两个软件包发布号至 `3.2.1-r4`。
+
 ## 3.2.1 — IP 池刷新、Rill 反馈与直连检测修复（2026-12-20）
 
 - 修复 fw4 连接状态映射和子链放行导致的测速误拦，检查出站链默认策略，保守处理无法完整解析的地址集合。

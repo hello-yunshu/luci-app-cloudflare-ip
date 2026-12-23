@@ -32,7 +32,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install host tools
-        run: sudo apt-get update && sudo apt-get install -y jq ripgrep shellcheck cmake pkg-config libjson-c-dev ruby ruby-psych dnsmasq-base dnsutils
+        run: sudo apt-get update && sudo apt-get install -y jq ripgrep shellcheck cmake pkg-config libjson-c-dev ruby ruby-psych dnsmasq-base dnsutils libcurl4-openssl-dev
       - name: Build and verify isolated real UCI rollback
         shell: bash
         run: |
@@ -202,6 +202,11 @@ jobs:
           bash tests/prefix-failure-decay.sh
           node tests/luci-save-singleflight.cjs
           node tests/luci-validation-domains.cjs
+          bash tests/validation-targets-config.sh
+          bash tests/validation-targets-autodetect.sh
+          bash tests/validation-probes.sh
+          bash tests/validation-targets-filtering.sh
+          cc -Wall -Wextra -Werror -DSO_MARK=36 package/cloudflare-ip-mark/src/cfip-mark-curl.c -lcurl -o "$RUNNER_TEMP/cfip-mark-curl-ci"
           node tests/luci-save-readback.cjs
           node tests/luci-ready-state.cjs
           node tests/luci-run-status.cjs

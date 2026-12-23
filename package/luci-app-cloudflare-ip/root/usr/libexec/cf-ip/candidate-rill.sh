@@ -114,7 +114,8 @@ cfip_rill_context_json() {
     trim_filter="$(cfip_jq_trim_filter)" || return 1
     [[ "${CFIP_BYPASS_PROXY:-1}" != 0 ]] || bypass=false
     jq -cnS --arg domains "$domains" --arg protocol "$protocol" --arg ipType "$ip_type" --arg colo "$colo" --argjson bypass "$bypass" \
-      "$trim_filter"'{normalizedTargetDomains:($domains|split(",")|map(cfip_trim|ascii_downcase)|map(select(length>0))|unique|sort),speedtestProtocol:($protocol|ascii_downcase),ipType:($ipType|ascii_downcase),cfColoRestriction:($colo|cfip_trim|ascii_downcase),bypassProxyEnabled:$bypass}'
+      --arg validationMode "${CFIP_VALIDATION_MODE:-legacy}" --arg targetsFingerprint "${CFIP_VALIDATION_TARGETS_FINGERPRINT:-}" --arg dnsResolver "${CFIP_DNS_RESOLVER:-}" \
+      "$trim_filter"'{normalizedTargetDomains:($domains|split(",")|map(cfip_trim|ascii_downcase)|map(select(length>0))|unique|sort),speedtestProtocol:($protocol|ascii_downcase),ipType:($ipType|ascii_downcase),cfColoRestriction:($colo|cfip_trim|ascii_downcase),bypassProxyEnabled:$bypass} + (if $validationMode == "generic" then {validationMode:$validationMode,validationTargetsFingerprint:$targetsFingerprint,dnsResolver:$dnsResolver} else {} end)'
 }
 
 # Execution comparability is separate from the model/workload context. The

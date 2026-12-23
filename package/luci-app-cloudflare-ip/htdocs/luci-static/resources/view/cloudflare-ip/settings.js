@@ -5,6 +5,7 @@
 'require uci';
 'require ui';
 'require cloudflare-ip/utils as utils';
+'require cloudflare-ip/validation-panel as validationPanel';
 
 var BYPASS_OPTION = 'bypass_proxy';
 var IPTYPE_OPTION = 'ip_type';
@@ -525,10 +526,6 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 
 	function taskActive(value) {
 		return !!value && MARK_ACTIVE_PHASES.indexOf(String(value.phase || '').toLowerCase()) >= 0;
-	}
-
-	function taskTerminal(value) {
-		return !!value && !taskActive(value) && !!value.phase;
 	}
 
 	function bypassOn() {
@@ -1764,48 +1761,49 @@ return view.extend({
 		o.placeholder = '6h';
 		o.depends('cron_interval', 'custom');
 
-		s = m.section(form.TypedSection, 'service', _('Speed Test'));
+		s = m.section(form.TypedSection, 'service', _('Validation'));
 		s.anonymous = true;
 
 		o = s.option(form.DynamicList, 'validation_domains', _('Verification Domains'),
-			_('Every candidate IP must reach each of these hosts over HTTPS. Use real, accessible hostnames you are authorized to test, one per entry, without https:// or a path. This is not a Hosts alias or proxy server name. Without at least one entry no candidate can be qualified and no new trusted result is published.'));
+			_('Checks whether candidate IPs can open your sites over HTTPS and verifies the certificate. Enter one hostname per line, such as www.cloudflare.com, without https:// or a path; always active, leave empty if you only use advanced validation.'));
 		o.placeholder = 'www.cloudflare.com';
-		o.rmempty = false;
-		function validateDomain(value) {
-			var domain = String(value == null ? '' : value).trim().toLowerCase().replace(/\.$/, '');
-			if (!domain)
-				return _('Enter a valid DNS hostname.');
-			if (domain.indexOf('://') !== -1 || domain.indexOf('/') !== -1)
-				return _('Enter a hostname only, without a scheme or path.');
-			if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/.test(domain))
-				return _('Enter a valid DNS hostname.');
-			return true;
-		}
-
-		function validateDomains(values) {
-			var domains = L.toArray(values);
-			if (!domains.length)
-				return _('Enter at least one verification domain.');
-			for (var i = 0; i < domains.length; i++) {
-				var result = validateDomain(domains[i]);
-				if (result !== true)
-					return result;
-			}
-			return true;
-		}
-
-		// DynamicList validates its empty add box separately from saved items.
+		o.rmempty = true;
 		o.validate = function(section_id, value) {
-			if (Array.isArray(value))
-				return validateDomains(value);
-			return value == null || value === '' ? true : validateDomain(value);
+			if (Array.isArray(value)) return validationPanel.validateDomains(value);
+			return value == null || value === '' ? true : validationPanel.validateDomains([ value ]);
 		};
 		o.parse = function(section_id) {
-			var result = validateDomains(this.formvalue(section_id));
-			if (result !== true)
-				return Promise.reject(new TypeError(result));
+			var result = validationPanel.validateDomains(this.formvalue(section_id));
+			if (result !== true) return Promise.reject(new TypeError(result));
 			return form.DynamicList.prototype.parse.call(this, section_id);
 		};
+
+		/* Structured validation targets are edited by the inline panel
+		 * attached after the form renders. The hidden form option keeps the
+		 * value in the unsaved UCI diff so Save and Save & Apply stage it
+		 * without a separate page. */
+		o = s.option(form.Value, 'validation_targets', _('Advanced Validation'),
+			_('Adds checks for a specific protocol, port, path or expected response. Every verification domain and enabled rule must pass; leave empty to check domains only.'));
+		o.placeholder = '[]';
+		o.rmempty = true;
+		o.cfgvalue = function(section_id) {
+			return uci.get('cf_ip', section_id, 'validation_targets') || '';
+		};
+		o.validate = function(section_id, value) {
+			if (value == null || value === '') return true;
+			return validationPanel.parseTargets(value).error || true;
+		};
+
+		o = s.option(form.Value, 'dns_resolver', _('Upstream DNS'),
+			_('Resolves domains needed by advanced validation and auto-detection; does not change router DNS or probing. Leave empty for WAN DNS, or enter one DNS IP such as 223.5.5.5 without a port or path.'));
+		o.placeholder = _('Auto (WAN DNS)');
+		o.rmempty = true;
+		o.validate = function(section_id, value) {
+			return validationPanel.validateResolver(value);
+		};
+
+		s = m.section(form.TypedSection, 'service', _('Speed Test'));
+		s.anonymous = true;
 
 		o = s.option(form.ListValue, 'speedtest_protocol', _('Speed Test Protocol'),
 			_('HTTPing supports data center filtering; TCPing does not.'));
@@ -1880,25 +1878,6 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 
-		s = m.section(form.TypedSection, 'lan', _('LAN Result Publisher'),
-			_('Optional read-only result endpoint for other LAN tools. CFI does not need it to update the Hosts file.'));
-		s.anonymous = true;
-
-		o = s.option(form.Flag, 'enabled', _('Enable LAN Publisher'));
-		o.default = '0';
-		o.rmempty = false;
-
-		o = s.option(form.Value, 'bind_address', _('Bind IPv4'),
-			_('Leave empty to use the current LAN IPv4 automatically. Public or 0.0.0.0 bindings are refused.'));
-		o.placeholder = _('LAN auto-detect');
-
-		o = s.option(form.Value, 'port', _('HTTP Port'));
-		o.datatype = 'range(1024,65535)';
-		o.default = '12345';
-
-		o = s.option(form.DummyValue, '_paths', _('Published Paths'));
-		o.cfgvalue = function() { return '/ip.txt · /best-ipv4.txt · /best-ipv6.txt · /result.json'; };
-
 		s = m.section(form.TypedSection, 'service', _('File Handling'));
 		s.anonymous = true;
 
@@ -1948,6 +1927,8 @@ return view.extend({
 				}
 			}
 			pathStatus.refresh(false);
+			if (validationPanel && typeof validationPanel.attach === 'function')
+				validationPanel.attach(rendered, status);
 			return utils.renderWithFooter(rendered, utils.FOOTER_OPTIONS);
 		});
 	}

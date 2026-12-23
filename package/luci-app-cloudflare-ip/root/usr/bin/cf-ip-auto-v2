@@ -43,6 +43,8 @@ CFIP_HOSTS_ENABLED=false
 # selected proxy integration; they are now an independent, explicit setting so
 # candidate eligibility never depends on a third-party package.
 CFIP_VALIDATION_DOMAINS=""; CFIP_TARGET_DOMAINS=""
+CFIP_VALIDATION_TARGETS=""; CFIP_VALIDATION_TARGETS_JSON="[]"; CFIP_TARGETS_JSON="[]"
+CFIP_DNS_RESOLVER=""; CFIP_VALIDATION_MODE="legacy"; CFIP_VALIDATION_TARGETS_FINGERPRINT=""; CFIP_VALIDATION_CONTEXT_KEY=""
 CFIP_GITHUB_MIRROR=""
 CFIP_RILL_ENABLED=false; CFIP_RILL_MODE=shadow; CFIP_RILL_RUNTIME="${CFIP_RILL_RUNTIME_BIN:-/usr/bin/rill-runtime}"; CFIP_RILL_STATE="$CFIP_STATUS_DIR/rill-state.json"; CFIP_RILL_TIMEOUT_S=2; CFIP_RILL_SAFE_TOP_K=3; CFIP_RILL_MIN_FEEDBACK_SAMPLES=30; CFIP_RILL_EVALUATION_MAX_AGE_SECONDS=86400; CFIP_RILL_EVALUATION_STALE_SECONDS=604800; CFIP_RILL_TRAINING_MAX_AGE_SECONDS=604800; CFIP_RILL_DELAYED_FEEDBACK_SECONDS=600; CFIP_RILL_DELAYED_PROBE_TIMEOUT=5
 CFIP_ADAPTIVE_MEASUREMENT_ENABLED=true; CFIP_ADAPTIVE_MEASUREMENT_MODE=shadow; CFIP_ADAPTIVE_TARGET_RATIO_PERCENT=25; CFIP_ADAPTIVE_MIN_PROBE_COUNT=8; CFIP_ADAPTIVE_EXPLORATION_RATIO_PERCENT=10; CFIP_ADAPTIVE_MIN_EVIDENCE=50; CFIP_ADAPTIVE_EVIDENCE_WINDOW=100; CFIP_ADAPTIVE_EVALUATION_MAX_AGE_SECONDS=604800; CFIP_ADAPTIVE_AUDIT_INTERVAL=20; CFIP_ADAPTIVE_MAX_PROBE_COUNT=60; CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE=8; CFIP_ADAPTIVE_NOW="$(date +%s)"; CFIP_ADAPTIVE_CONTEXT_FINGERPRINT=""
@@ -54,7 +56,7 @@ CFIP_DOWNLOAD_RETRIES=3; CFIP_DOWNLOAD_RETRY_DELAY=5
 CFIP_CANDIDATES_FILE=""; CFIP_PROBED_FILE=""; CFIP_NATIVE_FILE=""; CFIP_SELECTED_FILE=""; CFIP_RILL_FILE=""; CFIP_DECISION_FILE=""; CFIP_OUTCOME_FILE=""; CFIP_TXN_RESULT_FILE=""; CFIP_REUSE_DECISION_FILE=""; CFIP_ADAPTIVE_PLAN_FILE=""; CFIP_ADAPTIVE_PROBE_INPUT_FILE=""; CFIP_ADAPTIVE_AUDIT_FILE=""
 CFIP_INPUT_POOL_FILE=""; CFIP_CANDIDATE_INPUT_FILE=""; CFIP_PROBE_INPUT_FILE=""; CFIP_SOURCE_STATUS_FILE=""; CFIP_MEASUREMENT_DEADLINE=0; CFIP_MEASUREMENT_STARTED_AT=0; CFIP_RECOVERY_DEADLINE=0; CFIP_RECOVERY_STARTED_AT=0; CFIP_RECOVERY_ACTIVE=false; CFIP_RECOVERY_ERROR=""
 
-for lib in writer-lock.sh common.sh config.sh status.sh source.sh candidate-scope.sh scheduler.sh cfst.sh support.sh direct-path.sh observe.sh adaptive-measurement.sh context-policy.sh publisher.sh rill-disabled.sh reuse.sh operational-health.sh hosts.sh mark-install.sh; do
+for lib in writer-lock.sh common.sh config.sh status.sh source.sh candidate-scope.sh scheduler.sh cfst.sh support.sh direct-path.sh observe.sh adaptive-measurement.sh context-policy.sh publisher.sh rill-disabled.sh reuse.sh operational-health.sh hosts.sh validation-probes.sh validation-targets.sh mark-install.sh; do
     if [[ -r "$CFIP_LIB_DIR/$lib" ]]; then source "$CFIP_LIB_DIR/$lib"; else printf '[cloudflare-ip] ERROR: missing library %s\n' "$CFIP_LIB_DIR/$lib" >&2; exit 1; fi
 done
 if [[ -r "$CFIP_LIB_DIR/candidate-rill.sh" ]]; then source "$CFIP_LIB_DIR/candidate-rill.sh"; fi
@@ -188,6 +190,8 @@ load_config() {
         CFIP_CRON_CUSTOM=""
     fi
     uci_assign CFIP_VALIDATION_DOMAINS cf_ip.main.validation_domains ''
+    uci_assign CFIP_VALIDATION_TARGETS cf_ip.main.validation_targets ''
+    uci_assign CFIP_DNS_RESOLVER cf_ip.main.dns_resolver ''
     uci_assign_bool CFIP_PUBLISH_ENABLED cf_ip.lan.enabled 0
     uci_assign CFIP_PUBLISH_BIND cf_ip.lan.bind_address ''
     uci_assign CFIP_PUBLISH_PORT cf_ip.lan.port 12345
@@ -308,16 +312,75 @@ validate_config() {
         aux) require_targets=false ;;
         save) [[ "$CFIP_ENABLED" == false ]] && require_targets=false ;;
     esac
-    if [[ "$require_targets" == true ]]; then
-        CFIP_TARGET_DOMAINS="$(cfip_normalize_domain_list "$CFIP_VALIDATION_DOMAINS")" || { cfip_json_error "main.validation_domains must list at least one valid target domain"; return 1; }
+    local resolver_norm="" normalized_targets enabled_targets enabled_count raw_targets domains_csv legacy_targets combined_targets
+    CFIP_VALIDATION_MODE=legacy
+    CFIP_VALIDATION_TARGETS_JSON='[]'
+    CFIP_TARGETS_JSON='[]'
+    CFIP_VALIDATION_TARGETS_FINGERPRINT=""
+    CFIP_VALIDATION_CONTEXT_KEY=""
+    if [[ -n "${CFIP_DNS_RESOLVER//[[:space:]]/}" && "${CFIP_DNS_RESOLVER}" != auto ]]; then
+        if ! cfip_vt_validate_resolver "$CFIP_DNS_RESOLVER"; then
+            cfip_json_error "main.dns_resolver must be a non-loopback unicast DNS server IP"
+            return 1
+        fi
+        resolver_norm="$CFIP_VT_RESOLVER_NORMALIZED"
+    fi
+    CFIP_DNS_RESOLVER="$resolver_norm"
+    domains_csv="$(cfip_normalize_domain_list "$CFIP_VALIDATION_DOMAINS" 2>/dev/null || true)"
+    if [[ -n "${CFIP_VALIDATION_DOMAINS//[[:space:]]/}" && -z "$domains_csv" ]]; then
+        cfip_json_error "main.validation_domains must list at least one valid target domain"
+        return 1
+    fi
+    legacy_targets="$(cfip_vt_legacy_targets "$domains_csv")"
+    raw_targets="${CFIP_VALIDATION_TARGETS//[[:space:]]/}"
+    normalized_targets='[]'
+    enabled_targets='[]'
+    enabled_count=0
+    if [[ -n "$raw_targets" && "$raw_targets" != "[]" ]]; then
+        if ! cfip_vt_normalize_targets "$CFIP_VALIDATION_TARGETS" >/dev/null; then
+            cfip_json_error "main.validation_targets is invalid: ${CFIP_VT_LAST_ERROR:-configuration error}"
+            return 1
+        fi
+        normalized_targets="$CFIP_VT_NORMALIZED_JSON"
+        enabled_targets="$(jq -c '[.[]|select(.enabled!=false)]' <<<"$normalized_targets")"
+        enabled_count="$(jq 'length' <<<"$enabled_targets")"
+    fi
+    if (( enabled_count > 0 )); then
+        # Simple domains and custom rules are complementary: both always
+        # participate, and every one of them must pass.
+        CFIP_VALIDATION_MODE=generic
+        if ! combined_targets="$(cfip_vt_combine_targets "$domains_csv" "$normalized_targets")"; then
+            cfip_json_error "could not combine validation domains and custom validation rules"
+            return 1
+        fi
+        CFIP_VALIDATION_TARGETS_JSON="$combined_targets"
+        CFIP_TARGETS_JSON="$(jq -c '[.[]|select(.enabled!=false)]' <<<"$combined_targets")"
+        CFIP_VALIDATION_TARGETS_FINGERPRINT="$(cfip_vt_fingerprint "$combined_targets" "$resolver_norm")" || {
+            cfip_json_error "could not fingerprint validation targets"; return 1; }
+        CFIP_VALIDATION_CONTEXT_KEY="targets:${CFIP_VALIDATION_TARGETS_FINGERPRINT}"
     else
-        CFIP_TARGET_DOMAINS="$(cfip_normalize_domain_list "$CFIP_VALIDATION_DOMAINS" 2>/dev/null || true)"
-        # An absent list is allowed here, a list of pure garbage is not: the user
-        # typed something, so it must survive normalisation or be refused.
-        if [[ -n "${CFIP_VALIDATION_DOMAINS//[[:space:]]/}" && -z "$CFIP_TARGET_DOMAINS" ]]; then
+        if [[ -n "$raw_targets" && "$raw_targets" != "[]" ]] && [[ -z "$domains_csv" ]] && [[ "$require_targets" == true ]]; then
+            cfip_json_error "main.validation_targets must contain at least one enabled target"
+            return 1
+        fi
+        if [[ "$require_targets" == true && -z "$domains_csv" ]]; then
             cfip_json_error "main.validation_domains must list at least one valid target domain"
             return 1
         fi
+        CFIP_TARGETS_JSON="$legacy_targets"
+    fi
+    if [[ "$CFIP_VALIDATION_MODE" == generic ]]; then
+        # Host-domain consumers (Hosts publishing, Rill context, legacy
+        # diagnostics) only receive the DNS-name targets; IP-literal targets
+        # are validated by the generic probe path itself.
+        CFIP_TARGET_DOMAINS=""
+        while IFS= read -r _vt_host; do
+            [[ -n "$_vt_host" ]] || continue
+            if cfip_vt_is_ip_literal "$_vt_host"; then continue; fi
+            CFIP_TARGET_DOMAINS="${CFIP_TARGET_DOMAINS:+${CFIP_TARGET_DOMAINS},}${_vt_host}"
+        done < <(jq -r '.[]|select(.enabled!=false)|.host' <<<"$CFIP_TARGETS_JSON" 2>/dev/null | awk '!seen[$0]++')
+    else
+        CFIP_TARGET_DOMAINS="$domains_csv"
     fi
 }
 
@@ -392,6 +455,11 @@ write_status() {
       {schemaVersion:$schemaVersion,running:$enabled,enabled:$enabled,scheduled:$enabled,disabled:($enabled|not),active_run:$activeRun,jobRunning:$activeRun,speedtestCompleted:$speedtestCompleted,runId:$runId,requestId:(if $requestId=="" then null else $requestId end),phase:$phase,last_result:$lastResult,error:$error,ip_type:$ipType,ip_count:$selected,requested_ip_count:$requested,speedtest_protocol:$protocol,best_ips:$best,script_version:$version,package_version:$packageVersion,cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),candidate_budget:$budget,measurement_input_count:$inputCount,candidate_count:$candidates,eligible_count:$eligible,degraded_candidate_count:($selected<$requested),probeMetrics:$probeMetrics,efficiency:$probeMetrics,sourcePolicy:$sourcePolicy,learningContext:$context,evidenceAggregate:$evidenceAggregate,adaptiveMeasurement:$adaptive,operationalHealth:$operational,whyThisRun:(if $why=="" then null else $why end),tar:$tar,jq:$jq,cfst_installed:$cfst,env:{tar:$tar,jq:$jq,cfst_installed:$cfst},validationDomains:($validationDomains|split(",")|map(select(length>0))),sources:$sources,publisher:$publisher,intelligence:$intelligence,decision:$decision,confidenceLevel:($decision.confidenceLevel // null),confidenceReasons:($decision.confidenceReasons // []),requestedMode:($decision.requestedMode // null),effectiveMode:($decision.effectiveMode // null),fallbackReason:($decision.fallbackReason // null),authorityActionId:($decision.authorityActionId // null),nativeRillTop1Agreement:($decision.nativeRillTop1Agreement // null),rillTop3Overlap:($decision.rillTop3Overlap // null),transaction:$transaction,directPath:$directPath,measurementScope:$measurementScope,measurementScopeTotal:(if ($candidateScope.poolComplete // false) then ($candidateScope.totalCount // null) else null end),measurementScopeComplete:$scopeComplete,measurementScopeCheckedCount:$scopeCount,measurementScopePoolComplete:($candidateScope.poolComplete // false),measurementScopeLimitedHistory:($scopeComplete|not),measurementScopeConfigMatches:true,candidateScope:$candidateScope,cfst_executor:$cfstExecutor,cfst_last_run:$cfstLastRun,recovery:{active:$recoveryActive,remaining:$recoveryRemaining,error:(if $recoveryError=="" then null else $recoveryError end)},status_updated_at:$statusUpdatedAt,last_completed_run_at:(if $lastCompleted=="" then null else $lastCompleted end),last_run:(if $lastCompleted=="" then null else $lastCompleted end)}')" || return $?
     if [[ -s "${CFIP_REUSE_DECISION_FILE:-}" ]]; then
         status_json="$(jq -e --slurpfile reuse "$CFIP_REUSE_DECISION_FILE" '. + {reusePolicy: ($reuse[0] // {})}' <<<"$status_json")" || return $?
+    fi
+    if declare -F cfip_vt_status_summary_json >/dev/null 2>&1; then
+        local validation_summary
+        validation_summary="$(cfip_vt_status_summary_json "${CFIP_VALIDATION_TARGETS_JSON:-[]}" "${CFIP_VALIDATION_MODE:-legacy}" "${CFIP_DNS_RESOLVER:-}" 2>/dev/null || printf '{}')"
+        status_json="$(jq -c --argjson validation "$validation_summary" '. + {validation:$validation}' <<<"$status_json")" || return $?
     fi
     if [[ "${5:-}" == stdout ]]; then
         printf '%s\n' "$status_json"
@@ -1178,10 +1246,138 @@ cfip_maintenance_should_yield(){
     return 0
 }
 
+# Generic validation-target probe pipeline: coarse pass over all candidates in
+# the adaptive planning input (plus protected DNS anchors and current IPs),
+# colo-aware shortlist, then extra re-probes with median aggregation. Legacy
+# mode never enters this function.
+# Read-only DNS Anchor + current-selected protection preparation. It runs
+# before adaptive planning so protected candidates are part of the scheduler's
+# own input/selection, not bolted on after it trimmed the pool.
+cfip_generic_collect_protected() {
+    local anchor_file="$CFIP_RUNTIME_DIR/dns-anchor-status.json"
+    local anchor_result anchors current_json protected anchor_state
+    mkdir -p "$CFIP_RUNTIME_DIR" || return 1
+    anchor_result="$(cfip_vt_dns_anchor_collect "$CFIP_TARGETS_JSON" 2 2>/dev/null || printf '{"anchors":[],"dnsAnchor":{"state":"error"}}')"
+    if jq -e 'type=="object" and (.anchors|type)=="array"' <<<"$anchor_result" >/dev/null 2>&1; then
+        jq -c --argjson observedAt "$(date +%s)" '. + {observedAt:$observedAt}' <<<"$anchor_result" | cfip_atomic_write "$anchor_file"
+    else
+        anchor_result='{"anchors":[],"dnsAnchor":{"state":"error"}}'
+        printf '%s\n' "$anchor_result" | cfip_atomic_write "$anchor_file"
+    fi
+    anchor_state="$(jq -r '.dnsAnchor.state // "skipped"' <<<"$anchor_result")"
+    anchors="$(jq -c '[.anchors[]? | . + {dnsAnchor:true, origin:"dns-anchor"}]' <<<"$anchor_result")"
+    current_json='[]'
+    if [[ -n "${CFIP_STATUS_FILE:-}" && -s "$CFIP_STATUS_FILE" ]]; then
+        current_json="$(jq -c '[.best_ips[]? | select(type=="string") | {ip:.,family:(if contains(":") then "ipv6" else "ipv4" end),origin:"current-selected"}]' "$CFIP_STATUS_FILE" 2>/dev/null || printf '[]')"
+    fi
+    protected="$(jq -cn --argjson a "$anchors" --argjson c "$current_json" --arg t "$CFIP_IP_TYPE" '
+      [$a[], $c[]] | map(select(($t=="ipv6" and .family=="ipv6") or ($t!="ipv6" and .family=="ipv4"))) | unique_by(.ip)')"
+    CFIP_GENERIC_PROTECTED_JSON="$protected"
+    CFIP_GENERIC_ANCHOR_STATE="$anchor_state"
+    CFIP_GENERIC_PROTECTED_READY=true
+    export CFIP_PROTECTED_CANDIDATES_JSON="$protected"
+}
+
+cfip_generic_probe_pipeline() {
+    local run_dir="${CFIP_PROBE_INPUT_FILE%/*}"
+    local coarse_in="$run_dir/generic-coarse-input.json"
+    local coarse_out="$run_dir/generic-coarse-probed.json"
+    local shortlist_file="$run_dir/generic-shortlist.json"
+    local reviewed_file="$run_dir/generic-reviewed.json"
+    local anchor_file="$CFIP_RUNTIME_DIR/dns-anchor-status.json"
+    local base_input="$CFIP_PROBE_INPUT_FILE"
+    local anchor_result='{"anchors":[],"dnsAnchor":{"state":"skipped"}}' anchors='[]' current_json='[]' protected='[]'
+    local verify_json='{}' shortlist_size shortlist anchor_colos final_shortlist count_probed count_reviewed count_short anchor_state
+    CFIP_GENERIC_FAILURE_REASON=""
+    CFIP_ANCHOR_COLOS_JSON='[]'
+    mkdir -p "$CFIP_RUNTIME_DIR" || return 1
+    # 1) DNS Anchor collection (read-only; skipped on proof/transport failure).
+    if [[ "${CFIP_GENERIC_PROTECTED_READY:-false}" == true ]]; then
+        anchor_result="$(cat "$anchor_file" 2>/dev/null || printf '{"anchors":[],"dnsAnchor":{"state":"skipped"}}')"
+        protected="${CFIP_GENERIC_PROTECTED_JSON:-[]}"
+        anchors="$(jq -c '.anchors // []' <<<"$anchor_result")"
+    else
+        cfip_generic_collect_protected || return 1
+        anchor_result="$(cat "$anchor_file" 2>/dev/null || printf '{"anchors":[],"dnsAnchor":{"state":"skipped"}}')"
+        protected="${CFIP_GENERIC_PROTECTED_JSON:-[]}"
+        anchors="$(jq -c '.anchors // []' <<<"$anchor_result")"
+    fi
+    anchor_state="$(jq -r '.dnsAnchor.state // "skipped"' <<<"$anchor_result")"
+    # 2) Plan input: use the adaptive scheduler's output (it already saw the
+    # same protected set), and keep protection lossless for audit/full-pool paths.
+    if [[ "${CFIP_ADAPTIVE_AUDIT_DUE:-false}" != true && -s "${CFIP_ADAPTIVE_PROBE_INPUT_FILE:-}" ]]; then
+        base_input="$CFIP_ADAPTIVE_PROBE_INPUT_FILE"
+    fi
+    cfip_vt_inject_protected "$base_input" "$coarse_in" "$protected" "${CFIP_CANDIDATE_BUDGET:-128}" || return 1
+    # 3) Protocol/port/address direct-path proof for non-443 targets.
+    if [[ "${CFIP_BYPASS_PROXY:-0}" == 1 && -s "$coarse_in" ]]; then
+        if ! verify_json="$(cfip_vt_verify_transport_paths "$(cat "$coarse_in")" "$CFIP_TARGETS_JSON")"; then
+            printf '%s\n' "$verify_json" | cfip_atomic_write "$CFIP_RUNTIME_DIR/transport-verification.json"
+            CFIP_GENERIC_FAILURE_REASON="$(jq -r '.failure.reason // "transport_path_unproven"' <<<"$verify_json" 2>/dev/null || printf 'transport_path_unproven')"
+            cfip_log "validation target transport path is unproven: $(jq -c '.failure // .' <<<"$verify_json" 2>/dev/null)"
+            return 1
+        fi
+        printf '%s\n' "$verify_json" | cfip_atomic_write "$CFIP_RUNTIME_DIR/transport-verification.json"
+    fi
+    cfip_vt_coarse_probe "$coarse_in" "$coarse_out" "$CFIP_PROBE_TIMEOUT" "${CFIP_PROBE_CONCURRENCY:-4}" || { CFIP_GENERIC_FAILURE_REASON="${CFIP_GENERIC_FAILURE_REASON:-measurement_budget}"; return 1; }
+    [[ -s "$coarse_out" ]] || printf '[]\n' | cfip_atomic_write "$coarse_out"
+    # A mode/executor capability failure is an execution-conditions error, not
+    # a candidate quality failure: stop before review/publication and preserve
+    # the previous Hosts/result files.
+    if cfip_probe_records_executor_failed "$coarse_out"; then
+        CFIP_GENERIC_FAILURE_REASON="$(jq -r '[.[].probes[]? | select(.executorFailure==true or .errorClass=="protocol_unsupported_in_mode" or .errorClass=="http2_unsupported") | .errorClass][0] // "measurement_executor_failed"' "$coarse_out" 2>/dev/null || printf 'measurement_executor_failed')"
+        cfip_log "validation targets are unsupported in the current execution conditions: ${CFIP_GENERIC_FAILURE_REASON}; no candidate quality evidence was recorded"
+        return 1
+    fi
+    # 5) This round's successful DNS Anchor colos only (never historical);
+    # shortlist is bounded and prioritizes protected + anchor-colo + window.
+    local coarse_json
+    coarse_json="$(cat "$coarse_out")"
+    anchor_colos="$(cfip_vt_anchor_colos "$coarse_json")"
+    [[ "$anchor_colos" =~ ^\[.*\]$ ]] || anchor_colos='[]'
+    export CFIP_ANCHOR_COLOS_JSON="$anchor_colos"
+    shortlist_size="$(cfip_vt_shortlist_size "$CFIP_IP_COUNT")"
+    shortlist="$(cfip_vt_select_shortlist "$coarse_json" "$shortlist_size" "$anchor_colos" 2>/dev/null || printf '[]')"
+    final_shortlist="$shortlist"
+    printf '%s\n' "$final_shortlist" | cfip_atomic_write "$shortlist_file"
+    # 6) Extra probes per shortlisted candidate, then median/flaky/low-confidence.
+    cfip_vt_review_shortlist "$coarse_out" "$final_shortlist" "$CFIP_PROBE_TIMEOUT" "$reviewed_file" || return 1
+    cfip_vt_apply_flaky_penalty "$reviewed_file" "$CFIP_PROBED_FILE" || return 1
+    _cf=$(( $(jq 'length' "$coarse_out" 2>/dev/null || printf 0) ))
+    _sh=$(( $(jq 'length' <<<"$final_shortlist" 2>/dev/null || printf 0) ))
+    _rv=$(( $(jq '[.[]|select(.selectionState=="reviewed")]|length' "$CFIP_PROBED_FILE" 2>/dev/null || printf 0) ))
+    jq -cn --argjson selected "$_sh" --argjson probed "$_cf" --argjson reviewed "$_rv" --arg anchor "$anchor_state" --argjson cols "$anchor_colos" --argjson protected "$(jq '[.[]|select(.protected==true)]|length' "$CFIP_PROBED_FILE" 2>/dev/null || printf 0)"       '{adaptiveSelectedK:$selected,adaptiveProbed:$probed,reviewedCount:$reviewed,protectedCount:$protected,anchorColos:$cols,adaptiveFallback:false,expansionCount:0,genericMode:true,dnsAnchorState:$anchor,selectedProtection:true}' | cfip_atomic_write "$CFIP_PROBE_METRICS_FILE"
+    jq -c --arg fp "${CFIP_VALIDATION_TARGETS_FINGERPRINT:-}" --argjson targets "$CFIP_VALIDATION_TARGETS_JSON" --argjson coarse "$_cf" --argjson shortlist "$_sh"        --argjson reviewed "$_rv" --arg anchor "$anchor_state" --argjson cols "$anchor_colos" --argjson protected "$(jq '[.[]|select(.protected==true)]|length' "$CFIP_PROBED_FILE" 2>/dev/null || printf 0)" '
+      . as $probed |
+      {schemaVersion:1,mode:"generic",completedAt:(now|floor),
+       fingerprint:(if $fp=="" then null else $fp end),
+       targetCount:($targets|length),enabledTargetCount:([$targets[]|select(.enabled!=false)]|length),
+       coarseProbedCount:$coarse,shortlistCount:$shortlist,reviewedCount:$reviewed,
+       eligibleCount:([$probed[]|select(.eligible==true)]|length),
+       protectedCount:([$probed[]|select(.protected==true)]|length),
+       protectedTotal:$protected,anchorColos:$cols,
+       dnsAnchorState:$anchor,
+       targetStatus:[$targets[] | . as $t |
+         ([$probed[].probes[].targetResults[]? | select(.targetId==$t.id)]) as $tr
+         | ($tr | map(select(.success==true)) | length) as $ok
+         | ($tr | map(select(.success!=true)) | length) as $bad
+         | {id:$t.id,name:$t.name,enabled:($t.enabled!=false),host:$t.host,port:$t.port,adapter:$t.adapter,
+         contract:{ipFamily:$t.ipFamily,validationLevel:$t.validationLevel,path:$t.path,method:$t.method,httpVersion:$t.httpVersion,expectedStatus:$t.expectedStatus,dnsAnchor:$t.dnsAnchor,sni:$t.sni,authMode:($t.auth.mode // "none")},
+         passedCount:$ok,failedCount:$bad,
+         lastError:(if $ok==0 and $bad>0 then ([$tr[] | select(.success!=true) | .errorClass][0] // null) else null end),
+         lastSuccess:($ok>0)}],
+       candidates:[$probed[]|{ip,eligible,protected,origin,dnsAnchor,anchorDomain,selectionState,reviewed:(.reviewed==true),lowConfidence:(.lowConfidence==true),colo,colos,review:(if .review then {sampleCount:.review.sampleCount,successCount:.review.successCount,flaky:.review.flaky,median:.review.median,worst:.review.worst,errorClass:.review.errorClass} else null end),probeSummary:.probeSummary,errorClass:([.probes[]|select(.success!=true)|.errorClass][0] // null)}]}'       "$CFIP_PROBED_FILE" | cfip_atomic_write "$CFIP_RUNTIME_DIR/validation-targets-status.json"
+    return 0
+}
+
 run_v2() {
     local reuse_allowed=true
     local safe_envelope=0
     CFIP_RUN_ENTERED=false; CFIP_RUN_STATUS_CAPTURED=false; CFIP_ERROR=""
+    CFIP_ANCHOR_COLOS_JSON='[]'; CFIP_GENERIC_FAILURE_REASON=""; CFIP_GENERIC_PROTECTED_JSON='[]'
+    CFIP_GENERIC_PROTECTED_READY=false; CFIP_GENERIC_ANCHOR_STATE='skipped'
+    unset CFIP_PROTECTED_CANDIDATES_JSON 2>/dev/null || true
+    unset CFIP_GENERIC_ROUND_ERROR_REASON 2>/dev/null || true
     # The delayed feedback stage runs at most once per run, so the guard has to
     # be cleared when a run starts. Leaving it set would starve every later run
     # in the same process (the timer job calls run_v2 repeatedly).
@@ -1279,6 +1475,13 @@ run_v2() {
         jq -cn --arg runId "$CFIP_RUN_ID" --arg result "$reuse_result" --arg notice "$reuse_notice" --argjson hostsSaved "$hosts_saved" --argjson hostsApplied "$hosts_applied" --arg hostsApplyState "$hosts_apply_state" --arg recoveryState "$recovery_state" --argjson best "$(jq '[.[].ip]' "$CFIP_SELECTED_FILE")" --argjson requested "$CFIP_IP_COUNT" '{success:true,runId:$runId,best_ips:$best,eligible:($best|length),requested:$requested,reused:true,last_result:$result,speedtestCompleted:false,hostsSaved:$hostsSaved,hostsApplied:$hostsApplied,hostsApplyState:$hostsApplyState,recoveryState:$recoveryState,warning:(if $notice=="" then null else $notice end),degraded:(($best|length)<$requested)}'
         return 0
     fi
+    if [[ -n "${CFIP_GENERIC_ROUND_ERROR_REASON:-}" ]]; then
+        local generic_reason="$CFIP_GENERIC_ROUND_ERROR_REASON"
+        jq -cn --arg reason "$generic_reason" '{success:false,reason:$reason,snapshotSaved:false,hostsApplyState:"not_attempted",recoveryState:"not_attempted"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+        finalize_adaptive_audit false censored 2>/dev/null || true
+        fail_run "validation targets are unsupported in the current execution conditions (${generic_reason}); previous results and Hosts were preserved"
+        return 1
+    fi
     if [[ "${CFIP_MEASUREMENT_PATH_BLOCKED:-false}" == true ]]; then
         if cfip_startup_path_deferrable; then
             # Reuse validation needs a proven path for its own small scope. A
@@ -1372,7 +1575,7 @@ run_v2() {
     local path_probe_ip path_probe_family path_probe_record
     path_probe_ip="$(jq -r '.[0].ip // empty' "$CFIP_INPUT_POOL_FILE" 2>/dev/null || true)"
     path_probe_family="$(jq -r '.[0].family // empty' "$CFIP_INPUT_POOL_FILE" 2>/dev/null || true)"
-    if [[ -n "$path_probe_ip" && -n "$CFIP_TARGET_DOMAINS" ]]; then
+    if [[ -n "$path_probe_ip" ]] && { [[ -n "$CFIP_TARGET_DOMAINS" ]] || [[ "${CFIP_VALIDATION_MODE:-legacy}" == generic ]]; }; then
         [[ "$path_probe_family" == ipv6 ]] || path_probe_family=ipv4
         path_probe_record="$(cfip_probe_one "$path_probe_ip" "${CFIP_TARGET_DOMAINS%%,*}" "$path_probe_family" "$CFIP_PROBE_TIMEOUT")" || true
         if cfip_probe_record_path_blocked "$path_probe_record"; then
@@ -1411,12 +1614,38 @@ run_v2() {
     if [[ "$CFIP_ADAPTIVE_MEASUREMENT_ENABLED" == true && "$CFIP_ADAPTIVE_MEASUREMENT_MODE" != off ]]; then
         if cfip_adaptive_note_run; then CFIP_ADAPTIVE_AUDIT_DUE=true; fi
     fi
+    if [[ "${CFIP_VALIDATION_MODE:-legacy}" == generic ]]; then
+        cfip_generic_collect_protected || { fail_run "DNS Anchor protection preparation failed"; return 1; }
+    fi
     CFIP_ADAPTIVE_SCHEDULER_STARTED_MS="$(cfip_now_millis)"
-    cfip_adaptive_prepare_probe_input "$CFIP_PROBE_INPUT_FILE" "$CFIP_ADAPTIVE_PROBE_INPUT_FILE" "$CFIP_ADAPTIVE_PLAN_FILE" || { fail_run "adaptive measurement planning failed"; return 1; }
+    if ! cfip_adaptive_prepare_probe_input "$CFIP_PROBE_INPUT_FILE" "$CFIP_ADAPTIVE_PROBE_INPUT_FILE" "$CFIP_ADAPTIVE_PLAN_FILE"; then
+        if jq -e '.error=="protected_candidates_unplaced"' "$CFIP_ADAPTIVE_PLAN_FILE" >/dev/null 2>&1; then
+            local unplaced_desc
+            unplaced_desc="$(jq -c '{reason:"protected_candidates_unplaced",unplacedProtected:(.protectedUnplaced|length),protectedCount:.protectedCount,effectiveMax:.effectiveMax,maxProbeCount:.maxProbeCount}' "$CFIP_ADAPTIVE_PLAN_FILE" 2>/dev/null)"
+            jq -cn --argjson detail "$unplaced_desc" --argjson detail2 "$unplaced_desc" '$detail2 + {success:false,snapshotSaved:false,hostsApplyState:"not_attempted",recoveryState:"not_attempted"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+            finalize_adaptive_audit false censored 2>/dev/null || true
+            fail_run "protected candidates exceed adaptive_max_probe_count; refusing to truncate them (${unplaced_desc})"
+        else
+            fail_run "adaptive measurement planning failed"
+        fi
+        return 1
+    fi
     CFIP_ADAPTIVE_SCHEDULER_DURATION_MS=$(( $(cfip_now_millis) - CFIP_ADAPTIVE_SCHEDULER_STARTED_MS )); ((CFIP_ADAPTIVE_SCHEDULER_DURATION_MS < 0)) && CFIP_ADAPTIVE_SCHEDULER_DURATION_MS=0
     CFIP_ADAPTIVE_PROBE_STARTED_MS="$(cfip_now_millis)"
     local eligible audit_rc=0
-    if [[ "$CFIP_ADAPTIVE_AUDIT_DUE" == true ]]; then
+    if [[ "${CFIP_VALIDATION_MODE:-legacy}" == generic ]]; then
+        if ! cfip_generic_probe_pipeline; then
+            if [[ -n "${CFIP_GENERIC_FAILURE_REASON:-}" ]]; then
+                local generic_reason="$CFIP_GENERIC_FAILURE_REASON"
+                jq -cn --arg reason "$generic_reason" '{success:false,reason:$reason,snapshotSaved:false,hostsApplyState:"not_attempted",recoveryState:"not_attempted"}' | cfip_atomic_write "$CFIP_TXN_RESULT_FILE"
+                finalize_adaptive_audit false censored 2>/dev/null || true
+                fail_run "validation targets are unsupported in the current execution conditions (${generic_reason}); previous results and Hosts were preserved"
+            else
+                fail_run "candidate probing failed"
+            fi
+            return 1
+        fi
+    elif [[ "$CFIP_ADAPTIVE_AUDIT_DUE" == true ]]; then
         # An audit is the production run on this cadence. Probe the full
         # pre-probe pool once, rank that result, and use it for selection.
         cfip_probe_candidates "$CFIP_PROBE_INPUT_FILE" "$CFIP_PROBED_FILE" "$CFIP_TARGET_DOMAINS" "$CFIP_PROBE_TIMEOUT" || audit_rc=$?
@@ -1792,9 +2021,12 @@ cmd_status(){
     if [[ -f "$CFIP_TXN_RESULT_FILE" ]] && jq -e '.reason=="measurement_path_intervention" or .reason=="measurement_path_rule_intervention"' "$CFIP_TXN_RESULT_FILE" >/dev/null 2>&1; then
         measurement_risk="$(jq -c '{state:"suspected",reason:.reason,directPathProven:false}' "$CFIP_TXN_RESULT_FILE" 2>/dev/null || printf null)"
     fi
+    local validation_summary='{}'
+    validation_summary="$( (load_config aux >/dev/null 2>&1 && cfip_vt_status_summary_json "${CFIP_VALIDATION_TARGETS_JSON:-[]}" "${CFIP_VALIDATION_MODE:-legacy}" "${CFIP_DNS_RESOLVER:-}") 2>/dev/null || printf '{}')"
+    jq -e 'type=="object"' <<<"$validation_summary" >/dev/null 2>&1 || validation_summary='{}'
     if [[ -f "$CFIP_STATUS_FILE" ]]; then
         jq -es --argjson current "$metadata" --arg version "$version" --arg schedule "$schedule" \
-          --arg enabled "$enabled" --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" --argjson markCapability "$mark_capability" --argjson markTask "$mark_task" --argjson scopeFragment "$scope_fragment" --argjson markPath "$mark_path" '
+          --arg enabled "$enabled" --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" --argjson markCapability "$mark_capability" --argjson markTask "$mark_task" --argjson scopeFragment "$scope_fragment" --argjson markPath "$mark_path" --argjson validation "$validation_summary" '
           if length != 1 or (.[0]|type) != "object" then error("invalid status file") else .[0] end |
           . + ($current|del(.env,.directPath,.cfstExecutor)) + {
             env:((if (.env|type)=="object" then .env else {} end)
@@ -1818,13 +2050,14 @@ cmd_status(){
             cfst_version:(if $version=="" then null else $version end),
             cfst_executor:$current.cfstExecutor,
             markCapability:$markCapability,markInstallTask:$markTask,
-            markPath:(if ($markPath|type)=="object" then $markPath else null end)
+            markPath:(if ($markPath|type)=="object" then $markPath else null end),
+            validation:$validation
           } | . + $scopeFragment' "$CFIP_STATUS_FILE" || { cfip_json_error "status file is empty or invalid"; return 1; }
         return
     fi
     jq -cn --argjson current "$metadata" --arg cfstVersion "$version" --arg schedule "$schedule" --arg enabled "$enabled" \
-      --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" --argjson markCapability "$mark_capability" --argjson markTask "$mark_task" --argjson scopeFragment "$scope_fragment" --argjson markPath "$mark_path" \
-      '($current|del(.directPath)) + {schemaVersion:2,cfst_executor:$current.cfstExecutor,running:false,enabled:($enabled=="true"),active_run:false,phase:"idle",last_result:"unknown",best_ips:[],scheduleState:$schedule,configValid:(if $configValid=="true" then true elif $configValid=="false" then false else null end),configError:(if $configError=="" then null else $configError end),schedulingHealthy:(($schedule=="scheduled" or $schedule=="disabled" or $schedule=="unknown") and ($configValid!="false")),migration:$migration,hostsHealth:$hostsHealth,measurementPath:(if ($current.directPath|type)=="object" then $current.directPath else $measurementRisk end),measurementPathCurrent:(if ($current.directPath|type)=="object" then $current.directPath else null end),measurementPathLastRun:(if ($lastRun|type)=="object" then $lastRun else null end),cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),markCapability:$markCapability,markInstallTask:$markTask,markPath:(if ($markPath|type)=="object" then $markPath else null end),intelligence:{available:false}} + $scopeFragment'
+      --arg configValid "$config_valid" --arg configError "$config_error" --argjson migration "$migration" --argjson hostsHealth "$hosts_health" --argjson measurementRisk "$measurement_risk" --argjson lastRun "$last_run_direct" --argjson markCapability "$mark_capability" --argjson markTask "$mark_task" --argjson scopeFragment "$scope_fragment" --argjson markPath "$mark_path" --argjson validation "$validation_summary" \
+      '($current|del(.directPath)) + {schemaVersion:2,cfst_executor:$current.cfstExecutor,running:false,enabled:($enabled=="true"),active_run:false,phase:"idle",last_result:"unknown",best_ips:[],scheduleState:$schedule,configValid:(if $configValid=="true" then true elif $configValid=="false" then false else null end),configError:(if $configError=="" then null else $configError end),schedulingHealthy:(($schedule=="scheduled" or $schedule=="disabled" or $schedule=="unknown") and ($configValid!="false")),migration:$migration,hostsHealth:$hostsHealth,measurementPath:(if ($current.directPath|type)=="object" then $current.directPath else $measurementRisk end),measurementPathCurrent:(if ($current.directPath|type)=="object" then $current.directPath else null end),measurementPathLastRun:(if ($lastRun|type)=="object" then $lastRun else null end),cfst_version:(if $cfstVersion=="" then null else $cfstVersion end),markCapability:$markCapability,markInstallTask:$markTask,markPath:(if ($markPath|type)=="object" then $markPath else null end),validation:$validation,intelligence:{available:false}} + $scopeFragment'
 }
 cmd_check_env(){
     load_config aux >/dev/null 2>&1 || true
@@ -1837,7 +2070,7 @@ cmd_ip_history(){
     local runs='[]' ips='[]'
     [[ -f "$CFIP_RUN_HISTORY" ]] && runs="$(tail -n 100 "$CFIP_RUN_HISTORY" | jq -s '.' 2>/dev/null || printf '[]')"
     ips="$(cfip_ip_history_ips_json 2>/dev/null || printf '[]')"
-    jq -cn --argjson runs "$runs" --argjson ips "$ips" '{success:true,runs:$runs,ips:$ips}'
+    printf '%s\n' "$runs" | jq -c --argjson ips "$ips" '{success:true,runs:.,ips:$ips}'
 }
 cmd_download_cfst_worker(){
     [[ -n "${WORK_DIR_OVERRIDE:-}" ]] && CFIP_WORK_DIR="$WORK_DIR_OVERRIDE"
@@ -2068,7 +2301,55 @@ cmd_validate_config(){
         cfip_json_error "invalid staged candidate"
         return 1
     fi
-    CFIP_VALIDATE_CANDIDATE_JSON="$candidate" load_config save && jq -cn --arg schedule "$CFIP_CRON_INTERVAL" --arg custom "${CFIP_CRON_CUSTOM:-}" --arg expression "$CFIP_CRON_EXPRESSION" --arg domains "$CFIP_TARGET_DOMAINS" --argjson hostsEnabled "$CFIP_HOSTS_ENABLED" '{success:true,valid:true,cron_interval:$schedule,cron_custom:(if $schedule=="custom" then $custom else null end),cron_expression:($expression|rtrimstr("\n")),validation_domains:($domains|split(",")|map(select(length>0))),hosts_enabled:$hostsEnabled}'
+    CFIP_VALIDATE_CANDIDATE_JSON="$candidate" load_config save && jq -cn --arg schedule "$CFIP_CRON_INTERVAL" --arg custom "${CFIP_CRON_CUSTOM:-}" --arg expression "$CFIP_CRON_EXPRESSION" --arg domains "$CFIP_TARGET_DOMAINS" --argjson hostsEnabled "$CFIP_HOSTS_ENABLED" --arg validationMode "$CFIP_VALIDATION_MODE" --argjson targets "$(cfip_vt_redact_targets "$CFIP_VALIDATION_TARGETS_JSON")" --arg resolver "$CFIP_DNS_RESOLVER" --arg fingerprint "$CFIP_VALIDATION_TARGETS_FINGERPRINT" '{success:true,valid:true,cron_interval:$schedule,cron_custom:(if $schedule=="custom" then $custom else null end),cron_expression:($expression|rtrimstr("\n")),validation_domains:($domains|split(",")|map(select(length>0))),validation_mode:$validationMode,validation_targets:$targets,validation_target_count:($targets|length),dns_resolver:(if $resolver=="" then null else $resolver end),validation_targets_fingerprint:(if $fingerprint=="" then null else $fingerprint end),hosts_enabled:$hostsEnabled}'
+}
+cmd_validate_targets(){
+    local input="${1:-}" raw targets resolver='' normalized enabled enabled_count
+    if [[ -z "$input" ]]; then cfip_json_error "validation targets JSON is required"; return 1; fi
+    if ! jq -e . >/dev/null 2>&1 <<<"$input"; then cfip_json_error "validation targets must be valid JSON"; return 1; fi
+    if jq -e 'type=="object" and (.targets|type)=="array"' >/dev/null 2>&1 <<<"$input"; then
+        targets="$(jq -c '.targets' <<<"$input")"
+        resolver="$(jq -r '.dnsResolver // .dns_resolver // empty' <<<"$input")"
+    elif jq -e 'type=="array"' >/dev/null 2>&1 <<<"$input"; then
+        targets="$input"
+        resolver=''
+    else
+        cfip_json_error "validation targets must be a JSON array or an object with a targets array"; return 1
+    fi
+    if [[ -n "$resolver" && "$resolver" != auto ]]; then
+        if ! cfip_vt_validate_resolver "$resolver"; then cfip_json_error "dns_resolver must be a non-loopback unicast DNS server IP"; return 1; fi
+        resolver="$CFIP_VT_RESOLVER_NORMALIZED"
+    else
+        resolver=''
+    fi
+    if ! cfip_vt_normalize_targets "$targets" >/dev/null; then
+        jq -cn --arg e "${CFIP_VT_LAST_ERROR:-validation targets are invalid}" '{success:false,valid:false,error:$e}'
+        return 1
+    fi
+    normalized="$CFIP_VT_NORMALIZED_JSON"
+    enabled="$(jq -c '[.[]|select(.enabled!=false)]' <<<"$normalized")"
+    enabled_count="$(jq 'length' <<<"$enabled")"
+    jq -cn --argjson targets "$(cfip_vt_redact_targets "$normalized")" --argjson count "$enabled_count" --arg resolver "$resolver" \
+      --arg fp "$(cfip_vt_fingerprint "$normalized" "$resolver")" \
+      '{success:true,valid:true,validation_mode:(if $count>0 then "generic" else "legacy" end),enabled_count:$count,validation_targets:$targets,dns_resolver:(if $resolver=="" then null else $resolver end),fingerprint:$fp}'
+}
+cmd_target_autodetect(){
+    local input="${1:-}" result
+    if [[ -z "$input" ]]; then cfip_json_error "auto-detect request JSON is required"; return 1; fi
+    if ! jq -e 'type=="object"' >/dev/null 2>&1 <<<"$input"; then cfip_json_error "auto-detect request must be a JSON object"; return 1; fi
+    # Read-only: never writes UCI. Reuse the configured resolver/status when
+    # the caller did not pass one explicitly.
+    if [[ -z "${CFIP_DNS_RESOLVER:-}" ]] && command -v uci >/dev/null 2>&1; then
+        CFIP_DNS_RESOLVER="$(uci -q get cf_ip.main.dns_resolver 2>/dev/null || true)"
+    fi
+    if [[ -z "${CFIP_STATUS_FILE:-}" ]]; then
+        CFIP_STATUS_FILE="${CFIP_STATUS_DIR:-/etc/cf_ip}/status.json"
+    fi
+    if ! result="$(cfip_vt_autodetect "$input")"; then
+        if jq -e 'type=="object"' >/dev/null 2>&1 <<<"$result"; then printf '%s\n' "$result"; else cfip_json_error "auto-detection failed"; fi
+        return 1
+    fi
+    printf '%s\n' "$result"
 }
 cmd_refresh_env(){ load_config aux >/dev/null 2>&1 || true; cfip_refresh_env; }
 cmd_write_status(){
@@ -2137,6 +2418,8 @@ usage() {
   --status                    查看当前状态 / Show status
   --check-env                 检查运行环境 / Inspect environment
   --validate-config           检查配置 / Validate configuration
+  --validate-targets JSON     校验通用验证目标 / Validate generic validation targets
+  --target-autodetect JSON    只读自动检测验证目标 / Read-only target auto-detection
   --version                   查看版本 / Show version
   --read-log                  读取日志 / Read log
   --clear-log                 清空日志 / Clear log
@@ -2167,7 +2450,7 @@ EOF_U
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     action=""; arg=""; arg2=""; no_delay=false
-    while (($#)); do case "$1" in --run) action=run ;; --status) action=status ;; --check-env) action=check-env ;; --refresh-env) action=refresh-env ;; --validate-config) action=validate-config; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --version) action=version ;; --read-log) action=read-log ;; --clear-log) action=clear-log ;; --ip-history) action=ip-history ;; --download-cfst) action=download-cfst ;; --download-cfst-worker) action=download-cfst-worker ;; --source-status) action=source-status ;; --source-registry) action=source-registry ;; --maintenance) action=maintenance ;; --source-refresh) action=source-refresh ;; --path-check) action=path-check ;; --publisher-status) action=publisher-status ;; --hosts-status) action=hosts-status ;; --hosts-sync) action=hosts-sync ;; --hosts-enable) action=hosts-enable; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --hosts-configure) action=hosts-configure ;; --hosts-disable) action=hosts-disable ;; --adaptive-status) action=adaptive-status ;; --rill-self-check) action=rill-self-check ;; --rill-feedback) action=rill-feedback ;; --rill-diagnostics) action=rill-diagnostics ;; --rill-reset) action=rill-reset; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --self-update) action=self-update ;; --mark-info) action=mark-info ;; --mark-install) action=mark-install ;; --mark-task-status) action=mark-task-status ;; --mark-cancel) action=mark-cancel ;; --mark-install-worker) action=mark-install-worker; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --write-status) action=write-status ;; --write-status-held) action=write-status-held ;; --mark-stopped) action=mark-stopped ;; --mark-stopped-held) action=mark-stopped-held ;; --no-delay) no_delay=true ;; --to-cron) action=to-cron; if (($# > 1)); then shift; arg="${1:-}"; fi; if (($# > 1)); then shift; arg2="${1:-}"; fi ;; -h|--help) usage; exit 0 ;; *) cfip_json_error "unexpected argument: $1"; exit 2 ;; esac; shift; done
+    while (($#)); do case "$1" in --run) action=run ;; --status) action=status ;; --check-env) action=check-env ;; --refresh-env) action=refresh-env ;; --validate-config) action=validate-config; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --validate-targets) action=validate-targets; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --target-autodetect) action=target-autodetect; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --version) action=version ;; --read-log) action=read-log ;; --clear-log) action=clear-log ;; --ip-history) action=ip-history ;; --download-cfst) action=download-cfst ;; --download-cfst-worker) action=download-cfst-worker ;; --source-status) action=source-status ;; --source-registry) action=source-registry ;; --maintenance) action=maintenance ;; --source-refresh) action=source-refresh ;; --path-check) action=path-check ;; --publisher-status) action=publisher-status ;; --hosts-status) action=hosts-status ;; --hosts-sync) action=hosts-sync ;; --hosts-enable) action=hosts-enable; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --hosts-configure) action=hosts-configure ;; --hosts-disable) action=hosts-disable ;; --adaptive-status) action=adaptive-status ;; --rill-self-check) action=rill-self-check ;; --rill-feedback) action=rill-feedback ;; --rill-diagnostics) action=rill-diagnostics ;; --rill-reset) action=rill-reset; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --self-update) action=self-update ;; --mark-info) action=mark-info ;; --mark-install) action=mark-install ;; --mark-task-status) action=mark-task-status ;; --mark-cancel) action=mark-cancel ;; --mark-install-worker) action=mark-install-worker; if (($# > 1)); then shift; arg="${1:-}"; fi ;; --write-status) action=write-status ;; --write-status-held) action=write-status-held ;; --mark-stopped) action=mark-stopped ;; --mark-stopped-held) action=mark-stopped-held ;; --no-delay) no_delay=true ;; --to-cron) action=to-cron; if (($# > 1)); then shift; arg="${1:-}"; fi; if (($# > 1)); then shift; arg2="${1:-}"; fi ;; -h|--help) usage; exit 0 ;; *) cfip_json_error "unexpected argument: $1"; exit 2 ;; esac; shift; done
     [[ "$no_delay" == true ]] && CFIP_SKIP_STARTUP_DELAY=true
-    case "$action" in run|'') run_v2 ;; status) cmd_status ;; check-env) cmd_check_env ;; refresh-env) run_locked_entry false cmd_refresh_env ;; validate-config) cmd_validate_config "$arg" ;; version) cmd_version ;; read-log) cfip_read_log_json ;; clear-log) run_locked_entry false cmd_clear_log ;; ip-history) cmd_ip_history ;; download-cfst) run_locked_entry false cmd_download_cfst ;; download-cfst-worker) cmd_download_cfst_worker ;; source-status) cmd_source_status ;; source-registry) cmd_source_registry ;; maintenance) cmd_maintenance ;; source-refresh) run_locked_entry false cmd_source_refresh ;; path-check) cmd_path_check ;; publisher-status) cmd_publisher_status ;; hosts-status) cmd_hosts_status ;; hosts-sync) cmd_hosts_sync ;; hosts-enable) run_locked_entry false cmd_hosts_enable "$arg" ;; hosts-configure) arg="$(mktemp "${TMPDIR:-/tmp}/cfip-hosts-input.XXXXXX")" || exit 1; cat >"$arg" || exit 1; if run_locked_entry false cmd_hosts_configure "$arg"; then rc=0; else rc=$?; fi; rm -f "$arg"; exit "$rc" ;; hosts-disable) run_locked_entry false cmd_hosts_disable ;; adaptive-status) cmd_adaptive_status ;; rill-self-check) cmd_rill_self_check ;; rill-feedback) cmd_rill_feedback ;; rill-diagnostics) cmd_rill_diagnostics ;; rill-reset) run_locked_entry false cmd_rill_reset "$arg" ;; self-update) cmd_self_update ;; mark-info) cmd_mark_info ;; mark-install) cmd_mark_install ;; mark-task-status) cmd_mark_task_status ;; mark-cancel) cmd_mark_cancel ;; mark-install-worker) cmd_mark_install_worker "$arg" ;; write-status) run_locked_entry false cmd_write_status ;; write-status-held) cmd_write_status ;; mark-stopped) run_locked_entry false cmd_mark_stopped ;; mark-stopped-held) cmd_mark_stopped ;; to-cron) to_cron "$arg" "$arg2" ;; *) usage; exit 2 ;; esac
+    case "$action" in run|'') run_v2 ;; status) cmd_status ;; check-env) cmd_check_env ;; refresh-env) run_locked_entry false cmd_refresh_env ;; validate-config) cmd_validate_config "$arg" ;; validate-targets) cmd_validate_targets "$arg" ;; target-autodetect) cmd_target_autodetect "$arg" ;; version) cmd_version ;; read-log) cfip_read_log_json ;; clear-log) run_locked_entry false cmd_clear_log ;; ip-history) cmd_ip_history ;; download-cfst) run_locked_entry false cmd_download_cfst ;; download-cfst-worker) cmd_download_cfst_worker ;; source-status) cmd_source_status ;; source-registry) cmd_source_registry ;; maintenance) cmd_maintenance ;; source-refresh) run_locked_entry false cmd_source_refresh ;; path-check) cmd_path_check ;; publisher-status) cmd_publisher_status ;; hosts-status) cmd_hosts_status ;; hosts-sync) cmd_hosts_sync ;; hosts-enable) run_locked_entry false cmd_hosts_enable "$arg" ;; hosts-configure) arg="$(mktemp "${TMPDIR:-/tmp}/cfip-hosts-input.XXXXXX")" || exit 1; cat >"$arg" || exit 1; if run_locked_entry false cmd_hosts_configure "$arg"; then rc=0; else rc=$?; fi; rm -f "$arg"; exit "$rc" ;; hosts-disable) run_locked_entry false cmd_hosts_disable ;; adaptive-status) cmd_adaptive_status ;; rill-self-check) cmd_rill_self_check ;; rill-feedback) cmd_rill_feedback ;; rill-diagnostics) cmd_rill_diagnostics ;; rill-reset) run_locked_entry false cmd_rill_reset "$arg" ;; self-update) cmd_self_update ;; mark-info) cmd_mark_info ;; mark-install) cmd_mark_install ;; mark-task-status) cmd_mark_task_status ;; mark-cancel) cmd_mark_cancel ;; mark-install-worker) cmd_mark_install_worker "$arg" ;; write-status) run_locked_entry false cmd_write_status ;; write-status-held) cmd_write_status ;; mark-stopped) run_locked_entry false cmd_mark_stopped ;; mark-stopped-held) cmd_mark_stopped ;; to-cron) to_cron "$arg" "$arg2" ;; *) usage; exit 2 ;; esac
 fi

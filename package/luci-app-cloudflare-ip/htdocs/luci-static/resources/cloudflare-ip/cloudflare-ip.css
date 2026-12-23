@@ -286,6 +286,132 @@
 	#view .cfi-direct-path-fact-key,
 	#view .cfi-direct-path-fact-value { overflow-wrap: anywhere; }
 }
+/* ===== Advanced validation (Settings) ===== */
+#view .cfi-vt-panel { max-width: 35rem; }
+#view .cfi-vt-quick { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; width: 100%; box-sizing: border-box; margin-block-start: 0; }
+#view .cfi-vt-quick .cfi-vt-input { flex: 1 1 8rem; width: auto; max-width: none; min-width: 0; }
+#view .cfi-vt-quick .cfi-vt-add { flex: 0 0 auto; }
+#view .cfi-vt-note { margin: .45rem 0 0; font-size: .72rem; opacity: .72; line-height: 1.5; overflow-wrap: anywhere; }
+#view .cfi-vt-note:empty { display: none; }
+#view .cfi-vt-list { display: flex; flex-direction: column; gap: .6rem; margin-block-start: .7rem; }
+#view .cfi-vt-list:empty { margin-block-start: 0; }
+#view .cfi-vt-card {
+	display: flex; flex-direction: column; gap: .4rem; min-width: 0;
+	padding: .7rem .8rem;
+	border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+	border-radius: .5rem;
+	background: color-mix(in srgb, currentColor 3%, transparent);
+}
+#view .cfi-vt-card:hover { border-color: color-mix(in srgb, currentColor 25%, transparent); }
+#view .cfi-vt-card.is-disabled { opacity: .6; }
+#view .cfi-vt-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; min-width: 0; }
+#view .cfi-vt-card-title { flex: 1 1 9rem; min-width: 0; font-size: .875rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+#view .cfi-vt-card-actions { display: flex; flex-wrap: wrap; gap: .3rem; margin-inline-start: auto; }
+#view .cfi-vt-card-actions .btn {
+	padding: .15rem .5rem; min-height: 0; height: auto;
+	line-height: 1.45; font-size: .72rem; white-space: nowrap;
+}
+#view .cfi-vt-fallback .btn {
+	padding: .2rem .65rem; min-height: 1.75rem; height: auto;
+	line-height: 1.4; font-size: .75rem; white-space: nowrap;
+}
+#view .cfi-vt-contract {
+	align-self: flex-start; max-width: 100%; box-sizing: border-box;
+	padding: .08rem .42rem; border-radius: .3rem;
+	background: color-mix(in srgb, currentColor 6%, transparent);
+	font-family: var(--monospace-font, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+	font-size: .7rem; line-height: 1.5; opacity: .88; overflow-wrap: anywhere;
+}
+#view .cfi-vt-status { font-size: .72rem; line-height: 1.5; opacity: .72; overflow-wrap: anywhere; }
+#view .cfi-vt-status.ok { color: var(--success-color, inherit); opacity: 1; }
+#view .cfi-vt-status.bad { color: var(--error-color, var(--warning-color, inherit)); opacity: 1; }
+#view .cfi-vt-adv { margin-block-start: .05rem; }
+#view .cfi-vt-adv > summary { cursor: pointer; padding-block: .3rem .15rem; font-size: .75rem; font-weight: 500; opacity: .78; }
+#view .cfi-vt-adv > summary:hover { opacity: 1; }
+#view .cfi-vt-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem .75rem; padding-block-start: .35rem; }
+#view .cfi-vt-field { display: flex; flex-direction: column; gap: .22rem; min-width: 0; }
+#view .cfi-vt-field.wide { grid-column: 1 / -1; }
+#view .cfi-vt-label { font-size: .72rem; font-weight: 600; opacity: .9; }
+#view .cfi-vt-field .cbi-input-text,
+#view .cfi-vt-field .cbi-select,
+#view .cfi-vt-field textarea { width: 100%; box-sizing: border-box; }
+#view .cfi-vt-field textarea { min-height: 4rem; resize: vertical; }
+#view .cfi-vt-hint { font-size: .68rem; opacity: .7; line-height: 1.4; overflow-wrap: anywhere; }
+#view .cfi-vt-inline { display: flex; align-items: center; gap: .4rem; font-size: .78rem; }
+#view .cfi-vt-error {
+	display: flex; align-items: flex-start; gap: .4rem;
+	color: var(--error-color, #c0392b);
+	font-size: .78rem; font-weight: 500; line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+#view .cfi-vt-error:empty { display: none; }
+#view .cfi-vt-error::before {
+	content: '!';
+	flex: 0 0 auto;
+	display: inline-flex; align-items: center; justify-content: center;
+	width: 1rem; height: 1rem; margin-block-start: .1rem;
+	border-radius: 50%;
+	background: color-mix(in srgb, currentColor 14%, transparent);
+	font-size: .68rem; font-weight: 700; line-height: 1;
+}
+#view .cfi-vt-quick-result:empty { display: none; }
+#view .cfi-vt-quick-result:not(:empty) { margin-block-start: .55rem; }
+#view .cfi-vt-fallback { display: flex; flex-direction: column; align-items: stretch; gap: .4rem; margin-block-start: 0; }
+#view .cfi-vt-fallback-msg { min-width: 0; }
+#view .cfi-vt-fallback-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; }
+#view .cfi-vt-fallback > .cfi-vt-note { margin: 0; }
+#view .cfi-vt-candidates {
+	max-width: 35rem; margin-block-start: .55rem; padding: .5rem .7rem;
+	border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+	border-radius: .5rem;
+	background: color-mix(in srgb, currentColor 3%, transparent);
+}
+#view .cfi-vt-candidates > summary { display: flex; align-items: center; gap: .35rem; cursor: pointer; list-style: none; font-size: .78rem; font-weight: 500; line-height: 1.4; opacity: .9; }
+#view .cfi-vt-candidates > summary::-webkit-details-marker { display: none; }
+#view .cfi-vt-candidates > summary::before {
+	content: ''; flex: 0 0 auto; width: 0; height: 0;
+	border-top: .22rem solid transparent; border-bottom: .22rem solid transparent;
+	border-left: .34rem solid currentColor; opacity: .66;
+	transition: transform .15s;
+}
+#view .cfi-vt-candidates[open] > summary::before { transform: rotate(90deg); }
+#view .cfi-vt-candidates > summary:hover { opacity: 1; }
+#view .cfi-vt-candidates-summary { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .6rem; }
+#view .cfi-vt-candidates-title { display: inline; }
+#view .cfi-vt-candidates-counts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+#view .cfi-vt-cand-count { font-size: .66rem; line-height: 1.4; }
+#view .cfi-vt-cand-count.is-muted { opacity: .78; }
+#view .cfi-vt-candidates-body { margin-block-start: .3rem; }
+#view .cfi-vt-cand-table { width: 100%; margin: 0; font-size: .72rem; }
+#view .cfi-vt-cand-table .th { padding: .15rem .25rem; font-size: .68rem; font-weight: 500; opacity: .68; white-space: nowrap; text-align: start; }
+#view .cfi-vt-cand-table .td { padding: .22rem .25rem; vertical-align: middle; }
+#view .cfi-vt-cand-ip {
+	font-family: var(--monospace-font, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+	font-size: .7rem; font-weight: 500; overflow-wrap: anywhere;
+}
+#view .cfi-vt-cand-badge {
+	justify-self: start; padding: .05rem .4rem; border-radius: .75rem;
+	font-size: .68rem; line-height: 1.45; white-space: nowrap;
+	background: color-mix(in srgb, currentColor 8%, transparent);
+}
+#view .cfi-vt-cand-badge.is-ok { background: color-mix(in srgb, currentColor 13%, transparent); font-weight: 600; }
+#view .cfi-vt-cand-badge.is-warn { background: color-mix(in srgb, currentColor 11%, transparent); font-weight: 500; }
+#view .cfi-vt-cand-badge.is-bad { color: var(--error-color, #c0392b); background: color-mix(in srgb, var(--error-color, #c0392b) 12%, transparent); }
+#view .cfi-vt-cand-badge.is-muted { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent); opacity: .64; }
+#view .cfi-vt-cand-meta { min-width: 0; font-size: .7rem; opacity: .72; text-align: start; overflow-wrap: anywhere; }
+#view .cfi-vt-cand-anchor {
+	padding: .3rem .25rem 0; margin-block-start: .1rem;
+	font-size: .7rem; opacity: .68;
+}
+@media (max-width: 480px) {
+	#view .cfi-vt-cand-table .td { padding-inline: .15rem; }
+	#view .cfi-vt-cand-meta { font-size: .65rem; }
+}
+@media (max-width: 600px) {
+	#view .cfi-vt-form-grid { grid-template-columns: minmax(0, 1fr); }
+	#view .cfi-vt-card-actions { width: 100%; margin-inline-start: 0; }
+}
+
 #maincontent #cfi-rill-diagnostics > h3 {
 	margin-bottom: calc(var(--spacing, .25rem) * 4);
 }
@@ -567,6 +693,17 @@ body:has(.ys-tool-footer) > footer {
 .ys-actions > button,
 .ys-actions > select,
 .ys-actions > input { margin: 0; }
+
+/* Keep the schedule repair action inside its warning banner, aligned with
+ * the message instead of competing with the primary service controls. */
+#maincontent .cfi-schedule-repair-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--ys-action-gap);
+	margin-top: calc(var(--spacing, .25rem) * 1);
+}
+#maincontent .cfi-schedule-repair-actions > .cbi-button { margin: 0; }
 
 /* Keep service controls apart from the following information section. On
  * compact themes the native CBI section margin can be zero; use the theme's

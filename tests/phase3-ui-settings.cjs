@@ -116,8 +116,14 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
   };
   const notices = [];
   utils.noticeError = title => notices.push(title);
-  const view = new Function('view', 'form', 'uci', 'rpc', 'ui', 'utils', 'document', 'window', 'E', '_', source)(
-    { extend: value => value }, form, uci, rpc, ui, utils, document, {}, (tag, attrs, children) => new Node(tag, attrs, children), value => value);
+  const validationPanel = {
+    validateDomains: () => true,
+    parseTargets: () => ({ error: null, targets: [] }),
+    validateResolver: () => true,
+    attach: () => {}
+  };
+  const view = new Function('view', 'form', 'uci', 'rpc', 'ui', 'utils', 'validationPanel', 'document', 'window', 'E', '_', source)(
+    { extend: value => value }, form, uci, rpc, ui, utils, validationPanel, document, {}, (tag, attrs, children) => new Node(tag, attrs, children), value => value);
   const data = [null, { status }, changes];
   const instance = await view.render(data);
   const pathNode = field.child;

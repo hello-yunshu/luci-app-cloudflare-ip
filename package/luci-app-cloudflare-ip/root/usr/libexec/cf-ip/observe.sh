@@ -131,6 +131,13 @@ cfip_probe_one() {
     remaining="$(cfip_deadline_remaining 2>/dev/null || printf 86400)"
     ((remaining>0)) || { jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" '{schemaVersion:1,ip:$ip,domain:$domain,family:$family,success:false,errorClass:"measurement_budget",curlExit:124,httpCode:0,connectMs:0,tlsMs:0,ttfbMs:0,totalMs:0,remoteIp:"",expectedIp:$ip,pathEvidence:"unavailable",pathInterventionSuspected:false}'; return 0; }
     ((timeout_s>remaining)) && timeout_s="$remaining"
+    # Generic validation targets: every enabled target must pass and the
+    # slowest target supplies latency. Legacy mode keeps the historical
+    # single-domain curl implementation below untouched.
+    if [[ "${CFIP_VALIDATION_MODE:-legacy}" == generic ]]; then
+        cfip_vp_probe_targets "$ip" "$family" "$timeout_s" "${CFIP_TARGETS_JSON:-[]}"
+        return 0
+    fi
     [[ "$family" == ipv6 ]] && resolve_ip="[$ip]"
     [[ "$family" == ipv6 ]] && proto=-6 || proto=-4
     # Every candidate is measured against the real validation target over HTTPS
@@ -161,8 +168,8 @@ cfip_probe_one() {
             normalized_remote="$(cfip_expand_ipv6_hex "$remote_ip" 2>/dev/null || printf '%s' "$remote_ip")"
             normalized_expected="$(cfip_expand_ipv6_hex "$expected_ip" 2>/dev/null || printf '%s' "$expected_ip")"
         else
-            normalized_remote="$(printf '%s' "$remote_ip" | tr '[:upper:]' '[:lower:]')"
-            normalized_expected="$(printf '%s' "$expected_ip" | tr '[:upper:]' '[:lower:]')"
+            normalized_remote="$(printf '%s' "$remote_ip" | tr 'A-Z' 'a-z')"
+            normalized_expected="$(printf '%s' "$expected_ip" | tr 'A-Z' 'a-z')"
         fi
         if [[ "$normalized_remote" != "$normalized_expected" ]]; then
             path_blocked=true
@@ -657,6 +664,10 @@ cfip_measurement_path_rule_suspected() {
 cfip_probe_candidate_record() {
     local candidate="$1" domains_csv="$2" timeout_s="$3" output="$4" ip family probes='[]' p all_ok=true domain summary
     ip="$(jq -r '.ip' <<<"$candidate")"; family="$(jq -r '.family' <<<"$candidate")"
+    if [[ "${CFIP_VALIDATION_MODE:-legacy}" == generic ]]; then
+        cfip_vt_probe_candidate_record "$candidate" "$timeout_s" "$output"
+        return $?
+    fi
     IFS=',' read -r -a domains <<<"$domains_csv"
     for domain in "${domains[@]}"; do
         p="$(cfip_probe_one "$ip" "$domain" "$family" "$timeout_s")"
@@ -729,8 +740,34 @@ cfip_probe_candidates_batched() {
 
 cfip_native_rank() {
     local input="$1" output="$2"
-    jq '[.[] | select(.eligible == true)]
-      | sort_by((.probeSummary.totalMs // 1e18),(.probeSummary.ttfbMs // 1e18),(.lossRate // 1e18),(.avgLatencyMs // 1e18),-(.downloadMBps // 0),.cfstRank,.ip)
+    local anchor_cols="${CFIP_ANCHOR_COLOS_JSON:-[]}"
+    [[ "$anchor_cols" =~ ^\[.*\]$ ]] || anchor_cols='[]'
+    jq --arg mode "${CFIP_VALIDATION_MODE:-legacy}" --argjson cols "$anchor_cols" --arg hard "${CFIP_SPEEDTEST_CFCOLO:-}" '
+      if $mode == "generic" then
+        ($hard | split(",") | map(ascii_upcase) | map(select(length>0))) as $hl |
+        (($cols // []) | map(ascii_upcase) | unique) as $anchor |
+        def ccolos: (((.colos // []) + ([.colo] | map(select(.!=null)))) | map(ascii_upcase) | unique);
+        def hardok: (($hl|length)==0) or ([ccolos[] as $c | $hl[] | select(. == $c)] | length > 0);
+        def matchcol: . as $cs | any($anchor[]; . as $ac | ($cs|index($ac)) != null);
+        def wms: (.probeSummary.worstTotalMs // .probeSummary.totalMs // 1e18);
+        def reviewClass: if .reviewed == true then (if .review.flaky == true then 1 else 0 end) else 2 end;
+        ([.[] | select(.eligible == true and hardok)]) as $e |
+        (($e | map(wms) | min) // 1e18) as $best |
+        (if $best >= 1e18 then 1e18 else ($best * 1.15 + 30) end) as $win |
+        ((($hl|length)==0) and (($anchor|length) > 0)) as $autoColo |
+        ($e | map(. + {
+            __cls: reviewClass,
+            __wms: wms,
+            __inwin: (if $autoColo and (wms <= $win) then 0 else 1 end),
+            __match: (if $autoColo then (ccolos | matchcol) else false end)
+          })
+          | sort_by(.__cls, .__inwin, (if .__match then 0 else 1 end), .__wms,
+                    (.probeSummary.ttfbMs // 1e18), (.probeSummary.failureRate // 0),
+                    (-(.downloadMBps // 0)), .ip))
+      else
+        [.[] | select(.eligible == true)]
+        | sort_by((if .probeSummary.stable == false then 1 else 0 end),(.probeSummary.totalMs // 1e18),(.probeSummary.ttfbMs // 1e18),(.lossRate // 1e18),(.avgLatencyMs // 1e18),-(.downloadMBps // 0),.cfstRank,.ip)
+      end
       | to_entries | map(.value + {nativeRank:(.key+1)})' "$input" | cfip_atomic_write "$output"
 }
 
@@ -744,6 +781,36 @@ cfip_post_apply_probe() {
 cfip_post_apply_probe_once() {
     local selected_json="$1" domains_csv="$2" timeout_s="$3" output="$4" ip family domain probes='[]' ok=true p observed_at count=0 candidate loss throughput tmp reward_json
     [[ "$(jq 'length' "$selected_json" 2>/dev/null || printf 0)" -gt 0 ]] || return 2
+    if [[ "${CFIP_VALIDATION_MODE:-legacy}" == generic ]]; then
+        local g_ok=true g_count=0 g_observed_at g_primary_ip g_tmp g_reward_json
+        while IFS=$'\t' read -r ip family; do
+            [[ -n "$ip" ]] || continue
+            g_count=$((g_count+1))
+            candidate="$(jq -c --arg ip "$ip" '.[]|select((.ip|tostring)==$ip)' "$selected_json" 2>/dev/null | head -n1)"; [[ -n "$candidate" ]] || candidate='{}'
+            loss="$(jq -r 'if (.lossRate|type)=="number" then .lossRate else null end' <<<"$candidate")"; throughput="$(jq -r '.downloadMBps // 0' <<<"$candidate")"
+            p="$(cfip_vp_probe_targets "$ip" "$family" "$timeout_s" "${CFIP_TARGETS_JSON:-[]}")"
+            probes="$(jq -cn --argjson a "$probes" --argjson p "$p" --argjson loss "$loss" --argjson throughput "$throughput" '$a+[$p+{lossRate:$loss,candidateLossRate:$loss,downloadMBps:$throughput}]')"
+            [[ "$(jq -r '.success' <<<"$p")" == true ]] || g_ok=false
+        done < <(jq -r '.[]|[.ip,.family]|@tsv' "$selected_json")
+        ((g_count > 0)) || return 2
+        g_observed_at="$(date +%s)"
+        g_primary_ip="$(jq -r '.[0].ip // empty' "$selected_json")"
+        g_tmp="$(mktemp "${TMPDIR:-/tmp}/cfip-post-apply-outcome.XXXXXX")" || return 1
+        jq -cn --arg runId "$CFIP_RUN_ID" --arg ip "$g_primary_ip" --arg decisionActionId "${CFIP_DECISION_ACTION_ID:-$g_primary_ip}" --argjson success "$g_ok" --argjson probes "$probes" --argjson observedAt "$g_observed_at" '
+          ($probes|map(select(.success==true))) as $s |
+          ($probes|map(select(.ip==$ip))) as $primary |
+          ($primary|map(select(.success==true))) as $primary_ok |
+          {schemaVersion:2,runId:$runId,validated:$success,candidateOutcome:(if (($primary|length)>0 and ($primary_ok|length)==($primary|length)) then "success" else "failure" end),hostOutcome:"success",censored:false,reason:(if $success then null else "candidate_probe_failed" end),observedAt:$observedAt,probes:$probes,
+           ip:$ip,appliedIps:($probes|map(.ip)|unique),
+           observedIp:$ip,decisionActionId:$decisionActionId,
+           primaryValidated:(($primary|length)>0 and ($primary_ok|length)==($primary|length)),
+           reward:(if (($primary|length)>0 and ($primary_ok|length)==($primary|length)) then ((1/(1+((($primary_ok|map(.totalMs)|add/($primary_ok|length))/1000))) + (1/(1+((($primary_ok|map(.ttfbMs)|add/($primary_ok|length))/1000)))))/2) else -1 end) }' >"$g_tmp"
+        if declare -F cfip_rill_reward_json >/dev/null 2>&1; then
+            g_reward_json="$(cfip_rill_reward_json "$g_tmp")" || g_reward_json='{}'
+            jq --argjson reward "$g_reward_json" '. + {reward:$reward.reward,rewardVersion:$reward.rewardVersion,rewardComponents:$reward.components,worstDomain:$reward.worstDomain,rillShadowReward:$reward.reward,nativeCounterfactualReward:$reward.reward,rewardDelta:0,disagreement:false}' "$g_tmp" >"$g_tmp.next" && mv "$g_tmp.next" "$g_tmp"
+        fi
+        cat "$g_tmp" | cfip_atomic_write "$output"; local g_rc=$?; rm -f "$g_tmp"; [[ "$g_ok" == true ]] && return "$g_rc"; return 1
+    fi
     IFS=',' read -r -a domains <<<"$domains_csv"
     while IFS=$'\t' read -r ip family; do
         [[ -n "$ip" ]] || continue

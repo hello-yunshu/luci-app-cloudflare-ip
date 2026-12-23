@@ -36,6 +36,12 @@ var callServiceStop = rpc.declare({
 	expect: { '': {} }
 });
 
+var callRepairSchedule = rpc.declare({
+	object: 'cf_ip',
+	method: 'repair-schedule',
+	expect: { '': {} }
+});
+
 var callDownloadCfst = rpc.declare({
 	object: 'cf_ip',
 	method: 'download-cfst',
@@ -151,6 +157,16 @@ function waitReadyAndReload() {
 	});
 }
 
+function scheduleRepairErrorText(code) {
+	if (code === 'invalid_configuration')
+		return _('The configuration did not pass validation. Fix it in Settings before repairing the schedule.');
+	if (code === 'busy')
+		return _('The service is busy. Wait for the current task to finish and try again.');
+	if (code === 'service_disabled')
+		return _('The service is disabled. Enable it in Settings before repairing the schedule.');
+	return _('The scheduling state was not changed. Check Settings and the system log, then try again.');
+}
+
 function makeEnvBadge(installed, label) {
 	if (typeof installed !== 'boolean')
 		return E('span', { 'class': 'label' }, '? ' + _('Unknown'));
@@ -257,6 +273,7 @@ return view.extend({
 		var scheduleState = data.scheduleState || 'unknown';
 		var scheduleKnown = [ 'scheduled', 'missing', 'invalid', 'disabled' ].indexOf(scheduleState) >= 0;
 		var scheduleAttention = scheduleState === 'missing' || scheduleState === 'invalid' || data.schedulingHealthy === false;
+		var scheduleRepairable = !activeRun && data.enabled === true && data.configValid === true && scheduleAttention;
 		var scheduleUnknown = !scheduleKnown;
 		// data.running is the legacy UCI-enabled mirror, not proof of a live
 		// task or cron. Unknown schedule state therefore offers Start (which
@@ -264,9 +281,7 @@ return view.extend({
 		var running = activeRun || scheduleState === 'scheduled';
 		var lastRun = data.last_run ? utils.formatTimestamp(data.last_run) : '-';
 		var lastResult = data.last_result || '-';
-		var ipType = data.ip_type || uci.get('cf_ip', 'main', 'ip_type') || '-';
 		var ipCount = data.ip_count || 0;
-		var speedtestProtocol = data.speedtest_protocol || uci.get('cf_ip', 'main', 'speedtest_protocol') || '-';
 		var bestIps = data.best_ips || [];
 		var cfstVersion = data.cfst_version || '-';
 		var scriptVersion = data.script_version || '-';
@@ -296,7 +311,9 @@ return view.extend({
 			_('Cloudflare IP speed test is in progress. Please wait.') :
 			(scheduleAttention ?
 				E('span', {}, [
-					_('CFI is enabled in UCI, but the managed cron entry is missing or the current runtime configuration did not pass read-only validation. Open Settings to check the schedule, verification domains and Rill/runtime settings, then restart the service. The previous run history remains unchanged.'),
+					scheduleRepairable
+						? _('CFI is enabled in UCI, but its managed cron entry is missing. Use Repair Schedule below to restore it. The previous run history remains unchanged.')
+						: _('CFI is enabled in UCI, but the managed cron entry is missing or the current runtime configuration did not pass read-only validation. Open Settings to check the schedule, verification domains and Rill/runtime settings, then restart the service. The previous run history remains unchanged.'),
 					data.configError ? E('code', {}, ' ' + data.configError) : ''
 				]) :
 			(scheduleUnknown ?
@@ -304,6 +321,34 @@ return view.extend({
 			(running ?
 				_('Cloudflare IP optimization is enabled and its managed schedule is present. The next run follows the configured cron schedule.') :
 				_('Cloudflare IP automatic optimization is disabled. Existing Hosts mappings are not removed merely by stopping the schedule; disable Hosts explicitly to remove them.'))))));
+		if (scheduleRepairable) {
+			var repairBtn = E('button', {
+				'class': 'cbi-button cfi-schedule-repair-button',
+				'type': 'button',
+				'click': function() {
+					var btn = this;
+					utils.setBusy(btn, '\u21BB ' + _('Repairing schedule...'));
+					return callRepairSchedule().then(function(result) {
+						if (!result || result.success !== true) {
+							var code = result && (result.error || result.errorCode) || 'repair_failed';
+							var error = new Error(result && result.configError || code);
+							error.code = code;
+							error.userMessage = scheduleRepairErrorText(code);
+							throw error;
+						}
+						return result;
+					}).then(function() {
+						ui.addNotification(null, E('p', {}, _('Schedule repaired. The previous run history was preserved.')), 'info');
+						return waitReadyAndReload();
+					}).catch(function(e) {
+						utils.noticeError(_('Unable to repair schedule.'),
+							e && e.userMessage ? e.userMessage : scheduleRepairErrorText(e && e.code), e);
+						utils.resetBusy(btn);
+					});
+				}
+			}, '\u21BB ' + _('Repair Schedule'));
+			banner.appendChild(E('div', { 'class': 'cfi-schedule-repair-actions' }, [ repairBtn ]));
+		}
 		container.appendChild(banner);
 
 		if (data.migration && data.migration.visible) {
@@ -367,14 +412,54 @@ return view.extend({
 			E('div', { 'class': 'cfi-stat-label' }, _('Best IP Count'))
 		]));
 
+		var lastRunText = _('Not run yet');
+		var lastRunClass = 'cfi-stat-value';
+		if (lastResult && lastResult !== '-' && lastResult !== 'unknown' && lastResult !== 'scheduled') {
+			lastRunText = translateStatus(lastResult);
+			if (lastResult === 'success' || (typeof lastResult === 'string' && lastResult.indexOf('success') === 0))
+				lastRunClass = 'cfi-stat-value green';
+			else if (lastResult === 'error' || lastResult === 'warning')
+				lastRunClass = 'cfi-stat-value red';
+		}
 		statsGrid.appendChild(E('div', { 'class': 'cbi-section cfi-stat-card' }, [
-			E('div', { 'class': 'cfi-stat-value' }, ipType.toUpperCase()),
-			E('div', { 'class': 'cfi-stat-label' }, _('IP Type'))
+			E('div', { 'class': lastRunClass }, lastRunText),
+			E('div', { 'class': 'cfi-stat-label' }, _('Last Run'))
 		]));
 
+		var validation = data.validation && typeof data.validation === 'object' ? data.validation : null;
+		var lastValidation = validation && validation.lastValidation && typeof validation.lastValidation === 'object' ? validation.lastValidation : null;
+		var validationStatuses = lastValidation && Array.isArray(lastValidation.targetStatus)
+			? lastValidation.targetStatus.filter(function(t) { return t && t.enabled !== false; })
+			: [];
+		var validationTotal = validationStatuses.length;
+		var validationPassed = validationStatuses.filter(function(t) { return t.lastSuccess === true; }).length;
+		var validationText = _('Not verified');
+		var validationClass = 'cfi-stat-value';
+		if (validationTotal > 0) {
+			validationText = String(validationPassed) + '/' + String(validationTotal);
+			validationClass = validationPassed === validationTotal ? 'cfi-stat-value green' : 'cfi-stat-value red';
+		}
 		statsGrid.appendChild(E('div', { 'class': 'cbi-section cfi-stat-card' }, [
-			E('div', { 'class': 'cfi-stat-value' }, speedtestProtocol.toUpperCase()),
-			E('div', { 'class': 'cfi-stat-label' }, _('Speed Test Protocol'))
+			E('div', { 'class': validationClass }, validationText),
+			E('div', { 'class': 'cfi-stat-label' }, _('Validation Passed'))
+		]));
+
+		var hostsEnabled = uci.get('cf_ip', 'hosts', 'enabled') === '1';
+		var hostsHealth = data.hostsHealth && typeof data.hostsHealth === 'object' ? data.hostsHealth : {};
+		var hostsText = _('Not verified');
+		var hostsClass = 'cfi-stat-value';
+		if (!hostsEnabled) {
+			hostsText = _('Not enabled');
+		} else if (hostsHealth.current === true && hostsHealth.dnsCurrent === true) {
+			hostsText = _('Normal');
+			hostsClass = 'cfi-stat-value green';
+		} else if (typeof hostsHealth.current === 'boolean' || typeof hostsHealth.dnsCurrent === 'boolean' || typeof hostsHealth.dnsState === 'string') {
+			hostsText = _('Abnormal');
+			hostsClass = 'cfi-stat-value red';
+		}
+		statsGrid.appendChild(E('div', { 'class': 'cbi-section cfi-stat-card' }, [
+			E('div', { 'class': hostsClass }, hostsText),
+			E('div', { 'class': 'cfi-stat-label' }, _('Hosts & DNS'))
 		]));
 
 		container.appendChild(statsGrid);
@@ -496,16 +581,6 @@ return view.extend({
 		infoSection.appendChild(E('h3', {}, _('Service Information')));
 
 		var infoTable = E('table', { 'class': 'table' });
-
-		var verifyTargets = uci.get('cf_ip', 'main', 'validation_domains');
-		if (!Array.isArray(verifyTargets))
-			verifyTargets = verifyTargets ? [ String(verifyTargets) ] : [];
-		infoTable.appendChild(E('tr', { 'class': 'tr' }, [
-			E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Verification Domains')),
-			E('td', { 'class': 'td' }, verifyTargets.length
-				? verifyTargets.join(', ')
-				: E('span', { 'class': 'label important' }, '\u2718 ' + _('Not configured')))
-		]));
 
 		infoTable.appendChild(E('tr', { 'class': 'tr' }, [
 			E('th', { 'class': 'th cfi-overview-label', 'scope': 'row' }, _('Last Run Time')),

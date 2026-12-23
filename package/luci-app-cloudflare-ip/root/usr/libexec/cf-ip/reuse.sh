@@ -24,6 +24,15 @@ cfip_reuse_state_json() {
 # and source policy. Hosts aliases and counts are display-only, so editing them
 # never invalidates a validated result or resets learning.
 cfip_reuse_config_fingerprint() {
+    if [[ "${CFIP_VALIDATION_MODE:-legacy}" == generic && -n "${CFIP_VALIDATION_TARGETS_FINGERPRINT:-}" ]]; then
+        jq -cn --arg mode generic --arg targetsFingerprint "$CFIP_VALIDATION_TARGETS_FINGERPRINT" \
+          --arg domains "${CFIP_TARGET_DOMAINS:-}" --arg ipType "$CFIP_IP_TYPE" \
+          --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" \
+          --arg policy "${CFIP_SOURCE_POLICY:-balanced}" \
+          '{mode:$mode,targetsFingerprint:$targetsFingerprint,domains:$domains,ipType:$ipType,protocol:$protocol,sourcePolicy:$policy}' \
+          | sha256sum | awk '{print $1}'
+        return
+    fi
     jq -cn --arg domains "${CFIP_TARGET_DOMAINS:-}" --arg ipType "$CFIP_IP_TYPE" \
       --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" \
       --arg policy "${CFIP_SOURCE_POLICY:-balanced}" '{domains:$domains,ipType:$ipType,protocol:$protocol,sourcePolicy:$policy}' \
@@ -192,6 +201,19 @@ cfip_reuse_try_current() {
             rm -f "$current" "$probe_output"; return 1
             ;;
     esac
+    if cfip_probe_records_executor_failed "$probe_output"; then
+        # Unsupported adapter / missing helper / HTTP2-less executor describes
+        # the environment, not candidate quality: abort the round, keep the
+        # previous result and Hosts, and never write validation_failure.
+        local executor_reason
+        executor_reason="$(jq -r '[.probes[]? | select(.executorFailure==true or .errorClass=="protocol_unsupported_in_mode" or .errorClass=="http2_unsupported") | .errorClass][0] // "measurement_executor_failed"' "$probe_output" 2>/dev/null || printf 'measurement_executor_failed')"
+        CFIP_REUSE_FALLBACK_REASON="$executor_reason"
+        CFIP_GENERIC_ROUND_ERROR_REASON="$executor_reason"
+        cfip_reuse_record_decision FULL_OPTIMIZE false "$executor_reason"
+        cfip_reuse_write_event reuse-unsupported "$executor_reason"
+        cfip_log "reuse validation stopped: validation targets unsupported in current execution conditions (${executor_reason}); previous results and Hosts were preserved"
+        rm -f "$current" "$probe_output"; return 1
+    fi
     if ((probe_rc != 0)); then
         CFIP_REUSE_FALLBACK_REASON=current_validation_failed
         cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"

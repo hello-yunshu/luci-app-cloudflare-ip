@@ -9,10 +9,28 @@ function E(tag,attrs={},children=[]){
 function text(node){return typeof node==='string'?node:!node?'':node.children.map(text).join(' ');}
 function find(node,predicate){if(node&&typeof node==='object'){if(predicate(node))return node;for(const child of node.children){const result=find(child,predicate);if(result)return result;}}}
 const source=fs.readFileSync(process.env.CFIP_TEST_OVERVIEW || path.join(__dirname,'../package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js'),'utf8');
-function makeView(status,hostsEnabled, response={success:true,env:{tar:true,jq:null,passwall_installed:false,passwall2_installed:false,homeproxy_installed:false,openclash_installed:false,cfst_installed:null}}){
- const utils={callStatus:()=>Promise.resolve(status),loadSharedCSS(){},waitForServiceReady:()=>new Promise(()=>{}),appendFooter:x=>x,FOOTER_OPTIONS:{},setBusy(){},resetBusy(){},noticeError(){}};
+function makeView(status,hostsEnabled, response={success:true,env:{tar:true,jq:null,passwall_installed:false,passwall2_installed:false,homeproxy_installed:false,openclash_installed:false,cfst_installed:null}}, options={}){
+ const rpcCalls=options.rpcCalls=options.rpcCalls||[];
+ const notifications=options.notifications=options.notifications||[];
+ const noticeErrors=options.noticeErrors=options.noticeErrors||[];
+ const utils={
+  callStatus:()=>Promise.resolve(status),
+  loadSharedCSS(){},
+  waitForServiceReady:()=>options.resolveReady?Promise.resolve(status):new Promise(()=>{}),
+  reloadSoon(){options.reloaded=(options.reloaded||0)+1;},
+  appendFooter:x=>x,
+  FOOTER_OPTIONS:{},
+  setBusy(button,label){if(button){button.disabled=true;button.busyLabel=label;}},
+  resetBusy(button){if(button)button.disabled=false;},
+  noticeError(title,message,error){noticeErrors.push({title,message,error});}
+ };
+ const rpc={declare:definition=>(()=>{
+  rpcCalls.push(definition.method);
+  const custom=options.rpcResults&&options.rpcResults[definition.method];
+  return Promise.resolve(custom!==undefined?custom:response);
+ })};
  return new Function('view','ui','rpc','uci','form','utils','E','_','setTimeout','L',source)(
-  {extend:x=>x},{addNotification(){}},{declare:()=>()=>Promise.resolve(response)},{load:()=>Promise.resolve(),get:(c,s,k)=>s==="hosts"&&k==="enabled"?hostsEnabled:undefined},{},utils,E,x=>x,()=>{},{url:x=>x});
+  {extend:x=>x},{addNotification:(type,node,level)=>notifications.push({type,node,level})},rpc,{load:()=>Promise.resolve(),get:(c,s,k)=>s==="hosts"&&k==="enabled"?hostsEnabled:undefined},{},utils,E,x=>x,()=>{},{url:x=>x});
 }
 function row(root,label){const found=find(root,node=>node.tag==='tr'&&node.children[0]&&node.children[0].tag==='th'&&text(node.children[0])===label);assert(found,label+' row missing');return text(found);}
 (async()=>{
@@ -99,5 +117,40 @@ function row(root,label){const found=find(root,node=>node.tag==='tr'&&node.child
   }
   if (patch.scheduleState==='scheduled') assert.doesNotMatch(text(banner),/Speed Test Running/);
  }
+ // The schedule repair action appears only for an enabled, valid configuration
+ // whose managed cron entry needs attention, and calls the dedicated RPC.
+ const repairData={running:false,env:{},enabled:true,configValid:true,scheduleState:'missing',schedulingHealthy:false};
+ const repairOptions={resolveReady:true};
+ let repairRoot=makeView(repairData,undefined,undefined,repairOptions).render(repairData);
+ const repairBanner=find(repairRoot,node=>node.tag==='div'&&String(node.attrs&&node.attrs.class||'').includes('alert-message')&&node.children.some(child=>child.tag==='h3'));
+ assert(repairBanner,'repair banner missing');
+ assert.match(text(repairBanner),/managed cron entry is missing.*Repair Schedule/i);
+ const repairButton=find(repairBanner,node=>node.tag==='button'&&text(node).includes('Repair Schedule'));
+ assert(repairButton,'repair schedule button missing for valid configuration with missing cron');
+ await repairButton.attrs.click.call(repairButton);
+ assert.deepEqual(repairOptions.rpcCalls,['repair-schedule'],'repair button must call repair-schedule RPC');
+ assert.equal(repairOptions.notifications.length,1,'repair success must notify the user');
+ assert.match(text(repairOptions.notifications[0].node),/Schedule repaired/);
+ assert.equal(repairOptions.reloaded,1,'repair success must refresh the overview');
+ const invalidData={...repairData,configValid:false,configError:'invalid schedule'};
+ repairRoot=makeView(invalidData).render(invalidData);
+ assert.equal(find(repairRoot,node=>node.tag==='button'&&text(node).includes('Repair Schedule')),undefined,
+  'invalid configuration must not offer direct crontab repair');
+ const activeData={...repairData,active_run:true};
+ repairRoot=makeView(activeData).render(activeData);
+ assert.equal(find(repairRoot,node=>node.tag==='button'&&text(node).includes('Repair Schedule')),undefined,
+  'active run must not offer schedule repair');
+ const scheduledData={...repairData,scheduleState:'scheduled',schedulingHealthy:true};
+ repairRoot=makeView(scheduledData).render(scheduledData);
+ assert.equal(find(repairRoot,node=>node.tag==='button'&&text(node).includes('Repair Schedule')),undefined,
+  'healthy scheduled state must not offer schedule repair');
+ const failureOptions={resolveReady:true,rpcResults:{'repair-schedule':{success:false,error:'invalid_configuration',configError:'bad config'}}};
+ repairRoot=makeView(repairData,undefined,undefined,failureOptions).render(repairData);
+ const failingButton=find(repairRoot,node=>node.tag==='button'&&text(node).includes('Repair Schedule'));
+ await failingButton.attrs.click.call(failingButton);
+ assert.equal(failureOptions.noticeErrors.length,1,'repair failure must show an error notice');
+ assert.match(failureOptions.noticeErrors[0].message,/configuration did not pass validation/i);
+ assert.equal(failureOptions.reloaded||0,0,'failed repair must not refresh as success');
+ assert.equal(failingButton.disabled,false,'failed repair must re-enable the button');
  console.log('PASS actual Overview load preserves unknown dependency state, ignores retired proxy fields and renders current schedule/run states');
 })().catch(error=>{console.error(error);process.exitCode=1;});

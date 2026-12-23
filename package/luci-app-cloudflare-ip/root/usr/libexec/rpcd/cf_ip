@@ -225,6 +225,60 @@ service_action() {
 	return "$rc"
 }
 
+repair_schedule_unlocked() {
+	local enabled validation config_error
+	enabled="$(uci -q get cf_ip.main.enabled 2>/dev/null)" || enabled=""
+	case "$enabled" in
+		1|on|true|enabled) ;;
+		*)
+			echo '{"success":false,"action":"repair-schedule","error":"service_disabled"}'
+			return 0
+			;;
+	esac
+
+	# Validate the committed configuration before touching crontab. A valid
+	# configuration with missing managed entries is the only state this action
+	# repairs; invalid settings still need an explicit change in Settings.
+	validation="$("$CF_IP_AUTO_BIN" --validate-config 2>/dev/null)" || true
+	if ! printf '%s\n' "$validation" | jq -e 'type=="object" and .success==true and .valid==true' >/dev/null 2>&1; then
+		config_error="$(printf '%s\n' "$validation" | jq -r '.error // empty' 2>/dev/null | head -n1 || true)"
+		[ -n "$config_error" ] || config_error="configuration validation failed"
+		printf '{"success":false,"action":"repair-schedule","error":"invalid_configuration","configError":%s}\n' "$(printf '%s' "$config_error" | jq -Rs .)"
+		return 0
+	fi
+
+	# The init start path is the authoritative, idempotent cron reconciler. It
+	# rewrites only the CFI-managed lines, reloads cron, preserves other jobs
+	# and leaves the previous run history and UCI configuration untouched.
+	_rc=0
+	CF_IP_LOCK_HELD=1 "$INIT_SCRIPT" start >/dev/null 2>&1 || _rc=$?
+	if [ "$_rc" -ne 0 ]; then
+		printf '{"success":false,"action":"repair-schedule","error":"init_action_failed","rc":%d}\n' "$_rc"
+		return 0
+	fi
+
+	_wait=0
+	while [ "$_wait" -lt 4 ]; do
+		if service_running_state; then
+			printf '{"success":true,"action":"repair-schedule","running":true}\n'
+			return 0
+		fi
+		sleep 1
+		_wait=$((_wait + 1))
+	done
+	echo '{"success":false,"action":"repair-schedule","error":"schedule_not_repaired"}'
+}
+
+repair_schedule() {
+	cf_ip_rpc_lock_acquire || { printf '{"success":false,"action":"repair-schedule","error":"busy","reason":"%s","lockRc":%s}\n' "${CF_IP_WRITER_LOCK_ERROR:-lock_busy}" "${CF_IP_WRITER_LOCK_RC:-0}"; return 0; }
+	trap 'cf_ip_rpc_lock_release' EXIT INT TERM
+	repair_schedule_unlocked
+	_rc=$?
+	trap - EXIT INT TERM
+	cf_ip_rpc_lock_release
+	return "$_rc"
+}
+
 # A private anonymous pipe carries startup confirmation separately from task
 # stdout. Bash is already a package dependency and used by the backend.
 run_start() {
@@ -275,6 +329,8 @@ case "$1" in
 {
 	"status": {},
 		"validate-config": { "candidate": "candidate" },
+	"validate-targets": { "targets": "targets", "dnsResolver": "dnsResolver" },
+	"target-autodetect": { "input": "input", "host": "host", "port": "port", "path": "path", "family": "family", "adapter": "adapter", "scheme": "scheme", "sni": "sni", "resolver": "resolver", "timeoutSec": "timeoutSec" },
 	"check-env": {},
 	"refresh-env": {},
 	"run": {},
@@ -306,7 +362,8 @@ case "$1" in
 	"self-update": {},
 	"start": {},
 	"stop": {},
-	"restart": {}
+	"restart": {},
+	"repair-schedule": {}
 }
 EOF
 		;;
@@ -361,6 +418,24 @@ EOF
 				_candidate="$(printf '%s\n' "$_input" | jq -c '.candidate // {}' 2>/dev/null)" || _candidate='{}'
 				command_result --validate-config "$_candidate"
 				;;
+			validate-targets)
+				read _input
+				_targets="$(printf '%s\n' "$_input" | jq -c 'if type=="object" then . else empty end' 2>/dev/null)" || _targets=''
+				if [ -z "$_targets" ]; then
+					printf '{"success":false,"valid":false,"error":"invalid validation targets request"}\n'
+				else
+					command_result --validate-targets "$_targets"
+				fi
+				;;
+			target-autodetect)
+				read _input
+				_request="$(printf '%s\n' "$_input" | jq -c 'if type=="object" then . else empty end' 2>/dev/null)" || _request=''
+				if [ -z "$_request" ]; then
+					printf '{"success":false,"errorCode":"invalid_request","error":"invalid auto-detect request"}\n'
+				else
+					command_result --target-autodetect "$_request"
+				fi
+				;;
 			run)
 				run_start
 				;;
@@ -387,6 +462,9 @@ EOF
 				;;
 			restart)
 				service_action restart
+				;;
+			repair-schedule)
+				repair_schedule
 				;;
 			*)
 				echo '{"error":"unknown_method"}'

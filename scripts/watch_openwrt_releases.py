@@ -1,25 +1,19 @@
 #!/usr/bin/env python3
-"""Detect new OpenWrt stable releases and qualify them through a PR.
+"""Repository adapter for luci-app-cloudflare-ip OpenWrt release updates.
 
 Same-series updates add a test-only main package target (keeping historical
 migration artifacts available) and replace the current Mark release matrix for
-that package manager so release asset counts stay stable. New series are never
-guessed and are reported for manual target review.
+that package manager so release asset counts stay stable. Package releases and
+the Mark assets baseline are bumped as part of the same qualification PR.
 """
 from __future__ import annotations
 
-import argparse
 import json
 import re
-import sys
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-DEFAULT_VERSIONS_URL = "https://downloads.openwrt.org/.versions.json"
 
 
 @dataclass
@@ -38,14 +32,6 @@ def version_key(value: str) -> tuple[int, ...]:
 
 def series(branch: str) -> str:
     return ".".join(branch[1:].split(".")[:2])
-
-
-def fetch_versions(url: str = DEFAULT_VERSIONS_URL) -> dict:
-    with urllib.request.urlopen(url, timeout=30) as response:
-        data = json.load(response)
-    if not isinstance(data, dict):
-        raise ValueError("versions index is not a JSON object")
-    return data
 
 
 def stable_versions(index: dict) -> list[str]:
@@ -156,31 +142,31 @@ def apply(root: Path, main: dict, mark: dict, change: Plan) -> None:
     release.write_text(rel_text2, encoding="utf-8")
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--versions-file")
-    parser.add_argument("--versions-url", default=DEFAULT_VERSIONS_URL)
-    parser.add_argument("--write", action="store_true")
-    parser.add_argument("--github-output")
-    args = parser.parse_args()
-    index = (json.loads(Path(args.versions_file).read_text(encoding="utf-8"))
-             if args.versions_file else fetch_versions(args.versions_url))
-    main_reg, mark_reg = load_registries(ROOT)
-    change = plan(index, main_reg, mark_reg)
-    print(f"OpenWrt series candidates: {change.versions or 'none'}")
-    for version in change.versions:
-        print(f"  {version}: main target added; Mark matrix advanced")
-    for version in change.manual:
-        print(f"  {version}: new release series needs manual target review")
-    if args.write and change.main_additions:
-        apply(ROOT, main_reg, mark_reg, change)
-    if args.github_output:
-        with open(args.github_output, "a", encoding="utf-8") as handle:
-            handle.write(f"changed={'true' if change.versions else 'false'}\n")
-            handle.write(f"versions={','.join(change.versions)}\n")
-            handle.write(f"manual={','.join(change.manual)}\n")
-    return 0
+def detect(root: Path, index: dict) -> dict:
+    main, mark = load_registries(root)
+    change = plan(index, main, mark)
+    messages = [f"  {version}: main target added; Mark matrix advanced" for version in change.versions]
+    messages.extend(f"  {version}: new release series needs manual target review"
+                    for version in change.manual)
+    return {
+        "changed": bool(change.versions),
+        "versions": list(change.versions),
+        "manual": list(change.manual),
+        "messages": messages,
+        "state": change,
+    }
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+def write(root: Path, detection: dict) -> list[str]:
+    change = detection["state"]
+    if not change.main_additions:
+        return []
+    main, mark = load_registries(root)
+    apply(root, main, mark, change)
+    return [
+        "contracts/package-artifacts.json",
+        "contracts/mark-targets.json",
+        "package/luci-app-cloudflare-ip/Makefile",
+        "package/cloudflare-ip-mark/Makefile",
+        ".github/workflows/release.yml",
+    ]
