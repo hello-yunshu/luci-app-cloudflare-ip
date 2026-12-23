@@ -16,7 +16,7 @@
 - OpenWrt：`openwrt/rootfs:x86_64-24.10.8`，真实 `uhttpd`、`rpcd`、LuCI。rootfs 统一按 tag 使用，不锁 digest。
 - 浏览器：Playwright `1.66.0`；工作流安装该版本自带的 Chromium，并记录实际版本，不使用 runner 自带 Chrome。
 - Actions：四仓共享 workflow 统一使用 `actions/checkout@v7`、`actions/upload-artifact@v7`，不使用 commit SHA 固定。
-- 共享 workflow：`hello-yunshu/luci-app-nginx-manager/.github/workflows/reusable-real-luci-ui.yml`；各仓调用方使用统一版本 tag `@real-luci-ui-gate-v1`，不锁 commit SHA。升级时只更新共享 workflow 的 tag。
+- 共享 workflow：`hello-yunshu/openwrt-release-automation/.github/workflows/reusable-real-luci-ui.yml`；各仓调用方使用统一版本 tag `@real-luci-ui-gate-v1`，不锁 commit SHA。升级时只更新共享 workflow 的 tag。
 - suite：`cfi`、`nginx`、`upnp`、`pm`；新增仓库只需增加薄调用并声明 suite。
 - 语言：`en`、`zh_cn`。完整双语矩阵两种语言都必须有终态报告；PR smoke 默认按改动路径选择单语言：改动包含 `po/**` 或 `zh` 相关路径时用 `zh_cn`，否则用 `en`。
 - 主题集：`LUCI_UI_THEME_SET=all|bootstrap-only`，省略时为 `all`；手动输入的 `theme_set` 使用同样的取值。

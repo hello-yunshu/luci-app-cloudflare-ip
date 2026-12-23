@@ -67,7 +67,7 @@ concurrency:
 jobs:
   ui_gate:
     if: ${{ github.event.action != 'labeled' || github.event.label.name == 'ui-full-matrix' }}
-    uses: hello-yunshu/luci-app-nginx-manager/.github/workflows/reusable-real-luci-ui.yml@real-luci-ui-gate-v1
+    uses: hello-yunshu/openwrt-release-automation/.github/workflows/reusable-real-luci-ui.yml@real-luci-ui-gate-v1
     with:
       suite: cfi
       mode: ${{ (github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ui-full-matrix')) && 'smoke' || 'full' }}
