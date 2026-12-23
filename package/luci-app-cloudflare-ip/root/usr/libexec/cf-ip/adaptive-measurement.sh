@@ -329,22 +329,26 @@ cfip_adaptive_prepare_probe_input() {
     [[ "$protected" =~ ^\[.*\]$ ]] || protected='[]'
     merged="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-merged.XXXXXX")" || return 1
     enriched="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-merged.XXXXXX")" || { rm -f "$merged"; return 1; }
-    if ! jq -cn --slurpfile cur "$input" --argjson prot "$protected" '
-      (($cur[0] // []) | if type=="array" then . else [] end) as $base |
-      ($base + [ $prot[] | {
-          ip:.ip, family:(.family // (if (.ip|contains(":")) then "ipv6" else "ipv4" end)),
-          cfstRank:999999, sourceCount:0, sources:[(.origin // "protected")],
-          origin:(.origin // "protected"), sourceStale:false, sourceReliability:0.5,
-          protected:true, dnsAnchor:(.dnsAnchor // (.origin=="dns-anchor")),
-          anchorDomain:(.anchorDomain // null), anchorResolver:(.anchorResolver // null)
-        } ])
-      | reduce .[] as $c ([]; if any(.[]; .ip==$c.ip) then
-          map(if .ip==$c.ip then . + (if $c.protected==true then {protected:true,
-              dnsAnchor:(.dnsAnchor==true or $c.dnsAnchor==true),
-              anchorDomain:(.anchorDomain // $c.anchorDomain),
-              anchorResolver:(.anchorResolver // $c.anchorResolver)} else {} end) else . end)
-        else .+[$c] end)
-      | sort_by((if .protected==true then 0 else 1 end), .cfstRank, .ip)' >"$merged" 2>/dev/null; then
+    if jq -e 'length > 0' <<<"$protected" >/dev/null 2>&1; then
+        if ! jq -cn --slurpfile cur "$input" --argjson prot "$protected" '
+          (($cur[0] // []) | if type=="array" then . else [] end) as $base |
+          ($base + [ $prot[] | {
+              ip:.ip, family:(.family // (if (.ip|contains(":")) then "ipv6" else "ipv4" end)),
+              cfstRank:999999, sourceCount:0, sources:[(.origin // "protected")],
+              origin:(.origin // "protected"), sourceStale:false, sourceReliability:0.5,
+              protected:true, dnsAnchor:(.dnsAnchor // (.origin=="dns-anchor")),
+              anchorDomain:(.anchorDomain // null), anchorResolver:(.anchorResolver // null)
+            } ])
+          | reduce .[] as $c ([]; if any(.[]; .ip==$c.ip) then
+              map(if .ip==$c.ip then . + (if $c.protected==true then {protected:true,
+                  dnsAnchor:(.dnsAnchor==true or $c.dnsAnchor==true),
+                  anchorDomain:(.anchorDomain // $c.anchorDomain),
+                  anchorResolver:(.anchorResolver // $c.anchorResolver)} else {} end) else . end)
+            else .+[$c] end)
+          | sort_by((if .protected==true then 0 else 1 end), .cfstRank, .ip)' >"$merged" 2>/dev/null; then
+            rm -f "$merged" "$enriched"; return 1
+        fi
+    elif ! cp "$input" "$merged"; then
         rm -f "$merged" "$enriched"; return 1
     fi
     if ! cfip_adaptive_enrich_preprobe "$merged" "$enriched"; then rm -f "$merged" "$enriched"; return 1; fi
