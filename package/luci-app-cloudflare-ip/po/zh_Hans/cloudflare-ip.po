@@ -270,7 +270,7 @@ msgstr "不可用 / 回退到原生模式"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:36
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:51
 msgid "Rill Intelligence"
-msgstr "Rill 智能优选"
+msgstr "Rill 智能"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:55
 msgid "Measurement Policy"
