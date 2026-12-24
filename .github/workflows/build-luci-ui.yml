@@ -72,7 +72,7 @@ jobs:
           set -euo pipefail
           cd "$SDK_DIR"
           ./scripts/feeds update base packages luci
-          ./scripts/feeds install luci-base rpcd luci-i18n-base-zh-cn bash curl flock tar jq ca-bundle ca-certificates
+          ./scripts/feeds install luci-base rpcd luci-i18n-base-zh-cn bash curl flock tar ca-bundle ca-certificates
           mkdir -p package/cloudflare-ip-local
           cp -a "$GITHUB_WORKSPACE/package/luci-app-cloudflare-ip" package/cloudflare-ip-local/
           cp -a "$GITHUB_WORKSPACE/package/cloudflare-ip-mark" package/cloudflare-ip-local/

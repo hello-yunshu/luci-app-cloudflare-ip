@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Runtime channel matrix: only the canonical Stable package is accepted.
 # Legacy Preview and unknown Runtime ownership are rejected.
 set -euo pipefail
@@ -44,7 +50,7 @@ run_validate() {
     "$ROOT/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2" --validate-config 2>&1
 }
 
-run_validate "$TMP/channel-stable" | jq -e '.success==true' >/dev/null
+run_validate "$TMP/channel-stable" | jsonq -e '.success==true' >/dev/null
 echo 'PASS canonical Stable Runtime channel accepted'
 
 set +e

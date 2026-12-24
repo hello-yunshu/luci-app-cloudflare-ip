@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; TMP="$(cd "$TMP" && pwd -P)"
@@ -19,15 +25,15 @@ uci() {
 echo '{"schemaVersion":2,"adaptiveMeasurement":{"effectiveMode":"guarded"}}' >"$CFIP_STATUS_FILE"
 cmd_adaptive_status >"$TMP/one"
 cmd_status >"$TMP/general"
-jq -e --slurpfile dedicated "$TMP/one" '
+jsonq -e --slurpfile dedicated "$TMP/one" '
     .configValid==true and .adaptiveMeasurement.effectiveMode=="shadow" and
     (.adaptiveMeasurement.contextFingerprint|length)==64 and
     .adaptiveMeasurement.contextFingerprint==$dedicated[0].adaptiveMeasurement.contextFingerprint' "$TMP/general" >/dev/null
 domain=two.example
 cmd_status >"$TMP/new"
 cmd_adaptive_status >"$TMP/new-dedicated"
-jq -e --slurpfile old "$TMP/general" --slurpfile current "$TMP/new-dedicated" '
+jsonq -e --slurpfile old "$TMP/general" --slurpfile current "$TMP/new-dedicated" '
     .adaptiveMeasurement.contextFingerprint!=$old[0].adaptiveMeasurement.contextFingerprint and
     .adaptiveMeasurement.contextFingerprint==$current[0].adaptiveMeasurement.contextFingerprint' "$TMP/new" >/dev/null
-jq -e '.adaptiveMeasurement.effectiveMode=="guarded"' "$CFIP_STATUS_FILE" >/dev/null
+jsonq -e '.adaptiveMeasurement.effectiveMode=="guarded"' "$CFIP_STATUS_FILE" >/dev/null
 echo 'General and adaptive status reflect live configuration without mutating the snapshot'

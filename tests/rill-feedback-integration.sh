@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 BIN="${1:?compiled rill-runtime binary required}"; ROOT="$(cd "$(dirname "$0")/.." && pwd)"; LIB_DIR="${CFIP_TEST_LIB_DIR:-$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip}"; SCHEMA_FILE="${CFIP_TEST_SCHEMA_FILE:-$ROOT/package/luci-app-cloudflare-ip/root/usr/share/cf-ip/candidate-rill-feature-schema-v2.json}"; TMP="$(mktemp -d)"
 cfip_integration_cleanup() {
@@ -38,22 +44,22 @@ EOF_NATIVE
 cat >"$TMP/selected.json" <<'EOF_SELECTED'
 [{"ip":"104.16.1.1","family":"ipv4"}]
 EOF_SELECTED
-cfip_probe_one() { jq -cn --arg ip "$1" --arg domain "$2" --arg family "$3" '{ip:$ip,domain:$domain,family:$family,success:true,connectMs:10,tlsMs:10,ttfbMs:20,totalMs:40}'; }
+cfip_probe_one() { jsonq -cn --arg ip "$1" --arg domain "$2" --arg family "$3" '{ip:$ip,domain:$domain,family:$family,success:true,connectMs:10,tlsMs:10,ttfbMs:20,totalMs:40}'; }
 cfip_rill_rank_shadow "$TMP/native.json" "$TMP/rill.json"
-jq -e '.generation == 1' "$TMP/rill.json" >/dev/null
-jq -e 'select(.request.method=="decide") | (.request.context.actions[0].features|length)==22' "$TMP/runtime-request.ndjson" >/dev/null
+jsonq -e '.generation == 1' "$TMP/rill.json" >/dev/null
+jsonq -e 'select(.request.method=="decide") | (.request.context.actions[0].features|length)==22' "$TMP/runtime-request.ndjson" >/dev/null
 cp "$TMP/rill.json" "$TMP/decision-d1.json"
 cat >"$TMP/native-f2.json" <<'EOF_NATIVE_F2'
 [{"ip":"104.16.1.1","nativeRank":1,"avgLatencyMs":100,"downloadMBps":2,"lossRate":0.4,"probeSummary":{"connectMs":100,"tlsMs":100,"ttfbMs":200,"totalMs":400},"eligible":true}]
 EOF_NATIVE_F2
 CFIP_RUN_ID=shell-feedback-run-d2
 cfip_rill_rank_shadow "$TMP/native-f2.json" "$TMP/rill-d2.json"
-jq -e '.generation == 2' "$TMP/rill-d2.json" >/dev/null
+jsonq -e '.generation == 2' "$TMP/rill-d2.json" >/dev/null
 cp "$TMP/rill-d2.json" "$TMP/decision-d2.json"
 CFIP_RUN_ID=shell-feedback-run
 CFIP_RUN_ID=shell-feedback-run cfip_post_apply_probe "$TMP/selected.json" example.com 5 "$TMP/outcome.json"
-jq -e '.validated==true and .ip=="104.16.1.1" and (.reward|type)=="number" and .observedAt>0 and (.appliedIps|length)==1' "$TMP/outcome.json" >/dev/null
+jsonq -e '.validated==true and .ip=="104.16.1.1" and (.reward|type)=="number" and .observedAt>0 and (.appliedIps|length)==1' "$TMP/outcome.json" >/dev/null
 cfip_rill_feedback "$TMP/decision-d1.json" "$TMP/outcome.json" | cat >/dev/null
-jq -e 'select(.request.method=="feedback") | .request.generation==2 and .modelGeneration==2 and .stateGeneration==2 and .request.selectedActionId=="104.16.1.1"' "$TMP/runtime-request.ndjson" >/dev/null
-jq -e '([.partitions[] | select(.clientIdentityName=="cloudflare-ip" and .partitionKey=="candidate")][0]) as $p | $p.handlerSnapshot.stateGeneration==3 and ($p.handlerSnapshot.state|implode|fromjson).feedback==1 and ($p.handlerSnapshot.state|implode|fromjson).actions["104.16.1.1"].samples==1 and ($p.handlerSnapshot.state|implode|fromjson).featureCount==22' "$CFIP_RILL_STATE" >/dev/null
+jsonq -e 'select(.request.method=="feedback") | .request.generation==2 and .modelGeneration==2 and .stateGeneration==2 and .request.selectedActionId=="104.16.1.1"' "$TMP/runtime-request.ndjson" >/dev/null
+jsonq -e '([.partitions[] | select(.clientIdentityName=="cloudflare-ip" and .partitionKey=="candidate")][0]) as $p | $p.handlerSnapshot.stateGeneration==3 and ($p.handlerSnapshot.state|implode|fromjson).feedback==1 and ($p.handlerSnapshot.state|implode|fromjson).actions["104.16.1.1"].samples==1 and ($p.handlerSnapshot.state|implode|fromjson).featureCount==22' "$CFIP_RILL_STATE" >/dev/null
 echo 'shell outcome to compiled Rill Runtime feedback integration passed'

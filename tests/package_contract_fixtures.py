@@ -51,7 +51,7 @@ def mark_assets_for(identity=None, commit='0123456789abcdef0123456789abcdef01234
                            verification=dict(packageBytes='PASS', packageMetadata='PASS',
                                              targetInstallation='NOT_RUN',
                                              targetExecution='NOT_RUN'),
-                           releaseName=mark_asset_name(meta)))
+                           releaseName=mark_asset_name(meta, target)))
     return result
 
 

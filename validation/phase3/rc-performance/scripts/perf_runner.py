@@ -162,7 +162,7 @@ def main():
                         print(f"TRACE {version} {case} {budget} valid={row['valid']} "
                               f"ip={row.get('successfulExecve',{}).get('ip')} "
                               f"routeGet={row.get('routeGet')} awk={row.get('successfulExecve',{}).get('awk')} "
-                              f"jq={row.get('successfulExecve',{}).get('jq')} errors={row['validationErrors']}", flush=True)
+                              f"errors={row['validationErrors']}", flush=True)
 
 if __name__ == '__main__':
     main()

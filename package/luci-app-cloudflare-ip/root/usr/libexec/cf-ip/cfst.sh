@@ -1,6 +1,31 @@
 #!/usr/bin/env bash
 # CFST process boundary: one task, one input, one invocation.
 
+# ucode backend resolution (kept private to this file; mirrors common.sh).
+cfip_cfst_lib_dir() {
+    printf '%s' "${CFIP_LIB_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)}"
+}
+cfip_cfst_self_dir() {
+    cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd
+}
+cfip_cfst_cli_path() {
+    local lib self
+    lib="$(cfip_cfst_lib_dir)"; self="$(cfip_cfst_self_dir)"
+    if [ -f "$lib/cfip-cfst-cli.uc" ]; then printf '%s' "$lib/cfip-cfst-cli.uc"
+    else printf '%s' "$self/cfip-cfst-cli.uc"; fi
+}
+cfip_cfst_export_env() {
+    if declare -F cfip_export_cfip_env >/dev/null 2>&1; then cfip_export_cfip_env; fi
+}
+cfip_cfst_cli() {
+    local bin
+    bin="${CFIP_UCODE_BIN:-$(command -v ucode 2>/dev/null || true)}"
+    [[ -n "$bin" && -x "$bin" ]] || bin=/usr/bin/ucode
+    [[ -x "$bin" ]] || { echo 'ucode is required for CFI JSON operations' >&2; return 1; }
+    cfip_cfst_export_env
+    "$bin" "$(cfip_cfst_cli_path)" "$@"
+}
+
 cfip_cfst_version() {
     local binary="${1:-${CFIP_WORK_DIR:-/usr/bin}/cfst/cfst}" version_file output version
     version_file="${binary}_version.txt"
@@ -36,19 +61,12 @@ cfip_cfst_executor_json() {
         version="$(cfip_cfst_version "$binary" 2>/dev/null || true)"
         if [[ "$mode" != mark || "$version" == "$required" ]]; then compatible=true; fi
     fi
-    jq -cn --arg kind "$kind" --arg path "$path" --arg binary "$binary" \
-        --arg version "$version" --arg required "$required" \
-        --argjson installed "$installed" --argjson compatible "$compatible" \
-        '{schemaVersion:1,kind:$kind,path:$path,binary:$binary,installed:$installed,
-          version:(if $version=="" then null else $version end),
-          requiredVersion:(if $required=="" then null else $required end),
-          compatible:$compatible}'
+    cfip_cfst_cli executor "$kind" "$path" "$binary" "$version" "$required" "$installed" "$compatible"
 }
 
 cfip_cfst_run_record_json() {
     [[ -n "${CFIP_CFST_LAST_RUN_JSON:-}" ]] || { printf 'null'; return 0; }
-    jq -ce 'type=="object"' <<<"$CFIP_CFST_LAST_RUN_JSON" >/dev/null 2>&1 || { printf 'null'; return 0; }
-    printf '%s' "$CFIP_CFST_LAST_RUN_JSON"
+    printf '%s' "$CFIP_CFST_LAST_RUN_JSON" | cfip_cfst_cli last-run
 }
 
 cfip_cfst_record_run() {
@@ -57,12 +75,7 @@ cfip_cfst_record_run() {
     [[ "$partial_csv" == true ]] || partial_csv=false
     CFIP_CFST_LAST_RC="$rc"
     CFIP_CFST_LAST_REASON_CODE="$reason"
-    CFIP_CFST_LAST_RUN_JSON="$(jq -cn --argjson rc "$rc" --arg reason "$reason" \
-        --argjson partialCsv "$partial_csv" --argjson candidateCount "$candidate_count" \
-        --argjson executor "$executor" \
-        '{schemaVersion:1,rc:$rc,reasonCode:$reason,partialCsvPresent:$partialCsv,
-          accepted:($rc==0 and $reason==""),candidateCount:$candidateCount,
-          executor:$executor}')"
+    CFIP_CFST_LAST_RUN_JSON="$(cfip_cfst_cli record "$rc" "$reason" "$partial_csv" "$candidate_count" "$executor")"
 }
 
 cfip_cfst_failure_reason_code() {

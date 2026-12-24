@@ -270,7 +270,7 @@ msgstr "不可用 / 回退到原生模式"
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:36
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:51
 msgid "Rill Intelligence"
-msgstr "Rill 智能优选"
+msgstr "Rill 智能"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/intelligence.js:55
 msgid "Measurement Policy"
@@ -902,9 +902,6 @@ msgstr "环境检测"
 msgid "tar"
 msgstr "tar"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:524
-msgid "jq"
-msgstr "jq"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:527
 msgid "CFST"
@@ -3281,9 +3278,6 @@ msgstr "仍有残留状态"
 msgid "Settings changed while checking. Review pending changes and check again after Apply."
 msgstr "检查期间设置发生变化。请检查待应用更改，并在应用后重新检查。"
 
-msgid "A packet-mark exemption was found, but the optional CFI Mark measurement executables are not installed. CFI does not claim a direct path."
-msgstr "发现数据包 Mark 豁免，但尚未安装可选的 CFI Mark 测量执行程序。CFI 不会宣称直连路径可用。"
-
 msgid "A packet-mark exemption was found, but the pinned CFST/HTTPS executables could not both apply and verify that mark. CFI does not claim a direct path."
 msgstr "发现数据包 Mark 豁免，但固定版本的 CFST/HTTPS 执行程序未能同时应用并验证该 Mark。CFI 不会宣称直连路径可用。"
 
@@ -3305,9 +3299,6 @@ msgstr "尚未报告"
 msgid "Not confirmed"
 msgstr "尚未确认"
 
-msgid "A compatible component version is required"
-msgstr "需要匹配的组件版本"
-
 msgid "A component installation task is already running. Its real status has been restored below."
 msgstr "已有组件安装任务正在运行，已在下方恢复其真实状态。"
 
@@ -3316,9 +3307,6 @@ msgstr "可能存在数据包标记豁免，但 CFI 尚未验证现有测量执�
 
 msgid "A packet-mark exemption was found, but the installed component did not pass its execution preflight. Reinstalling is not recommended until the actual failure is resolved."
 msgstr "已发现数据包标记豁免，但已安装组件未通过执行预检。实际故障解决前不建议重新安装。"
-
-msgid "A verified packet-mark exemption needs the optional direct-path compatibility component. CFI does not claim a direct path yet."
-msgstr "已确认存在适用的数据包标记豁免，但需要可选的直连兼容组件；CFI 尚未证明直连路径。"
 
 msgid "After using the native package manager, return here and choose Recheck direct conditions. Installing the package alone does not prove the direct path."
 msgstr "使用原生包管理器后，请返回此处选择“重新检查直连条件”。仅安装软件包并不能证明直连成功。"
@@ -3383,23 +3371,11 @@ msgstr "确认安装"
 msgid "Direct path passed for the checked scope. No speed test was started."
 msgstr "已检查范围内直连条件通过，未启动测速。"
 
-msgid "Direct-path compatibility component needed"
-msgstr "需要直连兼容组件"
-
 msgid "Download size"
 msgstr "下载大小"
 
 msgid "Downloading compatible component"
 msgstr "正在下载兼容组件"
-
-msgid "Get installation information"
-msgstr "获取安装信息"
-
-msgid "Getting installation information"
-msgstr "正在获取安装信息"
-
-msgid "Getting installation information…"
-msgstr "正在获取安装信息…"
 
 msgid "Hide installation instructions"
 msgstr "收起安装说明"
@@ -3407,20 +3383,11 @@ msgstr "收起安装说明"
 msgid "Incompatible version or architecture"
 msgstr "版本或架构不兼容"
 
-msgid "Install compatible component"
-msgstr "安装兼容组件"
-
-msgid "Install direct-path compatibility component?"
-msgstr "安装直连兼容组件？"
-
 msgid "Install task"
 msgstr "安装任务"
 
 msgid "Installation incomplete"
 msgstr "安装未完成"
-
-msgid "Installation information unavailable"
-msgstr "安装信息不可用"
 
 msgid "Installation request result unknown"
 msgstr "安装请求结果未知"
@@ -3469,9 +3436,6 @@ msgstr "不适用于当前不受支持的路径"
 
 msgid "Not needed for the current direct path"
 msgstr "当前直连路径不需要"
-
-msgid "On-demand installation · %s"
-msgstr "按需安装 · %s"
 
 msgid "Only the confirmation token is sent; no UCI draft or package path is submitted."
 msgstr "仅发送确认令牌，不提交 UCI 草稿或软件包路径。"
@@ -3557,12 +3521,6 @@ msgstr "组件运行目录或后端环境未通过安全检查，已禁用自动
 msgid "The current Mark path has not passed static candidate verification. Installation is not recommended."
 msgstr "当前 Mark 路径未通过候选范围静态验证，不建议安装。"
 
-msgid "The current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path."
-msgstr "当前网络存在候选流量标记豁免。安装可选组件后可能允许直连测量，但这仍不是已证明的直连路径。"
-
-msgid "The current network needs this optional component to try the verified traffic-mark exemption. The backend will recheck the path and configuration before downloading."
-msgstr "当前网络需要此可选组件才能尝试已验证的流量标记豁免。下载前后端会重新检查路径和配置。"
-
 msgid "The downloaded package hash did not match the verified metadata. The package was rejected."
 msgstr "下载软件包的哈希与已验证元数据不匹配，软件包已被拒绝。"
 
@@ -3622,9 +3580,6 @@ msgstr "这还不是直连成功"
 
 msgid "Unable to cancel installation task"
 msgstr "无法取消安装任务"
-
-msgid "Unable to get installation information"
-msgstr "无法获取安装信息"
 
 msgid "Unable to open installation confirmation"
 msgstr "无法打开安装确认"
@@ -3707,9 +3662,6 @@ msgstr "检查候选范围只会读取已启用的候选来源，并检查本路
 msgid "Direct conditions passed at the last check"
 msgstr "上次检查时直连条件通过"
 
-msgid "Expired. Check the candidate range again before installing the optional component."
-msgstr "已过期。安装可选组件前请重新检查候选范围。"
-
 msgid "Explicit candidate range check"
 msgstr "显式候选范围检查"
 
@@ -3730,9 +3682,6 @@ msgstr "范围标识"
 
 msgid "Range source"
 msgstr "范围来源"
-
-msgid "The candidate range was last checked at %s. Check it again before installing the optional component."
-msgstr "候选范围上次检查于 %s。安装可选组件前请重新检查。"
 
 msgid "an earlier check"
 msgstr "较早的一次检查"
@@ -4471,3 +4420,94 @@ msgstr "正常"
 
 msgid "Validation Passed"
 msgstr "验证通过"
+
+
+msgid "A packet-mark exemption was found, but the required CFI Mark executables (`cloudflare-ip-mark-exec`) are not installed or failed preflight. CFI does not claim a direct path."
+msgstr "发现数据包 Mark 豁免，但必需的 CFI Mark 执行程序（`cloudflare-ip-mark-exec`）未安装或未通过预检。CFI 不会宣称直连路径可用。"
+
+msgid "A verified packet-mark exemption needs the required Mark component (`cloudflare-ip-mark-exec`). CFI does not claim a direct path yet."
+msgstr "已确认存在适用的数据包标记豁免，但需要必需的 Mark 组件（`cloudflare-ip-mark-exec`）；CFI 尚未证明直连路径。"
+
+msgid "Checking repair package"
+msgstr "正在检查修复包"
+
+msgid "Checking repair package…"
+msgstr "正在检查修复包…"
+
+msgid "Confirm repair"
+msgstr "确认修复"
+
+msgid "Downloading Mark package"
+msgstr "正在下载 Mark 软件包"
+
+msgid "Execution preflight passed; the component is present, but the current direct path is still checked separately."
+msgstr "执行预检已通过；组件已存在，但当前直连路径仍需单独检查。"
+
+msgid "Expired. Check the candidate range again before repairing the Mark component."
+msgstr "已过期。修复 Mark 组件前请重新检查候选范围。"
+
+msgid "Hide repair instructions"
+msgstr "隐藏修复说明"
+
+msgid "Installing Mark package"
+msgstr "正在安装 Mark 软件包"
+
+msgid "Mark component incompatible"
+msgstr "Mark 组件不兼容"
+
+msgid "Mark component installation incomplete"
+msgstr "Mark 组件安装不完整"
+
+msgid "Mark component installed"
+msgstr "Mark 组件已安装"
+
+msgid "Mark component missing"
+msgstr "Mark 组件缺失"
+
+msgid "Mark package size · %s"
+msgstr "Mark 软件包大小 · %s"
+
+msgid "Package files or the compatibility manifest are missing or unreadable. Repair the package from the trusted feed before retrying."
+msgstr "软件包文件或兼容性清单缺失/不可读。请先从可信软件源修复软件包再重试。"
+
+msgid "Reading the trusted feed for a matching Mark package. No package transaction has started."
+msgstr "正在从可信软件源读取匹配的 Mark 软件包，尚未开始软件包事务。"
+
+msgid "Repair Mark component"
+msgstr "修复 Mark 组件"
+
+msgid "Repair Mark component?"
+msgstr "修复 Mark 组件？"
+
+msgid "Repair instructions"
+msgstr "修复说明"
+
+msgid "Repair package unavailable"
+msgstr "修复包不可用"
+
+msgid "Repair will not actively restart the proxy or router. After repair, CFI rechecks direct conditions and will not automatically start a full speed test."
+msgstr "修复不会主动重启代理或路由器。修复后 CFI 会重新检查直连条件，不会自动启动完整测速。"
+
+msgid "Repair with the router package manager: install or reinstall `cloudflare-ip-mark-exec` from the trusted feed, then run Recheck direct conditions."
+msgstr "请通过路由器软件包管理器修复：从可信软件源安装或重装 `cloudflare-ip-mark-exec`，然后运行“重新检查直连条件”。"
+
+msgid "Repair with the router's native package manager: install or reinstall only the matching package from the trusted feed; do not bypass signature or architecture checks."
+msgstr "请使用路由器原生软件包管理器修复：仅从可信软件源安装或重装匹配的软件包；不要绕过签名或架构检查。"
+
+msgid "The candidate range was last checked at %s. Check it again before repairing the Mark component."
+msgstr "候选范围上次检查于 %s。修复 Mark 组件前请重新检查。"
+
+msgid "The current network has a candidate traffic-mark exemption. The required dependency `cloudflare-ip-mark-exec` appears missing or damaged; repair it from the trusted feed. Repairing it does not by itself prove the direct path."
+msgstr "当前网络存在候选流量标记豁免。必需依赖 `cloudflare-ip-mark-exec` 似乎缺失或损坏，请从可信软件源修复；修复本身不代表已证明直连路径。"
+
+msgid "The current network needs the default dependency `cloudflare-ip-mark-exec` to try the verified traffic-mark exemption. The backend rechecks the path and configuration before downloading."
+msgstr "当前网络需要默认依赖 `cloudflare-ip-mark-exec` 才能尝试已验证的流量标记豁免。下载前后端会重新检查路径和配置。"
+
+msgid "Unable to check repair package"
+msgstr "无法检查修复包"
+
+msgid "Version %s. Execution preflight passed; the component is present, but the current direct path is still checked separately."
+msgstr "版本 %s。执行预检已通过；组件已存在，但当前直连路径仍需单独检查。"
+
+msgid "Waiting to repair Mark component"
+msgstr "等待修复 Mark 组件"

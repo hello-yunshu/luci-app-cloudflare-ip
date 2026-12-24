@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Layer A: resolver decisions on structured ruleset fixtures.
 #
 # Drives the real cfip_dp_capture against every fixture in
@@ -57,30 +63,30 @@ failures=0
 check_case() {
     local entry="$1" file="$2" label="$3"
     local ipType candidates bypass mode legacy proven reason uid gid markDetected
-    ipType="$(jq -r '.ipType' <<<"$entry")"
-    candidates="$(jq -r '.candidates // ""' <<<"$entry")"
+    ipType="$(jsonq -r '.ipType' <<<"$entry")"
+    candidates="$(jsonq -r '.candidates // ""' <<<"$entry")"
     # Existing mechanism cases used an empty scope as "no destination-scoped
     # rule". Supply one family-valid address when the expected result is
     # proven; explicit pending/blocked empty-scope cases stay untouched.
-    if [[ -z "$candidates" && "$(jq -r '.expect.proven' <<<"$entry")" == true ]]; then
+    if [[ -z "$candidates" && "$(jsonq -r '.expect.proven' <<<"$entry")" == true ]]; then
         case "$ipType" in
             ipv6) candidates="2606:4700::1111" ;;
             both) candidates="1.1.1.1 2606:4700::1111" ;;
             *) candidates="1.1.1.1" ;;
         esac
     fi
-    bypass="$(jq -r '.bypass // "1"' <<<"$entry")"
+    bypass="$(jsonq -r '.bypass // "1"' <<<"$entry")"
     CFIP_PROBE_EXEC="$tmp/probe-exec"
     CFIP_DP_NFT_JSON_FIXTURE="$file" CFIP_IP_TYPE="$ipType" \
         CFIP_MEASUREMENT_CANDIDATE_IPS="$candidates" CFIP_BYPASS_PROXY="$bypass" \
         cfip_dp_capture || true
-    mode="$(jq -r '.expect.mode' <<<"$entry")"
-    legacy="$(jq -r '.expect.legacy' <<<"$entry")"
-    proven="$(jq -r '.expect.proven' <<<"$entry")"
-    reason="$(jq -r '.expect.reason // ""' <<<"$entry")"
-    uid="$(jq -r '.expect.uid // ""' <<<"$entry")"
-    gid="$(jq -r '.expect.gid // ""' <<<"$entry")"
-    markDetected="$(jq -r '.expect.markDetected // false' <<<"$entry")"
+    mode="$(jsonq -r '.expect.mode' <<<"$entry")"
+    legacy="$(jsonq -r '.expect.legacy' <<<"$entry")"
+    proven="$(jsonq -r '.expect.proven' <<<"$entry")"
+    reason="$(jsonq -r '.expect.reason // ""' <<<"$entry")"
+    uid="$(jsonq -r '.expect.uid // ""' <<<"$entry")"
+    gid="$(jsonq -r '.expect.gid // ""' <<<"$entry")"
+    markDetected="$(jsonq -r '.expect.markDetected // false' <<<"$entry")"
     local got_mode="$CFIP_DP_MODE" got_legacy got_proven="$CFIP_DP_PROVEN" got_reason="$CFIP_DP_REASON"
     got_legacy="$(cfip_dp_legacy_mode)"
     local ok=true detail=""
@@ -99,7 +105,7 @@ check_case() {
     if [[ "$markDetected" == true && "$CFIP_DP_MARK_DETECTED" != true ]]; then
         ok=false; detail+="markDetected=${CFIP_DP_MARK_DETECTED} want=true; "
     fi
-    jq -cn --arg label "$label" --arg fixture "$(basename "$file")" --arg ipType "$ipType" \
+    jsonq -cn --arg label "$label" --arg fixture "$(basename "$file")" --arg ipType "$ipType" \
         --arg candidates "$candidates" --arg bypass "$bypass" --arg mode "$got_mode" \
         --arg legacy "$got_legacy" --argjson proven "$got_proven" --arg reason "$got_reason" \
         --arg uid "${CFIP_DP_UID:-}" --arg gid "${CFIP_DP_GID:-}" \
@@ -116,19 +122,19 @@ check_case() {
 }
 
 while IFS= read -r entry; do
-    name="$(jq -r '.name' <<<"$entry")"
+    name="$(jsonq -r '.name' <<<"$entry")"
     check_case "$entry" "$fixtures/$name.json" "fixture:$name"
-done < <(jq -c '.fixtures[]' "$fixtures/manifest.json")
+done < <(jsonq -c '.fixtures[]' "$fixtures/manifest.json")
 
 index=0
 while IFS= read -r entry; do
     index=$((index + 1))
-    name="$(jq -r '.name' <<<"$entry")"
+    name="$(jsonq -r '.name' <<<"$entry")"
     check_case "$entry" "$fixtures/$name.json" "case:$name#$index"
-done < <(jq -c '.extraCases[]' "$fixtures/manifest.json")
+done < <(jsonq -c '.extraCases[]' "$fixtures/manifest.json")
 
 # The two hand-written/real mix must be visible in the evidence, not implied.
-jq -r '.fixtures[] | [.name,.origin,.mechanism] | @tsv' "$fixtures/manifest.json" >"$out/fixture-origins.tsv"
+jsonq -r '.fixtures[] | [.name,.origin,.mechanism] | @tsv' "$fixtures/manifest.json" >"$out/fixture-origins.tsv"
 
 # Existing fixture-based regression suite: the simulation layer must not change
 # any decision the repository already pins.
@@ -150,8 +156,8 @@ else
     failures=$((failures + 1))
 fi
 
-total="$(jq -s 'length' "$results")"
-passed="$(jq -s 'map(select(.ok)) | length' "$results")"
+total="$(jsonq -s 'length' "$results")"
+passed="$(jsonq -s 'map(select(.ok)) | length' "$results")"
 if ((failures > 0)); then
     echo "layer A: $passed/$total checks passed, $failures failed" | tee "$out/summary.txt" >&2
     exit 1

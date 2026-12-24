@@ -45,19 +45,30 @@ if [[ "$ACTION" == capture ]]; then
     if [[ -z "$analysis" ]]; then
         analysis='{"applicability":"not_present_in_baseline","reasonCode":"field_absent","candidates":[],"checkedCount":0,"totalCount":0,"scopeComplete":false}'
     fi
-    jq -cn --arg root "$ROOT" --arg case "$CASE" --argjson budget "$BUDGET" \
-      --arg mode "$CFIP_DP_MODE" --arg reason "$CFIP_DP_REASON" \
-      --argjson proven "$CFIP_DP_PROVEN" --arg elapsed "$elapsed" \
-      --arg role "${CFIP_DP_IDENTITY_DETAIL:-}" --arg mark "${CFIP_DP_MARK:-}" \
-      --arg mask "${CFIP_DP_MASK:-}" --argjson analysis "$analysis" \
-      --argjson scopeCount "$(jq 'length' <<<"${CFIP_DP_SCOPE_JSON:-[]}")" \
-      --argjson routeChecked "${CFIP_DP_ROUTE_CHECKED:-0}" \
-      --argjson routeRc "${CFIP_DP_ROUTE_RC:-99}" \
-      --argjson scopeComplete "${CFIP_DP_SCOPE_COMPLETE:-false}" \
-      '{root:$root,case:$case,budget:$budget,mode:$mode,reason:$reason,
-        proven:$proven,role:$role,mark:$mark,mask:$mask,captureMs:($elapsed|tonumber),
-        scopeCount:$scopeCount,routeChecked:$routeChecked,routeRc:$routeRc,
-        scopeComplete:$scopeComplete,markAnalysis:$analysis}'
+    SCOPE_COUNT="$(printf '%s' "${CFIP_DP_SCOPE_JSON:-[]}" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')"
+    ROOT="$ROOT" CASE="$CASE" BUDGET="$BUDGET" MODE="$CFIP_DP_MODE" REASON="$CFIP_DP_REASON" \
+      PROVEN="$CFIP_DP_PROVEN" ELAPSED="$elapsed" ROLE="${CFIP_DP_IDENTITY_DETAIL:-}" \
+      MARK="${CFIP_DP_MARK:-}" MASK="${CFIP_DP_MASK:-}" ANALYSIS="$analysis" \
+      SCOPE_COUNT="$SCOPE_COUNT" ROUTE_CHECKED="${CFIP_DP_ROUTE_CHECKED:-0}" \
+      ROUTE_RC="${CFIP_DP_ROUTE_RC:-99}" SCOPE_COMPLETE="${CFIP_DP_SCOPE_COMPLETE:-false}" \
+      python3 - <<'PY'
+import json, os
+env = os.environ
+def raw(name, default):
+    value = env.get(name)
+    return json.loads(value) if value not in (None, "") else default
+out = {
+    "root": env["ROOT"], "case": env["CASE"], "budget": int(env["BUDGET"]),
+    "mode": env["MODE"], "reason": env["REASON"], "proven": raw("PROVEN", False),
+    "role": env.get("ROLE", ""), "mark": env.get("MARK", ""), "mask": env.get("MASK", ""),
+    "captureMs": float(env["ELAPSED"]), "scopeCount": int(env["SCOPE_COUNT"]),
+    "routeChecked": int(env.get("ROUTE_CHECKED", "0") or 0),
+    "routeRc": int(env.get("ROUTE_RC", "99") or 99),
+    "scopeComplete": raw("SCOPE_COMPLETE", False),
+    "markAnalysis": json.loads(env.get("ANALYSIS") or "null"),
+}
+print(json.dumps(out, separators=(",", ":")))
+PY
     exit 0
 fi
 
@@ -78,14 +89,24 @@ if declare -F cfip_dp_mark_analysis_json >/dev/null; then
     analysis_end="$(ns)"
     analysis_ms="$(ms "$analysis_start" "$analysis_end")"
 fi
-jq -cn --arg case "$CASE" --argjson budget "$BUDGET" --arg capture "$capture_ms" \
-  --arg compile "$(ms "$compile_start" "$compile_end")" \
-  --arg scope "$(ms "$scope_start" "$scope_end")" \
-  --arg check "$check_ms" --argjson checkRc "$check_rc" \
-  --arg analysis "$analysis_ms" --argjson analysisJson "${analysis_json:-null}" \
-  --argjson routeChecked "${CFIP_DP_ROUTE_CHECKED:-0}" \
-  '{case:$case,budget:$budget,phases:{scopeMs:($scope|tonumber),
-    compileMs:($compile|tonumber),captureMs:($capture|tonumber),
-    checkMs:($check|tonumber),markAnalysisMs:(if $analysis=="null" then null else ($analysis|tonumber) end)},
-    checkRc:$checkRc,routeCheckedAfterLastOperation:$routeChecked,
-    lastMarkAnalysis:$analysisJson}'
+CASE="$CASE" BUDGET="$BUDGET" CAPTURE="$capture_ms" \
+  COMPILE="$(ms "$compile_start" "$compile_end")" SCOPE="$(ms "$scope_start" "$scope_end")" \
+  CHECK="$check_ms" CHECK_RC="$check_rc" ANALYSIS_MS="$analysis_ms" \
+  ANALYSIS_JSON="${analysis_json:-null}" ROUTE_CHECKED="${CFIP_DP_ROUTE_CHECKED:-0}" \
+  python3 - <<'PY'
+import json, os
+env = os.environ
+analysis = env.get("ANALYSIS_MS", "null")
+out = {
+    "case": env["CASE"], "budget": int(env["BUDGET"]),
+    "phases": {
+        "scopeMs": float(env["SCOPE"]), "compileMs": float(env["COMPILE"]),
+        "captureMs": float(env["CAPTURE"]), "checkMs": float(env["CHECK"]),
+        "markAnalysisMs": None if analysis == "null" else float(analysis),
+    },
+    "checkRc": int(env["CHECK_RC"]),
+    "routeCheckedAfterLastOperation": int(env.get("ROUTE_CHECKED", "0") or 0),
+    "lastMarkAnalysis": json.loads(env.get("ANALYSIS_JSON") or "null"),
+}
+print(json.dumps(out, separators=(",", ":")))
+PY

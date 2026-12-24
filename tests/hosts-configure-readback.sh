@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+ done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # R3 T4: a committed UCI transaction plus a failed configuration readback must
 # still produce valid JSON with committedBindings=null in both apply branches.
 set -Eeuo pipefail
@@ -58,7 +64,7 @@ uci commit cf_ip
 source "${CFIP_ENGINE_UNDER_TEST:-$ROOT/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2}"
 load_config() { return 0; }
 cfip_hosts_status_json() {
-    jq -cn '{success:true,state:"waiting",mappedKnown:true,mappings:[],bindings:[{domain:"stale.cfi-gate.org",count:"9"}],canSync:false}'
+    jsonq -cn '{success:true,state:"waiting",mappedKnown:true,mappings:[],bindings:[{domain:"stale.cfi-gate.org",count:"9"}],canSync:false}'
 }
 cfip_hosts_apply_config() {
     if [[ "${APPLY_MODE:-success}" == failure ]]; then
@@ -78,8 +84,6 @@ cfip_hosts_read_configured_bindings() {
     return 1
 }
 
-REAL_JQ_BIN="$(command -v jq)"
-export REAL_JQ_BIN
 for mode in success failure; do
     export APPLY_MODE="$mode"
     out="$TMP/out-$mode.json"
@@ -90,12 +94,12 @@ for mode in success failure; do
         # still acknowledges the successful UCI commit.
         cmd_hosts_configure "$input" >"$out"
     fi
-    jq -e '.success==true and .configurationSaved==true and .configReadback=="failed" and .committedBindings==null' "$out" >/dev/null \
+    jsonq -e '.success==true and .configurationSaved==true and .configReadback=="failed" and .committedBindings==null' "$out" >/dev/null \
         || { echo "invalid readback JSON for $mode: $(cat "$out")" >&2; exit 1; }
-    jq -e '(.bindings // []) | length==1 and .[0].domain=="stale.cfi-gate.org"' "$out" >/dev/null \
+    jsonq -e '(.bindings // []) | length==1 and .[0].domain=="stale.cfi-gate.org"' "$out" >/dev/null \
         || { echo "status bindings were fabricated as committed for $mode" >&2; exit 1; }
     if [[ "$mode" == failure ]]; then
-        jq -e '.configurationError=="managed_block_malformed"' "$out" >/dev/null || exit 1
+        jsonq -e '.configurationError=="managed_block_malformed"' "$out" >/dev/null || exit 1
     fi
     test "$(uci -q get cf_ip.hosts.binding)" = 'committed.cfi-gate.org=2'
     test -c /dev/null
@@ -110,27 +114,30 @@ cmd_hosts_configure "$input" >"$TMP/out-no-commit.json" 2>"$TMP/no-commit.err"
 rc=$?
 set -e
 test "$rc" -ne 0
-jq -e '.success==false and .error=="config_commit_failed"' "$TMP/out-no-commit.json" >/dev/null
+jsonq -e '.success==false and .error=="config_commit_failed"' "$TMP/out-no-commit.json" >/dev/null
 echo 'PASS configure without a successful commit remains an error'
 
-# JSON output failure must survive temporary-file cleanup under pipefail.
-cat >"$TMP/bin/jq" <<'JQ'
-#!/usr/bin/env bash
-if [[ " $* " == *" -c "* && " $* " == *" --arg readback "* && "${JQ_FAIL_COMPACT:-0}" == 1 ]]; then
-    echo 'injected compact JSON output failure' >&2
-    exit 42
-fi
-exec "$REAL_JQ_BIN" "$@"
-JQ
-chmod +x "$TMP/bin/jq"
-hash -r
+# Runtime JSON output failure must survive temporary-file cleanup under pipefail.
+eval "$(declare -f cfip_runtime_cli | sed '1s/^cfip_runtime_cli /__cfip_runtime_cli_real /')"
+cfip_runtime_cli() {
+    local arg
+    if [[ "${CFIP_FAIL_CONFIGURE_RESULT:-0}" == 1 ]]; then
+        for arg in "$@"; do
+            if [[ "$arg" == hosts-configure-result ]]; then
+                echo 'injected configure result output failure' >&2
+                return 42
+            fi
+        done
+    fi
+    __cfip_runtime_cli_real "$@"
+}
 cfip_hosts_configure() { CFIP_HOSTS_CONFIG_SAVED=true; return 0; }
-export JQ_FAIL_COMPACT=1 APPLY_MODE=success
+export CFIP_FAIL_CONFIGURE_RESULT=1 APPLY_MODE=success
 set +e
-cmd_hosts_configure "$input" >"$TMP/out-jq-failure.json" 2>"$TMP/jq-failure.err"
-jq_rc=$?
+cmd_hosts_configure "$input" >"$TMP/out-output-failure.json" 2>"$TMP/output-failure.err"
+json_rc=$?
 set -e
-test "$jq_rc" -eq 42 || { echo "JSON output rc=$jq_rc expected 42" >&2; exit 1; }
-grep -q 'injected compact JSON output failure' "$TMP/jq-failure.err"
+test "$json_rc" -eq 42 || { echo "JSON output rc=$json_rc expected 42" >&2; exit 1; }
+grep -q 'injected configure result output failure' "$TMP/output-failure.err"
 test ! -e "$CFIP_RUNTIME_DIR/hosts-committed.$$.json"
 echo 'PASS JSON generation failure returns its real rc after temporary-file cleanup'

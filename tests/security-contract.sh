@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -41,8 +47,8 @@ cat >"$TMP/security-input.txt" <<'DATA'
 2606:4700::/32
 DATA
 cfip_parse_source_file "$TMP/security-input.txt" ip-text security-fixture community both false "$TMP/security.json"
-test "$(jq '.parsedCount' "$TMP/security.json")" -eq 3
-jq -e '.records|map(.value)|index("100.64.0.1")==null and index("::ffff:c000:201")==null' "$TMP/security.json" >/dev/null
+test "$(jsonq '.parsedCount' "$TMP/security.json")" -eq 3
+jsonq -e '.records|map(.value)|index("100.64.0.1")==null and index("::ffff:c000:201")==null' "$TMP/security.json" >/dev/null
 
 sample="$(cfip_sample_one_cidr 2606:4700::/32)"
 cfip_is_public_candidate "$sample"

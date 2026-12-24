@@ -16,7 +16,7 @@
 bash tests/simulation/run.sh
 ```
 
-依赖：`bash`、`jq`、`python3`、`openssl`、`setpriv`、`nft`、`tcpdump`、
+依赖：`bash`、`python3`、`openssl`、`setpriv`、`nft`、`tcpdump`、
 无密码 `sudo`（用于创建带 `gid 65534` 映射的 user+network namespace），以及
 可用的 `unshare -Urn`。
 

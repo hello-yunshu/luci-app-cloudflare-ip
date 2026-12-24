@@ -1,4 +1,4 @@
-# Optional CFI SO_MARK measurement executables.
+# CFI SO_MARK measurement executables (default hard dependency of the main package).
 # CFST is rebuilt from the pinned upstream GPL-3.0 source, never downloaded as
 # an unverified prebuilt binary. The small libcurl adapter covers HTTPS pins.
 include $(TOPDIR)/rules.mk
@@ -34,17 +34,18 @@ GO_PKG_DEFAULT_LDFLAGS := -buildid '$(SOURCE_DATE_EPOCH)'
 define Package/cloudflare-ip-mark-exec
   SECTION:=net
   CATEGORY:=Network
-  TITLE:=CFI SO_MARK measurement executables (optional)
+  TITLE:=CFI SO_MARK measurement executables
   URL:=https://github.com/hello-yunshu/luci-app-cloudflare-ip
   DEPENDS:=$(GO_ARCH_DEPENDS) +libcurl
   PROVIDES:=cfip-mark-exec-abi-1
 endef
 
 define Package/cloudflare-ip-mark-exec/description
-  Optional executables used only when luci-app-cloudflare-ip proves that an
-  existing output exemption matches a literal packet mark. Contains a patched
+  Default dependency executables used when luci-app-cloudflare-ip proves that
+  an existing output exemption matches a literal packet mark. Contains a patched
   CloudflareSpeedTest v2.3.5 and a restricted HTTPS measurement adapter.
-  Installation alone does not enable Mark mode or modify firewall rules.
+  Installation alone does not enable Mark mode or modify firewall rules; Mark
+  mode still requires runtime preflight and path evidence (fail-closed).
 endef
 
 define Build/Prepare

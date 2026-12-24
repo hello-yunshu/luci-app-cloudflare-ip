@@ -17,6 +17,17 @@ MARK_ABI = 1
 MARK_PROVIDES = f'cfip-mark-exec-abi-{MARK_ABI}'
 MARK_CFST_VERSION = 'v2.3.5-cfi-mark'
 MARK_COMPAT_PATH = 'usr/share/cf-ip/mark-exec-compat.json'
+# Architectures published by the reviewed mainstream feed matrix. Every main
+# package branch/format must ship a matching Mark package for each one.
+MARK_SUPPORTED_ARCHES = (
+    'x86_64',
+    'aarch64_generic',
+    'aarch64_cortex-a53',
+    'aarch64_cortex-a72',
+    'aarch64_cortex-a76',
+    'arm_cortex-a7_neon-vfpv4',
+    'mipsel_24kc',
+)
 def _load_mark_target_matrix() -> tuple[dict, ...]:
     data = json.loads((ROOT / 'contracts/mark-targets.json').read_text(encoding='utf-8'))
     if not isinstance(data, dict) or data.get('schemaVersion') != 1 or not isinstance(data.get('targets'), list):
@@ -157,6 +168,7 @@ def mark_targets(root: Path = ROOT) -> list[dict]:
             or not set(target) <= {'branch', 'pkgtype', 'arch', 'packageArch'} | optional
             or target['pkgtype'] not in ('ipk', 'apk')
             or not all(isinstance(target[k], str) and re.fullmatch(r'[A-Za-z0-9_.-]+', target[k]) for k in ('branch', 'arch', 'packageArch'))
+            or target['arch'] != target['packageArch']
             or ('sdk_branch' in target and not (isinstance(target['sdk_branch'], str) and re.fullmatch(r'[A-Za-z0-9_.-]+', target['sdk_branch'])))
             or ('sdk_swap' in target and type(target['sdk_swap']) is not bool)):
             raise ValueError('invalid Mark target')
@@ -164,11 +176,25 @@ def mark_targets(root: Path = ROOT) -> list[dict]:
         if key in seen:
             raise ValueError('duplicate Mark target')
         seen.add(key)
-    if {(t['pkgtype'], t['arch']) for t in values} != {
-        ('ipk', 'x86_64'), ('ipk', 'aarch64_cortex-a53'),
-        ('apk', 'x86_64'), ('apk', 'aarch64_cortex-a53'),
-    }:
-        raise ValueError('Mark matrix must explicitly cover both formats on x86_64 and aarch64')
+    # Mark is a default hard dependency of the main package. Every main
+    # artifact target (branch/format/architecture) must have a matching Mark
+    # package, and the matrix must remain symmetric across the supported CPU
+    # architectures for those branches.
+    main_targets = targets(root)
+    supported_arches = set(MARK_SUPPORTED_ARCHES)
+    expected = {(t['branch'], t['pkgtype'], arch)
+                for t in main_targets for arch in supported_arches}
+    actual = {(t['branch'], t['pkgtype'], t['arch']) for t in values}
+    if actual != expected:
+        missing = sorted(expected - actual)
+        extra = sorted(actual - expected)
+        raise ValueError(f'Mark matrix must cover every main target on supported architectures; missing={missing} extra={extra}')
+    # Every branch/format cell must be symmetric across the architecture set.
+    for t in main_targets:
+        cell = {value['arch'] for value in values
+                if value['branch'] == t['branch'] and value['pkgtype'] == t['pkgtype']}
+        if cell != supported_arches:
+            raise ValueError(f'Mark matrix for {t["branch"]}/{t["pkgtype"]} must cover all supported architectures; missing={sorted(supported_arches - cell)} extra={sorted(cell - supported_arches)}')
     return values
 
 
@@ -176,8 +202,8 @@ def mark_artifact_name(target: dict) -> str:
     return f"{MARK_NAME}-{target['pkgtype']}-{target['branch']}-{target['arch']}"
 
 
-def mark_asset_name(meta: dict) -> str:
-    """Flat release names cannot collide across architectures (notably APK)."""
+def mark_asset_name(meta: dict, target: dict | None = None) -> str:
+    """Flat release names cannot collide across branches or architectures."""
     fmt, raw, arch = meta.get('format'), meta.get('packageVersion'), meta.get('architecture')
     split_version(raw, fmt)
     if fmt == 'ipk':
@@ -186,9 +212,16 @@ def mark_asset_name(meta: dict) -> str:
         expected = f'{MARK_NAME}-{raw}.apk'
     if meta.get('packageFilename') != expected:
         raise ValueError('Mark package filename differs from actual package metadata')
-    if fmt == 'ipk':
-        return expected
-    return f'{MARK_NAME}-{raw}-{arch}.apk'
+    if target is None:
+        if fmt == 'ipk':
+            return expected
+        return f'{MARK_NAME}-{raw}-{arch}.apk'
+    branch = target.get('branch')
+    if not isinstance(branch, str) or not re.fullmatch(r'[A-Za-z0-9_.-]+', branch):
+        raise ValueError('Mark target branch missing or invalid')
+    if target.get('arch') != arch or target.get('pkgtype') != fmt:
+        raise ValueError('Mark target does not match package metadata')
+    return f'{MARK_NAME}-{raw}-{branch}-{arch}.{fmt}'
 
 
 def mark_source_contract(root: Path = ROOT) -> dict:

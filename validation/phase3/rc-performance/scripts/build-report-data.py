@@ -44,7 +44,7 @@ if trace_path.exists():
   c=r.get('successfulExecve',{})
   out['resolverTrace'].append({'version':version,'case':case,'budget':budget,
     'routeGet':r.get('routeGet'),'ip':c.get('ip',0),'awk':c.get('awk',0),
-    'sed':c.get('sed',0),'jq':c.get('jq',0),'grep':c.get('grep',0),
+    'sed':c.get('sed',0),'grep':c.get('grep',0),
     'totalSuccessful':r.get('totalSuccessful'),'trace':r.get('trace')})
 
 status_trace=R/'status-traces1/traces.jsonl'

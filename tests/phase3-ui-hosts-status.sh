@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
@@ -31,24 +37,24 @@ cfip_hosts_dns_observe_runtime() {
 
 export UCI_HOSTS_ENABLED=0 DNS_INTEGRATION=unmanaged DNS_DROPIN=false DNS_PROJECTION=false DNS_JAIL=unknown DNS_RUNTIME=unavailable
 cfip_hosts_status_json >"$TMP/clean.json"
-jq -e '.hostsEnabled==false and .hostsEnabledKnown==true and .managedMappingCount==0 and .dnsCleanupState=="not_applicable"' "$TMP/clean.json" >/dev/null
+jsonq -e '.hostsEnabled==false and .hostsEnabledKnown==true and .managedMappingCount==0 and .dnsCleanupState=="not_applicable"' "$TMP/clean.json" >/dev/null
 
 export UCI_READ_FAIL=1
 cfip_hosts_status_json >"$TMP/uci-unknown.json"
-jq -e '.hostsEnabled==null and .hostsEnabledKnown==false and .canSync==false' "$TMP/uci-unknown.json" >/dev/null
+jsonq -e '.hostsEnabled==null and .hostsEnabledKnown==false and .canSync==false' "$TMP/uci-unknown.json" >/dev/null
 export UCI_READ_FAIL=0
 
 printf '# BEGIN CFI MANAGED HOSTS\n104.16.12.8 api.cfi-gate.org\n# END CFI MANAGED HOSTS\n' >"$CFIP_HOSTS_FILE"
 cfip_hosts_status_json >"$TMP/count.json"
-jq -e '.mappedKnown==true and .managedMappingCount==1 and (.mappings|length)==1' "$TMP/count.json" >/dev/null
+jsonq -e '.mappedKnown==true and .managedMappingCount==1 and (.mappings|length)==1' "$TMP/count.json" >/dev/null
 
 printf '127.0.0.1 localhost\n' >"$CFIP_HOSTS_FILE"
 export DNS_INTEGRATION=managed DNS_DROPIN=true DNS_PROJECTION=false DNS_JAIL=unknown DNS_RUNTIME=missing
 cfip_hosts_status_json >"$TMP/residual.json"
-jq -e '.managedMappingCount==0 and .dnsCleanupState=="residual"' "$TMP/residual.json" >/dev/null
+jsonq -e '.managedMappingCount==0 and .dnsCleanupState=="residual"' "$TMP/residual.json" >/dev/null
 
 printf '# BEGIN CFI MANAGED HOSTS\nbroken\n' >"$CFIP_HOSTS_FILE"
 cfip_hosts_status_json >"$TMP/unknown.json"
-jq -e '.mappedKnown==false and .managedMappingCount==null and (.mappings|length)==0' "$TMP/unknown.json" >/dev/null
+jsonq -e '.mappedKnown==false and .managedMappingCount==null and (.mappings|length)==0' "$TMP/unknown.json" >/dev/null
 
 echo 'PASS phase3 Hosts UCI readback, managed count, DNS residual and unknown mapping contracts'

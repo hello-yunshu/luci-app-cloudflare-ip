@@ -31,6 +31,7 @@ BASH = shutil.which('bash')
 
 SOURCE = CLI.read_text()
 REUSE_SOURCE = REUSE.read_text()
+REPORT = '\n'.join(p.read_text() for p in sorted((ROOT / 'package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip').glob('cfip-*.uc')))
 failures = []
 
 
@@ -55,9 +56,9 @@ check('CFIP_DP_MODE=native; CFIP_DP_REASON=firewall_inventory_unavailable; CFIP_
 # A plain status read must not call the resolver any more.
 check('CFIP_DP_NO_WRITE=1 cfip_dp_resolve' not in SOURCE.split('cmd_path_check(){', 1)[0],
       'cmd_status still runs a full resolver')
-check('cfip_dp_load_evidence' in SOURCE,
+check('cfip_dp_load_evidence' in SOURCE or 'dp_load_evidence(c, status_dir, now)' in REPORT,
       'cmd_status does not rebuild the path view from stored evidence')
-check('cfip_scope_select' in SOURCE,
+check('cfip_scope_select' in SOURCE or 'scope_select(status_file, mark_file' in REPORT,
       'cmd_status does not use the shared diagnostic-scope selector')
 # Terminal install-task polling must stay lightweight as well: it reads the
 # stored diagnostic through the shared selector instead of resolving the live
@@ -225,6 +226,8 @@ with tempfile.TemporaryDirectory(prefix='cfip-path-status-') as directory:
                 assert data.get('measurementScopeSource') == 'run_pool'
                 assert isinstance(data.get('measurementScopeId'), str) and data.get(
                     'measurementScopeId'), 'selected scope has no stable identity'
+                assert data.get('measurementScope') == scope_ips[:512], \
+                    'selected scope addresses changed in CLI status output'
             else:
                 assert data.get('measurementScopeComplete') is False
                 assert data.get('measurementScopeLimitedHistory') is True

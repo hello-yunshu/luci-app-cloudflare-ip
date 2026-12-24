@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # A/P0: the signed-feed download client and the Mark measurement client are two
 # different programs.
 #
@@ -125,9 +131,9 @@ check download-bytes "signed-index" "$(cat "$tmp/Packages.gz")"
 # 6. Component detection follows the same resolvers: an installed package with
 #    both executables is usable, a bare curl override makes it incomplete.
 cfip_mark_installed_version() { printf '3.1.0-r1'; }
-check component-state installed "$(cfip_mark_component_json 3.1.0-r1 | jq -r '.state')"
+check component-state installed "$(cfip_mark_component_json 3.1.0-r1 | jsonq -r '.state')"
 check component-state-with-bare-curl incomplete \
-    "$(CFIP_MARK_CURL_BIN=curl cfip_mark_component_json 3.1.0-r1 | jq -r '.state')"
+    "$(CFIP_MARK_CURL_BIN=curl cfip_mark_component_json 3.1.0-r1 | jsonq -r '.state')"
 unset CFIP_MARK_CURL_BIN
 
 if ((fail > 0)); then

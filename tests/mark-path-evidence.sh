@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # B1: the authoritative diagnostic stored in mark-path.json must keep the whole
 # structure (path mode/reason/proven, identity role, independent IPv4/IPv6
 # outcome, proxy-detection evidence, mark/mask, scope id, configuration basis and
@@ -15,6 +21,8 @@ export CFIP_STATUS_DIR="$tmp" CFIP_MARK_RUNTIME_DIR="$tmp/runtime"
 mkdir -p "$CFIP_MARK_RUNTIME_DIR"
 # shellcheck source=/dev/null
 source "$lib/common.sh"
+# shellcheck source=/dev/null
+source "$lib/source.sh"
 # shellcheck source=/dev/null
 source "$lib/candidate-scope.sh"
 # shellcheck source=/dev/null
@@ -47,19 +55,19 @@ CFIP_DP_SCOPE_COMPLETE=true
 CFIP_DP_SCOPE_JSON='["104.16.1.1","104.16.1.2"]'
 cfip_write_mark_path_state ready path_proven_for_checked_scope >/dev/null
 
-check write-state ready "$(jq -r '.state' "$file")"
-check write-proven true "$(jq -r '.proven' "$file")"
-check write-uid 453 "$(jq -r '.identity.uid' "$file")"
-check write-gid 65534 "$(jq -r '.identity.gid' "$file")"
-check write-identity-kind root-group-exemption "$(jq -r '.identity.kind' "$file")"
-check write-identity-detail sing-box "$(jq -r '.identity.detail' "$file")"
-check write-families-ip6 intercepted "$(jq -r '.families.ip6.state' "$file")"
-check write-proxy-detected true "$(jq -r '.proxy.detected' "$file")"
-check write-proxy-candidates 1 "$(jq -r '.proxy.analysis.candidates | length' "$file")"
-check write-mark 354 "$(jq -r '.mark.value' "$file")"
-check write-mask 255 "$(jq -r '.mark.mask' "$file")"
-check write-scope-id scope-abc123 "$(jq -r '.scopeId' "$file")"
-check write-scope-count 2 "$(jq -r '.checkedCount' "$file")"
+check write-state ready "$(jsonq -r '.state' "$file")"
+check write-proven true "$(jsonq -r '.proven' "$file")"
+check write-uid 453 "$(jsonq -r '.identity.uid' "$file")"
+check write-gid 65534 "$(jsonq -r '.identity.gid' "$file")"
+check write-identity-kind root-group-exemption "$(jsonq -r '.identity.kind' "$file")"
+check write-identity-detail sing-box "$(jsonq -r '.identity.detail' "$file")"
+check write-families-ip6 intercepted "$(jsonq -r '.families.ip6.state' "$file")"
+check write-proxy-detected true "$(jsonq -r '.proxy.detected' "$file")"
+check write-proxy-candidates 1 "$(jsonq -r '.proxy.analysis.candidates | length' "$file")"
+check write-mark 354 "$(jsonq -r '.mark.value' "$file")"
+check write-mask 255 "$(jsonq -r '.mark.mask' "$file")"
+check write-scope-id scope-abc123 "$(jsonq -r '.scopeId' "$file")"
+check write-scope-count 2 "$(jsonq -r '.checkedCount' "$file")"
 
 # A cheap read must restore the same structure without touching the network.
 CFIP_DP_MODE=""; CFIP_DP_PROVEN=false; CFIP_DP_UID=""; CFIP_DP_GID=""
@@ -72,9 +80,9 @@ check read-uid 453 "$CFIP_DP_UID"
 check read-gid 65534 "$CFIP_DP_GID"
 check read-identity-kind root-group-exemption "$CFIP_DP_IDENTITY_KIND"
 check read-identity-detail sing-box "$CFIP_DP_IDENTITY_DETAIL"
-check read-families-ip4 direct "$(jq -r '.ip4.state' <<<"$CFIP_DP_FAMILIES_JSON")"
+check read-families-ip4 direct "$(jsonq -r '.ip4.state' <<<"$CFIP_DP_FAMILIES_JSON")"
 check read-proxy-detected true "$CFIP_DP_MARK_DETECTED"
-check read-proxy-candidates 1 "$(jq -r '.candidates | length' <<<"$CFIP_DP_MARK_ANALYSIS_JSON")"
+check read-proxy-candidates 1 "$(jsonq -r '.candidates | length' <<<"$CFIP_DP_MARK_ANALYSIS_JSON")"
 check read-mark 354 "$CFIP_DP_MARK"
 check read-scope-id scope-abc123 "$CFIP_DP_SCOPE_ID"
 check read-scope-complete true "$CFIP_DP_SCOPE_COMPLETE"
@@ -92,7 +100,7 @@ check changed-keeps-scope-id scope-abc123 "$CFIP_DP_SCOPE_ID"
 # A Mark record that says the component was installed must lose its success
 # claim once the packaged executor is gone: a stored "ready" is history, not a
 # proven present path.
-jq -n --arg ipType "$(cfip_dp_ip_type)" --argjson budget "${CFIP_CANDIDATE_BUDGET:-0}" \
+jsonq -n --arg ipType "$(cfip_dp_ip_type)" --argjson budget "${CFIP_CANDIDATE_BUDGET:-0}" \
     --argjson now "$(date +%s)" \
     '{schemaVersion:1,state:"ready",reasonCode:"path_proven_for_checked_scope",proven:true,
         checkedAt:$now,scopeComplete:true,totalCount:2,checkedCount:2,
@@ -122,7 +130,7 @@ rm -f "$file"
 rc=0; cfip_dp_load_evidence >/dev/null || rc=$?
 check missing-rc 1 "$rc"
 
-# P1: the stored cache used to be reported as a current success. jq's `//`
+# P1: the stored cache used to be reported as a current success. jsonq's `//`
 # turned an explicit "bypassEnabled": false into "true", a "ready" state was
 # trusted without its scope, and the record's age and basis were never checked.
 # Start from the reported sample and change exactly one field per step so a
@@ -130,7 +138,7 @@ check missing-rc 1 "$rc"
 CFIP_IP_TYPE=ipv4; CFIP_CANDIDATE_BUDGET=128; CFIP_BYPASS_PROXY=1
 sample() {
     local bypass="$1" complete="$2" checked="$3" fingerprint="$4" mode="${5:-mark}"
-    jq -n --arg ipType ipv4 --argjson budget 128 --argjson bypass "$bypass" \
+    jsonq -n --arg ipType ipv4 --argjson budget 128 --argjson bypass "$bypass" \
         --argjson complete "$complete" --argjson checked "$checked" --arg fp "$fingerprint" \
         --arg mode "$mode" '
         {schemaVersion:1,state:"ready",reasonCode:"path_proven_for_checked_scope",proven:true,
@@ -168,7 +176,7 @@ cfip_dp_load_evidence >/dev/null
 check scoped-proven false "$CFIP_DP_PROVEN"
 check scoped-reason scope_incomplete "$CFIP_DP_REASON"
 check scoped-evidence stored_scope_incomplete "$CFIP_DP_EVIDENCE"
-check scoped-keeps-records 2 "$(jq -r 'length' <<<"$CFIP_DP_SCOPE_JSON")"
+check scoped-keeps-records 2 "$(jsonq -r 'length' <<<"$CFIP_DP_SCOPE_JSON")"
 
 # 4. Only the completeness flag changes: without the path fingerprint there is
 #    nothing to tie the claim to the ruleset it describes.
@@ -186,12 +194,12 @@ check valid-mode mark "$CFIP_DP_MODE"
 
 # Only an explicit OpenClash observation on valid identity evidence is displayed.
 sample true true "$sample_now" fp-live identity
-jq '.state="not_needed" | .identity={uid:0,gid:65534,role:"unprivileged-nogroup"} |
+jsonq '.state="not_needed" | .identity={uid:0,gid:65534,role:"unprivileged-nogroup"} |
     .path.reason="identity_exempt" | .mark=null' "$file" >"$tmp/identity.json"
 cp "$tmp/identity.json" "$file"
 cfip_dp_load_evidence >/dev/null
 check generic-group path_proven_for_checked_scope "$CFIP_DP_REASON"
-jq '.path.reason="openclash_exempt_identity"' "$tmp/identity.json" >"$file"
+jsonq '.path.reason="openclash_exempt_identity"' "$tmp/identity.json" >"$file"
 cfip_dp_load_evidence >/dev/null
 check openclash-reason openclash_exempt_identity "$CFIP_DP_REASON"
 CFIP_BYPASS_PROXY=0
@@ -208,7 +216,7 @@ check future-evidence stored_time_invalid "$CFIP_DP_EVIDENCE"
 
 # 7. A record whose fields have the wrong type is corrupt, not a success.
 sample true true "$sample_now" fp-live
-jq -c '.addresses="104.16.1.1"' "$file" >"$file.bad" && mv "$file.bad" "$file"
+jsonq -c '.addresses="104.16.1.1"' "$file" >"$file.bad" && mv "$file.bad" "$file"
 cfip_dp_load_evidence >/dev/null
 check corrupt-proven false "$CFIP_DP_PROVEN"
 check corrupt-reason record_invalid "$CFIP_DP_REASON"
@@ -221,21 +229,21 @@ cfip_dp_load_evidence >/dev/null
 check native-proven true "$CFIP_DP_PROVEN"
 check native-mode native "$CFIP_DP_MODE"
 sample true true "$sample_now" fp-live identity
-jq -c '.identity=null | .mark=null' "$file" >"$file.id" && mv "$file.id" "$file"
+jsonq -c '.identity=null | .mark=null' "$file" >"$file.id" && mv "$file.id" "$file"
 cfip_dp_load_evidence >/dev/null
 check identity-no-ids-proven false "$CFIP_DP_PROVEN"
 check identity-no-ids-reason evidence_incomplete "$CFIP_DP_REASON"
-jq -c '.identity={uid:453,gid:65534,kind:"root-group-exemption",detail:"sing-box"}' "$file" >"$file.id2" && mv "$file.id2" "$file"
+jsonq -c '.identity={uid:453,gid:65534,kind:"root-group-exemption",detail:"sing-box"}' "$file" >"$file.id2" && mv "$file.id2" "$file"
 cfip_dp_load_evidence >/dev/null
 check identity-proven true "$CFIP_DP_PROVEN"
 check identity-roundtrip 453 "$CFIP_DP_UID"
 sample true true "$sample_now" fp-live
-jq -c '.mark=null' "$file" >"$file.nm" && mv "$file.nm" "$file"
+jsonq -c '.mark=null' "$file" >"$file.nm" && mv "$file.nm" "$file"
 cfip_dp_load_evidence >/dev/null
 check mark-no-value-proven false "$CFIP_DP_PROVEN"
 
 # 9. Dual stack keeps its own basis.
-jq -cn --argjson now "$sample_now" '
+jsonq -cn --argjson now "$sample_now" '
     {schemaVersion:1,state:"not_needed",reasonCode:"path_proven_for_checked_scope",proven:true,
      checkedAt:$now,scopeComplete:true,totalCount:2,checkedCount:2,
      addresses:["104.16.1.1","240e::1"],
@@ -261,11 +269,11 @@ ready_record='{"state":"ready","reasonCode":"path_proven_for_checked_scope","pro
 absent_capability='{"component":"absent","componentDetail":{"state":"absent"}}'
 installed_capability='{"component":"installed","componentDetail":{"state":"installed"}}'
 reconciled="$(cfip_reconcile_mark_path "$ready_record" "$absent_capability")"
-check reconcile-component-gone needs_component "$(jq -r '.state' <<<"$reconciled")"
-check reconcile-not-proven false "$(jq -r '.proven' <<<"$reconciled")"
-check reconcile-reason mark_static_applicable_component_absent "$(jq -r '.reasonCode' <<<"$reconciled")"
-check reconcile-keeps-history 3.1.0-r1 "$(jq -r '.component.installedVersion' <<<"$reconciled")"
-check reconcile-installed-unchanged ready "$(jq -r '.state' <<<"$(cfip_reconcile_mark_path "$ready_record" "$installed_capability")")"
+check reconcile-component-gone needs_component "$(jsonq -r '.state' <<<"$reconciled")"
+check reconcile-not-proven false "$(jsonq -r '.proven' <<<"$reconciled")"
+check reconcile-reason mark_static_applicable_component_absent "$(jsonq -r '.reasonCode' <<<"$reconciled")"
+check reconcile-keeps-history 3.1.0-r1 "$(jsonq -r '.component.installedVersion' <<<"$reconciled")"
+check reconcile-installed-unchanged ready "$(jsonq -r '.state' <<<"$(cfip_reconcile_mark_path "$ready_record" "$installed_capability")")"
 check reconcile-null null "$(cfip_reconcile_mark_path null "$absent_capability")"
 
 printf 'PASS=%d FAIL=%d\n' "$((38-fail))" "$fail"

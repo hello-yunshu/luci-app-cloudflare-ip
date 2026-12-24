@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -19,7 +25,7 @@ done
 unset -f mv
 curl(){ return 22; }
 cfip_source_fetch_remote writes https://one.example/list ip-text ipv4 community "$TMP/result"
-jq -e '.fromCache==true and .success==true' "$CFIP_SOURCE_RUNTIME_DIR/writes/metadata.json" >/dev/null
+jsonq -e '.fromCache==true and .success==true' "$CFIP_SOURCE_RUNTIME_DIR/writes/metadata.json" >/dev/null
 echo 'PASS qualified cache remains usable after runtime write failure'
 
 # Output publication failure must not publish a new success status first.
@@ -37,7 +43,7 @@ unset -f mv
 cfip_source_fetch_remote(){ printf '[{"kind":"ip","value":"104.18.9.9","family":"ipv4"}]' >"$6"; return 1; }
 CFIP_BUILTIN_SOURCES=cloudflare-official-v4
 cfip_collect_enabled_sources "$TMP/pool" "$TMP/source-status"
-test "$(jq length "$TMP/pool")" = 0
+test "$(jsonq length "$TMP/pool")" = 0
 echo 'PASS collector excludes records from rejected refresh'
 
 uci(){
@@ -50,5 +56,5 @@ uci(){
  esac
 }
 cfip_collect_enabled_sources "$TMP/pool" "$TMP/source-status"
-test "$(jq length "$TMP/pool")" = 0
+test "$(jsonq length "$TMP/pool")" = 0
 echo 'PASS collector excludes rejected custom source records'

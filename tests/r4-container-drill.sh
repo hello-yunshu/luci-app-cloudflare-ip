@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # R4 real-container drill: fresh install, r8->r9 upgrade, rollback, ENOSPC and
 # power-loss with the package format native to the container. Runs on the host
 # and drives disposable privileged Docker containers.
@@ -88,16 +94,16 @@ EOF
 					PATH="/usr/local/bin:$PATH"; export PATH
 					grep -q openwrt_packages /etc/opkg/distfeeds.conf || echo "src/gz openwrt_packages https://downloads.openwrt.org/releases/24.10.8/packages/x86_64/packages" >> /etc/opkg/distfeeds.conf
 					missing=0
-					for p in bash jq curl flock tar ca-bundle ca-certificates luci-base; do
+					for p in bash python3-light curl flock tar ca-bundle ca-certificates luci-base; do
 						opkg list-installed | grep -q "^$p " || missing=1
 					done
 					[ "$missing" -eq 0 ] && exit 0
 					i=0
 					while [ "$i" -lt 6 ]; do
 						opkg update >/tmp/opkg-update.log 2>&1 || true
-						opkg install bash jq curl flock tar ca-bundle ca-certificates luci-base --force-depends >/tmp/opkg-deps.log 2>&1 || true
+						opkg install bash python3-light curl flock tar ca-bundle ca-certificates luci-base --force-depends >/tmp/opkg-deps.log 2>&1 || true
 						missing=0
-						for p in bash jq curl flock tar ca-bundle ca-certificates luci-base; do
+						for p in bash python3-light curl flock tar ca-bundle ca-certificates luci-base; do
 							opkg list-installed | grep -q "^$p " || missing=1
 						done
 						[ "$missing" -eq 0 ] && exit 0
@@ -109,16 +115,16 @@ EOF
 				docker_exec_timeout 180 "$c" sh -c '
 					mkdir -p /var/lock
 					missing=0
-					for p in bash jq curl tar flock ca-certificates luci-base; do
+					for p in bash python3-light curl tar flock ca-certificates luci-base; do
 						apk list --installed 2>/dev/null | grep -q "^$p-" || missing=1
 					done
 					[ "$missing" -eq 0 ] && exit 0
 					missing=1; i=0
 					while [ "$i" -lt 6 ]; do
 						apk update >/tmp/apk-update.log 2>&1 || true
-						apk add bash jq curl tar flock ca-bundle ca-certificates luci-base >/tmp/apk-deps.log 2>&1 || true
+						apk add bash python3-light curl tar flock ca-bundle ca-certificates luci-base >/tmp/apk-deps.log 2>&1 || true
 						missing=0
-						for p in bash jq curl tar flock ca-certificates luci-base; do
+						for p in bash python3-light curl tar flock ca-certificates luci-base; do
 							apk list --installed 2>/dev/null | grep -q "^$p-" || missing=1
 						done
 						[ "$missing" -eq 0 ] && exit 0

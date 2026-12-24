@@ -86,8 +86,8 @@ jobs:
           version=$(python3 scripts/package_identity.py --field version)
           release=$(python3 scripts/package_identity.py --field release)
           python3 scripts/package_identity.py >/dev/null
-          channel=$(jq -er 'select(.schemaVersion == 1) | .channel' release-channel.json)
-          reason=$(jq -er 'select((.reason // "") != "") | .reason' release-channel.json)
+          channel=$(python3 scripts/jsonq.py -er 'select(.schemaVersion == 1) | .channel' release-channel.json)
+          reason=$(python3 scripts/jsonq.py -er 'select((.reason // "") != "") | .reason' release-channel.json)
           # Policy (owner decision 2026-11-23): both channels promote
           # automatically. `stable` publishes a non-prerelease, latest-marked
           # Release; `prerelease` publishes the 2.0 development line. This
@@ -106,7 +106,7 @@ jobs:
           echo "release channel: $channel ($reason)"
           [[ "$version" != *-dev ]]
           for format in ipk apk; do
-            name=$(jq -er --arg fmt "$format" '.assetFiles[] | select(.package.format==$fmt) | .path | split("/")[-1]' "$manifest")
+            name=$(python3 scripts/jsonq.py -er --arg fmt "$format" '.assetFiles[] | select(.package.format==$fmt) | .path | split("/")[-1]' "$manifest")
             echo "${format}_name=$name" >> "$GITHUB_OUTPUT"
           done
           {
@@ -155,18 +155,19 @@ jobs:
             source="$work/$rel"
             test -f "$source"
             cp "$source" "release/${rel##*/}"
-          done < <(jq -er '.assetFiles[].path' "$manifest")
+          done < <(python3 scripts/jsonq.py -er '.assetFiles[].path' "$manifest")
           while IFS= read -r rel; do
             source="$work/$rel"
             test -f "$source"
-            name=$(jq -er --arg path "$rel" '.markAssets[] | select(.path==$path) | .releaseName' "$manifest")
+            name=$(python3 scripts/jsonq.py -er --arg path "$rel" '.markAssets[] | select(.path==$path) | .releaseName' "$manifest")
             test -n "$name"
             cp "$source" "release/$name"
-          done < <(jq -er '.markAssets[].path' "$manifest")
+          done < <(python3 scripts/jsonq.py -er '.markAssets[].path' "$manifest")
           test "$(find release -maxdepth 1 -type f -name 'luci-app-cloudflare-ip*.ipk' | wc -l | tr -d ' ')" -eq 1
           test "$(find release -maxdepth 1 -type f -name 'luci-app-cloudflare-ip*.apk' | wc -l | tr -d ' ')" -eq 1
-          test "$(find release -maxdepth 1 -type f -name 'cloudflare-ip-mark-exec*.ipk' | wc -l | tr -d ' ')" -eq 2
-          test "$(find release -maxdepth 1 -type f -name 'cloudflare-ip-mark-exec*.apk' | wc -l | tr -d ' ')" -eq 2
+          read -r mark_ipk mark_apk < <(python3 scripts/package_identity.py --mark-artifacts | awk '{if ($0 ~ /-ipk-/) ipk++; else apk++} END {print ipk+0, apk+0}')
+          test "$(find release -maxdepth 1 -type f -name 'cloudflare-ip-mark-exec*.ipk' | wc -l | tr -d ' ')" -eq "$mark_ipk"
+          test "$(find release -maxdepth 1 -type f -name 'cloudflare-ip-mark-exec*.apk' | wc -l | tr -d ' ')" -eq "$mark_apk"
           test -f release/qualification.json
       - name: Bind exact qualification assets and generate checksums
         env:
@@ -232,9 +233,9 @@ jobs:
             OpenWrt 25.12+：
             下载 `${{ needs.check-qualification.outputs.apk_name }}`
 
-            只安装 Cloudflare IP 主包即可使用 Native、Identity、Adaptive Measurement 和 Operational Health；主包不依赖可选的 `cloudflare-ip-mark-exec`。只有当前网络确实需要 Mark 时才考虑该组件。
+            Cloudflare IP 主包默认硬依赖 `cloudflare-ip-mark-exec`（`cfip-mark-curl` 与 `cfst-mark` 随包提供），请安装与主包同版本/同 release 的配套 Mark 包。组件已安装只表示具备运行前提；Mark 模式仍会在运行时执行 ABI/预检/路径证据门禁，缺失或不匹配时 fail-closed。Native、Identity、Adaptive Measurement 和 Operational Health 仍可独立使用，安装 Mark 不等于直连证明通过。
 
-            Mark assets: OpenWrt 24.10.8 IPK and 25.12.7 APK for x86_64 and aarch64_cortex-a53. The package provides `cfip-mark-exec-abi-1` and installs `/usr/share/cf-ip/mark-exec-compat.json` (`executorAbi: 1`, `cfstVersion: v2.3.5-cfi-mark`). Match the actual `opkg print-architecture` / `apk --print-arch` and package manager; other ARM/MIPS targets are not published by this matrix.
+            Mark assets: OpenWrt 24.10.8 IPK and 25.12.7 APK for every supported CFI matrix branch on the seven supported architectures (x86_64, aarch64_generic, aarch64_cortex-a53, aarch64_cortex-a72, aarch64_cortex-a76, arm_cortex-a7_neon-vfpv4, mipsel_24kc). The package provides `cfip-mark-exec-abi-1` and installs `/usr/share/cf-ip/mark-exec-compat.json` (`executorAbi: 1`, `cfstVersion: v2.3.5-cfi-mark`). Match the actual `opkg print-architecture` / `apk --print-arch` and package manager; architectures outside this reviewed matrix are not published.
 
             Mark verification in qualification covers exact-SHA/run-attempt package bytes, package metadata/provides/dependencies and the compatibility manifest. Cross-build and package inspection do not claim target installation or execution; see `qualification.json` for each asset's verification scope.
 
@@ -254,7 +255,7 @@ jobs:
 
             This release is promoted only from the exact SHA and successful automated qualification run recorded in `qualification.json`.
 
-            Public assets contain exactly one base Cloudflare IP IPK and APK, four optional Mark IPK/APK assets from the supported matrix, relative SHA256 checksums, and `qualification.json`. The compatibility package remains build-tested but is not a recommended public download. Generic Rill source/runtime contracts are owned by `hello-yunshu/rill-ml`; OpenWrt package distribution is owned by `hello-yunshu/rill-openwrt-packages`.
+            Public assets contain exactly one base Cloudflare IP IPK and APK, the matching Mark IPK/APK assets for every supported matrix target, relative SHA256 checksums, and `qualification.json`. The compatibility package remains build-tested but is not a recommended public download. Generic Rill source/runtime contracts are owned by `hello-yunshu/rill-ml`; OpenWrt package distribution is owned by `hello-yunshu/rill-openwrt-packages`.
 
             Real OpenWrt device runtime, hardware coverage, PassWall/OpenClash version matrix, and 24-hour soak remain separate evidence boundaries unless explicitly recorded in the qualification manifest.
             ${{ needs.check-qualification.outputs.channel == 'stable' && 'This is a stable release, promoted automatically from the exact SHA and successful automated qualification run recorded in `qualification.json`.' || 'This 2.x release is part of the 2.0 prerelease development line and is not a stable/latest release.' }}
@@ -289,7 +290,7 @@ jobs:
             echo "::notice::未配置 FEED_DISPATCH_TOKEN，跳过 yun-openwrt-packages 刷新"
             exit 0
           fi
-          payload="$(jq -nc --arg source "${SOURCE}" --arg tag "${TAG}" \
+          payload="$(python3 scripts/jsonq.py -nc --arg source "${SOURCE}" --arg tag "${TAG}" \
             '{event_type: "upstream-release", client_payload: {source: $source, tag: $tag}}')"
           printf '%s' "${payload}" | gh api -X POST repos/hello-yunshu/yun-openwrt-packages/dispatches --input -
           echo "已通知 yun-openwrt-packages 刷新（${TAG}）"

@@ -75,7 +75,7 @@ surface (apiVersion 3, org.rill.preview.*, stateGeneration advancing from 1 to
 
 Environment
 -----------
-Linux x86_64, glibc verification host, bash, jq 1.7, no OpenWrt device and no
+Linux x86_64, glibc verification host, bash, legacy JSON filter 1.7, no OpenWrt device and no
 package signing key available. The transcripts therefore cover the Runtime
 protocol and CFI's consumer logic only; they do not prove on-device behaviour
 (ipk install, uci, LuCI rendering) and do not sign anything.

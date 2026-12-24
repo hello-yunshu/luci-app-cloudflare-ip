@@ -7,12 +7,28 @@ cfip_csv_num() {
     awk -v x="$v" 'BEGIN{if (x==x && x<1e308 && x>-1e308) printf "%s",x; else printf "null"}'
 }
 
+cfip_observe_cli() {
+    local bin lib_dir _name
+    if [[ -n "${CFIP_UCODE_BIN:-}" && -x "${CFIP_UCODE_BIN}" ]]; then
+        bin="${CFIP_UCODE_BIN}"
+    elif bin="$(command -v ucode 2>/dev/null)" && [[ -n "$bin" && -x "$bin" ]]; then
+        :
+    elif [[ -x /usr/bin/ucode ]]; then
+        bin=/usr/bin/ucode
+    else
+        echo 'ucode is required for CFI JSON probe operations' >&2
+        return 1
+    fi
+    lib_dir="${CFIP_LIB_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+    if declare -F cfip_export_cfip_env >/dev/null 2>&1; then cfip_export_cfip_env; fi
+    "$bin" "$lib_dir/cfip-observe-cli.uc" "$@"
+}
+
 # Parse one or more CFST CSVs into CandidateObservationV1-compatible JSON.
 # Backward compatible specs: /path/result.csv:ipv4|ipv6|auto. A bare path uses auto family detection.
 cfip_parse_cfst() {
     local output="$1" protocol="$2" limit="$3"; shift 3
-    local tmp spec file family rank=0 line ip sent received loss latency download colo actual_family meta='{}' prefix_key trim_filter stage rc
-    trim_filter="$(cfip_jq_trim_filter)" || return 1
+    local tmp spec file family rank=0 line ip sent received loss latency download colo actual_family meta='{}' prefix_key stage rc
     [[ ! -e "$output" && ! -L "$output" || -f "$output" && ! -L "$output" ]] || return 1
     stage="$(mktemp -d "${TMPDIR:-/tmp}/cfip-candidates.XXXXXX")" || return 1
     tmp="$stage/current.json"
@@ -36,16 +52,10 @@ cfip_parse_cfst() {
             if [[ "$loss_json" != null ]] && awk -v x="$loss_json" 'BEGIN{exit !(x>1)}'; then loss_json="$(awk -v x="$loss_json" 'BEGIN{printf "%.8g",x/100}')"; fi
             meta='{}'
             if [[ -n "${CFIP_INPUT_POOL_FILE:-}" && -s "${CFIP_INPUT_POOL_FILE:-}" ]]; then
-                meta="$(jq -c --arg ip "$ip" 'first(.[]|select(.ip==$ip)) // {}' "$CFIP_INPUT_POOL_FILE" 2>/dev/null || printf '{}')"
+                meta="$(cfip_observe_cli meta-lookup "$CFIP_INPUT_POOL_FILE" "$ip")"
             fi
             prefix_key="$(cfip_prefix_key "$ip" 2>/dev/null || true)"
-            jq -c --arg ip "$ip" --arg family "$actual_family" --arg protocol "$protocol" --arg colo "${colo%$'\r'}" \
-                --arg prefixKey "$prefix_key" --argjson rank "$rank" --argjson sent "$sent_json" --argjson received "$received_json" \
-                --argjson loss "$loss_json" --argjson latency "$latency_json" --argjson download "$download_json" --argjson meta "$meta" \
-                "$trim_filter"'. + [{schemaVersion:1,candidateId:("cfst:"+$ip),ip:$ip,family:$family,cfstRank:$rank,
-                       sent:$sent,received:$received,lossRate:$loss,avgLatencyMs:$latency,downloadMBps:$download,
-                       colo:(if ($colo|cfip_trim)=="" then null else ($colo|cfip_trim) end),prefixKey:(if $prefixKey=="" then null else $prefixKey end),testProtocol:$protocol,
-                       origin:($meta.origin//"unknown"),sources:($meta.sources//[]),sourceCount:($meta.sourceCount//0),sourceStale:($meta.stale//false)}]' "$tmp" >"$stage/next.json" || { rc=$?; rm -rf "$stage"; return "$rc"; }
+            printf '%s' "$(cat "$tmp")" | cfip_observe_cli append-candidate "$ip" "$actual_family" "$protocol" "${colo%$'\r'}" "$prefix_key" "$rank" "$sent_json" "$received_json" "$loss_json" "$latency_json" "$download_json" "$meta" >"$stage/next.json" || { rc=$?; rm -rf "$stage"; return "$rc"; }
             mv "$stage/next.json" "$tmp" || { rc=$?; rm -rf "$stage"; return "$rc"; }
         done <"$file"
     done
@@ -129,7 +139,7 @@ cfip_probe_one() {
     local ip="$1" domain="$2" family="$3" timeout_s="${4:-5}" resolve_ip proto rc=0 raw='' remaining
     resolve_ip="$ip"
     remaining="$(cfip_deadline_remaining 2>/dev/null || printf 86400)"
-    ((remaining>0)) || { jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" '{schemaVersion:1,ip:$ip,domain:$domain,family:$family,success:false,errorClass:"measurement_budget",curlExit:124,httpCode:0,connectMs:0,tlsMs:0,ttfbMs:0,totalMs:0,remoteIp:"",expectedIp:$ip,pathEvidence:"unavailable",pathInterventionSuspected:false}'; return 0; }
+    ((remaining>0)) || { cfip_observe_cli budget-record "$ip" "$domain" "$family"; return 0; }
     ((timeout_s>remaining)) && timeout_s="$remaining"
     # Generic validation targets: every enabled target must pass and the
     # slowest target supplies latency. Legacy mode keeps the historical
@@ -182,44 +192,25 @@ cfip_probe_one() {
     fi
     local executor_failure=false
     if ((rc==125 || rc==126 || rc==127)); then executor_failure=true; err=measurement_executor_failed; fi
-    jq -cn --arg ip "$ip" --arg domain "$domain" --arg family "$family" --arg err "$err" \
-      --arg remote_ip "$remote_ip" --arg expected_ip "$expected_ip" --arg path_evidence "$path_evidence" \
-      --argjson path_blocked "$path_blocked" --argjson executor_failure "$executor_failure" \
-      --argjson success "$success" --argjson rc "$rc" --argjson code "${code:-0}" \
-      --argjson connect "$(awk -v x="${connect:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
-      --argjson tls "$(awk -v x="${tls:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
-      --argjson ttfb "$(awk -v x="${ttfb:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
-      --argjson total "$(awk -v x="${total:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
-      '{schemaVersion:1,ip:$ip,domain:$domain,family:$family,success:$success,errorClass:$err,curlExit:$rc,httpCode:$code,
-        connectMs:$connect,tlsMs:$tls,ttfbMs:$ttfb,totalMs:$total,remoteIp:$remote_ip,expectedIp:$expected_ip,
-        pathEvidence:$path_evidence,pathInterventionSuspected:$path_blocked,executorFailure:$executor_failure}'
+    cfip_observe_cli probe-record "$ip" "$domain" "$family" "$err" "$remote_ip" "$expected_ip" "$path_evidence" \
+        "$path_blocked" "$executor_failure" "$success" "$rc" "${code:-0}" \
+        "$(awk -v x="${connect:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
+        "$(awk -v x="${tls:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
+        "$(awk -v x="${ttfb:-0}" 'BEGIN{printf "%.3f",x*1000}')" \
+        "$(awk -v x="${total:-0}" 'BEGIN{printf "%.3f",x*1000}')"
 }
 
 cfip_probe_records_executor_failed() {
-    local file="$1" result
+    local file="$1"
     [[ -f "$file" ]] || return 2
-    result="$(jq -r '
-      def failed: type=="object" and ((.executorFailure==true) or (.errorClass=="measurement_executor_failed"));
-      if type=="array" then [.[] | if type=="object" and (.probes|type)=="array" then (.probes[]|failed) else failed end] | any
-      elif type=="object" and (.probes|type)=="array" then [.probes[]|failed] | any
-      else failed end' "$file" 2>/dev/null)" || return 2
-    [[ "$result" == true ]] && return 0
-    [[ "$result" == false ]] && return 1
-    return 2
+    cfip_observe_cli executor-failed <"$file" 2>/dev/null
+    case $? in 0) return 0;; 1) return 1;; *) return 2;; esac
 }
 
 cfip_probe_record_path_blocked() {
-    local record="$1" result
-    result="$(jq -r '
-      def intervention: .pathInterventionSuspected==true or .errorClass=="measurement_path_intervention";
-      def inspectable: has("success") or has("pathEvidence") or has("pathInterventionSuspected") or
-        has("remoteIp") or has("expectedIp") or has("curlExit") or has("httpCode") or has("errorClass");
-      if type=="object" and intervention then true
-      elif type=="object" and inspectable then false
-      else error("invalid probe record") end' <<<"$record" 2>/dev/null)" || return 2
-    [[ "$result" == true ]] && return 0
-    [[ "$result" == false ]] && return 1
-    return 2
+    local record="$1"
+    printf '%s' "$record" | cfip_observe_cli record-path-blocked 2>/dev/null
+    case $? in 0) return 0;; 1) return 1;; *) return 2;; esac
 }
 
 # Return 0 when any record/probe reports intervention, 1 for valid JSON with
@@ -227,29 +218,10 @@ cfip_probe_record_path_blocked() {
 # malformed JSON, or invalid record shape. Accept one probe, candidate arrays,
 # and post-apply outcomes. Return 1 never proves the network path was direct.
 cfip_probe_records_path_blocked() {
-    local file="$1" result
+    local file="$1"
     [[ -f "$file" ]] || return 2
-    result="$(jq -r '
-      def intervention: .pathInterventionSuspected==true or .errorClass=="measurement_path_intervention";
-      def inspectable: has("success") or has("pathEvidence") or has("pathInterventionSuspected") or
-        has("remoteIp") or has("expectedIp") or has("curlExit") or has("httpCode") or has("errorClass");
-      def blocked:
-        if type=="object" and intervention then true
-        elif type=="object" and inspectable then false
-        else error("invalid probe record") end;
-      def record_blocked:
-        if type!="object" then error("invalid candidate record")
-        elif intervention then true
-        elif has("probes") then
-          if (.probes|type)!="array" then error("invalid probes")
-          else [.probes[]|blocked]|any end
-        elif inspectable then false
-        elif has("ip") then false
-        else error("unrecognizable probe record") end;
-      if type=="array" then any(.[]; record_blocked) else record_blocked end' "$file" 2>/dev/null)" || return 2
-    [[ "$result" == true ]] && return 0
-    [[ "$result" == false ]] && return 1
-    return 2
+    cfip_observe_cli records-path-blocked <"$file" 2>/dev/null
+    case $? in 0) return 0;; 1) return 1;; *) return 2;; esac
 }
 
 # Candidate context is optional only for callers that truly have no address
@@ -257,15 +229,13 @@ cfip_probe_records_path_blocked() {
 cfip_measurement_candidate_context() {
     local raw="${1:-${CFIP_MEASUREMENT_CANDIDATE_IPS:-${CFIP_MEASUREMENT_CANDIDATES:-${CFIP_MEASUREMENT_CANDIDATE_IP:-}}}}"
     local file part
-    local jq_ips='if type=="array" then . elif type=="object" and (.candidates|type)=="array" then .candidates else error("invalid candidates") end |
-        .[] | if (.ip|type)=="string" and (.ip|length)>0 then .ip else "__INVALID_CANDIDATE_CONTEXT__" end'
     if [[ -n "$raw" ]]; then printf '%s' "$raw"; return 0; fi
     if [[ -n "${CFIP_MEASUREMENT_CANDIDATES_FILE:-}" ]]; then
         if [[ ! -f "$CFIP_MEASUREMENT_CANDIDATES_FILE" || ! -r "$CFIP_MEASUREMENT_CANDIDATES_FILE" ]] ||
-           ! raw="$(jq -r "$jq_ips" "$CFIP_MEASUREMENT_CANDIDATES_FILE" 2>/dev/null)"; then
+           ! part="$(cfip_observe_cli candidate-context "$CFIP_MEASUREMENT_CANDIDATES_FILE" 2>/dev/null)"; then
             printf '__INVALID_CANDIDATE_CONTEXT__'
         else
-            printf '%s' "$raw"
+            printf '%s' "$part"
         fi
         return 0
     fi
@@ -278,7 +248,7 @@ cfip_measurement_candidate_context() {
             printf '__INVALID_CANDIDATE_CONTEXT__'
             return 0
         fi
-        if ! part="$(jq -r "$jq_ips" "$file" 2>/dev/null)"; then
+        if ! part="$(cfip_observe_cli candidate-context "$file" 2>/dev/null)"; then
             printf '__INVALID_CANDIDATE_CONTEXT__'
             return 0
         fi
@@ -663,7 +633,7 @@ cfip_measurement_path_rule_suspected() {
 
 cfip_probe_candidate_record() {
     local candidate="$1" domains_csv="$2" timeout_s="$3" output="$4" ip family probes='[]' p all_ok=true domain summary
-    ip="$(jq -r '.ip' <<<"$candidate")"; family="$(jq -r '.family' <<<"$candidate")"
+    ip="$(cfip_observe_cli get ip <<<"$candidate")"; family="$(cfip_observe_cli get family <<<"$candidate")"
     if [[ "${CFIP_VALIDATION_MODE:-legacy}" == generic ]]; then
         cfip_vt_probe_candidate_record "$candidate" "$timeout_s" "$output"
         return $?
@@ -671,40 +641,40 @@ cfip_probe_candidate_record() {
     IFS=',' read -r -a domains <<<"$domains_csv"
     for domain in "${domains[@]}"; do
         p="$(cfip_probe_one "$ip" "$domain" "$family" "$timeout_s")"
-        probes="$(jq -cn --argjson a "$probes" --argjson p "$p" '$a+[$p]')"
-        [[ "$(jq -r '.success' <<<"$p")" == true ]] || all_ok=false
+        probes="$(printf '%s' "$probes" | cfip_observe_cli probes-concat "$p")"
+        [[ "$(cfip_observe_cli get success <<<"$p")" == true ]] || all_ok=false
     done
-    summary="$(jq -cn --argjson p "$probes" '($p|map(select(.success==true))) as $s |
-      {successCount:($s|length),probeCount:($p|length),
-       connectMs:(if ($s|length)>0 then ($s|map(.connectMs)|add/length) else null end),
-       tlsMs:(if ($s|length)>0 then ($s|map(.tlsMs)|add/length) else null end),
-       ttfbMs:(if ($s|length)>0 then ($s|map(.ttfbMs)|add/length) else null end),
-       totalMs:(if ($s|length)>0 then ($s|map(.totalMs)|add/length) else null end)}')"
-    jq -cn --argjson c "$candidate" --argjson probes "$probes" --argjson summary "$summary" --argjson eligible "$all_ok" '$c + {eligible:$eligible,probes:$probes,probeSummary:$summary}' | cfip_atomic_write "$output"
+    summary="$(printf '%s' "$probes" | cfip_observe_cli summary)"
+    printf '%s' "$candidate" | cfip_observe_cli candidate-record "$probes" "$all_ok" "$summary" | cfip_atomic_write "$output"
 }
 
 cfip_probe_candidates() {
-    local input="$1" output="$2" domains_csv="$3" timeout_s="$4" concurrency="${CFIP_PROBE_CONCURRENCY:-4}" tmpdir idx=0 candidate pid f
+    local input="$1" output="$2" domains_csv="$3" timeout_s="$4" concurrency="${CFIP_PROBE_CONCURRENCY:-4}" tmpdir idx=0 candidate pid f rows_source
     local -a pids=()
     [[ "$concurrency" =~ ^[1-9][0-9]*$ ]] || concurrency=4
     tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/cfip-probes.XXXXXX")" || return 1
+    if [[ "$input" == "-" ]]; then
+        rows_source="$(cat | cfip_observe_cli rows)"
+    else
+        rows_source="$(cfip_observe_cli rows <"$input")"
+    fi
     while IFS= read -r candidate; do
         idx=$((idx+1)); cfip_probe_candidate_record "$candidate" "$domains_csv" "$timeout_s" "$tmpdir/$idx.json" & pids+=("$!")
         if ((${#pids[@]} >= concurrency)); then for pid in "${pids[@]}"; do wait "$pid" || true; done; pids=(); fi
-    done < <(jq -c '.[]' "$input")
+    done <<<"$rows_source"
     if ((${#pids[@]})); then
         for pid in "${pids[@]}"; do wait "$pid" || true; done
     fi
     if ((idx==0)); then printf '[]' | cfip_atomic_write "$output"; rm -rf "$tmpdir"; return 0; fi
     for ((f=1;f<=idx;f++)); do [[ -s "$tmpdir/$f.json" ]] || printf '{}' >"$tmpdir/$f.json"; done
-    jq -s '[.[]|select(type=="object" and has("ip"))] | reduce .[] as $candidate ([]; if any(.[]; .ip == $candidate.ip) then . else .+[$candidate] end)' "$tmpdir"/*.json | cfip_atomic_write "$output"
+    cfip_observe_cli aggregate-files "$tmpdir"/*.json | cfip_atomic_write "$output"
     rm -rf "$tmpdir"
 }
 
 cfip_probe_candidates_batched() {
     local input="$1" output="$2" domains_csv="$3" timeout_s="$4" required="${5:-1}" batch_size="${6:-4}" max_count="${7:-}" tmpdir total offset=0 take part probed_json aggregate='[]' batches=0 early=false start end remaining best_rank safe_count candidates_considered probed_count avoided
     [[ -s "$input" ]] || { printf '[]\n' | cfip_atomic_write "$output"; return 0; }
-    total="$(jq 'length' "$input")"; [[ "$max_count" =~ ^[1-9][0-9]*$ ]] || max_count="$total"
+    total="$(cfip_observe_cli length <"$input")"; [[ "$max_count" =~ ^[1-9][0-9]*$ ]] || max_count="$total"
     ((max_count < total)) && total="$max_count"
     [[ "$batch_size" =~ ^[1-9][0-9]*$ ]] || batch_size=4
     [[ "$required" =~ ^[1-9][0-9]*$ ]] || required=1
@@ -713,62 +683,49 @@ cfip_probe_candidates_batched() {
     while ((offset < total)); do
         if declare -F cfip_deadline_remaining >/dev/null 2>&1; then remaining="$(cfip_deadline_remaining)"; ((remaining > 0)) || break; fi
         take="$batch_size"; ((offset+take > total)) && take=$((total-offset))
-        jq --argjson start "$offset" --argjson take "$take" '.[$start:($start+$take)]' "$input" >"$tmpdir/input-$batches.json"
+        cat "$input" | cfip_observe_cli slice "$offset" "$take" >"$tmpdir/input-$batches.json"
         probed_json="$tmpdir/probed-$batches.json"
         cfip_probe_candidates "$tmpdir/input-$batches.json" "$probed_json" "$domains_csv" "$timeout_s" || true
-        aggregate="$(printf '%s' "$aggregate" > "$tmpdir/agg.json"; jq -cn --slurpfile _all "$tmpdir/agg.json" --slurpfile _next <(cat "$probed_json" 2>/dev/null || printf '[]') '($_all[0])+($_next[0]) | reduce .[] as $candidate ([]; if any(.[]; .ip == $candidate.ip) then . else .+[$candidate] end)')"
+        aggregate="$(printf '%s' "$aggregate" | cfip_observe_cli aggregate-concat "$probed_json")"
         offset=$((offset+take)); batches=$((batches+1))
-        safe_count="$(jq --argjson required "$required" '[.[]|select(.eligible==true and ((.probeSummary.lossRate // .lossRate // 0)<=0.25) and ((.probeSummary.ttfbMs // 0)<=3000) and ((.probeSummary.totalMs // 0)<=5000))]|unique_by(.ip)|length' <<<"$aggregate")"
-        best_rank="$(jq -r '[.[]|select(.eligible==true)|(.cfstRank//999999)]|min // 999999' <<<"$aggregate")"
+        safe_count="$(printf '%s' "$aggregate" | cfip_observe_cli safe-count)"
+        best_rank="$(printf '%s' "$aggregate" | cfip_observe_cli best-rank)"
         if [[ "${CFIP_EARLY_STOP_ENABLED:-true}" == true ]] && ((safe_count >= required)); then
             if ((offset >= total)); then early=true
             else
-                remaining="$(jq --argjson start "$offset" --argjson max "$total" '.[$start:$max]' "$input")"
-                if [[ "$(jq --argjson rank "$best_rank" '[.[]|select((.cfstRank//999999)<=($rank+3))]|length' <<<"$remaining")" == 0 ]]; then early=true; fi
+                remaining="$(cat "$input" | cfip_observe_cli slice "$offset" "$((total-offset))")"
+                if [[ "$(printf '%s' "$remaining" | cfip_observe_cli rank-within "$best_rank")" == 0 ]]; then early=true; fi
             fi
         fi
         [[ "$early" == true ]] && break
     done
-    candidates_considered="$(jq 'length' "$input")"; probed_count="$(jq 'length' <<<"$aggregate")"; avoided=$((candidates_considered-probed_count)); end="$(date +%s)"
+    candidates_considered="$(cfip_observe_cli length <"$input")"; probed_count="$(printf '%s' "$aggregate" | cfip_observe_cli length)"; avoided=$((candidates_considered-probed_count)); end="$(date +%s)"
     printf '%s\n' "$aggregate" | cfip_atomic_write "$output"
     if [[ -n "${CFIP_PROBE_METRICS_FILE:-}" ]]; then
-        jq -cn --argjson considered "$candidates_considered" --argjson probed "$probed_count" --argjson batches "$batches" --argjson avoided "$avoided" --argjson seconds "$((end-start))" --argjson early "$early" '{schemaVersion:1,candidatesConsidered:$considered,candidatesProbed:$probed,probeBatches:$batches,avoidedProbes:$avoided,totalProbeTimeSeconds:$seconds,earlyStopHit:$early}' | cfip_atomic_write "$CFIP_PROBE_METRICS_FILE"
+        cfip_observe_cli batch-metrics "$candidates_considered" "$probed_count" "$batches" "$avoided" "$((end-start))" "$early" | cfip_atomic_write "$CFIP_PROBE_METRICS_FILE"
     fi
     rm -rf "$tmpdir"
     ((probed_count > 0))
 }
 
 cfip_native_rank() {
-    local input="$1" output="$2"
-    local anchor_cols="${CFIP_ANCHOR_COLOS_JSON:-[]}"
-    [[ "$anchor_cols" =~ ^\[.*\]$ ]] || anchor_cols='[]'
-    jq --arg mode "${CFIP_VALIDATION_MODE:-legacy}" --argjson cols "$anchor_cols" --arg hard "${CFIP_SPEEDTEST_CFCOLO:-}" '
-      if $mode == "generic" then
-        ($hard | split(",") | map(ascii_upcase) | map(select(length>0))) as $hl |
-        (($cols // []) | map(ascii_upcase) | unique) as $anchor |
-        def ccolos: (((.colos // []) + ([.colo] | map(select(.!=null)))) | map(ascii_upcase) | unique);
-        def hardok: (($hl|length)==0) or ([ccolos[] as $c | $hl[] | select(. == $c)] | length > 0);
-        def matchcol: . as $cs | any($anchor[]; . as $ac | ($cs|index($ac)) != null);
-        def wms: (.probeSummary.worstTotalMs // .probeSummary.totalMs // 1e18);
-        def reviewClass: if .reviewed == true then (if .review.flaky == true then 1 else 0 end) else 2 end;
-        ([.[] | select(.eligible == true and hardok)]) as $e |
-        (($e | map(wms) | min) // 1e18) as $best |
-        (if $best >= 1e18 then 1e18 else ($best * 1.15 + 30) end) as $win |
-        ((($hl|length)==0) and (($anchor|length) > 0)) as $autoColo |
-        ($e | map(. + {
-            __cls: reviewClass,
-            __wms: wms,
-            __inwin: (if $autoColo and (wms <= $win) then 0 else 1 end),
-            __match: (if $autoColo then (ccolos | matchcol) else false end)
-          })
-          | sort_by(.__cls, .__inwin, (if .__match then 0 else 1 end), .__wms,
-                    (.probeSummary.ttfbMs // 1e18), (.probeSummary.failureRate // 0),
-                    (-(.downloadMBps // 0)), .ip))
-      else
-        [.[] | select(.eligible == true)]
-        | sort_by((if .probeSummary.stable == false then 1 else 0 end),(.probeSummary.totalMs // 1e18),(.probeSummary.ttfbMs // 1e18),(.lossRate // 1e18),(.avgLatencyMs // 1e18),-(.downloadMBps // 0),.cfstRank,.ip)
-      end
-      | to_entries | map(.value + {nativeRank:(.key+1)})' "$input" | cfip_atomic_write "$output"
+    local input="$1" output="$2" cols_file="${CFIP_ANCHOR_COLOS_FILE:-}" tmp=""
+    # Anchor colos are passed to ucode through a temporary file, never as an
+    # environment JSON blob. Keep accepting the shell variable for existing
+    # callers/tests, but only materialize it locally.
+    if [[ -z "$cols_file" && -n "${CFIP_ANCHOR_COLOS_JSON:-}" && "${CFIP_ANCHOR_COLOS_JSON}" =~ ^\[.*\]$ ]]; then
+        tmp="$(mktemp "${TMPDIR:-/tmp}/cfip-anchor-colos.XXXXXX")" || return 1
+        printf '%s' "$CFIP_ANCHOR_COLOS_JSON" >"$tmp" || { rm -f "$tmp"; return 1; }
+        cols_file="$tmp"
+    fi
+    if [[ -n "$cols_file" ]]; then
+        cat "$input" | cfip_observe_cli native-rank "$cols_file" | cfip_atomic_write "$output"
+    else
+        cat "$input" | cfip_observe_cli native-rank | cfip_atomic_write "$output"
+    fi
+    local rc=$?
+    [[ -z "$tmp" ]] || rm -f "$tmp"
+    return "$rc"
 }
 
 # Authoritative re-verification of the exact addresses about to be published.
@@ -780,34 +737,26 @@ cfip_post_apply_probe() {
 
 cfip_post_apply_probe_once() {
     local selected_json="$1" domains_csv="$2" timeout_s="$3" output="$4" ip family domain probes='[]' ok=true p observed_at count=0 candidate loss throughput tmp reward_json
-    [[ "$(jq 'length' "$selected_json" 2>/dev/null || printf 0)" -gt 0 ]] || return 2
+    [[ "$(cfip_observe_cli length <"$selected_json" 2>/dev/null || printf 0)" -gt 0 ]] || return 2
     if [[ "${CFIP_VALIDATION_MODE:-legacy}" == generic ]]; then
         local g_ok=true g_count=0 g_observed_at g_primary_ip g_tmp g_reward_json
         while IFS=$'\t' read -r ip family; do
             [[ -n "$ip" ]] || continue
             g_count=$((g_count+1))
-            candidate="$(jq -c --arg ip "$ip" '.[]|select((.ip|tostring)==$ip)' "$selected_json" 2>/dev/null | head -n1)"; [[ -n "$candidate" ]] || candidate='{}'
-            loss="$(jq -r 'if (.lossRate|type)=="number" then .lossRate else null end' <<<"$candidate")"; throughput="$(jq -r '.downloadMBps // 0' <<<"$candidate")"
+            candidate="$(cat "$selected_json" | cfip_observe_cli lookup "$ip")"; [[ -n "$candidate" ]] || candidate='{}'
+            loss="$(cfip_observe_cli loss-of "$candidate")"; throughput="$(cfip_observe_cli throughput-of "$candidate")"
             p="$(cfip_vp_probe_targets "$ip" "$family" "$timeout_s" "${CFIP_TARGETS_JSON:-[]}")"
-            probes="$(jq -cn --argjson a "$probes" --argjson p "$p" --argjson loss "$loss" --argjson throughput "$throughput" '$a+[$p+{lossRate:$loss,candidateLossRate:$loss,downloadMBps:$throughput}]')"
-            [[ "$(jq -r '.success' <<<"$p")" == true ]] || g_ok=false
-        done < <(jq -r '.[]|[.ip,.family]|@tsv' "$selected_json")
+            probes="$(printf '%s' "$probes" | cfip_observe_cli probes-concat "$p" "$loss" "$throughput")"
+            [[ "$(cfip_observe_cli get success <<<"$p")" == true ]] || g_ok=false
+        done < <(cfip_observe_cli tsv-rows <"$selected_json")
         ((g_count > 0)) || return 2
         g_observed_at="$(date +%s)"
-        g_primary_ip="$(jq -r '.[0].ip // empty' "$selected_json")"
+        g_primary_ip="$(cat "$selected_json" | cfip_observe_cli first-ip)"
         g_tmp="$(mktemp "${TMPDIR:-/tmp}/cfip-post-apply-outcome.XXXXXX")" || return 1
-        jq -cn --arg runId "$CFIP_RUN_ID" --arg ip "$g_primary_ip" --arg decisionActionId "${CFIP_DECISION_ACTION_ID:-$g_primary_ip}" --argjson success "$g_ok" --argjson probes "$probes" --argjson observedAt "$g_observed_at" '
-          ($probes|map(select(.success==true))) as $s |
-          ($probes|map(select(.ip==$ip))) as $primary |
-          ($primary|map(select(.success==true))) as $primary_ok |
-          {schemaVersion:2,runId:$runId,validated:$success,candidateOutcome:(if (($primary|length)>0 and ($primary_ok|length)==($primary|length)) then "success" else "failure" end),hostOutcome:"success",censored:false,reason:(if $success then null else "candidate_probe_failed" end),observedAt:$observedAt,probes:$probes,
-           ip:$ip,appliedIps:($probes|map(.ip)|unique),
-           observedIp:$ip,decisionActionId:$decisionActionId,
-           primaryValidated:(($primary|length)>0 and ($primary_ok|length)==($primary|length)),
-           reward:(if (($primary|length)>0 and ($primary_ok|length)==($primary|length)) then ((1/(1+((($primary_ok|map(.totalMs)|add/($primary_ok|length))/1000))) + (1/(1+((($primary_ok|map(.ttfbMs)|add/($primary_ok|length))/1000)))))/2) else -1 end) }' >"$g_tmp"
+        cfip_observe_cli outcome "$CFIP_RUN_ID" "$g_primary_ip" "${CFIP_DECISION_ACTION_ID:-$g_primary_ip}" "$g_ok" "$g_observed_at" <<<"$probes" >"$g_tmp"
         if declare -F cfip_rill_reward_json >/dev/null 2>&1; then
             g_reward_json="$(cfip_rill_reward_json "$g_tmp")" || g_reward_json='{}'
-            jq --argjson reward "$g_reward_json" '. + {reward:$reward.reward,rewardVersion:$reward.rewardVersion,rewardComponents:$reward.components,worstDomain:$reward.worstDomain,rillShadowReward:$reward.reward,nativeCounterfactualReward:$reward.reward,rewardDelta:0,disagreement:false}' "$g_tmp" >"$g_tmp.next" && mv "$g_tmp.next" "$g_tmp"
+            cat "$g_tmp" | cfip_observe_cli reward-patch "$g_reward_json" >"$g_tmp.next" && mv "$g_tmp.next" "$g_tmp"
         fi
         cat "$g_tmp" | cfip_atomic_write "$output"; local g_rc=$?; rm -f "$g_tmp"; [[ "$g_ok" == true ]] && return "$g_rc"; return 1
     fi
@@ -815,31 +764,23 @@ cfip_post_apply_probe_once() {
     while IFS=$'\t' read -r ip family; do
         [[ -n "$ip" ]] || continue
         count=$((count+1))
-        candidate="$(jq -c --arg ip "$ip" '.[]|select((.ip|tostring)==$ip)' "$selected_json" 2>/dev/null | head -n1)"; [[ -n "$candidate" ]] || candidate='{}'
-        loss="$(jq -r 'if (.lossRate|type)=="number" then .lossRate else null end' <<<"$candidate")"; throughput="$(jq -r '.downloadMBps // 0' <<<"$candidate")"
+        candidate="$(cat "$selected_json" | cfip_observe_cli lookup "$ip")"; [[ -n "$candidate" ]] || candidate='{}'
+        loss="$(cfip_observe_cli loss-of "$candidate")"; throughput="$(cfip_observe_cli throughput-of "$candidate")"
         for domain in "${domains[@]}"; do
             p="$(cfip_probe_one "$ip" "$domain" "$family" "$timeout_s")"
-            probes="$(jq -cn --argjson a "$probes" --argjson p "$p" --argjson loss "$loss" --argjson throughput "$throughput" '$a+[$p+{lossRate:$loss,candidateLossRate:$loss,downloadMBps:$throughput}]')"
-            [[ "$(jq -r '.success' <<<"$p")" == true ]] || ok=false
+            probes="$(printf '%s' "$probes" | cfip_observe_cli probes-concat "$p" "$loss" "$throughput")"
+            [[ "$(cfip_observe_cli get success <<<"$p")" == true ]] || ok=false
         done
-    done < <(jq -r '.[]|[.ip,.family]|@tsv' "$selected_json")
+    done < <(cfip_observe_cli tsv-rows <"$selected_json")
     ((count > 0)) || return 2
     observed_at="$(date +%s)"
     local primary_ip
-    primary_ip="$(jq -r '.[0].ip // empty' "$selected_json")"
+    primary_ip="$(cat "$selected_json" | cfip_observe_cli first-ip)"
     tmp="$(mktemp "${TMPDIR:-/tmp}/cfip-post-apply-outcome.XXXXXX")" || return 1
-    jq -cn --arg runId "$CFIP_RUN_ID" --arg ip "$primary_ip" --arg decisionActionId "${CFIP_DECISION_ACTION_ID:-$primary_ip}" --argjson success "$ok" --argjson probes "$probes" --argjson observedAt "$observed_at" '
-      ($probes|map(select(.success==true))) as $s |
-      ($probes|map(select(.ip==$ip))) as $primary |
-      ($primary|map(select(.success==true))) as $primary_ok |
-      {schemaVersion:2,runId:$runId,validated:$success,candidateOutcome:(if (($primary|length)>0 and ($primary_ok|length)==($primary|length)) then "success" else "failure" end),hostOutcome:"success",censored:false,reason:(if $success then null else "candidate_probe_failed" end),observedAt:$observedAt,probes:$probes,
-       ip:$ip,appliedIps:($probes|map(.ip)|unique),
-       observedIp:$ip,decisionActionId:$decisionActionId,
-       primaryValidated:(($primary|length)>0 and ($primary_ok|length)==($primary|length)),
-       reward:(if (($primary|length)>0 and ($primary_ok|length)==($primary|length)) then ((1/(1+((($primary_ok|map(.totalMs)|add/($primary_ok|length))/1000))) + (1/(1+((($primary_ok|map(.ttfbMs)|add/($primary_ok|length))/1000)))))/2) else -1 end) }' >"$tmp"
+    cfip_observe_cli outcome "$CFIP_RUN_ID" "$primary_ip" "${CFIP_DECISION_ACTION_ID:-$primary_ip}" "$ok" "$observed_at" <<<"$probes" >"$tmp"
     if declare -F cfip_rill_reward_json >/dev/null 2>&1; then
         reward_json="$(cfip_rill_reward_json "$tmp")" || reward_json='{}'
-        jq --argjson reward "$reward_json" '. + {reward:$reward.reward,rewardVersion:$reward.rewardVersion,rewardComponents:$reward.components,worstDomain:$reward.worstDomain,rillShadowReward:$reward.reward,nativeCounterfactualReward:$reward.reward,rewardDelta:0,disagreement:false}' "$tmp" >"$tmp.next" && mv "$tmp.next" "$tmp"
+        cat "$tmp" | cfip_observe_cli reward-patch "$reward_json" >"$tmp.next" && mv "$tmp.next" "$tmp"
     fi
     cat "$tmp" | cfip_atomic_write "$output"; local rc=$?; rm -f "$tmp"; [[ "$ok" == true ]] && return "$rc"; return 1
 }
@@ -849,15 +790,10 @@ cfip_post_apply_probe_once() {
 # stays in the transaction record; this string only feeds the run error so the
 # UI and the log do not reduce everything to "validation failed".
 cfip_post_apply_failure_summary() {
-    local outcome="$1" limit="${2:-}" total failed detail summary
+    local outcome="$1" limit="${2:-}" summary
     [[ -s "$outcome" && -f "$outcome" && ! -L "$outcome" ]] || return 0
-    total="$(jq -r 'if (.probes|type)=="array" then (.probes|length) else 0 end' "$outcome" 2>/dev/null)" || return 0
-    failed="$(jq -r '[.probes[]?|select(.success!=true)]|length' "$outcome" 2>/dev/null)" || return 0
-    [[ "$total" =~ ^[0-9]+$ && "$failed" =~ ^[0-9]+$ ]] || return 0
-    ((total>0 && failed>0)) || return 0
-    detail="$(jq -r '[.probes[]|select(.success!=true)][0:2]|map(.ip+" -> "+.domain+" ("+(.errorClass//"probe_failed")+")")|join("; ")' "$outcome" 2>/dev/null)" || detail=''
-    summary="$failed/$total probes failed"
-    [[ -z "$detail" ]] || summary="$summary: $detail"
+    summary="$(cfip_observe_cli failure-summary <"$outcome" 2>/dev/null)" || return 0
+    [[ -n "$summary" ]] || return 0
     [[ "$limit" =~ ^[1-9][0-9]*$ ]] && summary="$summary (limit ${limit}s)"
     printf '%s' "$summary"
 }

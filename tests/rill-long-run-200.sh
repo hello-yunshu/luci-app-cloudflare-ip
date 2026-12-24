@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # 200-decision long-run contract for rolling windows and feedback accounting.
 #
 # Exercises the 64-entry training/evaluation windows past decisions 65, 100 and
@@ -16,12 +22,12 @@ source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/common.sh"
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/candidate-rill.sh"
 
 decision="$TMP/decision.json"; outcome="$TMP/outcome.json"
-q() { jq -r "$1" "$CFIP_RILL_QUALIFICATION_FILE"; }
+q() { jsonq -r "$1" "$CFIP_RILL_QUALIFICATION_FILE"; }
 accepted=0; rejected=0
 for i in $(seq 1 200); do
   if ((i % 5 == 0)); then
-    jq -cn --arg id "decision-$i" '{decisionId:$id,effectiveMode:"shadow"}' > "$decision"
-    jq -cn '{candidateOutcome:"success",hostOutcome:"success",reward:0.6,nativeCounterfactualReward:0.5,rillShadowReward:0.6,rewardDelta:0.1,disagreement:true,observedIp:"1.1.1.1",decisionActionId:"1.1.1.1"}' > "$outcome"
+    jsonq -cn --arg id "decision-$i" '{decisionId:$id,effectiveMode:"shadow"}' > "$decision"
+    jsonq -cn '{candidateOutcome:"success",hostOutcome:"success",reward:0.6,nativeCounterfactualReward:0.5,rillShadowReward:0.6,rewardDelta:0.1,disagreement:true,observedIp:"1.1.1.1",decisionActionId:"1.1.1.1"}' > "$outcome"
     cfip_rill_record_evaluation "$decision" "$outcome"
   fi
   if ((i % 7 == 0)); then

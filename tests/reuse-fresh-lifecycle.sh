@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -60,11 +66,11 @@ init_run_paths() {
 write_status() {
     local best='[]'
     if [[ -s "${CFIP_SELECTED_FILE:-}" ]]; then
-        best="$(jq '[.[].ip]' "$CFIP_SELECTED_FILE")"
+        best="$(jsonq '[.[].ip]' "$CFIP_SELECTED_FILE")"
     elif [[ -s "$CFIP_STATUS_FILE" ]]; then
-        best="$(jq -c '.best_ips // []' "$CFIP_STATUS_FILE")"
+        best="$(jsonq -c '.best_ips // []' "$CFIP_STATUS_FILE")"
     fi
-    jq -cn --arg result "$3" --arg phase "$2" --argjson best "$best" '{last_result:$result,phase:$phase,best_ips:$best}' >"$CFIP_STATUS_FILE"
+    jsonq -cn --arg result "$3" --arg phase "$2" --argjson best "$best" '{last_result:$result,phase:$phase,best_ips:$best}' >"$CFIP_STATUS_FILE"
 }
 ensure_cfst() { printf '1\n' >>"$CFST_COUNT_FILE"; return 0; }
 cfip_prepare_candidate_pool() {
@@ -84,7 +90,7 @@ cfip_txn_apply() { :; }
 cfip_txn_commit() { :; }
 cfip_txn_rollback() { :; }
 cfip_post_apply_probe() {
-    jq -cn '{candidateOutcome:"success",hostOutcome:"success",censored:false,observedIp:"104.16.1.1",probes:[{success:true,lossRate:0.01,ttfbMs:20,totalMs:50}]}' >"$4"
+    jsonq -cn '{candidateOutcome:"success",hostOutcome:"success",censored:false,observedIp:"104.16.1.1",probes:[{success:true,lossRate:0.01,ttfbMs:20,totalMs:50}]}' >"$4"
 }
 cfip_rill_queue_feedback() { :; }
 cfip_publish_result() { :; }
@@ -104,15 +110,15 @@ CFIP_PROCESS_ID=A bash -c 'load_config; run_v2 >/dev/null'
 test "$(wc -l <"$CFST_COUNT_FILE" | tr -d ' ')" -eq 1
 test "$(wc -l <"$POOL_COUNT_FILE" | tr -d ' ')" -eq 1
 test "$(wc -l <"$PROBE_COUNT_FILE" | tr -d ' ')" -eq 1
-jq -e '.fullOptimizeCount == 1 and .validationSuccess == true' "$CFIP_REUSE_STATE_FILE" >/dev/null
+jsonq -e '.fullOptimizeCount == 1 and .validationSuccess == true' "$CFIP_REUSE_STATE_FILE" >/dev/null
 # Nothing proxy-specific can downgrade a validated run any more: the terminal
 # state is a plain success that still records the selected IP.
-jq -e '.last_result == "success" and .phase == "done" and .best_ips == ["104.16.1.1"]' "$CFIP_STATUS_FILE" >/dev/null
+jsonq -e '.last_result == "success" and .phase == "done" and .best_ips == ["104.16.1.1"]' "$CFIP_STATUS_FILE" >/dev/null
 
 CFIP_PROCESS_ID=B bash -c 'load_config; run_v2 >/dev/null'
 test "$(wc -l <"$CFST_COUNT_FILE" | tr -d ' ')" -eq 1
 test "$(wc -l <"$POOL_COUNT_FILE" | tr -d ' ')" -eq 1
 test "$(wc -l <"$PROBE_COUNT_FILE" | tr -d ' ')" -eq 1
-jq -e '.reuseCount == 1 and .fullOptimizeCount == 1 and .validationSuccess == true' "$CFIP_REUSE_STATE_FILE" >/dev/null
-jq -e '.decisionKind == "native-reuse" and .actualPolicy == "REUSE_CURRENT" and .reason == "validated_current_ip"' "$CFIP_RUNTIME_DIR/run-lifecycle-B/reuse-decision.json" >/dev/null
+jsonq -e '.reuseCount == 1 and .fullOptimizeCount == 1 and .validationSuccess == true' "$CFIP_REUSE_STATE_FILE" >/dev/null
+jsonq -e '.decisionKind == "native-reuse" and .actualPolicy == "REUSE_CURRENT" and .reason == "validated_current_ip"' "$CFIP_RUNTIME_DIR/run-lifecycle-B/reuse-decision.json" >/dev/null
 echo 'Reuse lifecycle executes full optimize once then real current-IP reuse'

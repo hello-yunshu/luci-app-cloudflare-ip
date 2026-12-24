@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Layer B: probe-exec executor contract.
 #
 # Verifies the one executor every measurement client runs through: proxy
@@ -60,7 +66,7 @@ expect_rc() {
     local stdout stderr
     stdout="$(cat "$tmp/$label.stdout")"
     stderr="$(head -c 400 "$tmp/$label.stderr")"
-    jq -cn --arg label "$label" --argjson ok "$ok" --arg detail "$detail" \
+    jsonq -cn --arg label "$label" --argjson ok "$ok" --arg detail "$detail" \
         --arg stdout "$stdout" --arg stderr "$stderr" \
         '{label:$label,ok:$ok,detail:$detail,stdout:$stdout,stderr:$stderr}' >>"$results"
     if [[ "$ok" == true ]]; then
@@ -83,7 +89,7 @@ expect_rc native-exec 0 "$marker" yes \
         CFIP_DP_MODE=native CFIP_FAKE_CFST_MARKER="$marker" \
         CFIP_FAKE_CFST_LOG="$out/client-env.ndjson" \
         "$probe" sh "$client" -f "$tmp/in.txt" -o "$tmp/out.csv"
-jq -e 'select(.client=="fake-cfst") | .httpProxy=="" and .httpsProxy==""' \
+jsonq -e 'select(.client=="fake-cfst") | .httpProxy=="" and .httpsProxy==""' \
     "$out/client-env.ndjson" >/dev/null 2>&1 ||
     { printf 'FAIL layer-b proxy variables survived probe-exec\n' >&2; failures=$((failures + 1)); }
 
@@ -107,7 +113,7 @@ expect_rc identity-client 0 "$marker" yes \
     env CFIP_DP_MODE=identity CFIP_DP_UID=0 CFIP_DP_GID=65534 CFIP_DP_DROPPER="$dropper" \
         CFIP_FAKE_CFST_MARKER="$marker" CFIP_FAKE_CFST_LOG="$out/client-identity.ndjson" \
         "$probe" sh "$client" -f "$tmp/in.txt" -o "$tmp/out.csv"
-jq -e 'select(.client=="fake-cfst") | .uid==0 and .gid==65534' \
+jsonq -e 'select(.client=="fake-cfst") | .uid==0 and .gid==65534' \
     "$out/client-identity.ndjson" >/dev/null 2>&1 ||
     { printf 'FAIL layer-b client identity was not 0:65534\n' >&2; failures=$((failures + 1)); }
 
@@ -149,8 +155,8 @@ expect_rc empty-gid 125 "$marker" no \
     env CFIP_DP_MODE=identity CFIP_DP_UID=0 CFIP_DP_GID= CFIP_DP_DROPPER="$dropper" \
         CFIP_FAKE_CFST_MARKER="$marker" "$probe" sh "$client" -o "$tmp/out.csv"
 
-total="$(jq -s 'length' "$results")"
-passed="$(jq -s 'map(select(.ok)) | length' "$results")"
+total="$(jsonq -s 'length' "$results")"
+passed="$(jsonq -s 'map(select(.ok)) | length' "$results")"
 if ((failures > 0)); then
     echo "layer B: $passed/$total checks passed, $failures failed" | tee "$out/summary.txt" >&2
     exit 1

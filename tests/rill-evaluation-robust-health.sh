@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Evaluation health must describe the typical comparison, not the worst one.
 #
 # Health used to gate on the *mean* reward delta while a dead-probe sample is
@@ -17,23 +23,23 @@ source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/candidate-ri
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-# $1 = jq expression producing the evaluation delta array
+# $1 = jsonq expression producing the evaluation delta array
 seed_window() {
 	local deltas="$1"
-	jq -cn --argjson at 1000000 --argjson deltas "$deltas" '
+	jsonq -cn --argjson at 1000000 --argjson deltas "$deltas" '
 		{state:"shadow-qualified",validFeedback:30,attributedFeedback:30,delayedCompleted:30,
 		 trainingWindow:[range(0;30)|{evidenceType:"training",attributed:true,delayed:true,error:false,reward:0.8,at:$at}],
 		 evaluationWindow:[ $deltas[] | {evaluationSource:"shadow",comparisonResult:(if .>0.02 then "win" elif .< -0.02 then "loss" else "tie" end),rewardDelta:.,at:$at} ],
 		 evaluationHealth:"healthy",evaluationFreshAt:$at}' >"$CFIP_RILL_QUALIFICATION_FILE"
 }
-health() { jq -r '.evaluationHealth' "$CFIP_RILL_QUALIFICATION_FILE"; }
-state() { jq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE"; }
+health() { jsonq -r '.evaluationHealth' "$CFIP_RILL_QUALIFICATION_FILE"; }
+state() { jsonq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE"; }
 
 # 1. Nine ties plus one dead-probe sample: mean is alarming, median is not.
 seed_window '[ -0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-0.02,-1.66 ]'
 cfip_rill_record_qualification "" false false false
-mean="$(jq -r '.rewardDelta' "$CFIP_RILL_QUALIFICATION_FILE")"
-median="$(jq -r '.medianRewardDelta' "$CFIP_RILL_QUALIFICATION_FILE")"
+mean="$(jsonq -r '.rewardDelta' "$CFIP_RILL_QUALIFICATION_FILE")"
+median="$(jsonq -r '.medianRewardDelta' "$CFIP_RILL_QUALIFICATION_FILE")"
 awk -v x="$mean" 'BEGIN { exit !(x < -0.05) }' || fail "fixture mean unexpectedly benign: $mean"
 awk -v x="$median" 'BEGIN { exit !(x > -0.05) }' || fail "median not robust: $median"
 [ "$(health)" = healthy ] || fail "one dead-probe sample still revoked health (health=$(health))"

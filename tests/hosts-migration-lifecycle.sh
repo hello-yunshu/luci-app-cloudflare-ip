@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Real-UCI migration lifecycle for the Hosts-only upgrade fixes. Intended for
 # a disposable OpenWrt rootfs/container. All UCI operations are redirected to
 # a temporary config directory; third-party configuration is never touched.
@@ -7,7 +13,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 command -v uci >/dev/null 2>&1 || { echo 'SKIP real uci unavailable'; exit 0; }
-command -v jq >/dev/null 2>&1 || { echo 'SKIP jq unavailable'; exit 0; }
+command -v jsonq >/dev/null 2>&1 || { echo 'SKIP jsonq unavailable'; exit 0; }
 mkdir -p "$TMP/state" "$TMP/runtime" "$TMP/config-backup"
 # This test is intended for a disposable OpenWrt container/rootfs. Use the
 # native UCI config path (its commit/save semantics are version-specific), but

@@ -32,7 +32,7 @@ reconcile_committed_context(){
 run_v2
 ''')
     backend.chmod(0o755)
-    env=dict(os.environ,CF_IP_AUTO_BIN=str(backend),CF_IP_RUNTIME_DIR=str(runtime),CFIP_RUNTIME_DIR=str(runtime),CFIP_LIB_DIR=str(ROOT/'package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip'),CFIP_TEST_CLI=os.environ.get('CFIP_TEST_CLI',str(ROOT/'package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2')),CFIP_STATUS_DIR=str(tmp/'state'),CFIP_LOG_FILE=str(tmp/'log'),CFIP_TEST_MODE='valid',CFIP_TEST_MARKER=str(tmp/'marker'),CFIP_TEST_RELEASE=str(tmp/'release'),CFIP_TEST_PIDS=str(tmp/'pids'))
+    env=dict(os.environ,PATH=str(ROOT/'scripts')+os.pathsep+os.environ.get('PATH',''),CF_IP_AUTO_BIN=str(backend),CF_IP_RUNTIME_DIR=str(runtime),CFIP_RUNTIME_DIR=str(runtime),CFIP_LIB_DIR=str(ROOT/'package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip'),CFIP_TEST_CLI=os.environ.get('CFIP_TEST_CLI',str(ROOT/'package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2')),CFIP_STATUS_DIR=str(tmp/'state'),CFIP_LOG_FILE=str(tmp/'log'),CFIP_TEST_MODE='valid',CFIP_TEST_MARKER=str(tmp/'marker'),CFIP_TEST_RELEASE=str(tmp/'release'),CFIP_TEST_PIDS=str(tmp/'pids'))
     lock=runtime/'cf-ip-auto-v2.lock'
     def call(**extra):
         started=time.monotonic()
@@ -80,9 +80,9 @@ printf '%s\n' '{"success":true}'
     def malformed_protocol():
         malformed=tmp/'malformed-backend'
         malformed.write_text('''#!/usr/bin/env bash
-reply="$(jq -cn --arg requestId "$CFIP_RUN_REQUEST_ID" --argjson pid "$$" '{success:true,action:"run",running:true,runId:"fixture-run",acknowledged:true,accepted:true,requestId:$requestId,pid:$pid}')"
+reply="$(jsonq -cn --arg requestId "$CFIP_RUN_REQUEST_ID" --argjson pid "$$" '{success:true,action:"run",running:true,runId:"fixture-run",acknowledged:true,accepted:true,requestId:$requestId,pid:$pid}')"
 case "$RPC_BAD_ACK" in
- incomplete) printf '%s\\n' "$reply" | jq -c 'del(.action,.running)' >&3 ;;
+ incomplete) printf '%s\\n' "$reply" | jsonq -c 'del(.action,.running)' >&3 ;;
  multi) printf '%s%s\\n' "$reply" "$reply" >&3 ;;
  oversized) { printf '%s' "$reply"; head -c 20000 /dev/zero | tr '\\000' ' '; printf '\\n'; } >&3 ;;
  wrong-id) printf '%s\\n' '{"success":true,"action":"run","running":true,"runId":"fixture-run","accepted":true,"acknowledged":true,"pid":123,"requestId":"wrong"}' >&3 ;;

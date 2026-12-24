@@ -38,7 +38,7 @@ def validate_mark_assets(manifest: dict, commit: str, run_id: int, run_attempt: 
             raise ValueError(message)
     root = root or Path(__file__).resolve().parents[1]
     expected_targets = mark_targets(root)
-    expected = {(t['pkgtype'], t['arch'], t['packageArch']): t for t in expected_targets}
+    expected = {(t['branch'], t['pkgtype'], t['arch'], t['packageArch']): t for t in expected_targets}
     assets = manifest.get('markAssets')
     need(isinstance(assets, list), 'markAssets must be an array')
     need(len(assets) == len(expected_targets),
@@ -60,13 +60,12 @@ def validate_mark_assets(manifest: dict, commit: str, run_id: int, run_attempt: 
              'Mark asset run attempt does not match qualification attempt')
         target = asset.get('target')
         need(isinstance(target, dict), 'Mark target missing')
-        key = (target.get('pkgtype'), target.get('arch'), target.get('packageArch'))
+        key = (target.get('branch'), target.get('pkgtype'), target.get('arch'), target.get('packageArch'))
         need(key in expected, 'unknown Mark build target')
         need(key not in seen, 'duplicate Mark target')
         seen.add(key)
-        need(target.get('branch') == expected[key]['branch'], 'Mark target OpenWrt branch mismatch')
-        fmt = key[0]
-        expected_artifact = f'{MARK_NAME}-{fmt}-{expected[key]["branch"]}-{key[1]}'
+        fmt = key[1]
+        expected_artifact = f'{MARK_NAME}-{fmt}-{key[0]}-{key[2]}'
         path = asset.get('path')
         need(isinstance(path, str) and path and '\\' not in path, 'invalid Mark asset path')
         need(not path.startswith('/') and all(part not in ('', '.', '..') for part in path.split('/')),
@@ -83,15 +82,14 @@ def validate_mark_assets(manifest: dict, commit: str, run_id: int, run_attempt: 
         need(meta.get('version') == expected_version and meta.get('release') == authority['release']
              and meta.get('packageVersion') == expected_raw,
              'Mark package version differs from source authority')
-        need(meta.get('architecture') == key[2], 'Mark package architecture mismatch')
-        expected_filename = (f'{MARK_NAME}_{expected_raw}_{key[2]}.ipk'
+        need(meta.get('architecture') == key[3], 'Mark package architecture mismatch')
+        expected_filename = (f'{MARK_NAME}_{expected_raw}_{key[3]}.ipk'
                              if fmt == 'ipk' else f'{MARK_NAME}-{expected_raw}.apk')
         need(meta.get('packageFilename') == expected_filename,
              'Mark original package filename mismatch')
         need(path == f'{expected_artifact}/{expected_filename}',
              'Mark evidence path must identify the unique original package')
-        expected_release_name = (expected_filename if fmt == 'ipk'
-                                 else f'{MARK_NAME}-{expected_raw}-{key[2]}.apk')
+        expected_release_name = f'{MARK_NAME}-{expected_raw}-{key[0]}-{key[3]}.{fmt}'
         need(asset.get('releaseName') == expected_release_name,
              'Mark flat release asset name mismatch')
         provides = meta.get('provides')

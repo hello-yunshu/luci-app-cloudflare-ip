@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -43,7 +49,7 @@ expect_unknown() {
 # A matching connected address preserves HTTP 200 success and existing metrics.
 export CFIP_FAKE_CURL_OUTPUT='200,0.010,0.020,0.030,0.040,104.16.132.229'
 match="$(cfip_probe_one 104.16.132.229 www.cloudflare.com ipv4 5)"
-jq -e '.success==true and .errorClass=="none" and .httpCode==200 and .curlExit==0 and
+jsonq -e '.success==true and .errorClass=="none" and .httpCode==200 and .curlExit==0 and
   .connectMs==10 and .tlsMs==20 and .ttfbMs==30 and .totalMs==40 and
   .remoteIp=="104.16.132.229" and .expectedIp=="104.16.132.229" and
   .pathEvidence=="connected-address" and .pathInterventionSuspected==false' <<<"$match" >/dev/null
@@ -53,18 +59,18 @@ if cfip_probe_record_path_blocked "$match"; then
 else
     [[ $? -eq 1 ]]
 fi
-jq -cn --argjson p "$match" '{schemaVersion:2,validated:true,probes:[$p]}' >"$TMP/match.json"
+jsonq -cn --argjson p "$match" '{schemaVersion:2,validated:true,probes:[$p]}' >"$TMP/match.json"
 expect_clear "$TMP/match.json"
 
 # Even HTTP 200 cannot make a different connected address an eligible probe.
 export CFIP_FAKE_CURL_OUTPUT='200,0.011,0.021,0.031,0.041,198.51.100.20'
 mismatch="$(cfip_probe_one 104.16.132.229 www.cloudflare.com ipv4 5)"
-jq -e '.success==false and .httpCode==200 and .remoteIp=="198.51.100.20" and
+jsonq -e '.success==false and .httpCode==200 and .remoteIp=="198.51.100.20" and
   .expectedIp=="104.16.132.229" and .pathEvidence=="connected-address" and
   .pathInterventionSuspected==true and .errorClass=="measurement_path_intervention" and
   .connectMs==11 and .tlsMs==21 and .ttfbMs==31 and .totalMs==41' <<<"$mismatch" >/dev/null
 cfip_probe_record_path_blocked "$mismatch"
-jq -cn --argjson p "$mismatch" '[{ip:"104.16.132.229",family:"ipv4",eligible:true,probes:[$p]}]' >"$TMP/mismatch-candidates.json"
+jsonq -cn --argjson p "$mismatch" '[{ip:"104.16.132.229",family:"ipv4",eligible:true,probes:[$p]}]' >"$TMP/mismatch-candidates.json"
 cfip_probe_records_path_blocked "$TMP/mismatch-candidates.json"
 printf '%s\n' '[{"success":true},{"errorClass":"measurement_path_intervention"}]' >"$TMP/any-candidate.json"
 cfip_probe_records_path_blocked "$TMP/any-candidate.json"
@@ -74,20 +80,20 @@ printf '%s' "$mismatch" >"$TMP/mismatch-probe.json"
 cfip_probe_records_path_blocked "$TMP/mismatch-probe.json"
 cfip_probe_candidate_record '{"ip":"104.16.132.229","family":"ipv4","cfstRank":1}' \
     www.cloudflare.com 5 "$TMP/mismatch-record.json"
-jq -e '.eligible==false and .probes[0].success==false and
+jsonq -e '.eligible==false and .probes[0].success==false and
   .probes[0].errorClass=="measurement_path_intervention" and
   .probeSummary.probeCount==1 and .probeSummary.successCount==0' "$TMP/mismatch-record.json" >/dev/null
 
 # IPv6 textual variants are compared after the repository's canonical expansion.
 export CFIP_FAKE_CURL_OUTPUT='200,0.010,0.020,0.030,0.040,2606:4700:0:0:0:0:6810:84E5'
 cfip_probe_one 2606:4700::6810:84e5 www.cloudflare.com ipv6 5 |
-    jq -e '.success==true and .pathEvidence=="connected-address" and .pathInterventionSuspected==false' >/dev/null
+    jsonq -e '.success==true and .pathEvidence=="connected-address" and .pathInterventionSuspected==false' >/dev/null
 
 # Old five-field curl fixtures have no remote address: unavailable evidence is
 # neither a mismatch nor proof of a direct path, and normal success is retained.
 export CFIP_FAKE_CURL_OUTPUT='200,0.010,0.020,0.030,0.040'
 legacy="$(cfip_probe_one 104.16.132.229 www.cloudflare.com ipv4 5)"
-jq -e '.success==true and .errorClass=="none" and .httpCode==200 and
+jsonq -e '.success==true and .errorClass=="none" and .httpCode==200 and
   .remoteIp=="" and .expectedIp=="104.16.132.229" and
   .pathEvidence=="unavailable" and .pathInterventionSuspected==false' <<<"$legacy" >/dev/null
 printf '%s' "$legacy" >"$TMP/legacy-probe.json"

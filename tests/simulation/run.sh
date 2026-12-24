@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # CFI simulation harness entry point.
 #
 #   bash tests/simulation/run.sh
@@ -31,7 +37,7 @@ version() { command -v "$1" >/dev/null 2>&1 && "$1" --version 2>&1 | head -n1 ||
     printf 'kernel: %s\n' "$(uname -r)"
     printf 'nft: %s\n' "$(version nft)"
     printf 'tcpdump: %s\n' "$(version tcpdump)"
-    printf 'jq: %s\n' "$(version jq)"
+    printf 'jsonq: %s\n' "$(version jsonq)"
     printf 'python3: %s\n' "$(version python3)"
     printf 'user: %s; passwordless sudo: %s\n' "$(id -un)" "$(sudo -n true 2>/dev/null && echo yes || echo no)"
     printf '\n'

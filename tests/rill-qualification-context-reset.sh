@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # A learning-context change must invalidate only what it actually invalidates.
 #
 # Before this contract the guard quarantined state, qualification, evidence AND
@@ -22,7 +28,7 @@ source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/candidate-ri
 fail() { echo "FAIL: $*" >&2; exit 1; }
 qcount() { find "$TMP" -name '*.quarantine.context.*' -type f | wc -l | tr -d ' '; }
 seed() { for file in "$@"; do printf '%s\n' '{"keep":true}' >"$file"; done; }
-scope_of() { jq -r '.contextChangeScope // "none"' "$CFIP_RILL_STATE_META_FILE"; }
+scope_of() { jsonq -r '.contextChangeScope // "none"' "$CFIP_RILL_STATE_META_FILE"; }
 
 cfip_rill_context_guard; old="$(cfip_rill_context_fingerprint)"
 
@@ -32,8 +38,8 @@ seed "$CFIP_RILL_STATE" "$CFIP_RILL_QUALIFICATION_FILE" "$CFIP_RILL_EVIDENCE_FIL
 CFIP_TARGET_DOMAINS=two.example; cfip_rill_context_guard
 [ "$(qcount)" = 3 ] || fail "domains change quarantined $(qcount) files, expected 3"
 [ "$(scope_of)" = domains ] || fail "domains change reported scope '$(scope_of)'"
-[ "$(jq -r '.contextChanged' "$CFIP_RILL_STATE_META_FILE")" = true ] || fail "contextChanged not recorded"
-[ "$(jq -r '.previousContextFingerprint' "$CFIP_RILL_STATE_META_FILE")" = "$old" ] || fail "previous fingerprint lost"
+[ "$(jsonq -r '.contextChanged' "$CFIP_RILL_STATE_META_FILE")" = true ] || fail "contextChanged not recorded"
+[ "$(jsonq -r '.previousContextFingerprint' "$CFIP_RILL_STATE_META_FILE")" = "$old" ] || fail "previous fingerprint lost"
 for file in "$CFIP_RILL_HISTORY_FILE" "$CFIP_RILL_PREFIX_HISTORY_FILE" "$CFIP_RILL_COLO_HISTORY_FILE"; do
 	[ -s "$file" ] || fail "domains change dropped endpoint prior $file"
 done

@@ -7,16 +7,7 @@ CFIP_REUSE_ATTEMPTED=false
 CFIP_REUSE_FALLBACK_REASON=""
 
 cfip_reuse_state_json() {
-    if [[ -s "$CFIP_REUSE_STATE_FILE" ]] && jq -e 'type=="object" and .schemaVersion==1' "$CFIP_REUSE_STATE_FILE" >/dev/null 2>&1; then
-        cat "$CFIP_REUSE_STATE_FILE"
-        return 0
-    fi
-    if [[ -s "$CFIP_REUSE_STATE_FILE" ]]; then
-        local stamp="$(date +%Y%m%d%H%M%S)" quarantine="$(cfip_unique_path "${CFIP_REUSE_STATE_FILE}.quarantine.${stamp}")"
-        mv "$CFIP_REUSE_STATE_FILE" "$quarantine" 2>/dev/null || true
-        cfip_log "reuse state quarantined: $quarantine"
-    fi
-    printf '%s\n' '{"schemaVersion":1,"lastFullOptimizeAt":0,"lastValidationAt":0,"validationSuccess":false,"configFingerprint":null,"reuseCount":0,"fullOptimizeCount":0,"savedProbes":null,"savedRuntimeSeconds":null,"validationProbeCount":0,"validationRuntimeSeconds":0,"fullOptimizeCandidates":[],"recent":[]}'
+    cfip_report_cli reuse-state
 }
 
 # Only the inputs that really change what a candidate has to satisfy belong in
@@ -24,62 +15,29 @@ cfip_reuse_state_json() {
 # and source policy. Hosts aliases and counts are display-only, so editing them
 # never invalidates a validated result or resets learning.
 cfip_reuse_config_fingerprint() {
-    if [[ "${CFIP_VALIDATION_MODE:-legacy}" == generic && -n "${CFIP_VALIDATION_TARGETS_FINGERPRINT:-}" ]]; then
-        jq -cn --arg mode generic --arg targetsFingerprint "$CFIP_VALIDATION_TARGETS_FINGERPRINT" \
-          --arg domains "${CFIP_TARGET_DOMAINS:-}" --arg ipType "$CFIP_IP_TYPE" \
-          --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" \
-          --arg policy "${CFIP_SOURCE_POLICY:-balanced}" \
-          '{mode:$mode,targetsFingerprint:$targetsFingerprint,domains:$domains,ipType:$ipType,protocol:$protocol,sourcePolicy:$policy}' \
-          | sha256sum | awk '{print $1}'
-        return
-    fi
-    jq -cn --arg domains "${CFIP_TARGET_DOMAINS:-}" --arg ipType "$CFIP_IP_TYPE" \
-      --arg protocol "$CFIP_SPEEDTEST_PROTOCOL" \
-      --arg policy "${CFIP_SOURCE_POLICY:-balanced}" '{domains:$domains,ipType:$ipType,protocol:$protocol,sourcePolicy:$policy}' \
-      | sha256sum | awk '{print $1}'
+    cfip_report_cli reuse-config-fingerprint
 }
 
 cfip_reuse_write_event() {
-    local event="$1" reason="${2:-}" validation_probes="${3:-0}" validation_runtime="${4:-0}" candidates_file="${5:-}" state fp now candidates='[]'
-    state="$(cfip_reuse_state_json)"; fp="$(cfip_reuse_config_fingerprint)"; now="$(date +%s)"
-    if [[ "$event" == full-optimize-success && -s "$candidates_file" ]]; then
-        candidates="$(jq -c '[.[]|select((.ip|type)=="string")|{ip:.ip,family:(.family//null),lossRate:(if (.lossRate|type)=="number" and (.lossRate>=0 and .lossRate<=1) then .lossRate else null end)}]' "$candidates_file")"
-    fi
-    jq --arg guard "${CFIP_PROBE_GUARD:-standard}" --arg event "$event" --arg reason "$reason" --arg fp "$fp" --argjson validationProbes "$validation_probes" --argjson validationRuntime "$validation_runtime" --argjson now "$now" --argjson candidates "$candidates" \
-      '. as $state | (($state.recent // []) + [{event:$event,reason:(if $reason=="" then null else $reason end),at:$now}])[-32:] as $recent |
-       $state + {schemaVersion:1,configFingerprint:$fp,recent:$recent} |
-       if $event=="full-optimize-success" then .probeGuard=$guard | .lastFullOptimizeAt=$now | .lastValidationAt=$now | .validationSuccess=true | .fullOptimizeCount=((.fullOptimizeCount//0)+1) | .fullOptimizeCandidates=$candidates
-       elif $event=="reuse-success" then .lastValidationAt=$now | .validationSuccess=true | .reuseCount=((.reuseCount//0)+1) | .savedProbes=null | .savedRuntimeSeconds=null | .validationProbeCount=((.validationProbeCount//0)+$validationProbes) | .validationRuntimeSeconds=((.validationRuntimeSeconds//0)+$validationRuntime)
-       elif $event=="reuse-failure" then .lastValidationAt=$now | .validationSuccess=false
-       else . end' <<<"$state" | cfip_atomic_write "$CFIP_REUSE_STATE_FILE"
+    local event="$1" reason="${2:-}" validation_probes="${3:-0}" validation_runtime="${4:-0}" candidates_file="${5:-}"
+    CFIP_OP_EVENT="$event" CFIP_OP_REASON="$reason" \
+        CFIP_OP_VALIDATION_PROBES="$validation_probes" CFIP_OP_VALIDATION_RUNTIME="$validation_runtime" \
+        CFIP_OP_CANDIDATES_FILE="$candidates_file" \
+        cfip_report_cli reuse-write-event
 }
 
 cfip_reuse_hard_gate_reason() {
-    local state fp now last_full last_validation
-    [[ "${CFIP_REUSE_ENABLED:-true}" == true ]] || { printf 'reuse_disabled'; return 0; }
-    [[ -s "${CFIP_STATUS_FILE:-}" ]] || { printf 'current_ip_missing'; return 0; }
-    [[ "$(jq -r '(.best_ips|type=="array") and (.best_ips|length)>0' "$CFIP_STATUS_FILE" 2>/dev/null || printf false)" == true ]] || { printf 'current_ip_missing'; return 0; }
-    state="$(cfip_reuse_state_json)"; fp="$(cfip_reuse_config_fingerprint)"; now="$(date +%s)"
-    [[ "$(jq -r '.configFingerprint // empty' <<<"$state")" == "$fp" ]] || { printf 'configuration_changed'; return 0; }
-    # Never reuse a ranking measured through a different proxy path.
-    [[ "$(jq -r '.probeGuard // "standard"' <<<"$state")" == "${CFIP_PROBE_GUARD:-standard}" ]] || { printf 'configuration_changed'; return 0; }
-    last_full="$(jq -r '.lastFullOptimizeAt // 0' <<<"$state")"; last_validation="$(jq -r '.lastValidationAt // 0' <<<"$state")"
-    [[ "$last_full" =~ ^[0-9]+$ && $last_full -gt 0 ]] || { printf 'no_completed_full_optimize'; return 0; }
-    ((now-last_full <= CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL)) || { printf 'full_optimize_interval_expired'; return 0; }
-    [[ "$last_validation" =~ ^[0-9]+$ && $last_validation -gt 0 && "$(jq -r '.validationSuccess // false' <<<"$state")" == true ]] || { printf 'previous_validation_failed'; return 0; }
-    # A warning still records a completed candidate validation (for example a
-    # Hosts/DNS or LAN publishing warning), so current-IP reuse remains valid.
-    # Anything else (failed/cancelled/running) is a failed recent run.
-    [[ "$(jq -r '.last_result // "unknown"' "$CFIP_STATUS_FILE")" == success \
-        || "$(jq -r '.last_result // "unknown"' "$CFIP_STATUS_FILE")" == warning ]] \
-        || { printf 'recent_run_failed'; return 0; }
+    local reason
+    if reason="$(cfip_report_cli reuse-hard-gate-reason)"; then
+        printf '%s' "$reason"
+        return 0
+    fi
     return 1
 }
 
 cfip_reuse_record_decision() {
     local actual="$1" forced="${2:-false}" reason="${3:-}" output="${CFIP_REUSE_DECISION_FILE:-${CFIP_RUNTIME_DIR:-/tmp/cf_ip}/reuse-decision.json}"
-    jq -cn --arg actual "$actual" --argjson forced "$forced" --arg reason "$reason" \
-      '{schemaVersion:1,decisionKind:"native-reuse",actualPolicy:$actual,forced:$forced,reason:(if $reason=="" then null else $reason end),authority:"native-hard-gate",at:(now|floor)}' | cfip_atomic_write "$output"
+    cfip_report_cli reuse-record-decision "$actual" "$forced" "$reason" "$output"
 }
 
 # The initial authoritative capture only covers the start of validation. No
@@ -122,9 +80,9 @@ cfip_reuse_try_current() {
         return 1
     fi
     current="$(mktemp "${TMPDIR:-/tmp}/cfip-reuse-current.XXXXXX")" || return 1
-    state="$(cfip_reuse_state_json)"
-    jq --argjson n "$CFIP_IP_COUNT" --argjson state "$state" '[.best_ips[]? as $ip | {ip:$ip,family:(if ($ip|contains(":")) then "ipv6" else "ipv4" end),origin:"reuse-current",sources:["current"],sourceClass:"current",sourceCount:0,stale:false} | . as $candidate | . + {lossRate:([$state.fullOptimizeCandidates[]? | select(.ip==$candidate.ip and .family==$candidate.family and (.lossRate|type)=="number") | .lossRate][0] // null)}] | .[0:$n]' "$CFIP_STATUS_FILE" >"$current"
-    [[ "$(jq 'length' "$current")" == "$CFIP_IP_COUNT" ]] || { rm -f "$current"; CFIP_REUSE_FALLBACK_REASON=current_ip_count_insufficient; cfip_reuse_record_decision FULL_OPTIMIZE true "$CFIP_REUSE_FALLBACK_REASON"; return 1; }
+    if ! cfip_report_cli reuse-current-candidates "$CFIP_STATUS_FILE" "$current"; then
+        rm -f "$current"; CFIP_REUSE_FALLBACK_REASON=current_ip_count_insufficient; cfip_reuse_record_decision FULL_OPTIMIZE true "$CFIP_REUSE_FALLBACK_REASON"; return 1
+    fi
     start="$(date +%s)"; CFIP_PHASE=reuse_validation; CFIP_MEASUREMENT_STARTED_AT="$(cfip_monotonic_seconds)"; CFIP_MEASUREMENT_DEADLINE=$((CFIP_MEASUREMENT_STARTED_AT+CFIP_REUSE_VALIDATION_TIMEOUT))
     CFIP_REUSE_ATTEMPTED=true
     cp "$current" "$CFIP_SELECTED_FILE"
@@ -206,7 +164,7 @@ cfip_reuse_try_current() {
         # the environment, not candidate quality: abort the round, keep the
         # previous result and Hosts, and never write validation_failure.
         local executor_reason
-        executor_reason="$(jq -r '[.probes[]? | select(.executorFailure==true or .errorClass=="protocol_unsupported_in_mode" or .errorClass=="http2_unsupported") | .errorClass][0] // "measurement_executor_failed"' "$probe_output" 2>/dev/null || printf 'measurement_executor_failed')"
+        executor_reason="$(cfip_report_cli reuse-executor-reason "$probe_output" 2>/dev/null || printf 'measurement_executor_failed')"
         CFIP_REUSE_FALLBACK_REASON="$executor_reason"
         CFIP_GENERIC_ROUND_ERROR_REASON="$executor_reason"
         cfip_reuse_record_decision FULL_OPTIMIZE false "$executor_reason"
@@ -221,15 +179,15 @@ cfip_reuse_try_current() {
         declare -F cfip_operational_record_event >/dev/null 2>&1 && cfip_operational_record_event reuse-failure "$CFIP_REUSE_FALLBACK_REASON" validation_failure
         rm -f "$current" "$probe_output"; return 1
     fi
-    if ! jq -e --argjson loss "$CFIP_REUSE_LOSS_LIMIT" --argjson ttfb "$CFIP_REUSE_TTFB_LIMIT" --argjson total "$CFIP_REUSE_TOTAL_LIMIT" \
-      'all(.probes[]; .success==true and (.lossRate|type)=="number" and .lossRate<=$loss and (.ttfbMs//999999)<=$ttfb and (.totalMs//999999)<=$total)' "$probe_output" >/dev/null 2>&1; then
+    if ! CFIP_REUSE_LOSS_LIMIT="$CFIP_REUSE_LOSS_LIMIT" CFIP_REUSE_TTFB_LIMIT="$CFIP_REUSE_TTFB_LIMIT" CFIP_REUSE_TOTAL_LIMIT="$CFIP_REUSE_TOTAL_LIMIT" \
+      cfip_report_cli reuse-quality-ok "$probe_output" >/dev/null 2>&1; then
         CFIP_REUSE_FALLBACK_REASON=current_quality_regression
         cfip_reuse_record_decision FULL_OPTIMIZE false "$CFIP_REUSE_FALLBACK_REASON"
         cfip_reuse_write_event reuse-failure "$CFIP_REUSE_FALLBACK_REASON"
         declare -F cfip_operational_record_event >/dev/null 2>&1 && cfip_operational_record_event reuse-failure "$CFIP_REUSE_FALLBACK_REASON" validation_failure
         rm -f "$current" "$probe_output"; return 1
     fi
-    saved_probes="$(jq '.probes // [] | length' "$probe_output" 2>/dev/null || printf 0)"; saved_runtime="$(( $(date +%s)-start ))"
+    saved_probes="$(cfip_report_cli reuse-saved-probes "$probe_output" 2>/dev/null || printf 0)"; saved_runtime="$(( $(date +%s)-start ))"
     cfip_reuse_record_decision REUSE_CURRENT false "validated_current_ip"
     cp "$probe_output" "$CFIP_OUTCOME_FILE"
     cfip_reuse_write_event reuse-success validated_current_ip "$saved_probes" "$saved_runtime"

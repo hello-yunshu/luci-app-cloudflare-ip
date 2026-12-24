@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Regression contract for the 3.0.0-2 real-router fixes. This uses isolated
 # paths and command doubles; real dnsmasq/ujail verification is a separate
 # device/container lane and must not be inferred from this script.
@@ -86,15 +92,15 @@ cfip_hosts_dns_verify_with_retry() { CFIP_HOSTS_DNS_STATE=verified; return 0; }
 # real freshness predicate with only the context fingerprint fixed.
 cfip_reuse_config_fingerprint() { printf 'test-fp'; }
 now="$(date +%s)"
-jq -n --argjson at "$((now-3600))" '{schemaVersion:2,runId:"run-test",contextFingerprint:"test-fp",createdAt:$at,targetDomains:["verify.example"],verified:true,ips:[{ip:"104.16.1.1",family:"ipv4"}]}' >"$CFIP_HOSTS_RESULT_FILE"
+jsonq -n --argjson at "$((now-3600))" '{schemaVersion:2,runId:"run-test",contextFingerprint:"test-fp",createdAt:$at,targetDomains:["verify.example"],verified:true,ips:[{ip:"104.16.1.1",family:"ipv4"}]}' >"$CFIP_HOSTS_RESULT_FILE"
 CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL=300 cfip_hosts_result_is_current || fail 'Hosts snapshot incorrectly tied to reuse interval'
-jq -n --argjson at "$((now-604801))" '{schemaVersion:2,runId:"run-old",contextFingerprint:"test-fp",createdAt:$at,targetDomains:["verify.example"],verified:true,ips:[{ip:"104.16.1.1",family:"ipv4"}]}' >"$CFIP_HOSTS_RESULT_FILE"
+jsonq -n --argjson at "$((now-604801))" '{schemaVersion:2,runId:"run-old",contextFingerprint:"test-fp",createdAt:$at,targetDomains:["verify.example"],verified:true,ips:[{ip:"104.16.1.1",family:"ipv4"}]}' >"$CFIP_HOSTS_RESULT_FILE"
 if cfip_hosts_result_is_current; then fail 'expired Hosts snapshot accepted'; fi
 for iteration in 1 2 3; do
     if ((iteration==2)); then
         printf '%s\n' '[{"ip":"104.16.9.9","family":"ipv4"},{"ip":"104.16.8.8","family":"ipv4"}]' >"$TMP/selected.json"
     fi
-    jq -n --slurpfile selected "$TMP/selected.json" --argjson at "$(date +%s)" '{schemaVersion:2,runId:"run-test",contextFingerprint:"test-fp",createdAt:$at,targetDomains:["verify.example"],verified:true,ips:$selected[0]}' >"$CFIP_HOSTS_RESULT_FILE"
+    jsonq -n --slurpfile selected "$TMP/selected.json" --argjson at "$(date +%s)" '{schemaVersion:2,runId:"run-test",contextFingerprint:"test-fp",createdAt:$at,targetDomains:["verify.example"],verified:true,ips:$selected[0]}' >"$CFIP_HOSTS_RESULT_FILE"
     cfip_hosts_apply_config "$TMP/bindings.json" true "$TMP/selected.json" "$TMP/out-bindings.json" "$TMP/out-selected.json" >/dev/null \
         || fail "Hosts update $iteration failed: $CFIP_HOSTS_ERROR"
     cmp -s "$CFIP_HOSTS_FILE" "$TMP/dns-conf/cf_ip-hosts/hosts" || fail "Hosts/DNS output differ at iteration $iteration"
@@ -103,13 +109,13 @@ done
 # An idempotent apply must retain the DNS fingerprint/sample together with
 # the previous conclusion; otherwise the next read marks the same mapping
 # unverified and drops its sampled counts.
-fp_now="$(jq -r '.mappingFingerprint' "$CFIP_HOSTS_STATUS_FILE")"
-jq --arg fp "$fp_now" '.dnsState="verified" | .dnsMappingFingerprint=$fp | .dnsCheckedDomains=3 | .dnsCompletedDomains=3 | .dnsTotalDomains=3' \
+fp_now="$(jsonq -r '.mappingFingerprint' "$CFIP_HOSTS_STATUS_FILE")"
+jsonq --arg fp "$fp_now" '.dnsState="verified" | .dnsMappingFingerprint=$fp | .dnsCheckedDomains=3 | .dnsCompletedDomains=3 | .dnsTotalDomains=3' \
     "$CFIP_HOSTS_STATUS_FILE" >"$TMP/status-with-dns.json"
 mv "$TMP/status-with-dns.json" "$CFIP_HOSTS_STATUS_FILE"
 cfip_hosts_apply_config "$TMP/bindings.json" true "$TMP/selected.json" "$TMP/out-bindings.json" "$TMP/out-selected.json" >/dev/null \
     || fail 'idempotent Hosts apply failed'
-jq -e --arg fp "$fp_now" '.dnsMappingFingerprint==$fp and .dnsState=="verified" and .dnsCheckedDomains==3 and .dnsCompletedDomains==3' \
+jsonq -e --arg fp "$fp_now" '.dnsMappingFingerprint==$fp and .dnsState=="verified" and .dnsCheckedDomains==3 and .dnsCompletedDomains==3' \
     "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'idempotent apply lost DNS fingerprint/sample'
 [[ -f "$TMP/dns-conf/50-cf_ip-hosts-only.conf" ]] || fail 'CFI dnsmasq drop-in missing'
 grep -Fqx 'no-hosts' "$TMP/dns-conf/50-cf_ip-hosts-only.conf" || fail 'direct /etc/hosts not detached'
@@ -125,7 +131,7 @@ cmp -s "$CFIP_HOSTS_FILE" "$TMP/dns-conf/cf_ip-hosts/hosts" || fail 'recovered p
 # A projection write failure must fail the operation and restore /etc/hosts.
 before="$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')"
 printf '%s\n' '[{"ip":"104.16.7.7","family":"ipv4"},{"ip":"104.16.6.6","family":"ipv4"}]' >"$TMP/selected.json"
-jq -n --slurpfile selected "$TMP/selected.json" --argjson at "$(date +%s)" '{schemaVersion:2,runId:"run-test",contextFingerprint:"test-fp",createdAt:$at,targetDomains:["verify.example"],verified:true,ips:$selected[0]}' >"$CFIP_HOSTS_RESULT_FILE"
+jsonq -n --slurpfile selected "$TMP/selected.json" --argjson at "$(date +%s)" '{schemaVersion:2,runId:"run-test",contextFingerprint:"test-fp",createdAt:$at,targetDomains:["verify.example"],verified:true,ips:$selected[0]}' >"$CFIP_HOSTS_RESULT_FILE"
 mkdir -p "$TMP/failure-bin"
 cat >"$TMP/failure-bin/mv" <<'MV'
 #!/bin/sh

@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG="$ROOT/package/luci-app-cloudflare-ip"
@@ -41,7 +47,7 @@ publish() {
     else
         [[ -z "$CFIP_HOSTS_APPLY_WARNING" ]] || fail "unexpected warning $CFIP_HOSTS_APPLY_WARNING"
     fi
-    jq -e --arg state "$expected_state" --arg dns "$expected_dns" \
+    jsonq -e --arg state "$expected_state" --arg dns "$expected_dns" \
         '.applyState==$state and (.state=="dns_mismatch" or .state=="verified" or .state=="synced")
          and .dnsState==$dns and .success==true' \
         "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail "status JSON mismatch: $(cat "$CFIP_HOSTS_STATUS_FILE")"
@@ -71,7 +77,7 @@ rm -f "$CFIP_HOSTS_OWNERSHIP_FILE"
 cfip_hosts_publish_final "$TMP/selected.json" run-conflict fp 'api.cfi-gate.org' || fail 'conflict publish failed'
 cfip_hosts_classify_apply_state "$CFIP_HOSTS_ENABLED" "$CFIP_HOSTS_OPERATION_STATE" "$CFIP_HOSTS_APPLY_RC"
 [[ "$CFIP_HOSTS_APPLY_STATE" == conflict ]] || fail "all-conflict state=$CFIP_HOSTS_APPLY_STATE"
-jq -e '.applyState=="conflict" and .state=="conflict" and (.conflicts|length)==1' "$CFIP_HOSTS_STATUS_FILE" >/dev/null \
+jsonq -e '.applyState=="conflict" and .state=="conflict" and (.conflicts|length)==1' "$CFIP_HOSTS_STATUS_FILE" >/dev/null \
     || fail 'all-conflict status was not preserved'
 
 echo 'PASS Hosts apply state: real publish DNS mismatch/unverified/idempotence and all-conflict semantics'

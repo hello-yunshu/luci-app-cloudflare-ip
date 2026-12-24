@@ -33,5 +33,5 @@ def main():
                      **parse(trace),'trace':str(trace)}
                 with (OUT/'traces.jsonl').open('a') as f: f.write(json.dumps(row)+'\n')
                 print(version,history,budget,'rc',cp.returncode,'routeGet',row['routeGet'],
-                      'jq',row['successfulExecve'].get('jq'),'total',row['totalSuccessful'],flush=True)
+                      'total',row['totalSuccessful'],flush=True)
 if __name__=='__main__': main()

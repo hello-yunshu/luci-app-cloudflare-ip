@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Generic validation target configuration contract (no network, no router).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/validation-targets.sh
 
 fail() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
-json_assert() { # json jq-filter message
+json_assert() { # json jsonq-filter message
     local json="$1" filter="$2" msg="$3"
-    jq -e "$filter" >/dev/null 2>&1 <<<"$json" || { printf '%s\n' "$json" >&2; fail "$msg"; }
+    jsonq -e "$filter" >/dev/null 2>&1 <<<"$json" || { printf '%s\n' "$json" >&2; fail "$msg"; }
 }
 
 # Defaults and aliases.
@@ -77,7 +83,7 @@ json_assert "$legacy" 'length==2 and .[0].origin=="legacy" and .[0].adapter=="ht
 generic_one="$(cfip_vt_normalize_targets '[{"id":"custom-rule","host":"api.example.org","adapter":"https","path":"/health"}]')"
 combined="$(cfip_vt_combine_targets 'www.cloudflare.com,one.example.org' "$generic_one")"
 json_assert "$combined" 'length==3 and .[0].origin=="legacy" and .[1].origin=="legacy" and .[2].id=="custom-rule" and .[2].origin=="generic" and ([.[].id]|length)==([.[].id]|unique|length)' "complementary domain and rule merge"
-legacy_id="$(jq -r '.[0].id' <<<"$combined")"
+legacy_id="$(jsonq -r '.[0].id' <<<"$combined")"
 collision="$(cfip_vt_normalize_targets "[{\"id\":\"$legacy_id\",\"host\":\"api.example.org\",\"adapter\":\"https\"}]")"
 combined_collision="$(cfip_vt_combine_targets 'www.cloudflare.com' "$collision")"
 json_assert "$combined_collision" 'length==2 and .[0].origin=="legacy" and .[0].id != .[1].id and .[1].id=="'"$legacy_id"'"' "legacy id collision keeps user rule id"

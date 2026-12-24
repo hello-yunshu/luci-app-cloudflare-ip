@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Focused F2/F3/F5 regressions: strict saved bindings, unknown live mappings,
 # explicit empty deletion, and snapshot-saved vs Hosts-apply-failed semantics.
 set -Eeuo pipefail
@@ -64,11 +70,11 @@ write_binding() {
 
 # Empty new field means no explicit records only when the option is absent.
 cfip_hosts_read_configured_bindings "$TMP/read.json" || fail 'absent binding list was not an empty config'
-jq -e '.==[]' "$TMP/read.json" >/dev/null || fail 'absent binding list decoded incorrectly'
+jsonq -e '.==[]' "$TMP/read.json" >/dev/null || fail 'absent binding list decoded incorrectly'
 
 write_binding 'api.cfi-gate.org=1'
 cfip_hosts_read_configured_bindings "$TMP/read.json" || fail 'valid binding rejected'
-jq -e '.==[{"domain":"api.cfi-gate.org","count":"1"}]' "$TMP/read.json" >/dev/null || fail 'valid binding changed'
+jsonq -e '.==[{"domain":"api.cfi-gate.org","count":"1"}]' "$TMP/read.json" >/dev/null || fail 'valid binding changed'
 
 for bad in 'api.cfi-gate.org=1 broken-token' 'api.cfi-gate.org=0' 'api.cfi-gate.org=999999999999999999999999999999'; do
     write_binding "$bad"
@@ -82,11 +88,11 @@ done
 # A historical over-capacity value is retained, not truncated or expanded.
 write_binding 'legacy.cfi-gate.org=123'
 cfip_hosts_read_configured_bindings "$TMP/read-legacy.json" || fail 'historical count rejected'
-jq -e '.[0].count=="123"' "$TMP/read-legacy.json" >/dev/null || fail 'historical count was rewritten'
+jsonq -e '.[0].count=="123"' "$TMP/read-legacy.json" >/dev/null || fail 'historical count was rewritten'
 printf '%s\n' '[{"domain":"legacy.cfi-gate.org","count":"123"}]' >"$TMP/legacy-pool.json"
 printf '%s\n' '[{"ip":"104.16.12.8","family":"ipv4"}]' >"$TMP/pool.json"
 cfip_hosts_plan_from_pool "$TMP/legacy-pool.json" "$TMP/pool.json" "$TMP/legacy-plan.json"
-jq -e 'length==1 and .[0].ip=="104.16.12.8"' "$TMP/legacy-plan.json" >/dev/null || fail 'historical count did not clamp to actual pool'
+jsonq -e 'length==1 and .[0].ip=="104.16.12.8"' "$TMP/legacy-plan.json" >/dev/null || fail 'historical count did not clamp to actual pool'
 
 # Explicit [] is a deletion instruction; a non-empty array of blank rows is not.
 printf '%s\n' '[]' >"$TMP/empty.json"
@@ -98,7 +104,7 @@ if cfip_hosts_normalize_bindings "$TMP/blank.json" "$TMP/blank.norm.json"; then 
 # Unreadable/malformed live state is unknown, never a known empty block.
 printf '# BEGIN CFI MANAGED HOSTS\n104.16.12.8 api.cfi-gate.org\n' >"$TMP/malformed-hosts"
 CFIP_HOSTS_FILE="$TMP/malformed-hosts" cfip_hosts_status_json >"$TMP/unknown-status.json"
-jq -e '.mappedKnown==false and (.mappings|length)==0 and (.actualIpCount==null)' "$TMP/unknown-status.json" >/dev/null || fail 'malformed block reported known empty state'
+jsonq -e '.mappedKnown==false and (.mappings|length)==0 and (.actualIpCount==null)' "$TMP/unknown-status.json" >/dev/null || fail 'malformed block reported known empty state'
 
 # Permission-denied is a real negative only as a non-root reader. Root can
 # bypass chmod 000, so skip that exact case when this test is run as root.
@@ -120,7 +126,7 @@ cfip_hosts_apply_config() { CFIP_HOSTS_ERROR=managed_block_edited; CFIP_HOSTS_FI
 printf '%s\n' '[{"ip":"104.16.12.8","family":"ipv4"}]' >"$TMP/selected.json"
 cfip_hosts_publish_final "$TMP/selected.json" run-snapshot fp 'api.cfi-gate.org' || fail 'Hosts apply failure was conflated with snapshot failure'
 [[ "$CFIP_HOSTS_SNAPSHOT_SAVED" == true && "$CFIP_HOSTS_APPLY_RC" == 1 ]] || fail 'snapshot/apply outcomes not separated'
-jq -e '.verified==true and .runId=="run-snapshot"' "$CFIP_HOSTS_RESULT_FILE" >/dev/null || fail 'trusted snapshot was not retained'
+jsonq -e '.verified==true and .runId=="run-snapshot"' "$CFIP_HOSTS_RESULT_FILE" >/dev/null || fail 'trusted snapshot was not retained'
 
 # R4: command substitution must preserve each validator's specific error in
 # the parent, and a later success must clear the previous failure.

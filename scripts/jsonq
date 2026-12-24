@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stable executable entry point for the repository's Python JSON filter.
+exec python3 "$(dirname "$0")/jsonq.py" "$@"

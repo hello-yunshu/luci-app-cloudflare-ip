@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # B/P0: a first installation must be able to establish the candidate scope the
 # install gate requires.
 #
@@ -93,19 +99,19 @@ export CFIP_MEASUREMENT_CANDIDATE_IPS=104.16.1.1,104.17.2.2
 export CFIP_MEASUREMENT_SCOPE_COMPLETE=true CFIP_MEASUREMENT_POOL_COMPLETE=true CFIP_MEASUREMENT_TOTAL_COUNT=2
 cfip_dp_capture authoritative
 check checked-scope-complete true "$CFIP_DP_SCOPE_COMPLETE"
-check static-applicability candidate_verified "$(jq -r '.applicability' <<<"$CFIP_DP_MARK_ANALYSIS_JSON")"
+check static-applicability candidate_verified "$(jsonq -r '.applicability' <<<"$CFIP_DP_MARK_ANALYSIS_JSON")"
 CFIP_TERMINAL_STATUS_PUBLISHED=false
 check needs-component-written 0 "$(cfip_stop_needs_component false >/dev/null; echo $?)"
-check state-file-state needs_component "$(jq -r '.state' "$CFIP_STATUS_DIR/mark-path.json")"
-check state-file-scope-complete true "$(jq -r '.scopeComplete' "$CFIP_STATUS_DIR/mark-path.json")"
-check state-file-total 2 "$(jq -r '.totalCount' "$CFIP_STATUS_DIR/mark-path.json")"
-check state-file-addresses "104.16.1.1,104.17.2.2" "$(jq -r '.addresses | join(",")' "$CFIP_STATUS_DIR/mark-path.json")"
-check state-file-config "ipv4/128" "$(jq -r '.config.ipType + "/" + (.config.budget|tostring)' "$CFIP_STATUS_DIR/mark-path.json")"
+check state-file-state needs_component "$(jsonq -r '.state' "$CFIP_STATUS_DIR/mark-path.json")"
+check state-file-scope-complete true "$(jsonq -r '.scopeComplete' "$CFIP_STATUS_DIR/mark-path.json")"
+check state-file-total 2 "$(jsonq -r '.totalCount' "$CFIP_STATUS_DIR/mark-path.json")"
+check state-file-addresses "104.16.1.1,104.17.2.2" "$(jsonq -r '.addresses | join(",")' "$CFIP_STATUS_DIR/mark-path.json")"
+check state-file-config "ipv4/128" "$(jsonq -r '.config.ipType + "/" + (.config.budget|tostring)' "$CFIP_STATUS_DIR/mark-path.json")"
 check state-file-no-measurement "false/false/false" \
-    "$(jq -r '"\(.measured)/\(.learningCommitted)/\(.published)"' "$CFIP_STATUS_DIR/mark-path.json")"
+    "$(jsonq -r '"\(.measured)/\(.learningCommitted)/\(.published)"' "$CFIP_STATUS_DIR/mark-path.json")"
 check state-file-fingerprint-match true \
-    "$(jq -r --arg fp "$CFIP_DP_FINGERPRINT" '.path.fingerprint==$fp' "$CFIP_STATUS_DIR/mark-path.json")"
-check state-file-checked-at number "$(jq -r '.checkedAt|type' "$CFIP_STATUS_DIR/mark-path.json")"
+    "$(jsonq -r --arg fp "$CFIP_DP_FINGERPRINT" '.path.fingerprint==$fp' "$CFIP_STATUS_DIR/mark-path.json")"
+check state-file-checked-at number "$(jsonq -r '.checkedAt|type' "$CFIP_STATUS_DIR/mark-path.json")"
 # publish_status=false must not fabricate a completed run.
 check no-run-status-written absent "$([[ -e "$CFIP_STATUS_FILE" ]] && echo present || echo absent)"
 
@@ -130,28 +136,28 @@ cfip_publisher_status_json(){ printf '{"success":true,"state":"disabled"}\n'; }
 # The authoritative pass in run_v2 records that the complete pool was checked.
 CFIP_MEASUREMENT_SCOPE_CHECKED=true
 cfip_stop_needs_component true >/dev/null
-check run-status-result needs_component "$(jq -r '.last_result' "$CFIP_STATUS_FILE")"
-check run-status-scope-complete true "$(jq -r '.measurementScopeComplete' "$CFIP_STATUS_FILE")"
-check run-status-no-selection 0 "$(jq -r '.best_ips|length' "$CFIP_STATUS_FILE")"
-check run-status-no-speedtest false "$(jq -r '.speedtestCompleted' "$CFIP_STATUS_FILE")"
+check run-status-result needs_component "$(jsonq -r '.last_result' "$CFIP_STATUS_FILE")"
+check run-status-scope-complete true "$(jsonq -r '.measurementScopeComplete' "$CFIP_STATUS_FILE")"
+check run-status-no-selection 0 "$(jsonq -r '.best_ips|length' "$CFIP_STATUS_FILE")"
+check run-status-no-speedtest false "$(jsonq -r '.speedtestCompleted' "$CFIP_STATUS_FILE")"
 
 # 5. Read-side: the checked scope authorises installation information, and the
 #    status surface exposes the diagnostic without pretending a measurement ran.
 mkdir -p "$CFIP_MARK_RUNTIME_DIR"
 # Package information is bound to the checked range it was fetched for.
-scope_id="$(cfip_scope_select "$CFIP_STATUS_FILE" "$CFIP_STATUS_DIR/mark-path.json" ipv4 128 1 | jq -r '.measurementScopeId')"
+scope_id="$(cfip_scope_select "$CFIP_STATUS_FILE" "$CFIP_STATUS_DIR/mark-path.json" ipv4 128 1 | jsonq -r '.measurementScopeId')"
 [ -n "$scope_id" ] || { echo "FAIL scope-identity expected a selected scope"; fail=$((fail+1)); }
-jq -c '. + {pathFingerprint:$fp,scopeId:$sid,trusted:true,compatible:true,packageAvailability:"available",
+jsonq -c '. + {pathFingerprint:$fp,scopeId:$sid,trusted:true,compatible:true,packageAvailability:"available",
     package:{name:"cloudflare-ip-mark-exec",version:"3.1.0-r1",format:"ipk",architecture:"x86_64",
     filename:"cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk",sha256:("a"*64),sizeBytes:2900000,
     sourceBase:"https://hello-yunshu.github.io/yun-openwrt-packages/24.10.8/x86_64"}}' \
     --arg fp "$CFIP_DP_FINGERPRINT" --arg sid "$scope_id" <<<'{"checkedAt":0}' >"$tmp/info.base"
-jq --argjson now "$(date +%s)" '.checkedAt=$now' "$tmp/info.base" >"$CFIP_MARK_RUNTIME_DIR/info.json"
+jsonq --argjson now "$(date +%s)" '.checkedAt=$now' "$tmp/info.base" >"$CFIP_MARK_RUNTIME_DIR/info.json"
 status_out="$(cmd_status 2>/dev/null)"
-check status-mark-path-state needs_component "$(jq -r '.markPath.state' <<<"$status_out")"
-check status-install-eligible true "$(jq -r '.markCapability.installEligible' <<<"$status_out")"
-check status-checked-scope-total 2 "$(jq -r '.markCapability.checkedScope.totalCount' <<<"$status_out")"
-check status-package-version 3.1.0-r1 "$(jq -r '.markCapability.package.version' <<<"$status_out")"
+check status-mark-path-state needs_component "$(jsonq -r '.markPath.state' <<<"$status_out")"
+check status-install-eligible true "$(jsonq -r '.markCapability.installEligible' <<<"$status_out")"
+check status-checked-scope-total 2 "$(jsonq -r '.markCapability.checkedScope.totalCount' <<<"$status_out")"
+check status-package-version 3.1.0-r1 "$(jsonq -r '.markCapability.package.version' <<<"$status_out")"
 
 # The install-side context must accept the same checked scope.
 CFIP_STATUS_FILE="$tmp/st/no-status.json"

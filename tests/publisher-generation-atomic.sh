@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"; worker=""
 cleanup(){ [[ -z "$worker" ]] || { kill -KILL "$worker" 2>/dev/null || true; wait "$worker" 2>/dev/null || true; }; rm -rf "$TMP"; }
@@ -15,25 +21,30 @@ printf '[{"ip":"104.18.1.1","family":"ipv4"}]' >"$TMP/old"
 printf '[{"ip":"104.18.9.1","family":"ipv4"}]' >"$TMP/new"
 cfip_publish_result "$TMP/old"
 for f in ip.txt best-ipv4.txt best-ipv6.txt result.json; do cp "$CFIP_PUBLISH_DIR/$f" "$TMP/$f.before"; done
-jq(){ if [[ "${1:-}" == -r && "${2:-}" == '.[]|select(.family=="ipv4")|.ip' ]]; then printf 'partial'; return 1; fi; command jq "$@"; }
+eval "orig_$(declare -f cfip_publish_cli)"
+PUBLISH_FAULT=selected-family-ipv4
+cfip_publish_cli(){
+ case "$PUBLISH_FAULT:$1:${3:-}" in
+  selected-family-ipv4:selected-family:ipv4|selected-ips:selected-ips:*|selected-family-ipv6:selected-family:ipv6|render-result:render-result:*) printf 'partial'; return 1 ;;
+ esac
+ orig_cfip_publish_cli "$@"
+}
 rc=0; cfip_publish_result "$TMP/new" || rc=$?
 test "$rc" != 0 || { echo 'FAIL publisher ignored partial artifact rendering failure'; exit 1; }
 for f in ip.txt best-ipv4.txt best-ipv6.txt result.json; do cmp "$TMP/$f.before" "$CFIP_PUBLISH_DIR/$f"; done
-unset -f jq
 echo 'PASS artifact rendering failure preserves all previous public bytes'
 
 # All renderer failures happen before the public cursor is changed.
-for fault in '.[].ip' '.[]|select(.family=="ipv6")|.ip' manifest; do
- jq(){
-  if [[ "${1:-}" == -r && "${2:-}" == "$fault" ]] || [[ "$fault" == manifest && "$*" == *'--arg runId'* ]]; then printf 'partial'; return 1; fi
-  command jq "$@"
- }
+for fault in selected-ips selected-family-ipv6 render-result; do
+ PUBLISH_FAULT="$fault"
  rc=0; cfip_publish_result "$TMP/new" || rc=$?
  test "$rc" != 0
  for f in ip.txt best-ipv4.txt best-ipv6.txt result.json; do cmp "$TMP/$f.before" "$CFIP_PUBLISH_DIR/$f"; done
- unset -f jq
  echo "PASS private render failure $fault preserves old generation"
 done
+unset -f cfip_publish_cli; unset PUBLISH_FAULT
+eval "$(declare -f orig_cfip_publish_cli | sed '1s/orig_cfip_publish_cli/cfip_publish_cli/')"
+unset -f orig_cfip_publish_cli
 # A failed cursor rename must retain old bytes too.
 mv(){ if [[ "${*: -1}" == "$CFIP_PUBLISH_DIR/current" ]]; then return 1; fi; command mv "$@"; }
 rc=0; cfip_publish_result "$TMP/new" || rc=$?
@@ -42,12 +53,12 @@ for f in ip.txt best-ipv4.txt best-ipv6.txt result.json; do cmp "$TMP/$f.before"
 unset -f mv
 echo 'PASS cursor rename failure retains previous generation'
 # Fixed-generation URLs survive a subsequent publication, with byte hashes.
-first="$(jq -r '.generationPath' "$CFIP_PUBLISH_DIR/result.json")"
+first="$(jsonq -r '.generationPath' "$CFIP_PUBLISH_DIR/result.json")"
 CFIP_RUN_ID=new; cfip_publish_result "$TMP/new"
-second="$(jq -r '.generationPath' "$CFIP_PUBLISH_DIR/result.json")"
+second="$(jsonq -r '.generationPath' "$CFIP_PUBLISH_DIR/result.json")"
 test "$first" != "$second"
 cmp "$TMP/ip.txt.before" "$CFIP_PUBLISH_DIR$first/ip.txt"
-while IFS=$'\t' read -r name hash; do test "$(sha256sum "$CFIP_PUBLISH_DIR$second/$name" | awk '{print $1}')" = "$hash"; done < <(jq -r '.artifacts|to_entries[]|[.key,.value.sha256]|@tsv' "$CFIP_PUBLISH_DIR$second/result.json")
+while IFS=$'\t' read -r name hash; do test "$(sha256sum "$CFIP_PUBLISH_DIR$second/$name" | awk '{print $1}')" = "$hash"; done < <(jsonq -r '.artifacts|to_entries[]|[.key,.value.sha256]|@tsv' "$CFIP_PUBLISH_DIR$second/result.json")
 for _ in {1..5}; do cfip_publish_result "$TMP/new"; done
 count="$(find "$CFIP_PUBLISH_DIR/generations" -mindepth 1 -maxdepth 1 -type d | wc -l)"
 test "$count" -le 3
@@ -64,7 +75,7 @@ for f in ip.txt best-ipv4.txt best-ipv6.txt; do cmp "$TMP/$f.before" "$CFIP_PUBL
 cmp "$TMP/legacy-result.before" "$CFIP_PUBLISH_DIR/result.json"
 unset -f mv
 cfip_publish_result "$TMP/new"
-jq -e '.ips==["104.18.9.1"] and (.generationPath|startswith("/generations/gen."))' "$CFIP_PUBLISH_DIR/result.json" >/dev/null
+jsonq -e '.ips==["104.18.9.1"] and (.generationPath|startswith("/generations/gen."))' "$CFIP_PUBLISH_DIR/result.json" >/dev/null
 echo 'PASS interrupted legacy link conversion retains old bytes and retries successfully'
 # Do not prune an unknown directory merely because it resembles an owned ID.
 foreign="$CFIP_PUBLISH_DIR/generations/gen.$(printf '%064d' 0)"; mkdir -p "$foreign"; printf 'user' >"$foreign/keep"
@@ -86,8 +97,8 @@ echo 'PASS legacy regular files after downgrade retain their bytes through inter
 mv(){ local rc=0; command mv "$@" || rc=$?; if [[ "${*: -1}" == "$CFIP_PUBLISH_DIR/current" ]]; then return 1; fi; return "$rc"; }
 cfip_publish_result "$TMP/old"
 unset -f mv
-jq -e '.ips==["104.18.1.1"]' "$CFIP_PUBLISH_DIR/result.json" >/dev/null
-jq -e '.success==true' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null
+jsonq -e '.ips==["104.18.1.1"]' "$CFIP_PUBLISH_DIR/result.json" >/dev/null
+jsonq -e '.success==true' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null
 echo 'PASS observed successful pointer switch resolves a post-rename reported error'
 # Hard termination on either side of the single current rename leaves a whole generation.
 printf '[{"ip":"104.18.9.1","family":"ipv4"},{"ip":"104.18.9.2","family":"ipv4"}]' >"$TMP/two"
@@ -119,12 +130,12 @@ for position in before after; do
  kill -KILL "$worker"; wait "$worker" 2>/dev/null || true; worker=""
  if [[ "$position" == before ]]; then
   test "$(readlink "$CFIP_PUBLISH_DIR/current")" = "$old_generation"
-  jq -e '.ips==["104.18.1.1"]' "$CFIP_PUBLISH_DIR/result.json" >/dev/null
+  jsonq -e '.ips==["104.18.1.1"]' "$CFIP_PUBLISH_DIR/result.json" >/dev/null
  else
-  jq -e '.ips==["104.18.9.1","104.18.9.2"]' "$CFIP_PUBLISH_DIR/result.json" >/dev/null
+  jsonq -e '.ips==["104.18.9.1","104.18.9.2"]' "$CFIP_PUBLISH_DIR/result.json" >/dev/null
   cfip_publisher_status_json >"$TMP/live-status"
-  test "$(jq -r '.generation' "$TMP/live-status")" = "$(jq -r '.generation' "$CFIP_PUBLISH_DIR/result.json")"
-  jq -e '.success==true and .count==2' "$TMP/live-status" >/dev/null
+  test "$(jsonq -r '.generation' "$TMP/live-status")" = "$(jsonq -r '.generation' "$CFIP_PUBLISH_DIR/result.json")"
+  jsonq -e '.success==true and .count==2' "$TMP/live-status" >/dev/null
  fi
  echo "PASS KILL $position current switch retains a complete generation"
 done

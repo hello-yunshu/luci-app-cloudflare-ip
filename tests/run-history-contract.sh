@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -14,6 +20,6 @@ printf '%s\n' '{"effectiveMode":"shadow"}' >"$CFIP_DECISION_FILE"
 printf '%s\n' '{"success":true}' >"$CFIP_TXN_RESULT_FILE"
 remember_history
 row="$(tail -n1 "$CFIP_RUN_HISTORY")"
-jq -e '(.adaptiveMode=="shadow") and (.candidateMode=="shadow") and (has("mode")|not) and (has("proxyMode")|not) and (.adaptiveRequestedMode=="shadow") and (.candidateRequestedMode=="shadow") and (.adaptiveQualificationState=="qualified") and (.candidateQualificationState=="cold") and (.contextFingerprint==null) and (.expansionCount==0) and (.auditRun==false) and (.candidateMode=="shadow") and (.fullCandidateCount==10) and (.plannedK==4) and (.actualUniqueProbeCount==4) and (.measurementDurationMs==123) and (.transactionApplied==true) and (.bestIps==["1.1.1.1"])' <<<"$row" >/dev/null
-! jq -e '.adaptiveMode=="passwall" or .candidateMode=="passwall"' <<<"$row" >/dev/null
+jsonq -e '(.adaptiveMode=="shadow") and (.candidateMode=="shadow") and (has("mode")|not) and (has("proxyMode")|not) and (.adaptiveRequestedMode=="shadow") and (.candidateRequestedMode=="shadow") and (.adaptiveQualificationState=="qualified") and (.candidateQualificationState=="cold") and (.contextFingerprint==null) and (.expansionCount==0) and (.auditRun==false) and (.candidateMode=="shadow") and (.fullCandidateCount==10) and (.plannedK==4) and (.actualUniqueProbeCount==4) and (.measurementDurationMs==123) and (.transactionApplied==true) and (.bestIps==["1.1.1.1"])' <<<"$row" >/dev/null
+! jsonq -e '.adaptiveMode=="passwall" or .candidateMode=="passwall"' <<<"$row" >/dev/null
 echo 'Recent run history keeps additive evidence fields and no longer records a proxy mode'

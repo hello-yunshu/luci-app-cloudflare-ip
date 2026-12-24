@@ -41,18 +41,7 @@ with tempfile.TemporaryDirectory(prefix='cfip-cfst-cache-') as directory:
  base=Path(directory);worker=base/'worker'
  worker.write_text(r'''source "$CFIP_TEST_SUPPORT"
 CFST_DIR="$CFIP_TEST_ROOT/cfst"; BINARY_NAME=cfst; LOG_FILE="$CFIP_TEST_ROOT/log"
-log(){ :; }; need_cmd(){ :; }; ensure_jq(){ :; }; detect_arch_tag(){ printf test; }
-# Model the optional jq capability absent in the real OpenWrt package.
-# All supported operations still execute the actual jq parser and filters.
-jq(){
- local arg
- for arg in "$@"; do
-  case "$arg" in *'test('*|*'match('*|*'capture('*|*'scan('*|*'sub('*|*'gsub('*)
-   printf 'fixture: jq regex support unavailable\n' >&2; return 5 ;;
-  esac
- done
- command jq "$@"
-}
+log(){ :; }; need_cmd(){ :; }; ensure_json_helper(){ :; }; detect_arch_tag(){ printf test; }
 curl_fetch(){ return 22; }
 RELEASE_API=https://one.example/release
 if [[ "$CFIP_TEST_FLOW" == offline ]]; then

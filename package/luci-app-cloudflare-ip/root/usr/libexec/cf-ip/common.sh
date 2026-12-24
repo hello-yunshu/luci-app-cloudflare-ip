@@ -3,6 +3,119 @@
 
 CFIP_INIT_DIR="${CFIP_INIT_DIR:-/etc/init.d}"
 
+# JSON/state heavy lifting runs in ucode; these helpers keep the shell side
+# thin and allow tests to point at a locally built binary.
+CFIP_LIB_DIR="${CFIP_LIB_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)}"
+cfip_ucode_resolve() {
+    local candidate="${CFIP_UCODE_BIN:-}"
+    if [[ -n "$candidate" && -x "$candidate" ]]; then printf '%s' "$candidate"; return 0; fi
+    candidate="$(command -v ucode 2>/dev/null || true)"
+    if [[ -n "$candidate" && -x "$candidate" ]]; then printf '%s' "$candidate"; return 0; fi
+    if [[ -x /usr/bin/ucode ]]; then printf '/usr/bin/ucode'; return 0; fi
+    return 1
+}
+# Explicit scalar allowlist for ucode child processes. Never use `compgen -v`
+# here: big JSON documents (nft ruleset snapshots, candidate lists, status
+# analysis) must travel through stdin or temporary files, not the environment.
+CFIP_ENV_EXPORT_ALLOWLIST=(
+    CFIP_ENABLED CFIP_IP_COUNT CFIP_IP_TYPE CFIP_BYPASS_PROXY CFIP_SPEEDTEST_PROTOCOL CFIP_SPEEDTEST_CFCOLO
+    CFIP_SPEEDTEST_DN CFIP_SPEEDTEST_DT CFIP_SPEEDTEST_TLL CFIP_SPEEDTEST_TL CFIP_SPEEDTEST_THREADS CFIP_SPEEDTEST_PING_COUNT
+    CFIP_STARTUP_DELAY CFIP_WORK_DIR CFIP_CRON_INTERVAL CFIP_CRON_CUSTOM CFIP_CRON_EXPRESSION CFIP_CRON_NORMALIZED
+    CFIP_CANDIDATE_BUDGET CFIP_PROBE_TOP_COUNT CFIP_PROBE_CONCURRENCY CFIP_PROBE_TIMEOUT CFIP_MEASUREMENT_TIMEOUT CFIP_RECOVERY_TIMEOUT
+    CFIP_PROBE_BATCH_SIZE CFIP_MAX_PROBE_COUNT CFIP_EARLY_STOP_ENABLED CFIP_ADAPTIVE_MEASUREMENT_ENABLED CFIP_ADAPTIVE_MEASUREMENT_MODE CFIP_ADAPTIVE_TARGET_RATIO_PERCENT
+    CFIP_ADAPTIVE_MIN_PROBE_COUNT CFIP_ADAPTIVE_EXPLORATION_RATIO_PERCENT CFIP_ADAPTIVE_MIN_EVIDENCE CFIP_ADAPTIVE_EVIDENCE_WINDOW CFIP_ADAPTIVE_EVALUATION_MAX_AGE_SECONDS CFIP_ADAPTIVE_AUDIT_INTERVAL
+    CFIP_ADAPTIVE_AUDITS_PER_INTERVAL CFIP_ADAPTIVE_MAX_PROBE_COUNT CFIP_ADAPTIVE_EXPANSION_BATCH_SIZE CFIP_ADAPTIVE_SCHEDULER_VERSION CFIP_ADAPTIVE_FEATURE_CONTRACT_VERSION CFIP_ADAPTIVE_NOW
+    CFIP_ADAPTIVE_CONTEXT_FINGERPRINT CFIP_ADAPTIVE_EFFECTIVE_MODE CFIP_ADAPTIVE_AUDIT_DUE CFIP_ADAPTIVE_RUN_SEQUENCE CFIP_ADAPTIVE_STATE_FILE CFIP_ADAPTIVE_PLAN_FILE
+    CFIP_ADAPTIVE_EVIDENCE_FILE CFIP_ADAPTIVE_EVIDENCE_LIMIT CFIP_ADAPTIVE_PROBE_DURATION_MS CFIP_ADAPTIVE_SCHEDULER_DURATION_MS CFIP_BUILTIN_SOURCES CFIP_SOURCE_POLICY
+    CFIP_SOURCE_POLICY_EFFECTIVE CFIP_GITHUB_MIRROR CFIP_DOWNLOAD_RETRIES CFIP_DOWNLOAD_RETRY_DELAY CFIP_VERBOSE CFIP_VALIDATION_DOMAINS
+    CFIP_VALIDATION_TARGETS CFIP_TARGET_DOMAINS CFIP_TARGETS_FINGERPRINT CFIP_DNS_RESOLVER CFIP_VALIDATION_MODE CFIP_VALIDATION_TARGETS_FINGERPRINT
+    CFIP_VALIDATION_CONTEXT_KEY CFIP_VT_MAX_TARGETS CFIP_PUBLISH_ENABLED CFIP_PUBLISH_BIND CFIP_PUBLISH_PORT CFIP_HOSTS_ENABLED
+    CFIP_HOSTS_FILE CFIP_HOSTS_STATUS_FILE CFIP_HOSTS_RESULT_FILE CFIP_HOSTS_RESULT_MAX_AGE CFIP_HOSTS_MANAGED_ALIASES CFIP_RILL_ENABLED
+    CFIP_RILL_MODE CFIP_RILL_RUNTIME CFIP_RILL_STATE CFIP_RILL_SAFE_TOP_K CFIP_RILL_MIN_FEEDBACK_SAMPLES CFIP_RILL_EVALUATION_MAX_AGE_SECONDS
+    CFIP_RILL_EVALUATION_STALE_SECONDS CFIP_RILL_TRAINING_MAX_AGE_SECONDS CFIP_RILL_DELAYED_FEEDBACK_SECONDS CFIP_RILL_DELAYED_PROBE_TIMEOUT CFIP_RILL_HISTORY_FILE CFIP_RILL_PREFIX_HISTORY_FILE
+    CFIP_RILL_COLO_HISTORY_FILE CFIP_RILL_EVIDENCE_FILE CFIP_RILL_QUALIFICATION_FILE CFIP_RILL_STATE_META_FILE CFIP_REUSE_ENABLED CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL
+    CFIP_REUSE_VALIDATION_TIMEOUT CFIP_REUSE_LOSS_LIMIT CFIP_REUSE_TTFB_LIMIT CFIP_REUSE_TOTAL_LIMIT CFIP_REUSE_STATE_FILE CFIP_REUSE_DECISION_FILE
+    CFIP_REUSE_ATTEMPTED CFIP_REUSE_FALLBACK_REASON CFIP_CONTEXT_POLICY_ID CFIP_STATUS_DIR CFIP_STATUS_FILE CFIP_RUNTIME_DIR
+    CFIP_INIT_DIR CFIP_LIB_DIR CFIP_LOG_FILE CFIP_CRONTAB_FILE CFIP_LOG_MAX_BYTES CFIP_DP_MODE
+    CFIP_DP_REASON CFIP_DP_PROVEN CFIP_DP_UID CFIP_DP_GID CFIP_DP_MARK CFIP_DP_MASK
+    CFIP_DP_MARK_DETECTED CFIP_DP_FINGERPRINT CFIP_DP_CHECKED_AT CFIP_DP_EVIDENCE CFIP_DP_SCOPE_ID CFIP_DP_SCOPE_COMPLETE
+    CFIP_DP_SCOPE_KNOWN CFIP_DP_IDENTITY_KIND CFIP_DP_IDENTITY_DETAIL CFIP_DP_AUTHORITY CFIP_DP_STATE_FILE CFIP_DP_NO_WRITE
+    CFIP_DP_PROBE_PROTO CFIP_DP_PROBE_PORT CFIP_DP_NFT_JSON_FIXTURE CFIP_DP_TARGET_MODE CFIP_DP_TARGET_REASON CFIP_DP_TARGET_PROVEN
+    CFIP_DP_TARGET_UID CFIP_DP_TARGET_GID CFIP_DP_TARGET_MARK CFIP_DP_TARGET_MASK CFIP_DP_TARGET_ROUTE CFIP_DP_TARGET_ROUTE_EVIDENCE
+    CFIP_DP_ROUTE_MARK CFIP_DP_ROUTE_MARK_EXACT CFIP_MEASUREMENT_PATH_MODE CFIP_MEASUREMENT_PATH_REASON CFIP_MEASUREMENT_PATH_FINGERPRINT CFIP_MEASUREMENT_CANDIDATES_FILE
+    CFIP_MEASUREMENT_SCOPE_COMPLETE CFIP_MEASUREMENT_POOL_COMPLETE CFIP_MEASUREMENT_TOTAL_COUNT CFIP_MEASUREMENT_SCOPE_TOTAL CFIP_MEASUREMENT_SCOPE_ID CFIP_MEASUREMENT_SCOPE_CHECKED
+    CFIP_MEASUREMENT_SCOPE_CHECKED_AT CFIP_MEASUREMENT_DURATION_MS CFIP_MEASUREMENT_STARTED_MS CFIP_MEASUREMENT_STARTED_AT CFIP_MEASUREMENT_DEADLINE CFIP_PROBE_GUARD
+    CFIP_MARK_ABI CFIP_MARK_CFST_BIN CFIP_MARK_CFST_VERSION CFIP_MARK_CURL_BIN CFIP_MARK_RUNTIME_DIR CFIP_MARK_KEY_DIR
+    CFIP_MARK_AUTO_BIN CFIP_MARK_INFO_TTL CFIP_OPKG_CONF CFIP_OPKG_CONF_DIR CFIP_OPKG_KEYS_DIR CFIP_MIGRATION_STATE_FILE
+    CFIP_MIG_REASON CFIP_MIG_LEGACY CFIP_MIG_BACKUP CFIP_MIG_CARRIED CFIP_MODE CFIP_RUN_ID
+    CFIP_LAST_RESULT CFIP_RUN_HISTORY CFIP_REPORT_INPUT_DIR CFIP_QUARANTINE_STAMP CFIP_OPERATIONAL_FINAL_EVENT CFIP_OPERATIONAL_FINAL_REASON
+    CFIP_OPERATIONAL_HISTORY_FILE CFIP_OPERATIONAL_STATE_FILE CFIP_OPERATIONAL_HISTORY_LIMIT CFIP_OPERATIONAL_MIN_SAMPLES CFIP_OPERATIONAL_ROLLING_WINDOW CFIP_OP_CANDIDATES_FILE
+    CFIP_OP_COMPLETED CFIP_OP_EVENT CFIP_OP_REASON CFIP_OP_RESULT CFIP_OP_REUSE_RESULT CFIP_OP_ROLLUP_STDIN
+    CFIP_OP_VALIDATION_PROBES CFIP_OP_VALIDATION_RUNTIME CFIP_MW_CACHEERROR CFIP_MW_ERROR CFIP_MW_FROMCACHE CFIP_MW_HASH
+    CFIP_MW_ID CFIP_MW_INTERVAL CFIP_MW_LASTSUCCESS CFIP_MW_PARSED CFIP_MW_REJECTED CFIP_MW_STALE
+    CFIP_MW_SUCCESS CFIP_SHELL_CONFIG_PRESENT CFIP_SHELL_ENABLED CFIP_SHELL_SCHEDULE CFIP_SHELL_LOAD_ERROR CFIP_SHELL_SCRIPT_VERSION
+    CFIP_SHELL_PACKAGE_RELEASE CFIP_SHELL_WORK_DIR CFIP_SHELL_WORK_DIR_SAFE CFIP_SHELL_CFST_INSTALLED CFIP_SHELL_CFST_VERSION CFIP_SHELL_TAR_FOUND
+    CFIP_SHELL_RILL_OVERRIDE_SET CFIP_SHELL_RILL_OVERRIDE_SAFE CFIP_SHELL_RILL_STATE_SAFE CFIP_SHELL_RILL_CHANNEL CFIP_SHELL_RESOLVER_OK CFIP_SHELL_RESOLVER_NORM
+    CFIP_SHELL_CRON_VALID CFIP_SHELL_HOSTS_ENABLED CFIP_SHELL_HOSTS_ENABLED_KNOWN CFIP_SHELL_HOSTS_DNS_INTEGRATION CFIP_SHELL_HOSTS_DNS_DROPIN_PRESENT CFIP_SHELL_HOSTS_DNS_PROJECTION_PRESENT
+    CFIP_SHELL_HOSTS_DNS_JAIL_READBACK CFIP_SHELL_HOSTS_DNS_RUNTIME_STATE CFIP_SHELL_MARK_PLATFORM_OK CFIP_SHELL_MARK_FORMAT CFIP_SHELL_MARK_ARCH CFIP_SHELL_MARK_RELEASE
+    CFIP_SHELL_MARK_VERSION CFIP_SHELL_MARK_CURL_OK CFIP_SHELL_MARK_CFST_OK CFIP_SHELL_MARK_CFST_INSTALLED CFIP_SHELL_MARK_CFST_VERSION CFIP_SHELL_STD_CFST_INSTALLED
+    CFIP_SHELL_STD_CFST_VERSION CFIP_WS_ACTIVE_RUN CFIP_WS_PHASE CFIP_WS_RESULT CFIP_WS_ERROR CFIP_WS_ENABLED
+    CFIP_WS_SPEEDTEST_COMPLETED CFIP_WS_RUN_ID CFIP_WS_REQUEST_ID CFIP_WS_IP_TYPE CFIP_WS_PROTOCOL CFIP_WS_VERSION
+    CFIP_WS_PACKAGE_VERSION CFIP_WS_CFST_VERSION CFIP_WS_REQUESTED CFIP_WS_BUDGET CFIP_WS_TARGET_DOMAINS CFIP_WS_SCHEMA_VERSION
+    CFIP_WS_TAR_OK CFIP_WS_CFST_OK CFIP_WS_WHY CFIP_WS_RECOVERY_REMAINING CFIP_WS_RECOVERY_ACTIVE CFIP_WS_RECOVERY_ERROR
+    CFIP_WS_UPDATED_AT CFIP_WS_COMPLETED_AT CFIP_WS_STDOUT CFIP_WS_REUSE_PRESENT CFIP_WS_VALIDATION_PRESENT CFIP_SOURCE_CACHE_DIR
+    CFIP_SOURCE_RUNTIME_DIR CFIP_SOURCE_MAX_BYTES CFIP_SOURCE_CACHE_MAX_AGE_SECONDS CFIP_SOURCE_MAX_LINES CFIP_SOURCE_CONNECT_TIMEOUT CFIP_SOURCE_TOTAL_TIMEOUT
+    CFIP_SOURCE_MAX_COUNT CFIP_SOURCE_MAX_VALID_PER_SOURCE CFIP_SOURCE_CACHE_TOTAL_MAX_BYTES CFIP_SOURCE_MIN_VALID_REMOTE CFIP_HISTORY_MAX_AGE_SECONDS
+    CFIP_ADAPTIVE_EVIDENCE_MAX_BYTES CFIP_CANDIDATES_FILE CFIP_HISTORY_OPERATIONAL CFIP_HOSTS_RESULT_SCHEMA
+    CFIP_INPUT_POOL_FILE CFIP_NATIVE_FILE CFIP_SCOPE_CLOCK_SKEW CFIP_SCOPE_FRESHNESS_TTL CFIP_SCOPE_MAX_COUNT
+    CFIP_SELECTED_FILE CFIP_SHA256_TOOL CFIP_TXN_RESULT_FILE
+)
+CFIP_ENV_NEVER_EXPORT=(
+    CFIP_DP_SNAPSHOT_JSON CFIP_DP_MARK_ANALYSIS_JSON CFIP_DP_FAMILIES_JSON
+    CFIP_DP_SCOPE_JSON CFIP_DP_MARK_CANDIDATE_LINES CFIP_MEASUREMENT_CANDIDATE_IPS
+    CFIP_ANCHOR_COLOS_JSON CFIP_PROTECTED_CANDIDATES_JSON CFIP_VALIDATION_TARGETS_JSON
+    CFIP_TARGETS_JSON CFIP_VALIDATE_CANDIDATE_JSON CFIP_GENERIC_PROTECTED_JSON
+    CFIP_CANDIDATES_JSON
+)
+cfip_export_cfip_env() {
+    local name
+    for name in "${CFIP_ENV_NEVER_EXPORT[@]}"; do
+        if [[ -n "${!name+x}" ]]; then export -n "$name" 2>/dev/null || true; fi
+    done
+    for name in "${CFIP_ENV_EXPORT_ALLOWLIST[@]}"; do
+        if [[ -n "${!name+x}" ]]; then export "$name" 2>/dev/null || true; fi
+    done
+}
+cfip_common_self_dir() {
+    cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd
+}
+# Resolve a runtime uc entry point. CFIP_LIB_DIR is overloaded as the installed
+# component lookup directory in some flows; when it points somewhere that lacks
+# the uc entry, fall back to this shell library's own directory instead of
+# failing to open a missing uc file.
+cfip_cli_uc() {
+    local uc="$1" lib="${CFIP_LIB_DIR:-}" self
+    self="$(cfip_common_self_dir)"
+    if [ -n "$lib" ] && [ -f "$lib/$uc" ]; then printf '%s' "$lib/$uc"; else printf '%s' "$self/$uc"; fi
+}
+cfip_report_cli() {
+    local bin
+    bin="$(cfip_ucode_resolve)" || { echo 'ucode is required for CFI JSON state operations' >&2; return 1; }
+    cfip_export_cfip_env
+    "$bin" "$(cfip_cli_uc cfip-report-cli.uc)" "$@"
+}
+cfip_state_cli() {
+    local bin
+    bin="$(cfip_ucode_resolve)" || { echo 'ucode is required for CFI JSON state operations' >&2; return 1; }
+    "$bin" "$(cfip_cli_uc cfip-state.uc)" "$@"
+}
+cfip_common_cli() {
+    local bin
+    bin="$(cfip_ucode_resolve)" || { echo 'ucode is required for CFI JSON state operations' >&2; return 1; }
+    cfip_export_cfip_env
+    "$bin" "$(cfip_cli_uc cfip-common-cli.uc)" "$@"
+}
+
 cfip_log() {
     local msg="$*" ts max_bytes current_bytes
     ts="$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || date)"
@@ -20,7 +133,7 @@ cfip_log() {
 }
 
 cfip_json_error() {
-    jq -cn --arg error "$1" '{success:false,error:$error}'
+    cfip_common_cli json-error "$1"
 }
 
 # Summarize captured command stderr into one bounded, log-safe line.
@@ -66,19 +179,6 @@ cfip_log_once() {
 
 cfip_log_reset() {
     rm -f "${CFIP_RUNTIME_DIR:-/tmp/cf_ip}/log_state/$1" 2>/dev/null || true
-}
-
-# jq on OpenWrt may omit ONIGURUMA. Keep whitespace normalization independent
-# of regex support; indices make trimming linear even for long whitespace runs.
-cfip_jq_trim_filter() {
-    cat <<'JQ_TRIM'
-def cfip_space: (.>=9 and .<=13) or .==32 or .==133 or .==160 or .==5760 or
-  (.>=8192 and .<=8202) or .==8232 or .==8233 or .==8239 or .==8287 or .==12288;
-def cfip_trim:
-  explode as $chars |
-  [range(0;($chars|length)) | select($chars[.] | cfip_space | not)] as $kept |
-  if ($kept|length)==0 then "" else $chars[$kept[0]:($kept[-1]+1)]|implode end;
-JQ_TRIM
 }
 
 cfip_bool() {
@@ -128,13 +228,16 @@ cfip_configured_builtin_sources() {
 cfip_atomic_write() {
     local output="$1" expected_json_type="${2:-}" tmp
     mkdir -p "${output%/*}" 2>/dev/null || true
+    if [[ -n "$expected_json_type" ]]; then
+        # Typed JSON state writes go through the shared ucode JSON layer:
+        # parse, type-check, chmod 0600 temp file, verify and rename atomically.
+        cfip_state_cli write "$output" --type "$expected_json_type" --raw <&0 >/dev/null
+        return $?
+    fi
+    # Raw stream writes (non-JSON byte streams and legacy callers) remain in
+    # the shell so stream/rename fault injection and arbitrary payloads work.
     tmp="$(mktemp "${output}.tmp.XXXXXX")" || return 1
     cat >"$tmp" || { rm -f "$tmp"; return 1; }
-    if [[ -n "$expected_json_type" ]] &&
-        ! jq -es --arg expected "$expected_json_type" 'length == 1 and (.[0] | type) == $expected' "$tmp" >/dev/null; then
-        rm -f "$tmp"
-        return 1
-    fi
     chmod 600 "$tmp" 2>/dev/null || true
     mv "$tmp" "$output" || { rm -f "$tmp"; return 1; }
 }
@@ -515,7 +618,7 @@ cfip_valid_cron_field() {
 cfip_read_log_json() {
     local content=""
     [[ -f "$CFIP_LOG_FILE" ]] && content="$(tail -n 500 "$CFIP_LOG_FILE" 2>/dev/null || true)"
-    printf '%s' "$content" | jq -Rsc '{success:true,logs:.}'
+    printf '%s' "$content" | cfip_common_cli read-logs
 }
 
 cfip_now_epoch() { date +%s 2>/dev/null || printf 0; }
@@ -751,7 +854,7 @@ cfip_run_with_timeout() {
 }
 
 # --- Mark measurement clients -------------------------------------------------
-# The optional component ships two purpose-built executables. Downloading the
+# The required Mark dependency ships two purpose-built executables. Downloading the
 # signed feed index and the package itself is a separate concern that uses the
 # ordinary system curl (CFIP_MARK_DOWNLOAD_CURL_BIN). These three resolvers are
 # the only place that decides which binary a measurement may use, so the

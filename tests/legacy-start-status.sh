@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Start/status and legacy-config migration regression. Run in an OpenWrt rootfs.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,7 +52,7 @@ set +e
 rc=$?
 set -e
 [[ "$rc" -ne 0 ]]
-jq -e '.running==false and .enabled==true and .phase=="validation_failed" and .last_result=="error" and (.error|type)=="string"' /etc/cf_ip/status.json >/dev/null
+jsonq -e '.running==false and .enabled==true and .phase=="validation_failed" and .last_result=="error" and (.error|type)=="string"' /etc/cf_ip/status.json >/dev/null
 [[ ! -s /etc/crontabs/root ]] || ! grep -q 'cf-ip-auto --run' /etc/crontabs/root
 echo 'PASS invalid legacy config start reports validation_failed'
 
@@ -67,7 +73,7 @@ rc=$?
 set -e
 [[ "$rc" -eq 0 ]]
 [[ ! -s /etc/crontabs/root ]] || ! grep -q 'cf-ip-auto --run' /etc/crontabs/root
-jq -e '.running==false and .enabled==false and .disabled==true and .last_result=="disabled"' /etc/cf_ip/status.json >/dev/null
+jsonq -e '.running==false and .enabled==false and .disabled==true and .last_result=="disabled"' /etc/cf_ip/status.json >/dev/null
 echo 'PASS migration clamps legacy value and pauses the retired proxy schedule'
 
 # Explicit re-enable is a new user decision; the normal start path schedules.
@@ -79,7 +85,7 @@ rc=$?
 set -e
 [[ "$rc" -eq 0 ]]
 grep -q 'cf-ip-auto --run' /etc/crontabs/root
-jq -e '.running==true and .enabled==true and .last_result=="scheduled"' /etc/cf_ip/status.json >/dev/null
+jsonq -e '.running==true and .enabled==true and .last_result=="scheduled"' /etc/cf_ip/status.json >/dev/null
 echo 'PASS explicit re-enable schedules the migrated service'
 
 # enabled=0 must publish stopped status even when a previous status exists.
@@ -90,6 +96,6 @@ set +e
 rc=$?
 set -e
 [[ "$rc" -eq 0 ]]
-jq -e '.running==false and .enabled==false and .disabled==true and .last_result=="disabled"' /etc/cf_ip/status.json >/dev/null
+jsonq -e '.running==false and .enabled==false and .disabled==true and .last_result=="disabled"' /etc/cf_ip/status.json >/dev/null
 ! grep -q 'cf-ip-auto --run' /etc/crontabs/root
 echo 'PASS disabled start publishes stopped status and removes cron'

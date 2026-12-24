@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 CFIP_STATUS_DIR="$TMP/status"; CFIP_RUNTIME_DIR="$TMP/runtime"; CFIP_RUN_HISTORY="$TMP/run-history.ndjson"; CFIP_LOG_FILE="$TMP/log"; CFIP_IP_TYPE=both; CFIP_WORK_DIR="$TMP/work"; mkdir -p "$CFIP_WORK_DIR/cfst"
@@ -14,10 +20,10 @@ shopify.com:443#domain
 bad
 DATA
 cfip_parse_source_file "$TMP/mixed.txt" ip-text fixture community auto false "$TMP/parsed.json"
-test "$(jq '.parsedCount' "$TMP/parsed.json")" -eq 4
-test "$(jq '.rejectedCount' "$TMP/parsed.json")" -eq 2
-jq -e '.records|map(select(.kind=="ip")|.value)|index("104.16.1.2")!=null' "$TMP/parsed.json" >/dev/null
-jq -e '.records|map(.value)|index("shopify.com")==null' "$TMP/parsed.json" >/dev/null
+test "$(jsonq '.parsedCount' "$TMP/parsed.json")" -eq 4
+test "$(jsonq '.rejectedCount' "$TMP/parsed.json")" -eq 2
+jsonq -e '.records|map(select(.kind=="ip")|.value)|index("104.16.1.2")!=null' "$TMP/parsed.json" >/dev/null
+jsonq -e '.records|map(.value)|index("shopify.com")==null' "$TMP/parsed.json" >/dev/null
 
 cat >"$TMP/private.txt" <<'DATA'
 10.0.0.1
@@ -30,8 +36,8 @@ fe80::1
 104.16.1.3
 DATA
 cfip_parse_source_file "$TMP/private.txt" ip-text public-fixture community auto false "$TMP/public.json"
-test "$(jq '.parsedCount' "$TMP/public.json")" -eq 1
-test "$(jq -r '.records[0].value' "$TMP/public.json")" = 104.16.1.3
+test "$(jsonq '.parsedCount' "$TMP/public.json")" -eq 1
+test "$(jsonq -r '.records[0].value' "$TMP/public.json")" = 104.16.1.3
 
 v4="$(cfip_sample_ipv4_cidr 104.16.0.0/13)"; cfip_is_ipv4 "$v4"
 v6="$(cfip_sample_ipv6_cidr 2606:4700::/32)"; [[ "$v6" == 2606:4700:* ]]
@@ -50,20 +56,20 @@ json.dump(h,open(sys.argv[2],'w'))
 PY
 for budget in 100 128 256 512; do
   CFIP_RUN_HISTORY="$TMP/no-history-file" cfip_schedule_family ipv4 "$budget" "$TMP/records.json" "$TMP/history.json" "$TMP/scheduled-$budget.json"
-  test "$(jq 'length' "$TMP/scheduled-$budget.json")" -eq "$budget"
+  test "$(jsonq 'length' "$TMP/scheduled-$budget.json")" -eq "$budget"
   h=$((budget/8)); o=$((budget/4)); c=$((budget-h-o))
-  test "$(jq '[.[]|select(.origin=="history")]|length' "$TMP/scheduled-$budget.json")" -eq "$h"
-  test "$(jq '[.[]|select(.origin=="community")]|length' "$TMP/scheduled-$budget.json")" -eq "$c"
-  test "$(jq '[.[]|select(.origin=="range-explore")]|length' "$TMP/scheduled-$budget.json")" -eq "$o"
-  test "$(jq '[.[].ip]|unique|length' "$TMP/scheduled-$budget.json")" -eq "$budget"
+  test "$(jsonq '[.[]|select(.origin=="history")]|length' "$TMP/scheduled-$budget.json")" -eq "$h"
+  test "$(jsonq '[.[]|select(.origin=="community")]|length' "$TMP/scheduled-$budget.json")" -eq "$c"
+  test "$(jsonq '[.[]|select(.origin=="range-explore")]|length' "$TMP/scheduled-$budget.json")" -eq "$o"
+  test "$(jsonq '[.[].ip]|unique|length' "$TMP/scheduled-$budget.json")" -eq "$budget"
 done
 
 
 # With no local history yet, its unused quota flows to community first, keeping official exploration at ~25%.
 printf '[]' >"$TMP/empty-history.json"
 CFIP_RUN_HISTORY="$TMP/no-history-file" cfip_schedule_family ipv4 128 "$TMP/records.json" "$TMP/empty-history.json" "$TMP/nohist.json"
-test "$(jq '[.[]|select(.origin=="community")]|length' "$TMP/nohist.json")" -eq 96
-test "$(jq '[.[]|select(.origin=="range-explore")]|length' "$TMP/nohist.json")" -eq 32
+test "$(jsonq '[.[]|select(.origin=="community")]|length' "$TMP/nohist.json")" -eq 96
+test "$(jsonq '[.[]|select(.origin=="range-explore")]|length' "$TMP/nohist.json")" -eq 32
 
 # last-good cache: a failed refresh must reuse validated cached content and mark it stale.
 cat >"$TMP/remote.txt" <<'DATA'
@@ -73,13 +79,13 @@ DATA
 curl(){ local out="" prev="" a; for a in "$@"; do [[ "$prev" == -o ]] && out="$a"; prev="$a"; done; cat "$TMP/remote.txt" >"$out"; }
 export -f curl
 cfip_source_fetch_remote cache-test https://example.test/ip.txt ip-text ipv4 community "$TMP/fresh.json"
-test "$(jq 'length' "$TMP/fresh.json")" -eq 2
-jq -e '.stale==false and .fromCache==false' "$CFIP_SOURCE_RUNTIME_DIR/cache-test/metadata.json" >/dev/null
+test "$(jsonq 'length' "$TMP/fresh.json")" -eq 2
+jsonq -e '.stale==false and .fromCache==false' "$CFIP_SOURCE_RUNTIME_DIR/cache-test/metadata.json" >/dev/null
 curl(){ return 22; }
 export -f curl
 cfip_source_fetch_remote cache-test https://example.test/ip.txt ip-text ipv4 community "$TMP/stale.json"
-test "$(jq 'length' "$TMP/stale.json")" -eq 2
-jq -e '.stale==true and .fromCache==true and .lastError=="fetch_failed"' "$CFIP_SOURCE_RUNTIME_DIR/cache-test/metadata.json" >/dev/null
+test "$(jsonq 'length' "$TMP/stale.json")" -eq 2
+jsonq -e '.stale==true and .fromCache==true and .lastError=="fetch_failed"' "$CFIP_SOURCE_RUNTIME_DIR/cache-test/metadata.json" >/dev/null
 
 # A syntactically valid but too-small refresh must not poison the last-good cache.
 cat >"$TMP/remote.txt" <<'DATA'
@@ -88,8 +94,8 @@ DATA
 curl(){ local out="" prev="" a; for a in "$@"; do [[ "$prev" == -o ]] && out="$a"; prev="$a"; done; cat "$TMP/remote.txt" >"$out"; }
 export -f curl
 cfip_source_fetch_remote cache-test https://example.test/ip.txt ip-text ipv4 community "$TMP/too-small.json"
-test "$(jq 'length' "$TMP/too-small.json")" -eq 2
-jq -e '.stale==true and .fromCache==true and .lastError=="too_few_valid_candidates"' "$CFIP_SOURCE_RUNTIME_DIR/cache-test/metadata.json" >/dev/null
+test "$(jsonq 'length' "$TMP/too-small.json")" -eq 2
+jsonq -e '.stale==true and .fromCache==true and .lastError=="too_few_valid_candidates"' "$CFIP_SOURCE_RUNTIME_DIR/cache-test/metadata.json" >/dev/null
 
 echo 'v2 source engine tests passed'
 
@@ -114,9 +120,9 @@ PY
 cfip_collect_enabled_sources(){ cp "$TMP/dual-records.json" "$1"; printf '[]\n' >"$2"; }
 cfip_history_pool_json(){ cp "$TMP/dual-history.json" "$1"; }
 CFIP_IP_TYPE=both CFIP_CANDIDATE_BUDGET=128 CFIP_BUILTIN_SOURCES='' cfip_prepare_candidate_pool "$TMP/dual-pool.json" "$TMP/dual-input.txt" "$TMP/dual-status.json"
-test "$(jq 'length' "$TMP/dual-pool.json")" -eq 128
-test "$(jq '[.[]|select(.family=="ipv4")]|length' "$TMP/dual-pool.json")" -eq 96
-test "$(jq '[.[]|select(.family=="ipv6")]|length' "$TMP/dual-pool.json")" -eq 32
+test "$(jsonq 'length' "$TMP/dual-pool.json")" -eq 128
+test "$(jsonq '[.[]|select(.family=="ipv4")]|length' "$TMP/dual-pool.json")" -eq 96
+test "$(jsonq '[.[]|select(.family=="ipv6")]|length' "$TMP/dual-pool.json")" -eq 32
 test "$(wc -l < "$TMP/dual-input.txt")" -eq 128
 if grep -Ev '(^([0-9]{1,3}\.){3}[0-9]{1,3}/32$)|(^[0-9A-Fa-f:]+/128$)' "$TMP/dual-input.txt" | grep -q .; then
     echo 'invalid non-host entry leaked into dual-stack CFST input' >&2

@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Measurement activation contract: one executor for every probe, a fail-closed
 # identity switch, and a guard that refuses to publish when the path changed.
 # The rule-analysis matrix lives in tests/measurement-direct-path.sh.
@@ -109,7 +115,7 @@ CFIP_PROBE_GUARD=openclash
 CFIP_TXN_RESULT_FILE="$tmp/txn.json"
 fail_run() { return 1; }
 if cfip_check_probe_guard >/dev/null 2>&1; then fail "guard accepted an unsupported path"; fi
-jq -e '.snapshotSaved==false and .hostsApplyState=="not_attempted"
+jsonq -e '.snapshotSaved==false and .hostsApplyState=="not_attempted"
        and .reason=="measurement_path_rule_intervention"' "$CFIP_TXN_RESULT_FILE" >/dev/null ||
     fail "guard transaction does not describe the blocked run"
 
@@ -124,7 +130,7 @@ cfip_check_probe_guard >/dev/null 2>&1
 rc=$?
 set -e
 [[ "$rc" != 0 ]] || fail "guard accepted a changed ruleset"
-jq -e '.reason=="measurement_path_changed"' "$CFIP_TXN_RESULT_FILE" >/dev/null ||
+jsonq -e '.reason=="measurement_path_changed"' "$CFIP_TXN_RESULT_FILE" >/dev/null ||
     fail "changed-ruleset transaction used the wrong reason"
 
 echo 'PASS measurement executor: env scrub, identity switch, fail-closed drop, guard mismatch and ruleset change'

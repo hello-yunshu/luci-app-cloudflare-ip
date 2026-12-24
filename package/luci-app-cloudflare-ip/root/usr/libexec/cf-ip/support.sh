@@ -3,6 +3,31 @@
 # Non-proxy runtime support: environment inventory, CFST installer, IP history.
 # Proxy-client configuration is intentionally outside this library.
 
+# ucode backend resolution (private to this file; mirrors common.sh).
+cfip_support_lib_dir() {
+    printf '%s' "${CFIP_LIB_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)}"
+}
+cfip_support_self_dir() {
+    cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd
+}
+cfip_support_cli_path() {
+    local lib self
+    lib="$(cfip_support_lib_dir)"; self="$(cfip_support_self_dir)"
+    if [ -f "$lib/cfip-support-cli.uc" ]; then printf '%s' "$lib/cfip-support-cli.uc"
+    else printf '%s' "$self/cfip-support-cli.uc"; fi
+}
+cfip_support_export_env() {
+    if declare -F cfip_export_cfip_env >/dev/null 2>&1; then cfip_export_cfip_env; fi
+}
+cfip_support_cli() {
+    local bin
+    bin="${CFIP_UCODE_BIN:-$(command -v ucode 2>/dev/null || true)}"
+    [[ -n "$bin" && -x "$bin" ]] || bin=/usr/bin/ucode
+    [[ -x "$bin" ]] || { echo 'ucode is required for CFI JSON operations' >&2; return 1; }
+    cfip_support_export_env
+    "$bin" "$(cfip_support_cli_path)" "$@"
+}
+
 _support_log() {
     if declare -F cfip_log >/dev/null 2>&1; then
         cfip_log "$*"
@@ -66,23 +91,6 @@ need_cmd() {
     command -v "$1" >/dev/null 2>&1 || _support_die "missing command: $1"
 }
 
-ensure_jq() {
-    if command -v jq >/dev/null 2>&1; then
-        return
-    fi
-
-    if command -v apk >/dev/null 2>&1; then
-        _support_log "jq not found, installing it with apk"
-        apk add jq >/dev/null
-    elif command -v opkg >/dev/null 2>&1; then
-        _support_log "jq not found, installing it with opkg"
-        opkg install jq >/dev/null
-    else
-        _support_die "jq not found and no supported package manager (apk or opkg) available"
-    fi
-    need_cmd jq
-}
-
 detect_arch_tag() {
     local arch
     arch="$(uname -m)"
@@ -128,7 +136,7 @@ install_speedtest_archive() {
     chmod +x "$stage/binary" || { rm -rf "$stage"; _support_die "failed to mark CFST binary executable"; }
     "$stage/binary" --version >/dev/null 2>&1 || "$stage/binary" -h >/dev/null 2>&1 || { rm -rf "$stage"; _support_die "staged CFST binary failed its execution check"; }
     printf '%s\n' "$version" >"$stage/version" || { rm -rf "$stage"; _support_die "failed to prepare CFST version"; }
-    jq -cn --arg version "$version" --arg source "$source" --arg sha256 "$actual_digest" --arg installedAt "$(date +%s)" '{schemaVersion:1,version:$version,source:$source,sha256:$sha256,installedAt:($installedAt|tonumber)}' >"$stage/metadata" || { rm -rf "$stage"; _support_die "failed to prepare CFST metadata"; }
+    cfip_support_cli metadata-json "$version" "$source" "$actual_digest" "$(date +%s)" >"$stage/metadata" || { rm -rf "$stage"; _support_die "failed to prepare CFST metadata"; }
     # Every preimage must exist before the first live rename. Conditional callers
     # disable Bash errexit, so each operation needs an explicit error check.
     targets=("$binary" "$version_file" "$metadata_file")
@@ -167,17 +175,10 @@ install_cached_speedtest_archive() {
         metadata_bytes="${metadata_bytes//[[:space:]]/}"
     fi
     if [[ "$metadata_bytes" =~ ^[0-9]{1,5}$ ]] && ((10#$metadata_bytes > 0 && 10#$metadata_bytes <= 16384)) &&
-        qualified="$(head -c 16385 "$metadata" 2>/dev/null | jq -ces '
-          def token: type=="string" and length>0 and all(explode[];
-            .>32 and (.<127 or .>160) and .!=5760 and (.<8192 or .>8202) and
-            .!=8232 and .!=8233 and .!=8239 and .!=8287 and .!=12288);
-          if length==1 and (.[0] | type=="object" and .schemaVersion==1 and
-            (.version|token) and
-            (.source|token and length>8 and (ascii_downcase|startswith("https://"))) and
-            (.sha256|type=="string" and length==64 and all(explode[];
-              (.>=48 and .<=57) or (.>=65 and .<=70) or (.>=97 and .<=102))))
-          then .[0] else empty end' 2>/dev/null)"; then
-        version="$(jq -r '.version' <<<"$qualified")"; source="$(jq -r '.source' <<<"$qualified")"; digest="$(jq -r '.sha256' <<<"$qualified")"
+        qualified="$(head -c 16385 "$metadata" 2>/dev/null | cfip_support_cli qualify)"; then
+        version="$(printf '%s' "$qualified" | cfip_support_cli get-str version)"
+        source="$(printf '%s' "$qualified" | cfip_support_cli get-str source)"
+        digest="$(printf '%s' "$qualified" | cfip_support_cli get-str sha256)"
         actual_digest="$(sha256sum "$archive" | awk '{print $1}')" || { _support_log "failed to hash cached CFST archive"; return 1; }
         [[ "$(_support_lower "$actual_digest")" == "$(_support_lower "$digest")" ]] || { _support_log "cached CFST archive digest does not match its metadata"; return 1; }
     else
@@ -223,7 +224,6 @@ download_speedtest() {
 
     need_cmd curl
     need_cmd tar
-    ensure_jq
     if ! cfst_update_check_due; then
         local checked_at
         IFS= read -r checked_at <"$(_support_status_dir)/cfst-last-update-check" || true
@@ -251,18 +251,18 @@ download_speedtest() {
     fi
     release_json="$(<"$release_tmp")"
     rm -f "$release_tmp"
-    version="$(printf '%s\n' "$release_json" | jq -r '.tag_name // empty')"
+    version="$(printf '%s\n' "$release_json" | cfip_support_cli release-tag)"
     [[ -n "$version" && "$version" != "null" ]] || _support_die "failed to get latest CloudflareSpeedTest version"
 
     old_version=""
     [[ -f "${cfst_dir}/${BINARY_NAME:-cfst}_version.txt" ]] && old_version="$(<"${cfst_dir}/${BINARY_NAME:-cfst}_version.txt")"
 
-    url="$(printf '%s\n' "$release_json" | jq -r --arg name "$asset" '.assets[] | select(.name == $name) | .browser_download_url // empty' | head -n 1)"
+    url="$(printf '%s\n' "$release_json" | cfip_support_cli asset-url "$asset")"
     if [[ -z "$url" || "$url" == "null" ]]; then
         url="${download_base}/${version}/${asset}"
     fi
     download_url="$(mirror_url "$url")"
-    expected_digest="$(printf '%s\n' "$release_json" | jq -r --arg name "$asset" '.assets[] | select(.name == $name) | .digest // empty' | head -n 1 | sed 's/^sha256://')"
+    expected_digest="$(printf '%s\n' "$release_json" | cfip_support_cli asset-digest "$asset")"
 
     if [[ ! -x "${cfst_dir}/${BINARY_NAME:-cfst}" || "$version" != "$old_version" ]]; then
         _support_log "downloading CloudflareSpeedTest $version for $tag"
@@ -320,7 +320,7 @@ cfip_env_inventory_json() {
     local deps="" missing="" missing_deps="" package_manager="unknown" arch="" cfst_installed=false cfst_version="" updated_at=""
     local cfst_dir cmd_name
     cfst_dir="$(_support_cfst_dir)"
-    for cmd_name in bash curl tar jq; do
+    for cmd_name in bash curl tar; do
         if command -v "$cmd_name" >/dev/null 2>&1; then
             [[ -n "$deps" ]] && deps+=","
             deps+="\"${cmd_name}\":true"

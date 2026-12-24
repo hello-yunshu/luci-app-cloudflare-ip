@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Validation probe adapter contract using the restricted helper test double
 # and a deterministic curl double. No network access is required.
 set -euo pipefail
@@ -7,7 +13,7 @@ REPO="$PWD"
 source package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/validation-probes.sh
 
 fail() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
-assert() { local json="$1" filter="$2" msg="$3"; jq -e "$filter" >/dev/null 2>&1 <<<"$json" || { printf '%s\n' "$json" >&2; fail "$msg"; }; }
+assert() { local json="$1" filter="$2" msg="$3"; jsonq -e "$filter" >/dev/null 2>&1 <<<"$json" || { printf '%s\n' "$json" >&2; fail "$msg"; }; }
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
@@ -26,7 +32,7 @@ target() { # adapter host port path extra-json-merged
     local adapter="$1" host="$2" port="$3" path="$4" extra='{}' sni="$2"
     if [[ $# -ge 5 ]]; then extra="$5"; fi
     if [[ "$host" =~ ^[0-9.]+$ || "$host" == *:* ]]; then sni=""; fi
-    jq -cn --arg adapter "$adapter" --arg host "$host" --argjson port "$port" --arg path "$path" --arg sni "$sni" --argjson extra "$extra" '
+    jsonq -cn --arg adapter "$adapter" --arg host "$host" --argjson port "$port" --arg path "$path" --arg sni "$sni" --argjson extra "$extra" '
       {id:"t",name:$host,enabled:true,host:$host,port:$port,adapter:$adapter,ipFamily:"auto",
        path:$path,method:(if $adapter=="grpc" or $adapter=="grpcs" then "POST" elif $adapter=="tcp" or $adapter=="tls" then null else "GET" end),
        httpVersion:(if $adapter=="grpc" or $adapter=="grpcs" then null else "1.1" end),
@@ -37,8 +43,8 @@ target() { # adapter host port path extra-json-merged
        validationLevel:(if $adapter=="tcp" then "tcp" elif $adapter=="tls" then "tls" elif $adapter=="ws" or $adapter=="wss" then "ws-upgrade" elif $adapter=="grpc" or $adapter=="grpcs" then "grpc-h2" else "http-status" end)} + $extra'
 }
 last_argv() { tail -1 "$FAKE_LOG"; }
-arg_has() { last_argv | jq -e --arg a "$1" '.argv|index($a)!=null' >/dev/null; }
-arg_pair() { last_argv | jq -e --arg k "$1" --arg v "$2" '[.argv as $a | range(0;($a|length)-1) | select($a[.]==$k and $a[.+1]==$v)]|length>0' >/dev/null; }
+arg_has() { last_argv | jsonq -e --arg a "$1" '.argv|index($a)!=null' >/dev/null; }
+arg_pair() { last_argv | jsonq -e --arg k "$1" --arg v "$2" '[.argv as $a | range(0;($a|length)-1) | select($a[.]==$k and $a[.+1]==$v)]|length>0' >/dev/null; }
 
 # --- WebSocket protocol contract ---
 : >"$FAKE_LOG"; export FAKE_SCENARIO="ws-ok"
@@ -50,8 +56,8 @@ arg_pair "--resolve" "example.com:80:203.0.113.10" || fail "WS must pin candidat
 arg_pair "-H" "Upgrade: websocket" || fail "WS must send Upgrade: websocket"
 arg_pair "-H" "Sec-WebSocket-Protocol: chat" || fail "WS must send subprotocol"
 arg_has "-k" && fail "TLS verification bypass flag must never be passed"
-last_argv | jq -e '.mark=="0"' >/dev/null || fail "native helper must run with CFIP_SO_MARK=0"
-last_argv | jq -e '[.argv[]|select(startswith("Sec-WebSocket-Key: "))]|length==1 and (.[0]|length)>19' >/dev/null || fail "WS must send one generated key"
+last_argv | jsonq -e '.mark=="0"' >/dev/null || fail "native helper must run with CFIP_SO_MARK=0"
+last_argv | jsonq -e '[.argv[]|select(startswith("Sec-WebSocket-Key: "))]|length==1 and (.[0]|length)>19' >/dev/null || fail "WS must send one generated key"
 
 FAKE_SCENARIO="ws-noaccept"
 rec="$(cfip_vp_probe_target 203.0.113.10 ipv4 "$(target ws example.com 80 /ws)" 3)"
@@ -92,7 +98,7 @@ arg_has "--abort-after-headers" || fail "gRPC helper must stop after response he
 arg_pair "-X" "POST" || fail "gRPC must POST"
 arg_pair "-H" "Content-Type: application/grpc" || fail "gRPC must send application/grpc"
 arg_pair "-H" "TE: trailers" || fail "gRPC must send TE: trailers"
-last_argv | jq -e '[.argv[]|select(.=="--data-binary")]|length==1' >/dev/null || fail "gRPC must send request body file"
+last_argv | jsonq -e '[.argv[]|select(.=="--data-binary")]|length==1' >/dev/null || fail "gRPC must send request body file"
 
 FAKE_SCENARIO="grpc-nostatus"
 rec="$(cfip_vp_probe_target 203.0.113.10 ipv4 "$(target grpc example.com 80 /svc)" 3)"
@@ -142,7 +148,7 @@ assert "$rec" '.success==false and .errorClass=="measurement_executor_failed" an
 rec="$(CFIP_DP_MODE=mark CFIP_DP_MARK=42 CFIP_PROBE_EXEC="$REPO/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/probe-exec" \
     cfip_vp_probe_target 203.0.113.10 ipv4 "$(target ws example.com 80 /ws)" 3)"
 assert "$rec" '.success==true and .adapter=="ws"' "mark mode WS succeeds through whitelisted helper"
-last_argv | jq -e '.mark=="42"' >/dev/null || fail "mark helper must receive CFIP_SO_MARK from probe-exec"
+last_argv | jsonq -e '.mark=="42"' >/dev/null || fail "mark helper must receive CFIP_SO_MARK from probe-exec"
 rec="$(CFIP_DP_MODE=mark CFIP_DP_MARK=notnum CFIP_PROBE_EXEC="$REPO/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/probe-exec" \
     cfip_vp_probe_target 203.0.113.10 ipv4 "$(target ws example.com 80 /ws)" 3)"
 assert "$rec" '.success==false and .executorFailure==true' "invalid mark value fails closed"
@@ -152,7 +158,7 @@ assert "$rec" '.success==false and .executorFailure==true' "invalid mark value f
 unset CFIP_PROBE_EXEC
 rec="$(CFIP_DP_MODE=identity cfip_vp_probe_target 203.0.113.10 ipv4 "$(target ws example.com 80 /ws)" 3)"
 assert "$rec" '.success==true' "identity mode WS helper runs with mark 0"
-last_argv | jq -e '.mark=="0"' >/dev/null || fail "identity helper without probe-exec must pass mark 0"
+last_argv | jsonq -e '.mark=="0"' >/dev/null || fail "identity helper without probe-exec must pass mark 0"
 
 # --- TLS adapter verifies certificates; never passes -k ---
 export CFIP_DP_MODE=native FAKE_SCENARIO="tls-ok"

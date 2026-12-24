@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # The 257th candidate is not cosmetic: a destination-scoped redirect that only
 # covers that address must invalidate the whole-run authoritative path.
 set -Eeuo pipefail
@@ -55,7 +61,7 @@ ruleset = {'nftables': [
 PY
 
 CFIP_BYPASS_PROXY=1 CFIP_IP_TYPE=ipv4 CFIP_DP_NFT_JSON_FIXTURE="$TMP/ruleset.json"
-mapfile -t IPS < <(jq -r '.[]' "$TMP/ips.json")
+mapfile -t IPS < <(jsonq -r '.[]' "$TMP/ips.json")
 first256="$(IFS=,; printf '%s' "${IPS[*]:0:256}")"
 all512="$(IFS=,; printf '%s' "${IPS[*]}")"
 
@@ -69,7 +75,7 @@ printf 'ok control: first 256 excluded redirect, proven=%s\n' "$CFIP_DP_PROVEN"
 CFIP_MEASUREMENT_CANDIDATE_IPS="$all512" cfip_dp_capture authoritative
 if [[ "$CFIP_DP_PROVEN" == true || "$CFIP_DP_MODE" != unsupported ]]; then
     echo "FAIL 257th candidate intervention was silently omitted: mode=$CFIP_DP_MODE proven=$CFIP_DP_PROVEN reason=$CFIP_DP_REASON" >&2
-    jq -r '"scope_count=\(.|length) first=\(.[0]) last=\(.[-1])"' <<<"$CFIP_DP_SCOPE_JSON" >&2 || true
+    jsonq -r '"scope_count=\(.|length) first=\(.[0]) last=\(.[-1])"' <<<"$CFIP_DP_SCOPE_JSON" >&2 || true
     printf 'scope_raw_length=%s complete=%s\n' "${#CFIP_MEASUREMENT_CANDIDATE_IPS}" "${CFIP_DP_SCOPE_COMPLETE:-}" >&2
     cfip_dp_compile "$CFIP_DP_SNAPSHOT_JSON" "$CFIP_DP_SCOPE_JSON" true | grep -E $'R\t.*\toutput\t' >&2 || true
     cfip_dp_compile "$CFIP_DP_SNAPSHOT_JSON" "$CFIP_DP_SCOPE_JSON" true | awk -F '\t' '$5=="output" && $8=="int" {print}' >&2 || true

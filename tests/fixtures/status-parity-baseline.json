@@ -1,0 +1,2714 @@
+{
+ "baseline_ref": "31aa299a867c3eec0a41f65f07899046fb7da00e",
+ "note": "Normalized legacy status output captured from the pinned baseline commit for deterministic fixture scenarios. Epoch timestamps are stored as offsets from the scenario seed clock; timestamp-derived scope ids are placeholders verified separately by the test. The retired helper field is omitted.",
+ "scenarios": [
+  {
+   "scenario": "normal-enabled",
+   "old_rc": 0,
+   "old": {
+    "schemaVersion": 2,
+    "running": false,
+    "enabled": true,
+    "active_run": false,
+    "runId": "retained-run",
+    "requestId": "retained-request",
+    "phase": "idle",
+    "extra": {
+     "keep": true
+    },
+    "env": {
+     "legacy_other": "keep",
+     "tar": true,
+     "cfst_installed": true
+    },
+    "measurementScopeComplete": false,
+    "measurementScopeCheckedAt": null,
+    "measurementScopeTotal": null,
+    "measurementScope": [
+     "104.16.1.1",
+     "104.17.2.2"
+    ],
+    "measurementScopePoolComplete": false,
+    "candidateScope": {
+     "schemaVersion": 1,
+     "source": "none",
+     "totalCount": null,
+     "checkedCount": 0,
+     "poolComplete": false,
+     "scopeComplete": false,
+     "historyOnly": true,
+     "authoritativeIps": [],
+     "config": {
+      "ipType": "ipv4",
+      "budget": 128
+     },
+     "configMatches": true,
+     "checkedAt": null,
+     "stale": false,
+     "scopeId": null,
+     "reasonCode": "config_changed"
+    },
+    "adaptiveMeasurement": {
+     "schemaVersion": 1,
+     "requestedMode": "shadow",
+     "effectiveMode": "shadow",
+     "qualificationState": "insufficient",
+     "qualificationReason": "insufficient_evidence",
+     "evidenceCount": 0,
+     "freshAt": null,
+     "contextFingerprint": "ded9f3f15ca61d7ccfcf57f3f81009d88ed893909db83d5428c4ce978913ac0d",
+     "lastContextFingerprint": null,
+     "schedulerVersion": 3,
+     "featureContractVersion": 1,
+     "targetRatioPercent": 25,
+     "minProbeCount": 8,
+     "explorationRatioPercent": 10,
+     "selectedK": 0,
+     "lastRunId": null,
+     "runCount": 0,
+     "auditSequence": 0,
+     "lastAuditAt": null,
+     "lastAuditDue": false,
+     "lastFallbackReason": null,
+     "lastExpansionCount": 0,
+     "updatedAt": {
+      "$epochOffset": 1
+     },
+     "samplingRequirements": {
+      "minimumAudits": 50,
+      "windowSeconds": 604800,
+      "auditsPerInterval": 1,
+      "interval": 20,
+      "scheduledRunsNeeded": 1000,
+      "averageRunsPerDayNeeded": 142.85714285714286
+     },
+     "evidenceWindowSize": 0,
+     "evidenceFreshAt": null,
+     "available": true,
+     "partition": "native-adaptive-measurement",
+     "aggregate": {
+      "available": false,
+      "reason": "insufficient"
+     },
+     "contextPolicy": {
+      "schemaVersion": 1,
+      "policyId": "conservative-default",
+      "supported": false,
+      "reason": "insufficient_context_evidence",
+      "context": {
+       "ipFamily": "ipv4",
+       "poolBucket": "small",
+       "ipCount": 2
+      },
+      "targetRatioPercent": 25,
+      "minProbeCount": 2,
+      "auditInterval": 20,
+      "explorationRatioPercent": 10,
+      "allowedAdjustments": [
+       "targetRatioPercent",
+       "minProbeCount",
+       "auditInterval",
+       "explorationRatioPercent"
+      ],
+      "protectedBoundaries": [
+       "nativeEligibility",
+       "transactionHealth",
+       "rillSafeTopK",
+       "rollbackPolicy"
+      ]
+     },
+     "lastFullAudit": null,
+     "nextAuditInRuns": 20
+    },
+    "probeGuard": "standard",
+    "script_version": "@PKG_VERSION@",
+    "package_version": "@PKG_VERSION@-r@PKG_RELEASE@",
+    "scheduleState": "scheduled",
+    "migration": null,
+    "hostsHealth": null,
+    "measurementPath": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "measurementPathCurrent": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "measurementPathLastRun": null,
+    "configValid": true,
+    "configError": null,
+    "schedulingHealthy": true,
+    "cfst_version": "v2.3.5",
+    "cfst_executor": null,
+    "markCapability": {
+     "schemaVersion": 1,
+     "applicability": "unknown",
+     "component": "incomplete",
+     "componentDetail": {
+      "state": "incomplete",
+      "installedVersion": "3.2.1-r4",
+      "executorAbi": null,
+      "cfstVersion": null
+     },
+     "packageAvailability": "unknown",
+     "reasonCode": "not_evaluated",
+     "checkedScope": {
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false,
+      "addresses": [],
+      "scopeId": null,
+      "stale": true,
+      "checkedAt": null
+     },
+     "installedVersion": "3.2.1-r4",
+     "compatibleVersion": null,
+     "packageFormat": "apk",
+     "architecture": "x86_64",
+     "openwrtRelease": "25.12.7",
+     "platformSupported": true,
+     "installEligible": false,
+     "package": null,
+     "manualInstructions": null,
+     "mark": null,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "markInstallTask": null,
+    "markPath": null,
+    "validation": {
+     "schemaVersion": 1,
+     "mode": "legacy",
+     "dnsResolver": null,
+     "fingerprint": null,
+     "targets": [],
+     "dnsAnchor": null,
+     "lastValidation": null
+    },
+    "measurementScopeCheckedCount": 0,
+    "measurementScopeLimitedHistory": true,
+    "measurementScopeConfigMatches": true,
+    "measurementScopeSource": null,
+    "measurementScopeAgeSeconds": null,
+    "measurementScopeStale": false,
+    "measurementScopeId": null,
+    "measurementScopeExplicitDiagnostic": false,
+    "measurementScopeReason": "config_changed"
+   }
+  },
+  {
+   "scenario": "disabled",
+   "old_rc": 0,
+   "old": {
+    "schemaVersion": 2,
+    "running": false,
+    "enabled": false,
+    "active_run": false,
+    "runId": "retained-run",
+    "requestId": "retained-request",
+    "phase": "idle",
+    "extra": {
+     "keep": true
+    },
+    "env": {
+     "legacy_other": "keep",
+     "tar": true,
+     "cfst_installed": true
+    },
+    "measurementScopeComplete": false,
+    "measurementScopeCheckedAt": null,
+    "measurementScopeTotal": null,
+    "measurementScope": [
+     "104.16.1.1",
+     "104.17.2.2"
+    ],
+    "measurementScopePoolComplete": false,
+    "candidateScope": {
+     "schemaVersion": 1,
+     "source": "none",
+     "totalCount": null,
+     "checkedCount": 0,
+     "poolComplete": false,
+     "scopeComplete": false,
+     "historyOnly": true,
+     "authoritativeIps": [],
+     "config": {
+      "ipType": "ipv4",
+      "budget": 128
+     },
+     "configMatches": true,
+     "checkedAt": null,
+     "stale": false,
+     "scopeId": null,
+     "reasonCode": "config_changed"
+    },
+    "adaptiveMeasurement": {
+     "available": false,
+     "effectiveMode": "off",
+     "qualificationState": "insufficient"
+    },
+    "probeGuard": "standard",
+    "script_version": "@PKG_VERSION@",
+    "package_version": "@PKG_VERSION@-r@PKG_RELEASE@",
+    "scheduleState": "disabled",
+    "migration": null,
+    "hostsHealth": null,
+    "measurementPath": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "measurementPathCurrent": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "measurementPathLastRun": null,
+    "configValid": null,
+    "configError": null,
+    "schedulingHealthy": true,
+    "cfst_version": "v2.3.5",
+    "cfst_executor": null,
+    "markCapability": {
+     "schemaVersion": 1,
+     "applicability": "unknown",
+     "component": "incomplete",
+     "componentDetail": {
+      "state": "incomplete",
+      "installedVersion": "3.2.1-r4",
+      "executorAbi": null,
+      "cfstVersion": null
+     },
+     "packageAvailability": "unknown",
+     "reasonCode": "not_evaluated",
+     "checkedScope": {
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false,
+      "addresses": [],
+      "scopeId": null,
+      "stale": true,
+      "checkedAt": null
+     },
+     "installedVersion": "3.2.1-r4",
+     "compatibleVersion": null,
+     "packageFormat": "apk",
+     "architecture": "x86_64",
+     "openwrtRelease": "25.12.7",
+     "platformSupported": true,
+     "installEligible": false,
+     "package": null,
+     "manualInstructions": null,
+     "mark": null,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "markInstallTask": null,
+    "markPath": null,
+    "validation": {
+     "schemaVersion": 1,
+     "mode": "legacy",
+     "dnsResolver": null,
+     "fingerprint": null,
+     "targets": [],
+     "dnsAnchor": null,
+     "lastValidation": null
+    },
+    "measurementScopeCheckedCount": 0,
+    "measurementScopeLimitedHistory": true,
+    "measurementScopeConfigMatches": true,
+    "measurementScopeSource": null,
+    "measurementScopeAgeSeconds": null,
+    "measurementScopeStale": false,
+    "measurementScopeId": null,
+    "measurementScopeExplicitDiagnostic": false,
+    "measurementScopeReason": "config_changed"
+   }
+  },
+  {
+   "scenario": "status-missing",
+   "old_rc": 0,
+   "old": {
+    "adaptiveMeasurement": {
+     "schemaVersion": 1,
+     "requestedMode": "shadow",
+     "effectiveMode": "shadow",
+     "qualificationState": "insufficient",
+     "qualificationReason": "insufficient_evidence",
+     "evidenceCount": 0,
+     "freshAt": null,
+     "contextFingerprint": "ded9f3f15ca61d7ccfcf57f3f81009d88ed893909db83d5428c4ce978913ac0d",
+     "lastContextFingerprint": null,
+     "schedulerVersion": 3,
+     "featureContractVersion": 1,
+     "targetRatioPercent": 25,
+     "minProbeCount": 8,
+     "explorationRatioPercent": 10,
+     "selectedK": 0,
+     "lastRunId": null,
+     "runCount": 0,
+     "auditSequence": 0,
+     "lastAuditAt": null,
+     "lastAuditDue": false,
+     "lastFallbackReason": null,
+     "lastExpansionCount": 0,
+     "updatedAt": {
+      "$epochOffset": 0
+     },
+     "samplingRequirements": {
+      "minimumAudits": 50,
+      "windowSeconds": 604800,
+      "auditsPerInterval": 1,
+      "interval": 20,
+      "scheduledRunsNeeded": 1000,
+      "averageRunsPerDayNeeded": 142.85714285714286
+     },
+     "evidenceWindowSize": 0,
+     "evidenceFreshAt": null,
+     "available": true,
+     "partition": "native-adaptive-measurement",
+     "aggregate": {
+      "available": false,
+      "reason": "insufficient"
+     },
+     "contextPolicy": {
+      "schemaVersion": 1,
+      "policyId": "conservative-default",
+      "supported": false,
+      "reason": "insufficient_context_evidence",
+      "context": {
+       "ipFamily": "ipv4",
+       "poolBucket": "small",
+       "ipCount": 2
+      },
+      "targetRatioPercent": 25,
+      "minProbeCount": 2,
+      "auditInterval": 20,
+      "explorationRatioPercent": 10,
+      "allowedAdjustments": [
+       "targetRatioPercent",
+       "minProbeCount",
+       "auditInterval",
+       "explorationRatioPercent"
+      ],
+      "protectedBoundaries": [
+       "nativeEligibility",
+       "transactionHealth",
+       "rillSafeTopK",
+       "rollbackPolicy"
+      ]
+     },
+     "lastFullAudit": null,
+     "nextAuditInRuns": 20
+    },
+    "probeGuard": "standard",
+    "script_version": "@PKG_VERSION@",
+    "package_version": "@PKG_VERSION@-r@PKG_RELEASE@",
+    "env": {
+     "tar": true,
+     "cfst_installed": true
+    },
+    "schemaVersion": 2,
+    "cfst_executor": null,
+    "running": false,
+    "enabled": true,
+    "active_run": false,
+    "phase": "idle",
+    "last_result": "unknown",
+    "best_ips": [],
+    "scheduleState": "scheduled",
+    "configValid": true,
+    "configError": null,
+    "schedulingHealthy": true,
+    "migration": null,
+    "hostsHealth": null,
+    "measurementPath": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "measurementPathCurrent": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "measurementPathLastRun": null,
+    "cfst_version": "v2.3.5",
+    "markCapability": {
+     "schemaVersion": 1,
+     "applicability": "unknown",
+     "component": "incomplete",
+     "componentDetail": {
+      "state": "incomplete",
+      "installedVersion": "3.2.1-r4",
+      "executorAbi": null,
+      "cfstVersion": null
+     },
+     "packageAvailability": "unknown",
+     "reasonCode": "not_evaluated",
+     "checkedScope": {
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false,
+      "addresses": [],
+      "scopeId": null,
+      "stale": true,
+      "checkedAt": null
+     },
+     "installedVersion": "3.2.1-r4",
+     "compatibleVersion": null,
+     "packageFormat": "apk",
+     "architecture": "x86_64",
+     "openwrtRelease": "25.12.7",
+     "platformSupported": true,
+     "installEligible": false,
+     "package": null,
+     "manualInstructions": null,
+     "mark": null,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "markInstallTask": null,
+    "markPath": null,
+    "validation": {
+     "schemaVersion": 1,
+     "mode": "legacy",
+     "dnsResolver": null,
+     "fingerprint": null,
+     "targets": [],
+     "dnsAnchor": null,
+     "lastValidation": null
+    },
+    "intelligence": {
+     "available": false
+    },
+    "measurementScope": [],
+    "measurementScopeTotal": null,
+    "measurementScopeCheckedCount": 0,
+    "measurementScopeComplete": false,
+    "measurementScopePoolComplete": false,
+    "measurementScopeLimitedHistory": true,
+    "measurementScopeConfigMatches": true,
+    "measurementScopeSource": null,
+    "measurementScopeCheckedAt": null,
+    "measurementScopeAgeSeconds": null,
+    "measurementScopeStale": false,
+    "measurementScopeId": null,
+    "measurementScopeExplicitDiagnostic": false,
+    "measurementScopeReason": "candidate_scope_pending",
+    "candidateScope": {
+     "schemaVersion": 1,
+     "source": "none",
+     "totalCount": null,
+     "checkedCount": 0,
+     "poolComplete": false,
+     "scopeComplete": false,
+     "historyOnly": true,
+     "authoritativeIps": [],
+     "config": {
+      "ipType": "ipv4",
+      "budget": 128
+     },
+     "configMatches": true,
+     "checkedAt": null,
+     "stale": false,
+     "scopeId": null,
+     "reasonCode": "candidate_scope_pending"
+    }
+   }
+  },
+  {
+   "scenario": "status-corrupt",
+   "old_rc": 1,
+   "old": {
+    "success": false,
+    "error": "status file is empty or invalid"
+   }
+  },
+  {
+   "scenario": "status-array-type",
+   "old_rc": 1,
+   "old": {
+    "success": false,
+    "error": "status file is empty or invalid"
+   }
+  },
+  {
+   "scenario": "config-invalid",
+   "old_rc": 0,
+   "old": {
+    "schemaVersion": 2,
+    "running": false,
+    "enabled": true,
+    "active_run": false,
+    "runId": "retained-run",
+    "requestId": "retained-request",
+    "phase": "idle",
+    "extra": {
+     "keep": true
+    },
+    "env": {
+     "legacy_other": "keep",
+     "tar": true,
+     "cfst_installed": true
+    },
+    "measurementScopeComplete": false,
+    "measurementScopeCheckedAt": null,
+    "measurementScopeTotal": null,
+    "measurementScope": [
+     "104.16.1.1",
+     "104.17.2.2"
+    ],
+    "measurementScopePoolComplete": false,
+    "candidateScope": {
+     "schemaVersion": 1,
+     "source": "none",
+     "totalCount": null,
+     "checkedCount": 0,
+     "poolComplete": false,
+     "scopeComplete": false,
+     "historyOnly": true,
+     "authoritativeIps": [],
+     "config": {
+      "ipType": "ipv4",
+      "budget": 128
+     },
+     "configMatches": true,
+     "checkedAt": null,
+     "stale": false,
+     "scopeId": null,
+     "reasonCode": "config_changed"
+    },
+    "adaptiveMeasurement": {
+     "available": false,
+     "effectiveMode": "off",
+     "qualificationState": "insufficient"
+    },
+    "probeGuard": "standard",
+    "script_version": "@PKG_VERSION@",
+    "package_version": "@PKG_VERSION@-r@PKG_RELEASE@",
+    "scheduleState": "scheduled",
+    "migration": null,
+    "hostsHealth": null,
+    "measurementPath": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "measurementPathCurrent": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "measurementPathLastRun": null,
+    "configValid": false,
+    "configError": "main.validation_domains must list at least one valid target domain",
+    "schedulingHealthy": false,
+    "cfst_version": "v2.3.5",
+    "cfst_executor": null,
+    "markCapability": {
+     "schemaVersion": 1,
+     "applicability": "unknown",
+     "component": "incomplete",
+     "componentDetail": {
+      "state": "incomplete",
+      "installedVersion": "3.2.1-r4",
+      "executorAbi": null,
+      "cfstVersion": null
+     },
+     "packageAvailability": "unknown",
+     "reasonCode": "not_evaluated",
+     "checkedScope": {
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false,
+      "addresses": [],
+      "scopeId": null,
+      "stale": true,
+      "checkedAt": null
+     },
+     "installedVersion": "3.2.1-r4",
+     "compatibleVersion": null,
+     "packageFormat": "apk",
+     "architecture": "x86_64",
+     "openwrtRelease": "25.12.7",
+     "platformSupported": true,
+     "installEligible": false,
+     "package": null,
+     "manualInstructions": null,
+     "mark": null,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "markInstallTask": null,
+    "markPath": null,
+    "validation": {
+     "schemaVersion": 1,
+     "mode": "legacy",
+     "dnsResolver": null,
+     "fingerprint": null,
+     "targets": [],
+     "dnsAnchor": null,
+     "lastValidation": null
+    },
+    "measurementScopeCheckedCount": 0,
+    "measurementScopeLimitedHistory": true,
+    "measurementScopeConfigMatches": true,
+    "measurementScopeSource": null,
+    "measurementScopeAgeSeconds": null,
+    "measurementScopeStale": false,
+    "measurementScopeId": null,
+    "measurementScopeExplicitDiagnostic": false,
+    "measurementScopeReason": "config_changed"
+   }
+  },
+  {
+   "scenario": "states-coexist",
+   "old_rc": 0,
+   "old": {
+    "schemaVersion": 2,
+    "running": false,
+    "enabled": true,
+    "active_run": false,
+    "runId": "retained-run",
+    "requestId": "retained-request",
+    "phase": "idle",
+    "extra": {
+     "keep": true
+    },
+    "env": {
+     "legacy_other": "keep",
+     "tar": true,
+     "cfst_installed": true
+    },
+    "measurementScopeComplete": true,
+    "measurementScopeCheckedAt": {
+     "$epochOffset": -20
+    },
+    "measurementScopeTotal": 2,
+    "measurementScope": [
+     "104.16.1.1",
+     "104.17.2.2"
+    ],
+    "measurementScopePoolComplete": true,
+    "candidateScope": {
+     "schemaVersion": 1,
+     "source": "path_check",
+     "totalCount": 2,
+     "checkedCount": 2,
+     "poolComplete": true,
+     "scopeComplete": true,
+     "historyOnly": false,
+     "authoritativeIps": [
+      "104.16.1.1",
+      "104.17.2.2"
+     ],
+     "config": {
+      "ipType": "ipv4",
+      "budget": 128
+     },
+     "configMatches": true,
+     "checkedAt": {
+      "$epochOffset": -20
+     },
+     "stale": false,
+     "scopeId": {
+      "$dynamicScopeId": true
+     },
+     "reasonCode": ""
+    },
+    "adaptiveMeasurement": {
+     "schemaVersion": 1,
+     "requestedMode": "shadow",
+     "effectiveMode": "shadow",
+     "qualificationState": "insufficient",
+     "qualificationReason": "insufficient_evidence",
+     "evidenceCount": 0,
+     "freshAt": null,
+     "contextFingerprint": "ded9f3f15ca61d7ccfcf57f3f81009d88ed893909db83d5428c4ce978913ac0d",
+     "lastContextFingerprint": null,
+     "schedulerVersion": 3,
+     "featureContractVersion": 1,
+     "targetRatioPercent": 25,
+     "minProbeCount": 8,
+     "explorationRatioPercent": 10,
+     "selectedK": 0,
+     "lastRunId": null,
+     "runCount": 0,
+     "auditSequence": 0,
+     "lastAuditAt": null,
+     "lastAuditDue": false,
+     "lastFallbackReason": null,
+     "lastExpansionCount": 0,
+     "updatedAt": {
+      "$epochOffset": 0
+     },
+     "samplingRequirements": {
+      "minimumAudits": 50,
+      "windowSeconds": 604800,
+      "auditsPerInterval": 1,
+      "interval": 20,
+      "scheduledRunsNeeded": 1000,
+      "averageRunsPerDayNeeded": 142.85714285714286
+     },
+     "evidenceWindowSize": 0,
+     "evidenceFreshAt": null,
+     "available": true,
+     "partition": "native-adaptive-measurement",
+     "aggregate": {
+      "available": false,
+      "reason": "insufficient"
+     },
+     "contextPolicy": {
+      "schemaVersion": 1,
+      "policyId": "conservative-default",
+      "supported": false,
+      "reason": "insufficient_context_evidence",
+      "context": {
+       "ipFamily": "ipv4",
+       "poolBucket": "small",
+       "ipCount": 2
+      },
+      "targetRatioPercent": 25,
+      "minProbeCount": 2,
+      "auditInterval": 20,
+      "explorationRatioPercent": 10,
+      "allowedAdjustments": [
+       "targetRatioPercent",
+       "minProbeCount",
+       "auditInterval",
+       "explorationRatioPercent"
+      ],
+      "protectedBoundaries": [
+       "nativeEligibility",
+       "transactionHealth",
+       "rillSafeTopK",
+       "rollbackPolicy"
+      ]
+     },
+     "lastFullAudit": null,
+     "nextAuditInRuns": 20
+    },
+    "probeGuard": "mark",
+    "script_version": "@PKG_VERSION@",
+    "package_version": "@PKG_VERSION@-r@PKG_RELEASE@",
+    "scheduleState": "scheduled",
+    "migration": null,
+    "hostsHealth": {
+     "current": false,
+     "dnsCurrent": false,
+     "writeState": "applied",
+     "dnsState": "unverified",
+     "lastOperationState": "verified",
+     "lastError": null,
+     "lastCheckedAt": null,
+     "checkedDomains": 0,
+     "totalDomains": 0,
+     "mappingFingerprint": "2478164f198554769d35d7b7a908b116f0167529bdddae694798d6fbad3f6a9c",
+     "dnsIntegration": "managed",
+     "dnsDropinPresent": false,
+     "dnsProjectionPresent": false,
+     "dnsJailReadback": "unknown",
+     "dnsRuntimeState": "inactive",
+     "dnsRetryRequired": false,
+     "recoveryState": null,
+     "fileChanged": null
+    },
+    "measurementPath": {
+     "schemaVersion": 1,
+     "mode": "mark",
+     "reason": "record_invalid",
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "record_invalid",
+      "value": null,
+      "mask": null,
+      "detected": false,
+      "candidates": [],
+      "checkedCount": 2,
+      "totalCount": 2,
+      "scopeComplete": true
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored_record_invalid",
+     "evidenceAt": {
+      "$epochOffset": -20
+     },
+     "scopeId": {
+      "$dynamicScopeId": true
+     },
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": -20
+     }
+    },
+    "measurementPathCurrent": {
+     "schemaVersion": 1,
+     "mode": "mark",
+     "reason": "record_invalid",
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "record_invalid",
+      "value": null,
+      "mask": null,
+      "detected": false,
+      "candidates": [],
+      "checkedCount": 2,
+      "totalCount": 2,
+      "scopeComplete": true
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored_record_invalid",
+     "evidenceAt": {
+      "$epochOffset": -20
+     },
+     "scopeId": {
+      "$dynamicScopeId": true
+     },
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": -20
+     }
+    },
+    "measurementPathLastRun": {
+     "schemaVersion": 1,
+     "mode": "identity",
+     "reason": "fixture",
+     "proven": true,
+     "fingerprint": "fixture-path-fp",
+     "checkedAt": {
+      "$epochOffset": -40
+     },
+     "scopeComplete": true,
+     "addresses": [
+      "104.16.1.1",
+      "104.17.2.2"
+     ],
+     "source": "last_run"
+    },
+    "configValid": true,
+    "configError": null,
+    "schedulingHealthy": true,
+    "cfst_version": "v2.3.5",
+    "cfst_executor": null,
+    "markCapability": {
+     "schemaVersion": 1,
+     "applicability": "unknown",
+     "component": "incomplete",
+     "componentDetail": {
+      "state": "incomplete",
+      "installedVersion": "3.2.1-r4",
+      "executorAbi": null,
+      "cfstVersion": null
+     },
+     "packageAvailability": "unknown",
+     "reasonCode": "record_invalid",
+     "checkedScope": {
+      "checkedCount": 2,
+      "totalCount": 2,
+      "scopeComplete": true,
+      "addresses": [
+       "104.16.1.1",
+       "104.17.2.2"
+      ],
+      "scopeId": {
+       "$dynamicScopeId": true
+      },
+      "stale": false,
+      "checkedAt": {
+       "$epochOffset": -20
+      }
+     },
+     "installedVersion": "3.2.1-r4",
+     "compatibleVersion": null,
+     "packageFormat": "apk",
+     "architecture": "x86_64",
+     "openwrtRelease": "25.12.7",
+     "platformSupported": true,
+     "installEligible": false,
+     "package": null,
+     "manualInstructions": null,
+     "mark": null,
+     "checkedAt": {
+      "$epochOffset": -20
+     }
+    },
+    "markInstallTask": null,
+    "markPath": {
+     "schemaVersion": 1,
+     "state": "needs_component",
+     "reasonCode": "mark_static_applicable_component_absent",
+     "checkedAt": {
+      "$epochOffset": -20
+     },
+     "scopeComplete": true,
+     "totalCount": 2,
+     "checkedCount": 2,
+     "addresses": [
+      "104.16.1.1",
+      "104.17.2.2"
+     ],
+     "config": {
+      "ipType": "ipv4",
+      "budget": 128,
+      "bypassEnabled": true
+     },
+     "proven": false,
+     "componentGone": true
+    },
+    "validation": {
+     "schemaVersion": 1,
+     "mode": "legacy",
+     "dnsResolver": null,
+     "fingerprint": null,
+     "targets": [],
+     "dnsAnchor": null,
+     "lastValidation": null
+    },
+    "measurementScopeCheckedCount": 2,
+    "measurementScopeLimitedHistory": false,
+    "measurementScopeConfigMatches": true,
+    "measurementScopeSource": "path_check",
+    "measurementScopeAgeSeconds": 20,
+    "measurementScopeStale": false,
+    "measurementScopeId": {
+     "$dynamicScopeId": true
+    },
+    "measurementScopeExplicitDiagnostic": true,
+    "measurementScopeReason": ""
+   }
+  },
+  {
+   "scenario": "validation-targets-advanced",
+   "old_rc": 0,
+   "old": {
+    "schemaVersion": 2,
+    "running": false,
+    "enabled": true,
+    "active_run": false,
+    "runId": "retained-run",
+    "requestId": "retained-request",
+    "phase": "idle",
+    "extra": {
+     "keep": true
+    },
+    "env": {
+     "legacy_other": "keep",
+     "tar": true,
+     "cfst_installed": true
+    },
+    "measurementScopeComplete": false,
+    "measurementScopeCheckedAt": null,
+    "measurementScopeTotal": null,
+    "measurementScope": [
+     "104.16.1.1",
+     "104.17.2.2"
+    ],
+    "measurementScopePoolComplete": false,
+    "candidateScope": {
+     "schemaVersion": 1,
+     "source": "none",
+     "totalCount": null,
+     "checkedCount": 0,
+     "poolComplete": false,
+     "scopeComplete": false,
+     "historyOnly": true,
+     "authoritativeIps": [],
+     "config": {
+      "ipType": "ipv4",
+      "budget": 128
+     },
+     "configMatches": true,
+     "checkedAt": null,
+     "stale": false,
+     "scopeId": null,
+     "reasonCode": "config_changed"
+    },
+    "adaptiveMeasurement": {
+     "schemaVersion": 1,
+     "requestedMode": "shadow",
+     "effectiveMode": "shadow",
+     "qualificationState": "insufficient",
+     "qualificationReason": "insufficient_evidence",
+     "evidenceCount": 0,
+     "freshAt": null,
+     "contextFingerprint": "81c635ee8c488a19ee89eaaab46cc68829216d03bb9061b0a877f9a36a915e97",
+     "lastContextFingerprint": null,
+     "schedulerVersion": 3,
+     "featureContractVersion": 1,
+     "targetRatioPercent": 25,
+     "minProbeCount": 8,
+     "explorationRatioPercent": 10,
+     "selectedK": 0,
+     "lastRunId": null,
+     "runCount": 0,
+     "auditSequence": 0,
+     "lastAuditAt": null,
+     "lastAuditDue": false,
+     "lastFallbackReason": null,
+     "lastExpansionCount": 0,
+     "updatedAt": {
+      "$epochOffset": 1
+     },
+     "samplingRequirements": {
+      "minimumAudits": 50,
+      "windowSeconds": 604800,
+      "auditsPerInterval": 1,
+      "interval": 20,
+      "scheduledRunsNeeded": 1000,
+      "averageRunsPerDayNeeded": 142.85714285714286
+     },
+     "evidenceWindowSize": 0,
+     "evidenceFreshAt": null,
+     "available": true,
+     "partition": "native-adaptive-measurement",
+     "aggregate": {
+      "available": false,
+      "reason": "insufficient"
+     },
+     "contextPolicy": {
+      "schemaVersion": 1,
+      "policyId": "conservative-default",
+      "supported": false,
+      "reason": "insufficient_context_evidence",
+      "context": {
+       "ipFamily": "ipv4",
+       "poolBucket": "small",
+       "ipCount": 2
+      },
+      "targetRatioPercent": 25,
+      "minProbeCount": 2,
+      "auditInterval": 20,
+      "explorationRatioPercent": 10,
+      "allowedAdjustments": [
+       "targetRatioPercent",
+       "minProbeCount",
+       "auditInterval",
+       "explorationRatioPercent"
+      ],
+      "protectedBoundaries": [
+       "nativeEligibility",
+       "transactionHealth",
+       "rillSafeTopK",
+       "rollbackPolicy"
+      ]
+     },
+     "lastFullAudit": null,
+     "nextAuditInRuns": 20
+    },
+    "probeGuard": "standard",
+    "script_version": "@PKG_VERSION@",
+    "package_version": "@PKG_VERSION@-r@PKG_RELEASE@",
+    "scheduleState": "scheduled",
+    "migration": null,
+    "hostsHealth": null,
+    "measurementPath": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "measurementPathCurrent": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "measurementPathLastRun": null,
+    "configValid": true,
+    "configError": null,
+    "schedulingHealthy": true,
+    "cfst_version": "v2.3.5",
+    "cfst_executor": null,
+    "markCapability": {
+     "schemaVersion": 1,
+     "applicability": "unknown",
+     "component": "incomplete",
+     "componentDetail": {
+      "state": "incomplete",
+      "installedVersion": "3.2.1-r4",
+      "executorAbi": null,
+      "cfstVersion": null
+     },
+     "packageAvailability": "unknown",
+     "reasonCode": "not_evaluated",
+     "checkedScope": {
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false,
+      "addresses": [],
+      "scopeId": null,
+      "stale": true,
+      "checkedAt": null
+     },
+     "installedVersion": "3.2.1-r4",
+     "compatibleVersion": null,
+     "packageFormat": "apk",
+     "architecture": "x86_64",
+     "openwrtRelease": "25.12.7",
+     "platformSupported": true,
+     "installEligible": false,
+     "package": null,
+     "manualInstructions": null,
+     "mark": null,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "markInstallTask": null,
+    "markPath": null,
+    "validation": {
+     "schemaVersion": 1,
+     "mode": "generic",
+     "dnsResolver": null,
+     "fingerprint": "979eaac1113ecceb213ac3e104335c4afe688a4d4311635837ba6f97e1df7408",
+     "targets": [
+      {
+       "id": "https-host",
+       "name": "example.test:8443",
+       "enabled": true,
+       "host": "example.test",
+       "port": 8443,
+       "adapter": "https",
+       "ipFamily": "auto",
+       "path": "/health",
+       "method": "GET",
+       "httpVersion": "auto",
+       "expectedStatus": [
+        200,
+        204,
+        301
+       ],
+       "expectContentTypePrefix": null,
+       "expectHeader": null,
+       "headers": {
+        "X-CFIP-Test": "1"
+       },
+       "sni": "example.test",
+       "alpn": [],
+       "timeoutSec": null,
+       "dnsAnchor": true,
+       "subprotocol": null,
+       "auth": {
+        "mode": "none",
+        "hasPassword": false
+       },
+       "validationLevel": "http-status",
+       "origin": "generic"
+      },
+      {
+       "id": "ws-disabled",
+       "name": "disabled.example.test:443",
+       "enabled": false,
+       "host": "disabled.example.test",
+       "port": 443,
+       "adapter": "wss",
+       "ipFamily": "auto",
+       "path": "/",
+       "method": "GET",
+       "httpVersion": null,
+       "expectedStatus": [
+        101
+       ],
+       "expectContentTypePrefix": null,
+       "expectHeader": null,
+       "headers": {},
+       "sni": "disabled.example.test",
+       "alpn": [],
+       "timeoutSec": null,
+       "dnsAnchor": true,
+       "subprotocol": null,
+       "auth": {
+        "mode": "none",
+        "hasPassword": false
+       },
+       "validationLevel": "ws-upgrade",
+       "origin": "generic"
+      },
+      {
+       "id": "ipv4-target",
+       "name": "104.16.1.1:443",
+       "enabled": true,
+       "host": "104.16.1.1",
+       "port": 443,
+       "adapter": "https",
+       "ipFamily": "auto",
+       "path": "/",
+       "method": "GET",
+       "httpVersion": "auto",
+       "expectedStatus": [
+        "200-499"
+       ],
+       "expectContentTypePrefix": null,
+       "expectHeader": null,
+       "headers": {},
+       "sni": null,
+       "alpn": [],
+       "timeoutSec": null,
+       "dnsAnchor": false,
+       "subprotocol": null,
+       "auth": {
+        "mode": "none",
+        "hasPassword": false
+       },
+       "validationLevel": "http-status",
+       "origin": "generic"
+      },
+      {
+       "id": "ipv6-target",
+       "name": "2606:4700::1:443",
+       "enabled": true,
+       "host": "2606:4700::1",
+       "port": 443,
+       "adapter": "https",
+       "ipFamily": "auto",
+       "path": "/",
+       "method": "GET",
+       "httpVersion": "auto",
+       "expectedStatus": [
+        200
+       ],
+       "expectContentTypePrefix": null,
+       "expectHeader": null,
+       "headers": {},
+       "sni": null,
+       "alpn": [],
+       "timeoutSec": null,
+       "dnsAnchor": false,
+       "subprotocol": null,
+       "auth": {
+        "mode": "none",
+        "hasPassword": false
+       },
+       "validationLevel": "http-status",
+       "origin": "generic"
+      }
+     ],
+     "dnsAnchor": null,
+     "lastValidation": null
+    },
+    "measurementScopeCheckedCount": 0,
+    "measurementScopeLimitedHistory": true,
+    "measurementScopeConfigMatches": true,
+    "measurementScopeSource": null,
+    "measurementScopeAgeSeconds": null,
+    "measurementScopeStale": false,
+    "measurementScopeId": null,
+    "measurementScopeExplicitDiagnostic": false,
+    "measurementScopeReason": "config_changed"
+   }
+  },
+  {
+   "scenario": "adaptive-qualified-evidence",
+   "old_rc": 0,
+   "old": {
+    "schemaVersion": 2,
+    "running": false,
+    "enabled": true,
+    "active_run": false,
+    "runId": "retained-run",
+    "requestId": "retained-request",
+    "phase": "idle",
+    "extra": {
+     "keep": true
+    },
+    "env": {
+     "legacy_other": "keep",
+     "tar": true,
+     "cfst_installed": true
+    },
+    "measurementScopeComplete": false,
+    "measurementScopeCheckedAt": null,
+    "measurementScopeTotal": null,
+    "measurementScope": [
+     "104.16.1.1",
+     "104.17.2.2"
+    ],
+    "measurementScopePoolComplete": false,
+    "candidateScope": {
+     "schemaVersion": 1,
+     "source": "none",
+     "totalCount": null,
+     "checkedCount": 0,
+     "poolComplete": false,
+     "scopeComplete": false,
+     "historyOnly": true,
+     "authoritativeIps": [],
+     "config": {
+      "ipType": "ipv4",
+      "budget": 128
+     },
+     "configMatches": true,
+     "checkedAt": null,
+     "stale": false,
+     "scopeId": null,
+     "reasonCode": "config_changed"
+    },
+    "adaptiveMeasurement": {
+     "schemaVersion": 1,
+     "requestedMode": "guarded",
+     "effectiveMode": "guarded",
+     "qualificationState": "qualified",
+     "qualificationReason": "thresholds_met",
+     "evidenceCount": 60,
+     "freshAt": {
+      "$epochOffset": 1
+     },
+     "contextFingerprint": "ded9f3f15ca61d7ccfcf57f3f81009d88ed893909db83d5428c4ce978913ac0d",
+     "lastContextFingerprint": "ded9f3f15ca61d7ccfcf57f3f81009d88ed893909db83d5428c4ce978913ac0d",
+     "schedulerVersion": 3,
+     "featureContractVersion": 1,
+     "targetRatioPercent": 25,
+     "minProbeCount": 2,
+     "explorationRatioPercent": 10,
+     "selectedK": 4,
+     "lastRunId": "adaptive-fixture-run",
+     "runCount": 2,
+     "auditSequence": 2,
+     "lastAuditAt": {
+      "$epochOffset": 0
+     },
+     "lastAuditDue": false,
+     "lastFallbackReason": null,
+     "lastExpansionCount": 0,
+     "updatedAt": {
+      "$epochOffset": -29
+     },
+     "samplingRequirements": {
+      "minimumAudits": 50,
+      "windowSeconds": 604800,
+      "auditsPerInterval": 1,
+      "interval": 20,
+      "scheduledRunsNeeded": 1000,
+      "averageRunsPerDayNeeded": 142.85714285714286
+     },
+     "evidenceWindowSize": 60,
+     "evidenceFreshAt": {
+      "$epochOffset": 1
+     },
+     "available": true,
+     "partition": "native-adaptive-measurement",
+     "aggregate": {
+      "available": true,
+      "winnerRecall": 1,
+      "topNRecall": 1,
+      "eligibleInsufficiencyRate": 0,
+      "severeMissRate": 0,
+      "estimatedProbeSavings": 0.25,
+      "measurementWallClockSaving": null,
+      "sampleCount": 60
+     },
+     "contextPolicy": {
+      "schemaVersion": 1,
+      "policyId": "conservative-default",
+      "supported": false,
+      "reason": "insufficient_context_evidence",
+      "context": {
+       "ipFamily": "ipv4",
+       "poolBucket": "small",
+       "ipCount": 2
+      },
+      "targetRatioPercent": 25,
+      "minProbeCount": 2,
+      "auditInterval": 20,
+      "explorationRatioPercent": 10,
+      "allowedAdjustments": [
+       "targetRatioPercent",
+       "minProbeCount",
+       "auditInterval",
+       "explorationRatioPercent"
+      ],
+      "protectedBoundaries": [
+       "nativeEligibility",
+       "transactionHealth",
+       "rillSafeTopK",
+       "rollbackPolicy"
+      ]
+     },
+     "lastFullAudit": {
+      "runId": "adaptive-fixture-00",
+      "at": {
+       "$epochOffset": 1
+      },
+      "fullAudit": true,
+      "auditComplete": true,
+      "auditCensored": false,
+      "contextFingerprint": "ded9f3f15ca61d7ccfcf57f3f81009d88ed893909db83d5428c4ce978913ac0d",
+      "schedulerVersion": 3,
+      "featureContractVersion": 1,
+      "winnerRecall": 1.0,
+      "topNRecall": 1.0,
+      "severeMiss": 0.0,
+      "eligibleInsufficiencyRate": 0.0,
+      "probeSavings": 0.25
+     },
+     "nextAuditInRuns": 18
+    },
+    "probeGuard": "standard",
+    "script_version": "@PKG_VERSION@",
+    "package_version": "@PKG_VERSION@-r@PKG_RELEASE@",
+    "scheduleState": "scheduled",
+    "migration": null,
+    "hostsHealth": null,
+    "measurementPath": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "measurementPathCurrent": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "measurementPathLastRun": null,
+    "configValid": true,
+    "configError": null,
+    "schedulingHealthy": true,
+    "cfst_version": "v2.3.5",
+    "cfst_executor": null,
+    "markCapability": {
+     "schemaVersion": 1,
+     "applicability": "unknown",
+     "component": "incomplete",
+     "componentDetail": {
+      "state": "incomplete",
+      "installedVersion": "3.2.1-r4",
+      "executorAbi": null,
+      "cfstVersion": null
+     },
+     "packageAvailability": "unknown",
+     "reasonCode": "not_evaluated",
+     "checkedScope": {
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false,
+      "addresses": [],
+      "scopeId": null,
+      "stale": true,
+      "checkedAt": null
+     },
+     "installedVersion": "3.2.1-r4",
+     "compatibleVersion": null,
+     "packageFormat": "apk",
+     "architecture": "x86_64",
+     "openwrtRelease": "25.12.7",
+     "platformSupported": true,
+     "installEligible": false,
+     "package": null,
+     "manualInstructions": null,
+     "mark": null,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "markInstallTask": null,
+    "markPath": null,
+    "validation": {
+     "schemaVersion": 1,
+     "mode": "legacy",
+     "dnsResolver": null,
+     "fingerprint": null,
+     "targets": [],
+     "dnsAnchor": null,
+     "lastValidation": null
+    },
+    "measurementScopeCheckedCount": 0,
+    "measurementScopeLimitedHistory": true,
+    "measurementScopeConfigMatches": true,
+    "measurementScopeSource": null,
+    "measurementScopeAgeSeconds": null,
+    "measurementScopeStale": false,
+    "measurementScopeId": null,
+    "measurementScopeExplicitDiagnostic": false,
+    "measurementScopeReason": "config_changed"
+   }
+  },
+  {
+   "scenario": "adaptive-stale-evidence",
+   "old_rc": 0,
+   "old": {
+    "schemaVersion": 2,
+    "running": false,
+    "enabled": true,
+    "active_run": false,
+    "runId": "retained-run",
+    "requestId": "retained-request",
+    "phase": "idle",
+    "extra": {
+     "keep": true
+    },
+    "env": {
+     "legacy_other": "keep",
+     "tar": true,
+     "cfst_installed": true
+    },
+    "measurementScopeComplete": false,
+    "measurementScopeCheckedAt": null,
+    "measurementScopeTotal": null,
+    "measurementScope": [
+     "104.16.1.1",
+     "104.17.2.2"
+    ],
+    "measurementScopePoolComplete": false,
+    "candidateScope": {
+     "schemaVersion": 1,
+     "source": "none",
+     "totalCount": null,
+     "checkedCount": 0,
+     "poolComplete": false,
+     "scopeComplete": false,
+     "historyOnly": true,
+     "authoritativeIps": [],
+     "config": {
+      "ipType": "ipv4",
+      "budget": 128
+     },
+     "configMatches": true,
+     "checkedAt": null,
+     "stale": false,
+     "scopeId": null,
+     "reasonCode": "config_changed"
+    },
+    "adaptiveMeasurement": {
+     "schemaVersion": 1,
+     "requestedMode": "guarded",
+     "effectiveMode": "shadow",
+     "qualificationState": "insufficient",
+     "qualificationReason": "insufficient_evidence",
+     "evidenceCount": 0,
+     "freshAt": null,
+     "contextFingerprint": "ded9f3f15ca61d7ccfcf57f3f81009d88ed893909db83d5428c4ce978913ac0d",
+     "lastContextFingerprint": "ded9f3f15ca61d7ccfcf57f3f81009d88ed893909db83d5428c4ce978913ac0d",
+     "schedulerVersion": 3,
+     "featureContractVersion": 1,
+     "targetRatioPercent": 25,
+     "minProbeCount": 2,
+     "explorationRatioPercent": 10,
+     "selectedK": 4,
+     "lastRunId": "adaptive-fixture-run",
+     "runCount": 2,
+     "auditSequence": 2,
+     "lastAuditAt": {
+      "$epochOffset": -691201
+     },
+     "lastAuditDue": false,
+     "lastFallbackReason": null,
+     "lastExpansionCount": 0,
+     "updatedAt": {
+      "$epochOffset": -30
+     },
+     "samplingRequirements": {
+      "minimumAudits": 50,
+      "windowSeconds": 604800,
+      "auditsPerInterval": 1,
+      "interval": 20,
+      "scheduledRunsNeeded": 1000,
+      "averageRunsPerDayNeeded": 142.85714285714286
+     },
+     "evidenceWindowSize": 0,
+     "evidenceFreshAt": null,
+     "available": true,
+     "partition": "native-adaptive-measurement",
+     "aggregate": {
+      "available": false,
+      "reason": "insufficient"
+     },
+     "contextPolicy": {
+      "schemaVersion": 1,
+      "policyId": "conservative-default",
+      "supported": false,
+      "reason": "insufficient_context_evidence",
+      "context": {
+       "ipFamily": "ipv4",
+       "poolBucket": "small",
+       "ipCount": 2
+      },
+      "targetRatioPercent": 25,
+      "minProbeCount": 2,
+      "auditInterval": 20,
+      "explorationRatioPercent": 10,
+      "allowedAdjustments": [
+       "targetRatioPercent",
+       "minProbeCount",
+       "auditInterval",
+       "explorationRatioPercent"
+      ],
+      "protectedBoundaries": [
+       "nativeEligibility",
+       "transactionHealth",
+       "rillSafeTopK",
+       "rollbackPolicy"
+      ]
+     },
+     "lastFullAudit": null,
+     "nextAuditInRuns": 18
+    },
+    "probeGuard": "standard",
+    "script_version": "@PKG_VERSION@",
+    "package_version": "@PKG_VERSION@-r@PKG_RELEASE@",
+    "scheduleState": "scheduled",
+    "migration": null,
+    "hostsHealth": null,
+    "measurementPath": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "measurementPathCurrent": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "measurementPathLastRun": null,
+    "configValid": true,
+    "configError": null,
+    "schedulingHealthy": true,
+    "cfst_version": "v2.3.5",
+    "cfst_executor": null,
+    "markCapability": {
+     "schemaVersion": 1,
+     "applicability": "unknown",
+     "component": "incomplete",
+     "componentDetail": {
+      "state": "incomplete",
+      "installedVersion": "3.2.1-r4",
+      "executorAbi": null,
+      "cfstVersion": null
+     },
+     "packageAvailability": "unknown",
+     "reasonCode": "not_evaluated",
+     "checkedScope": {
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false,
+      "addresses": [],
+      "scopeId": null,
+      "stale": true,
+      "checkedAt": null
+     },
+     "installedVersion": "3.2.1-r4",
+     "compatibleVersion": null,
+     "packageFormat": "apk",
+     "architecture": "x86_64",
+     "openwrtRelease": "25.12.7",
+     "platformSupported": true,
+     "installEligible": false,
+     "package": null,
+     "manualInstructions": null,
+     "mark": null,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "markInstallTask": null,
+    "markPath": null,
+    "validation": {
+     "schemaVersion": 1,
+     "mode": "legacy",
+     "dnsResolver": null,
+     "fingerprint": null,
+     "targets": [],
+     "dnsAnchor": null,
+     "lastValidation": null
+    },
+    "measurementScopeCheckedCount": 0,
+    "measurementScopeLimitedHistory": true,
+    "measurementScopeConfigMatches": true,
+    "measurementScopeSource": null,
+    "measurementScopeAgeSeconds": null,
+    "measurementScopeStale": false,
+    "measurementScopeId": null,
+    "measurementScopeExplicitDiagnostic": false,
+    "measurementScopeReason": "config_changed"
+   }
+  },
+  {
+   "scenario": "config-invalid-cron",
+   "old_rc": 0,
+   "old": {
+    "schemaVersion": 2,
+    "running": false,
+    "enabled": true,
+    "active_run": false,
+    "runId": "retained-run",
+    "requestId": "retained-request",
+    "phase": "idle",
+    "extra": {
+     "keep": true
+    },
+    "env": {
+     "legacy_other": "keep",
+     "tar": true,
+     "cfst_installed": true
+    },
+    "measurementScopeComplete": false,
+    "measurementScopeCheckedAt": null,
+    "measurementScopeTotal": null,
+    "measurementScope": [
+     "104.16.1.1",
+     "104.17.2.2"
+    ],
+    "measurementScopePoolComplete": false,
+    "candidateScope": {
+     "schemaVersion": 1,
+     "source": "none",
+     "totalCount": null,
+     "checkedCount": 0,
+     "poolComplete": false,
+     "scopeComplete": false,
+     "historyOnly": true,
+     "authoritativeIps": [],
+     "config": {
+      "ipType": "ipv4",
+      "budget": 128
+     },
+     "configMatches": true,
+     "checkedAt": null,
+     "stale": false,
+     "scopeId": null,
+     "reasonCode": "config_changed"
+    },
+    "adaptiveMeasurement": {
+     "available": false,
+     "effectiveMode": "off",
+     "qualificationState": "insufficient"
+    },
+    "probeGuard": "standard",
+    "script_version": "@PKG_VERSION@",
+    "package_version": "@PKG_VERSION@-r@PKG_RELEASE@",
+    "scheduleState": "invalid",
+    "migration": null,
+    "hostsHealth": null,
+    "measurementPath": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "measurementPathCurrent": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "measurementPathLastRun": null,
+    "configValid": false,
+    "configError": "invalid cron schedule",
+    "schedulingHealthy": false,
+    "cfst_version": "v2.3.5",
+    "cfst_executor": null,
+    "markCapability": {
+     "schemaVersion": 1,
+     "applicability": "unknown",
+     "component": "incomplete",
+     "componentDetail": {
+      "state": "incomplete",
+      "installedVersion": "3.2.1-r4",
+      "executorAbi": null,
+      "cfstVersion": null
+     },
+     "packageAvailability": "unknown",
+     "reasonCode": "not_evaluated",
+     "checkedScope": {
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false,
+      "addresses": [],
+      "scopeId": null,
+      "stale": true,
+      "checkedAt": null
+     },
+     "installedVersion": "3.2.1-r4",
+     "compatibleVersion": null,
+     "packageFormat": "apk",
+     "architecture": "x86_64",
+     "openwrtRelease": "25.12.7",
+     "platformSupported": true,
+     "installEligible": false,
+     "package": null,
+     "manualInstructions": null,
+     "mark": null,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "markInstallTask": null,
+    "markPath": null,
+    "validation": {},
+    "measurementScopeCheckedCount": 0,
+    "measurementScopeLimitedHistory": true,
+    "measurementScopeConfigMatches": true,
+    "measurementScopeSource": null,
+    "measurementScopeAgeSeconds": null,
+    "measurementScopeStale": false,
+    "measurementScopeId": null,
+    "measurementScopeExplicitDiagnostic": false,
+    "measurementScopeReason": "config_changed"
+   }
+  },
+  {
+   "scenario": "config-invalid-audit-cadence",
+   "old_rc": 0,
+   "old": {
+    "schemaVersion": 2,
+    "running": false,
+    "enabled": true,
+    "active_run": false,
+    "runId": "retained-run",
+    "requestId": "retained-request",
+    "phase": "idle",
+    "extra": {
+     "keep": true
+    },
+    "env": {
+     "legacy_other": "keep",
+     "tar": true,
+     "cfst_installed": true
+    },
+    "measurementScopeComplete": false,
+    "measurementScopeCheckedAt": null,
+    "measurementScopeTotal": null,
+    "measurementScope": [
+     "104.16.1.1",
+     "104.17.2.2"
+    ],
+    "measurementScopePoolComplete": false,
+    "candidateScope": {
+     "schemaVersion": 1,
+     "source": "none",
+     "totalCount": null,
+     "checkedCount": 0,
+     "poolComplete": false,
+     "scopeComplete": false,
+     "historyOnly": true,
+     "authoritativeIps": [],
+     "config": {
+      "ipType": "ipv4",
+      "budget": 128
+     },
+     "configMatches": true,
+     "checkedAt": null,
+     "stale": false,
+     "scopeId": null,
+     "reasonCode": "config_changed"
+    },
+    "adaptiveMeasurement": {
+     "available": false,
+     "effectiveMode": "off",
+     "qualificationState": "insufficient"
+    },
+    "probeGuard": "standard",
+    "script_version": "@PKG_VERSION@",
+    "package_version": "@PKG_VERSION@-r@PKG_RELEASE@",
+    "scheduleState": "scheduled",
+    "migration": null,
+    "hostsHealth": null,
+    "measurementPath": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "measurementPathCurrent": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "measurementPathLastRun": null,
+    "configValid": false,
+    "configError": "invalid adaptive audit cadence",
+    "schedulingHealthy": false,
+    "cfst_version": "v2.3.5",
+    "cfst_executor": null,
+    "markCapability": {
+     "schemaVersion": 1,
+     "applicability": "unknown",
+     "component": "incomplete",
+     "componentDetail": {
+      "state": "incomplete",
+      "installedVersion": "3.2.1-r4",
+      "executorAbi": null,
+      "cfstVersion": null
+     },
+     "packageAvailability": "unknown",
+     "reasonCode": "not_evaluated",
+     "checkedScope": {
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false,
+      "addresses": [],
+      "scopeId": null,
+      "stale": true,
+      "checkedAt": null
+     },
+     "installedVersion": "3.2.1-r4",
+     "compatibleVersion": null,
+     "packageFormat": "apk",
+     "architecture": "x86_64",
+     "openwrtRelease": "25.12.7",
+     "platformSupported": true,
+     "installEligible": false,
+     "package": null,
+     "manualInstructions": null,
+     "mark": null,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "markInstallTask": null,
+    "markPath": null,
+    "validation": {},
+    "measurementScopeCheckedCount": 0,
+    "measurementScopeLimitedHistory": true,
+    "measurementScopeConfigMatches": true,
+    "measurementScopeSource": null,
+    "measurementScopeAgeSeconds": null,
+    "measurementScopeStale": false,
+    "measurementScopeId": null,
+    "measurementScopeExplicitDiagnostic": false,
+    "measurementScopeReason": "config_changed"
+   }
+  },
+  {
+   "scenario": "config-invalid-resolver",
+   "old_rc": 0,
+   "old": {
+    "schemaVersion": 2,
+    "running": false,
+    "enabled": true,
+    "active_run": false,
+    "runId": "retained-run",
+    "requestId": "retained-request",
+    "phase": "idle",
+    "extra": {
+     "keep": true
+    },
+    "env": {
+     "legacy_other": "keep",
+     "tar": true,
+     "cfst_installed": true
+    },
+    "measurementScopeComplete": false,
+    "measurementScopeCheckedAt": null,
+    "measurementScopeTotal": null,
+    "measurementScope": [
+     "104.16.1.1",
+     "104.17.2.2"
+    ],
+    "measurementScopePoolComplete": false,
+    "candidateScope": {
+     "schemaVersion": 1,
+     "source": "none",
+     "totalCount": null,
+     "checkedCount": 0,
+     "poolComplete": false,
+     "scopeComplete": false,
+     "historyOnly": true,
+     "authoritativeIps": [],
+     "config": {
+      "ipType": "ipv4",
+      "budget": 128
+     },
+     "configMatches": true,
+     "checkedAt": null,
+     "stale": false,
+     "scopeId": null,
+     "reasonCode": "config_changed"
+    },
+    "adaptiveMeasurement": {
+     "available": false,
+     "effectiveMode": "off",
+     "qualificationState": "insufficient"
+    },
+    "probeGuard": "standard",
+    "script_version": "@PKG_VERSION@",
+    "package_version": "@PKG_VERSION@-r@PKG_RELEASE@",
+    "scheduleState": "scheduled",
+    "migration": null,
+    "hostsHealth": null,
+    "measurementPath": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "measurementPathCurrent": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "measurementPathLastRun": null,
+    "configValid": false,
+    "configError": "main.dns_resolver must be a non-loopback unicast DNS server IP",
+    "schedulingHealthy": false,
+    "cfst_version": "v2.3.5",
+    "cfst_executor": null,
+    "markCapability": {
+     "schemaVersion": 1,
+     "applicability": "unknown",
+     "component": "incomplete",
+     "componentDetail": {
+      "state": "incomplete",
+      "installedVersion": "3.2.1-r4",
+      "executorAbi": null,
+      "cfstVersion": null
+     },
+     "packageAvailability": "unknown",
+     "reasonCode": "not_evaluated",
+     "checkedScope": {
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false,
+      "addresses": [],
+      "scopeId": null,
+      "stale": true,
+      "checkedAt": null
+     },
+     "installedVersion": "3.2.1-r4",
+     "compatibleVersion": null,
+     "packageFormat": "apk",
+     "architecture": "x86_64",
+     "openwrtRelease": "25.12.7",
+     "platformSupported": true,
+     "installEligible": false,
+     "package": null,
+     "manualInstructions": null,
+     "mark": null,
+     "checkedAt": {
+      "$epochOffset": 0
+     }
+    },
+    "markInstallTask": null,
+    "markPath": null,
+    "validation": {},
+    "measurementScopeCheckedCount": 0,
+    "measurementScopeLimitedHistory": true,
+    "measurementScopeConfigMatches": true,
+    "measurementScopeSource": null,
+    "measurementScopeAgeSeconds": null,
+    "measurementScopeStale": false,
+    "measurementScopeId": null,
+    "measurementScopeExplicitDiagnostic": false,
+    "measurementScopeReason": "config_changed"
+   }
+  },
+  {
+   "scenario": "config-invalid-mirror",
+   "old_rc": 0,
+   "old": {
+    "schemaVersion": 2,
+    "running": false,
+    "enabled": true,
+    "active_run": false,
+    "runId": "retained-run",
+    "requestId": "retained-request",
+    "phase": "idle",
+    "extra": {
+     "keep": true
+    },
+    "env": {
+     "legacy_other": "keep",
+     "tar": true,
+     "cfst_installed": true
+    },
+    "measurementScopeComplete": false,
+    "measurementScopeCheckedAt": null,
+    "measurementScopeTotal": null,
+    "measurementScope": [
+     "104.16.1.1",
+     "104.17.2.2"
+    ],
+    "measurementScopePoolComplete": false,
+    "candidateScope": {
+     "schemaVersion": 1,
+     "source": "none",
+     "totalCount": null,
+     "checkedCount": 0,
+     "poolComplete": false,
+     "scopeComplete": false,
+     "historyOnly": true,
+     "authoritativeIps": [],
+     "config": {
+      "ipType": "ipv4",
+      "budget": 128
+     },
+     "configMatches": true,
+     "checkedAt": null,
+     "stale": false,
+     "scopeId": null,
+     "reasonCode": "config_changed"
+    },
+    "adaptiveMeasurement": {
+     "available": false,
+     "effectiveMode": "off",
+     "qualificationState": "insufficient"
+    },
+    "probeGuard": "standard",
+    "script_version": "@PKG_VERSION@",
+    "package_version": "@PKG_VERSION@-r@PKG_RELEASE@",
+    "scheduleState": "scheduled",
+    "migration": null,
+    "hostsHealth": null,
+    "measurementPath": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "measurementPathCurrent": {
+     "schemaVersion": 1,
+     "mode": "",
+     "reason": null,
+     "proven": false,
+     "detectedMechanism": null,
+     "identity": null,
+     "socketMark": null,
+     "markAnalysis": {
+      "applicability": "unknown",
+      "reasonCode": "not_evaluated",
+      "candidates": [],
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false
+     },
+     "families": {},
+     "fingerprint": null,
+     "evidence": "stored",
+     "evidenceAt": null,
+     "scopeId": null,
+     "ipType": "ipv4",
+     "bypassEnabled": true,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "measurementPathLastRun": null,
+    "configValid": false,
+    "configError": "github_mirror must use https",
+    "schedulingHealthy": false,
+    "cfst_version": "v2.3.5",
+    "cfst_executor": null,
+    "markCapability": {
+     "schemaVersion": 1,
+     "applicability": "unknown",
+     "component": "incomplete",
+     "componentDetail": {
+      "state": "incomplete",
+      "installedVersion": "3.2.1-r4",
+      "executorAbi": null,
+      "cfstVersion": null
+     },
+     "packageAvailability": "unknown",
+     "reasonCode": "not_evaluated",
+     "checkedScope": {
+      "checkedCount": 0,
+      "totalCount": 0,
+      "scopeComplete": false,
+      "addresses": [],
+      "scopeId": null,
+      "stale": true,
+      "checkedAt": null
+     },
+     "installedVersion": "3.2.1-r4",
+     "compatibleVersion": null,
+     "packageFormat": "apk",
+     "architecture": "x86_64",
+     "openwrtRelease": "25.12.7",
+     "platformSupported": true,
+     "installEligible": false,
+     "package": null,
+     "manualInstructions": null,
+     "mark": null,
+     "checkedAt": {
+      "$epochOffset": 1
+     }
+    },
+    "markInstallTask": null,
+    "markPath": null,
+    "validation": {},
+    "measurementScopeCheckedCount": 0,
+    "measurementScopeLimitedHistory": true,
+    "measurementScopeConfigMatches": true,
+    "measurementScopeSource": null,
+    "measurementScopeAgeSeconds": null,
+    "measurementScopeStale": false,
+    "measurementScopeId": null,
+    "measurementScopeExplicitDiagnostic": false,
+    "measurementScopeReason": "config_changed"
+   }
+  }
+ ]
+}

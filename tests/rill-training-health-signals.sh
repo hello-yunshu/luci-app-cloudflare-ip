@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Training health has to be able to say no.
 #
 # The three original conditions (attributed == 100%, delayed >= 80%, errors
@@ -20,13 +26,13 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # $1 newest sample timestamp, $2 reward for each recent sample
 seed() {
-	jq -cn --argjson at "$1" --argjson reward "$2" '
+	jsonq -cn --argjson at "$1" --argjson reward "$2" '
 		{state:"learning",validFeedback:30,attributedFeedback:30,delayedCompleted:30,errors:0,candidateFailures:0,
 		 recentRewards:[range(0;10)|$reward],
 		 trainingWindow:[range(0;30)|{evidenceType:"training",candidateOutcome:"success",attributed:true,delayed:true,error:false,reward:$reward,at:$at}],
 		 evaluationWindow:[]}' >"$CFIP_RILL_QUALIFICATION_FILE"
 }
-health() { jq -r '.trainingHealth' "$CFIP_RILL_QUALIFICATION_FILE"; }
+health() { jsonq -r '.trainingHealth' "$CFIP_RILL_QUALIFICATION_FILE"; }
 
 # 1. Fresh, non-negative feedback reaches the gate.
 seed 2000000 0.8
@@ -37,17 +43,17 @@ cfip_rill_record_qualification "" false false false
 seed 2000000 -0.9
 cfip_rill_record_qualification "" false false false
 [ "$(health)" = insufficient ] || fail "negative recent rewards reported $(health)"
-[ "$(jq -r '.recentRewardMedian' "$CFIP_RILL_QUALIFICATION_FILE")" = -0.9 ] || fail "recent median not reported"
+[ "$(jsonq -r '.recentRewardMedian' "$CFIP_RILL_QUALIFICATION_FILE")" = -0.9 ] || fail "recent median not reported"
 
 # 3. A window that stopped receiving samples is not evidence about today.
 seed 1000000 0.8
 cfip_rill_record_qualification "" false false false
 [ "$(health)" = insufficient ] || fail "week-old training window reported $(health)"
-[ "$(jq -r '.trainingMaxAgeSeconds' "$CFIP_RILL_QUALIFICATION_FILE")" = 604800 ] || fail "training age budget not reported"
+[ "$(jsonq -r '.trainingMaxAgeSeconds' "$CFIP_RILL_QUALIFICATION_FILE")" = 604800 ] || fail "training age budget not reported"
 
 # 4. Below the sample gate nothing changes: still insufficient.
 seed 2000000 0.8
-jq '.validFeedback=5' "$CFIP_RILL_QUALIFICATION_FILE" >"$TMP/q" && mv "$TMP/q" "$CFIP_RILL_QUALIFICATION_FILE"
+jsonq '.validFeedback=5' "$CFIP_RILL_QUALIFICATION_FILE" >"$TMP/q" && mv "$TMP/q" "$CFIP_RILL_QUALIFICATION_FILE"
 cfip_rill_record_qualification "" false false false
 [ "$(health)" = insufficient ] || fail "sub-threshold window reported $(health)"
 

@@ -5,7 +5,6 @@ git HEAD: a60f494 (trae/agent-38a61e7f7a8e6e03)
 kernel: 6.18.5
 nft: nftables v1.1.3 (Commodore Bullmoose #4)
 tcpdump: tcpdump version 4.99.5
-jq: jq-1.7
 python3: Python 3.13.5
 user: trae; passwordless sudo: yes
 

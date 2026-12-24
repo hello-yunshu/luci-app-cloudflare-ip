@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/status" "$TMP/runtime" "$TMP/run"
@@ -18,7 +24,7 @@ CFIP_CANDIDATES_FILE="$TMP/run/candidates.json"; CFIP_INPUT_POOL_FILE="$TMP/run/
 cfip_rill_status_json(){ printf '%s\n' '{"available":false,"state":"disabled"}'; }
 cfip_publisher_status_json(){ printf '%s\n' '{"success":true,"state":"disabled"}'; }
 write_status false done success ""
-jq -e '(.schemaVersion==2) and (.enabled==true) and (.running==true) and (.active_run==false) and (.candidate_budget==128) and (.measurement_input_count==1) and (.candidate_count==1) and (.eligible_count==1) and (.sources[0].id=="fixture") and (.publisher.state=="disabled")' "$CFIP_STATUS_FILE" >/dev/null
+jsonq -e '(.schemaVersion==2) and (.enabled==true) and (.running==true) and (.active_run==false) and (.candidate_budget==128) and (.measurement_input_count==1) and (.candidate_count==1) and (.eligible_count==1) and (.sources[0].id=="fixture") and (.publisher.state=="disabled")' "$CFIP_STATUS_FILE" >/dev/null
 write_status true measuring running ""
-jq -e '(.enabled==true) and (.running==true) and (.active_run==true) and (.phase=="measuring")' "$CFIP_STATUS_FILE" >/dev/null
+jsonq -e '(.enabled==true) and (.running==true) and (.active_run==true) and (.phase=="measuring")' "$CFIP_STATUS_FILE" >/dev/null
 echo 'v2 status contract tests passed'

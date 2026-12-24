@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
@@ -8,7 +14,9 @@ export CFIP_STATUS_DIR="$TMP/status" CFIP_HOSTS_RESULT_FILE="$TMP/status/hosts-r
 export CFIP_HOSTS_STATUS_FILE="$TMP/status/hosts-status.json"
 export CFIP_HOSTS_OWNERSHIP_FILE="$TMP/status/hosts-block.sha256"
 export CFIP_HOSTS_PREIMAGE_FILE="$TMP/status/hosts-preimage" CFIP_HOSTS_PREIMAGE_META_FILE="$TMP/status/hosts-preimage.meta"
+export CFIP_HOSTS_DNSMASQ_CONF="$TMP/missing-dnsmasq.conf" CFIP_HOSTS_DNSMASQ_CONF_DIR="$TMP/missing-dnsmasq.d"
 mkdir -p "$CFIP_RUNTIME_DIR" "$CFIP_STATUS_DIR" "$TMP/bin"
+pidof() { :; }
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/common.sh"
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/source.sh"
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/hosts.sh"
@@ -34,19 +42,19 @@ TEST_FINGERPRINT=trusted-context
 TARGETS='api.cfi-gate.org,cdn.cfi-gate.org'
 cfip_reuse_config_fingerprint() { printf '%s\n' "$TEST_FINGERPRINT"; }
 cfip_hosts_publish_final "$TMP/selected.json" run-trusted "$TEST_FINGERPRINT" "$TARGETS"
-jq -e '.schemaVersion==2 and .verified==true and .runId=="run-trusted" and .contextFingerprint=="trusted-context" and (.ips|length)==2 and .targetDomains==["api.cfi-gate.org","cdn.cfi-gate.org"]' "$CFIP_HOSTS_RESULT_FILE" >/dev/null
+jsonq -e '.schemaVersion==2 and .verified==true and .runId=="run-trusted" and .contextFingerprint=="trusted-context" and (.ips|length)==2 and .targetDomains==["api.cfi-gate.org","cdn.cfi-gate.org"]' "$CFIP_HOSTS_RESULT_FILE" >/dev/null
 [[ "$(ls -ldn "$CFIP_HOSTS_RESULT_FILE" | awk '{print $1}')" == -rw------- ]]
 grep -Fqx '104.16.12.8 api.cfi-gate.org' "$CFIP_HOSTS_FILE"
 grep -Fqx '104.16.12.8 cdn.cfi-gate.org' "$CFIP_HOSTS_FILE"
-[[ "$(jq -r '.state' "$CFIP_HOSTS_STATUS_FILE")" == synced ]]
+[[ "$(jsonq -r '.state' "$CFIP_HOSTS_STATUS_FILE")" == synced ]]
 first="$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')"
 cfip_hosts_publish_final "$TMP/selected.json" run-identical "$TEST_FINGERPRINT" "$TARGETS"
 [[ "$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" == "$first" ]]
-[[ "$(jq -r '.fileChanged' "$CFIP_HOSTS_STATUS_FILE")" == false ]]
+[[ "$(jsonq -r '.fileChanged' "$CFIP_HOSTS_STATUS_FILE")" == false ]]
 
 TEST_FINGERPRINT=changed-context
 cfip_hosts_apply_config "$TMP/bindings.json" true "$TMP/selected.json" "$TMP/apply-bindings.json" "$TMP/apply-selected.json"
 [[ "$(sha256sum "$CFIP_HOSTS_FILE" | awk '{print $1}')" == "$first" ]]
-jq -e '.state=="waiting" and .mappingStale==true and (.mappings|length)==2' "$CFIP_HOSTS_STATUS_FILE" >/dev/null
+jsonq -e '.state=="waiting" and .mappingStale==true and (.mappings|length)==2' "$CFIP_HOSTS_STATUS_FILE" >/dev/null
 
 echo 'PASS trusted final result publication, idempotent no-write, and stale-context preservation'

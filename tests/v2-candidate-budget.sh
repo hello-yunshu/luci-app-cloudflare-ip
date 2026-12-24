@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/common.sh"
@@ -14,8 +20,8 @@ json.dump(records,open(sys.argv[1],'w')); json.dump(h,open(sys.argv[2],'w'))
 PY
 for b in 100 128 256 512; do
   cfip_schedule_family ipv4 "$b" "$TMP/records.json" "$TMP/history.json" "$TMP/out.json"
-  test "$(jq length "$TMP/out.json")" -eq "$b"
-  test "$(jq '[.[].ip]|unique|length' "$TMP/out.json")" -eq "$b"
-  test "$(jq '[.[]|select(.origin=="community")]|length' "$TMP/out.json")" -gt 0
+  test "$(jsonq length "$TMP/out.json")" -eq "$b"
+  test "$(jsonq '[.[].ip]|unique|length' "$TMP/out.json")" -eq "$b"
+  test "$(jsonq '[.[]|select(.origin=="community")]|length' "$TMP/out.json")" -gt 0
 done
 echo 'v2 candidate budget contract passed'

@@ -21,7 +21,7 @@ Architecture: x86_64
 Filename: cloudflare-ip-mark-exec_3.1.0-r1_x86_64.ipk
 Size: 3017511
 SHA256sum: 04d362aeb20d1940c5864c7ad94717fd768b1dedd8fdce305fea585e283f40e2
-Description: Optional executables
+Description: Required CFI Mark dependency executables
  multi-line description
 EOF
 

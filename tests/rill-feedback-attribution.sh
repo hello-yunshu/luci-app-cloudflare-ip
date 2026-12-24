@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Feedback identity and classification contract.
 #
 # Covers: the Runtime decision action is immutable, a different observed IP is
@@ -24,9 +30,9 @@ cat > "$RUNTIME" <<'RUNTIME_EOF'
 req="$(cat)"
 printf '%s\n' "$req" >>"$FAKE_LOG"
 mode="$(cat "$FAKE_MODE" 2>/dev/null || printf accept)"
-method="$(printf '%s' "$req" | jq -r '.request.method')"
-reqid="$(printf '%s' "$req" | jq -r '.requestId')"
-gen="$(printf '%s' "$req" | jq -r '.stateGeneration')"
+method="$(printf '%s' "$req" | jsonq -r '.request.method')"
+reqid="$(printf '%s' "$req" | jsonq -r '.requestId')"
+gen="$(printf '%s' "$req" | jsonq -r '.stateGeneration')"
 if [ "$method" != feedback ]; then
   printf '{"requestId":"%s","apiVersion":3,"stateGeneration":%s,"response":{"kind":"error","error":{"code":"unexpectedMethod","retryable":false}}}\n' "$reqid" "$gen"
   exit 0
@@ -62,13 +68,13 @@ source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/candidate-ri
 decision="$TMP/decision.json"
 outcome="$TMP/outcome.json"
 write_decision() {
-  jq -cn --arg id "$1" --arg action "$2" '{schemaVersion:3,decisionId:$id,selectedActionId:$action,runtimeSelectedActionId:$action,runtimeTopScoredActionId:"9.9.9.9",authorityActionId:$action,effectiveMode:"shadow",feedbackEligible:true,actionScope:"native"}' > "$decision"
+  jsonq -cn --arg id "$1" --arg action "$2" '{schemaVersion:3,decisionId:$id,selectedActionId:$action,runtimeSelectedActionId:$action,runtimeTopScoredActionId:"9.9.9.9",authorityActionId:$action,effectiveMode:"shadow",feedbackEligible:true,actionScope:"native"}' > "$decision"
 }
 write_outcome() {
-  jq -cn --arg observed "$1" --argjson reward "$2" '{candidateOutcome:"success",hostOutcome:"success",reward:$reward,observedIp:$observed,decisionActionId:$observed}' > "$outcome"
+  jsonq -cn --arg observed "$1" --argjson reward "$2" '{candidateOutcome:"success",hostOutcome:"success",reward:$reward,observedIp:$observed,decisionActionId:$observed}' > "$outcome"
 }
 count_requests() { [ -s "$FAKE_LOG" ] && wc -l < "$FAKE_LOG" | tr -d ' ' || printf 0; }
-qual() { jq -r "$1" "$CFIP_RILL_QUALIFICATION_FILE"; }
+qual() { jsonq -r "$1" "$CFIP_RILL_QUALIFICATION_FILE"; }
 
 # 1. An accepted, correctly attributed negative reward is a valid sample.
 printf accept > "$FAKE_MODE"
@@ -79,9 +85,9 @@ test "$(qual .validFeedback)" = 1
 test "$(qual .feedbackAccepted)" = 1
 test "$(qual .feedbackAttempted)" = 1
 test "$(qual .feedbackRejected)" = 0
-test "$(jq -r '.trainingWindow[0].reward' "$CFIP_RILL_QUALIFICATION_FILE")" = -1
-test "$(jq -r '.trainingWindow[0].decisionId' "$CFIP_RILL_QUALIFICATION_FILE")" = run-accepted
-test "$(jq -r '.feedbackLedger["run-accepted"].status' "$CFIP_RILL_QUALIFICATION_FILE")" = accepted
+test "$(jsonq -r '.trainingWindow[0].reward' "$CFIP_RILL_QUALIFICATION_FILE")" = -1
+test "$(jsonq -r '.trainingWindow[0].decisionId' "$CFIP_RILL_QUALIFICATION_FILE")" = run-accepted
+test "$(jsonq -r '.feedbackLedger["run-accepted"].status' "$CFIP_RILL_QUALIFICATION_FILE")" = accepted
 
 # 2. Replaying the same decision (restart/duplicate consumer) is idempotent.
 cfip_rill_feedback "$decision" "$outcome" || test $? -eq 14
@@ -98,7 +104,7 @@ test "$(count_requests)" = "$before"
 test "$(qual .validFeedback)" = 1
 test "$(qual .feedbackAttributionFailed)" = 1
 test "$(qual .feedbackCensored)" = 0
-test "$(jq -r '.trainingWindow|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+test "$(jsonq -r '.trainingWindow|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 1
 
 # 4. Runtime rejects the action binding: permanent, counted as rejected, not as
 # valid feedback and not as a runtime error.
@@ -152,14 +158,14 @@ test "$(qual .feedbackAccepted)" = 2
 rc=0; cfip_rill_feedback "$decision" "$outcome" || rc=$?
 test "$rc" -ne 0
 test "$(qual .feedbackRuntimeError)" = 2
-test "$(jq -r '[.trainingWindow[]|select(.error==true)]|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+test "$(jsonq -r '[.trainingWindow[]|select(.error==true)]|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 1
 
 # 9. The host result is blocked (publication failed), so the observation cannot
 # support attribution: censored, no request, no training, but visible.
 printf accept > "$FAKE_MODE"
 before="$(count_requests)"
 write_decision run-host-blocked 1.1.1.1
-jq -cn --arg action 1.1.1.1 '{candidateOutcome:"success",hostOutcome:"blocked",reward:0.5,observedIp:$action,decisionActionId:$action}' > "$outcome"
+jsonq -cn --arg action 1.1.1.1 '{candidateOutcome:"success",hostOutcome:"blocked",reward:0.5,observedIp:$action,decisionActionId:$action}' > "$outcome"
 cfip_rill_feedback "$decision" "$outcome" || test $? -eq 13
 test "$(count_requests)" = "$before"
 test "$(qual .validFeedback)" = 2
@@ -167,12 +173,12 @@ test "$(qual .feedbackCensored)" = 1
 test "$(qual .feedbackAttempted)" = 10
 # Two accepted samples plus the Runtime error row from case 8, which counts as
 # a health signal but never as training evidence.
-test "$(jq -r '.trainingWindow|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 3
-test "$(jq -r '[.trainingWindow[]|select(.error==true and .attributed==false)]|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 1
-test "$(jq -r '.feedbackLedger["run-host-blocked"].status' "$CFIP_RILL_QUALIFICATION_FILE")" = censored
+test "$(jsonq -r '.trainingWindow|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 3
+test "$(jsonq -r '[.trainingWindow[]|select(.error==true and .attributed==false)]|length' "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+test "$(jsonq -r '.feedbackLedger["run-host-blocked"].status' "$CFIP_RILL_QUALIFICATION_FILE")" = censored
 # The reason is structured evidence, not only a log line: without it a lost
 # sample can be counted but never explained.
-test "$(jq -r '.feedbackEvents[-1].reason' "$CFIP_RILL_QUALIFICATION_FILE")" = host_outcome_blocked
-test "$(jq -r '.feedbackLedger["run-host-blocked"].reason' "$CFIP_RILL_QUALIFICATION_FILE")" = host_outcome_blocked
+test "$(jsonq -r '.feedbackEvents[-1].reason' "$CFIP_RILL_QUALIFICATION_FILE")" = host_outcome_blocked
+test "$(jsonq -r '.feedbackLedger["run-host-blocked"].reason' "$CFIP_RILL_QUALIFICATION_FILE")" = host_outcome_blocked
 
 echo 'Rill feedback attribution, classification and idempotency contract passed'

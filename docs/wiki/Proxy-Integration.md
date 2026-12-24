@@ -345,7 +345,7 @@ CFI 3.1.0 把原来主要面向 OpenClash 的“绕过代理”升级为通用�
 | --- | --- | --- |
 | Native | 本机 OUTPUT 规则不拦截候选地址的测量流量，使用标准 CFST/curl 和普通套接字 | 优先尝试；通过后即使已安装 Mark 组件也不使用 Mark |
 | Identity | 规则允许某个 UID/GID 豁免，测量子进程以已验证的执行身份运行 | 安全候选须同时通过用途/账户约束、实际规则、完整候选 scope 和逐地址路由检查；失败会继续检查下一个候选，而不是直接借用任意高 UID/GID |
-| Mark | 规则只按 socket mark / packet mark 放行 | 最后考虑；可选 `cloudflare-ip-mark-exec` 执行器还须通过规则值、完整防火墙路径、候选路由和 CFST/HTTPS 两个客户端预检，否则为需要组件、预检失败或 unsupported |
+| Mark | 规则只按 socket mark / packet mark 放行 | 最后考虑；`cloudflare-ip-mark-exec` 是主包默认硬依赖，已安装也须通过规则值、完整防火墙路径、候选路由和 CFST/HTTPS 两个客户端预检，否则为预检失败或 unsupported |
 | Combined | 需要同时满足多个豁免条件 | 仅保留状态，不自动组合 |
 | 待确认 / Unsupported | 候选范围未知、规则或策略路由无法解释，或已确认不支持当前拓扑 | 不把“未知”当直连；未知规则、待确认范围和无匹配包不诱导安装。无法建立可信路径时停止发布新结果并保留上一份可信结果 |
 | Disabled | 用户关闭“绕过代理” | 使用普通套接字，仍验证 HTTPS 目标；不宣称直连 |
@@ -395,7 +395,7 @@ OpenClash 的 GID **65534**、PassWall 的 **9911**、PassWall2 的 **9912** 是
 - `curl remote_ip` 与候选一致、`ip route get` 正常，都只是证据之一，不能单独证明端到端直连。
 - TUN、VPN、多 WAN、复杂策略路由可能无法可靠确认；此时应报告 `Unsupported`，而不是把网络异常当成 Cloudflare IP 质量下降。
 - CFI 不停止代理、不移除或改写第三方防火墙规则、不添加需要持久化的临时规则，也不改变其他设备的流量路径。
-- 只检测到 packet mark 时不会写成“已绕过代理”。标准 CFST/curl 不能由父进程代设套接字标记；只有在 Native 和安全 Identity 均不能成立后，才考虑固定源码构建的可选 CFI Mark 执行包，并须通过实际 `SO_MARK` 预检、完整规则复核和同 Mark 候选路由检查后才进入 `mode=mark`。缺少执行包只有在静态 Mark 路径已验证时才是“需要组件”的理由；权限不足、掩码/策略无法解释、范围不完整或 BusyBox 无法给出可靠的 fwmark 路由证据时，不能靠安装解决，应显示预检失败、待确认或 unsupported 并停止发布。该包不修改第三方规则，也不代表所有代理品牌、PPPoE、多 WAN 或 conntrack-mark 场景已兼容。
+- 只检测到 packet mark 时不会写成“已绕过代理”。标准 CFST/curl 不能由父进程代设套接字标记；只有在 Native 和安全 Identity 均不能成立后，才考虑固定源码构建的 CFI Mark 执行包（`cloudflare-ip-mark-exec`，默认硬依赖），并须通过实际 `SO_MARK` 预检、完整规则复核和同 Mark 候选路由检查后才进入 `mode=mark`。组件已安装只表示具备运行前提，不等于直连证明通过；安装状态与在线安装资格相互独立。只有组件确实缺失、损坏或不兼容且静态 Mark 路径已验证时才进入修复判断；权限不足、掩码/策略无法解释、范围不完整或 BusyBox 无法给出可靠的 fwmark 路由证据时，不能靠安装解决，应显示预检失败、待确认或 unsupported 并停止发布。`cfip-mark-curl` 随包提供但运行时缺失仍 fail-closed。该包不修改第三方规则，也不代表所有代理品牌、PPPoE、多 WAN 或 conntrack-mark 场景已兼容。
 
 ### 10.5 已验证与未验证范围
 
@@ -403,14 +403,14 @@ OpenClash 的 GID **65534**、PassWall 的 **9911**、PassWall2 的 **9912** 是
 
 ### 10.6 Mark 组件安装、升级与卸载
 
-如果当前检查显示 Native 或 Identity 可用，无需安装。仅当页面提示需要 Mark 时，核对设备与下表。主包支持的架构多于这个可选组件。
+`cloudflare-ip-mark-exec` 是主包的默认硬依赖，安装主包时由包管理器一并安装同版本、同 release 的配套包；已安装时设置页显示已安装、版本和预检状态，不显示可选安装按钮。若当前检查显示 Native 或 Identity 可用则不会使用 Mark；只有缺失、损坏或不兼容时才按修复提示核对设备与下表。
 
 | 固件 | 格式 | Mark 架构 |
 | --- | --- | --- |
-| OpenWrt 24.10.8 | IPK | x86_64、aarch64_cortex-a53 |
-| OpenWrt 25.12.6 | APK | x86_64、aarch64_cortex-a53 |
+| OpenWrt 24.10.8 | IPK | x86_64、aarch64_generic、aarch64_cortex-a53、aarch64_cortex-a72、aarch64_cortex-a76、arm_cortex-a7_neon-vfpv4、mipsel_24kc |
+| OpenWrt 25.12.6 | APK | x86_64、aarch64_generic、aarch64_cortex-a53、aarch64_cortex-a72、aarch64_cortex-a76、arm_cortex-a7_neon-vfpv4、mipsel_24kc |
 
-安装器只查询设备精确 `DISTRIB_RELEASE` / `DISTRIB_ARCH` 对应目录，不把 24.10.8 包替代为 24.10.5 或其他架构；无精确匹配即不提供自动安装。
+修复路径仅在组件缺失或损坏时使用，查询设备精确 `DISTRIB_RELEASE` / `DISTRIB_ARCH` 对应的可信 feed，不把 24.10.8 包替代为 24.10.5 或其他架构；无精确匹配或组件已安装时不会以在线平台矩阵替代本地安装状态。在线安装资格仅用于修复，不代表运行时可用性。
 
 自动安装信息只在用户主动点击后查询固定的 **Yun 签名源**，并要求 release、架构、包格式、ABI 匹配，源已配置且系统信任有效。IPK 索引与包使用固定 usign 公钥验证；APK 的 Mark 索引、fetch 和包校验只使用固定 Yun 公钥与固定 Yun 仓库，系统其他仓库/密钥仅用于安装本地包时解析普通依赖。普通状态页轮询不会反复联网查包。未知规则、待确认范围、无匹配包、源不可信或平台不支持时，只显示原因和手动说明，不提供“强制安装即可解决”的暗示。
 
@@ -426,7 +426,7 @@ opkg update && opkg install cloudflare-ip-mark-exec
 apk update && apk add cloudflare-ip-mark-exec
 ```
 
-不要使用 `--force-depends`、`--allow-untrusted` 或忽略架构/ABI 的参数，不要安装任意 URL、任意本地路径或第三方同名包。升级时仍只指定固定包名：IPK 用 `opkg upgrade cloudflare-ip-mark-exec`，APK 用 `apk upgrade cloudflare-ip-mark-exec`；卸载对应使用 `opkg remove cloudflare-ip-mark-exec` 或 `apk del cloudflare-ip-mark-exec`，不要连带删除主包、CFI 数据或其他代理软件。安装、升级或卸载组件都不会重启代理/路由器，不会自动开始完整测速，也不会提交设置页未应用的 UCI 草稿。安装成功只说明包事务完成；必须回读版本并通过实际执行预检与当前路径检查，才可能使用 Mark。
+不要使用 `--force-depends`、`--allow-untrusted` 或忽略架构/ABI 的参数，不要安装任意 URL、任意本地路径或第三方同名包。升级时仍只指定固定包名：IPK 用 `opkg upgrade cloudflare-ip-mark-exec`，APK 用 `apk upgrade cloudflare-ip-mark-exec`；卸载对应使用 `opkg remove cloudflare-ip-mark-exec` 或 `apk del cloudflare-ip-mark-exec`，不要连带删除主包、CFI 数据或其他代理软件。安装、升级或卸载组件都不会重启代理/路由器，不会自动开始完整测速，也不会提交设置页未应用的 UCI 草稿。安装/修复成功只说明包事务完成；必须回读版本并通过实际执行预检与当前路径检查，才可能使用 Mark。正常升级/卸载主包时包管理器会协调同版本/release 的 Mark 依赖；不要通过卸载 Mark 来“关闭”Mark 模式，应改用 Native/Identity 或关闭绕过代理。
 
 组件由原生包管理器独立升级和卸载，主包升级不会自动卸载它。卸载后点击“重新检查”并查看当前真实状态：Native/Identity 可用时回到标准客户端；若 Mark 仍是唯一可行路径，则会再次显示需要组件、预检失败或 unsupported。
 
@@ -447,4 +447,4 @@ apk update && apk add cloudflare-ip-mark-exec
 - 某个候选被豁免不代表整个候选池安全。只有覆盖本次候选范围的豁免才被接受；否则停止发布，保留上一份可信结果。
 - 绕过代理开启时，权威阶段必须得到 `proven=true` 才会进入 CFST、排名、学习或 Hosts 发布。防火墙不可读、规则无法判断或候选范围未定都会停止这次运行。
 - 普通 PPPoE WAN（`pppoe-wan` / `pppN`）按正常出口处理；只有 TUN、WireGuard、Tailscale 等明确隧道设备才被视为不可用出口。
-- **Mark-only 执行是最后考虑的可选实现**：CFST v2.3.5 的最小 `SO_MARK` 补丁与受限 HTTPS 适配器已在隔离 Linux netns 和 OpenWrt 24.10.8/musl 完成 TCP/HTTP/IPv4/IPv6、nft 计数器、错误 Mark 和权限不足验证。Native/Identity 可用时不使用 Mark；只有安装 `cloudflare-ip-mark-exec` 且完整路径可证明时才进入 Mark。缺包、已安装但预检失败或无法可靠查询 fwmark 策略路由分别报告 `socket_mark_not_enforceable` / `mark_execution_not_proven` / `route_evidence_uncertain`，不能一律归因于“未安装”或诱导重装。真实代理模式、下载测速、复杂 WAN 与各目标包生命周期以 [10.5](#105-已验证与未验证范围)、[10.6](#106-mark-组件安装升级与卸载) 和对应验证报告为准，不能由原型结果推定。
+- **Mark-only 执行是最后考虑的机制**：CFST v2.3.5 的最小 `SO_MARK` 补丁与受限 HTTPS 适配器已在隔离 Linux netns 和 OpenWrt 24.10.8/musl 完成 TCP/HTTP/IPv4/IPv6、nft 计数器、错误 Mark 和权限不足验证。`cloudflare-ip-mark-exec` 随主包默认安装；Native/Identity 可用时不使用 Mark；只有组件实际安装（独立于在线平台矩阵判断）且完整路径可证明时才进入 Mark。缺包、已安装但预检失败或无法可靠查询 fwmark 策略路由分别报告 `socket_mark_not_enforceable` / `mark_execution_not_proven` / `route_evidence_uncertain`，不能一律归因于“未安装”或诱导重装。真实代理模式、下载测速、复杂 WAN 与各目标包生命周期以 [10.5](#105-已验证与未验证范围)、[10.6](#106-mark-组件安装升级与卸载) 和对应验证报告为准，不能由原型结果推定。

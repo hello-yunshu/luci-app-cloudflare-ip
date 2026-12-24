@@ -7,53 +7,85 @@ CF_IP_AUTO_BIN="${CF_IP_AUTO_BIN:-/usr/bin/cf-ip-auto}"
 INIT_SCRIPT="${INIT_SCRIPT:-/etc/init.d/cf_ip}"
 CF_IP_RUNTIME_DIR="${CF_IP_RUNTIME_DIR:-/tmp/cf_ip}"
 
+cfip_rpc_lib_dir() {
+	if [ -n "${CFIP_LIB_DIR:-}" ] && [ -f "$CFIP_LIB_DIR/cfip-rpc-cli.uc" ]; then
+		printf '%s' "$CFIP_LIB_DIR"
+		return 0
+	fi
+	_rpc_dir="$(cd "$(dirname "$0")" 2>/dev/null && pwd)" || _rpc_dir=""
+	if [ -n "$_rpc_dir" ] && [ -f "$_rpc_dir/../cf-ip/cfip-rpc-cli.uc" ]; then
+		(cd "$_rpc_dir/../cf-ip" && pwd)
+		return 0
+	fi
+	printf '%s' "/usr/libexec/cf-ip"
+}
+
+cfip_rpc_ucode() {
+	if [ -n "${CFIP_UCODE_BIN:-}" ] && [ -x "$CFIP_UCODE_BIN" ]; then
+		printf '%s' "$CFIP_UCODE_BIN"
+		return 0
+	fi
+	if command -v ucode >/dev/null 2>&1; then
+		command -v ucode
+		return 0
+	fi
+	if [ -x /usr/bin/ucode ]; then
+		printf '%s' "/usr/bin/ucode"
+		return 0
+	fi
+	return 1
+}
+
+# JSON stays on stdin; never pass large documents through argv or environment.
+cfip_rpc_cli() {
+	local bin
+	bin="$(cfip_rpc_ucode)" || return 127
+	"$bin" "$CFIP_LIB_DIR/cfip-rpc-cli.uc" "$@"
+}
+
+CFIP_LIB_DIR="$(cfip_rpc_lib_dir)"
+export CFIP_LIB_DIR
+
 # Keep valid failure details, but never turn a failing backend into RPC success.
 command_result() {
 	_result_rc=0
 	_result_json="$("$CF_IP_AUTO_BIN" "$@" 2>/dev/null)" || _result_rc=$?
-	if _result_json="$(printf '%s\n' "$_result_json" | jq -ces 'if length==1 and (.[0]|type)=="object" then .[0] else error("one result object required") end' 2>/dev/null)"; then
-		if [ "$_result_rc" -ne 0 ]; then
-			printf '%s\n' "$_result_json" | jq -c --argjson rc "$_result_rc" '.success=false | . + {error:(.error // "cf-ip-auto command failed"),rc:$rc}'
-		else
-			printf '%s\n' "$_result_json"
-		fi
-	else
-		[ "$_result_rc" -ne 0 ] || _result_rc=1
-		printf '{"success":false,"error":"cf-ip-auto returned no valid result","rc":%s}\n' "$_result_rc"
+	_result_out="$(printf '%s\n' "$_result_json" | cfip_rpc_cli normalize-result "$_result_rc")" || _result_out=''
+	if [ -n "$_result_out" ]; then
+		printf '%s\n' "$_result_out"
+		return 0
 	fi
+	[ "$_result_rc" -ne 0 ] || _result_rc=1
+	printf '{"success":false,"error":"cf-ip-auto returned no valid result","rc":%s}\n' "$_result_rc"
 }
 
 command_result_input() {
 	_result_rc=0
 	_result_input="$(head -c 16385)"
-	if [ "${#_result_input}" -gt 16384 ] || ! printf '%s\n' "$_result_input" | jq -e 'type=="object"' >/dev/null 2>&1; then
+	if [ "${#_result_input}" -gt 16384 ] || ! printf '%s\n' "$_result_input" | cfip_rpc_cli is-object >/dev/null 2>&1; then
 		printf '{"success":false,"error":"invalid request"}\n'
 		return 0
 	fi
 	_result_json="$(printf '%s\n' "$_result_input" | "$CF_IP_AUTO_BIN" --hosts-configure 2>/dev/null)" || _result_rc=$?
-	if _result_json="$(printf '%s\n' "$_result_json" | jq -ces 'if length==1 and (.[0]|type)=="object" then .[0] else error("one result object required") end' 2>/dev/null)"; then
-		if [ "$_result_rc" -ne 0 ]; then
-			printf '%s\n' "$_result_json" | jq -c --argjson rc "$_result_rc" '.success=false | . + {error:(.error // "cf-ip-auto command failed"),rc:$rc}'
-		else printf '%s\n' "$_result_json"; fi
-	else
-		[ "$_result_rc" -ne 0 ] || _result_rc=1
-		printf '{"success":false,"error":"cf-ip-auto returned no valid result","rc":%s}\n' "$_result_rc"
+	_result_out="$(printf '%s\n' "$_result_json" | cfip_rpc_cli normalize-result "$_result_rc")" || _result_out=''
+	if [ -n "$_result_out" ]; then
+		printf '%s\n' "$_result_out"
+		return 0
 	fi
+	[ "$_result_rc" -ne 0 ] || _result_rc=1
+	printf '{"success":false,"error":"cf-ip-auto returned no valid result","rc":%s}\n' "$_result_rc"
 }
 
 command_result_input_mark() {
 	_result_rc=0
 	_result_json="$("$CF_IP_AUTO_BIN" --mark-install 2>/dev/null)" || _result_rc=$?
-	if _result_json="$(printf '%s\n' "$_result_json" | jq -ces 'if length==1 and (.[0]|type)=="object" then .[0] else error("one result object required") end' 2>/dev/null)"; then
-		if [ "$_result_rc" -ne 0 ]; then
-			printf '%s\n' "$_result_json" | jq -c --argjson rc "$_result_rc" '.success=false | . + {errorCode:(.errorCode // "mark_install_failed"),rc:$rc}'
-		else
-			printf '%s\n' "$_result_json"
-		fi
-	else
-		[ "$_result_rc" -ne 0 ] || _result_rc=1
-		printf '{"success":false,"errorCode":"backend_invalid_result","rc":%s}\n' "$_result_rc"
+	_result_out="$(printf '%s\n' "$_result_json" | cfip_rpc_cli normalize-result "$_result_rc" mark)" || _result_out=''
+	if [ -n "$_result_out" ]; then
+		printf '%s\n' "$_result_out"
+		return 0
 	fi
+	[ "$_result_rc" -ne 0 ] || _result_rc=1
+	printf '{"success":false,"errorCode":"backend_invalid_result","rc":%s}\n' "$_result_rc"
 }
 
 rill_runtime_check_file() {
@@ -62,12 +94,9 @@ rill_runtime_check_file() {
 
 rill_runtime_check_read() {
 	_file="$(rill_runtime_check_file)"
-	_record=''
-	if [ -r "$_file" ]; then
-		_record="$(jq -c 'if (type=="object") and (.at|type)=="number" and (.at>0) and (.hasUpdate|type)=="boolean" then {at:(.at|floor),hasUpdate:.hasUpdate} else empty end' "$_file" 2>/dev/null || true)"
-	fi
-	if [ -n "$_record" ]; then
-		printf '{"success":true,"record":%s}\n' "$_record"
+	_result="$(cfip_rpc_cli rill-check-read "$_file")" || _result=''
+	if [ -n "$_result" ]; then
+		printf '%s\n' "$_result"
 	else
 		printf '{"success":true,"record":null}\n'
 	fi
@@ -75,37 +104,16 @@ rill_runtime_check_read() {
 
 rill_runtime_check_save() {
 	_input="$(head -c 4097)"
-	if [ "${#_input}" -gt 4096 ] || ! printf '%s\n' "$_input" | jq -e 'type=="object"' >/dev/null 2>&1; then
+	if [ "${#_input}" -gt 4096 ]; then
 		printf '{"success":false,"error":"invalid_request"}\n'
 		return 0
 	fi
 	_file="$(rill_runtime_check_file)"
-	if printf '%s\n' "$_input" | jq -e '.record.clear == true' >/dev/null 2>&1; then
-		rm -f "$_file" 2>/dev/null || { printf '{"success":false,"error":"cache_clear_failed"}\n'; return 0; }
-		printf '{"success":true,"record":null}\n'
-		return 0
-	fi
-	_now="$(date +%s)"
-	_record="$(printf '%s\n' "$_input" | jq -c --argjson now "$_now" '
-		.record as $r |
-		if ($r|type)=="object" and ($r.hasUpdate|type)=="boolean" then
-			{ at: (if ($r.at|type)=="number" and ($r.at|floor) > 0 then
-				((($r.at|floor)|if . > ($now + 300) then $now else . end))
-				else $now end),
-			  hasUpdate: $r.hasUpdate }
-		else empty end' 2>/dev/null || true)"
-	if [ -z "$_record" ]; then
-		printf '{"success":false,"error":"invalid_record"}\n'
-		return 0
-	fi
-	_dir="${_file%/*}"
-	mkdir -p "$_dir" 2>/dev/null || true
-	_tmp="$(mktemp "${_file}.XXXXXX" 2>/dev/null)" || { printf '{"success":false,"error":"cache_write_failed"}\n'; return 0; }
-	if printf '%s\n' "$_record" | jq -c '.' > "$_tmp" 2>/dev/null && chmod 644 "$_tmp" 2>/dev/null && mv -f "$_tmp" "$_file" 2>/dev/null; then
-		printf '{"success":true,"record":%s}\n' "$_record"
+	_result="$(printf '%s\n' "$_input" | cfip_rpc_cli rill-check-save "$_file")" || _result=''
+	if [ -n "$_result" ]; then
+		printf '%s\n' "$_result"
 	else
-		rm -f "$_tmp" 2>/dev/null || true
-		printf '{"success":false,"error":"cache_write_failed"}\n'
+		printf '{"success":false,"error":"invalid_request"}\n'
 	fi
 }
 
@@ -118,7 +126,7 @@ service_running_state() {
 			_status="$("$CF_IP_AUTO_BIN" --status 2>/dev/null)" || return 1
 			# Legacy .running mirrors UCI enabled, not a live task or healthy
 			# cron. Accept only an active job or the exact scheduled contract.
-			printf '%s' "$_status" | jq -e '.enabled==true and ((.active_run==true or .jobRunning==true) or (.schedulingHealthy==true and .scheduleState=="scheduled"))' >/dev/null 2>&1
+			printf '%s' "$_status" | cfip_rpc_cli status-running >/dev/null 2>&1
 			return $?
 			;;
 	esac
@@ -127,7 +135,7 @@ service_running_state() {
 
 service_stopped_state() {
 	_status="$("$CF_IP_AUTO_BIN" --status 2>/dev/null)" || return 1
-	printf '%s' "$_status" | jq -e '.enabled==false and .scheduleState=="disabled"' >/dev/null 2>&1
+	printf '%s' "$_status" | cfip_rpc_cli status-stopped >/dev/null 2>&1
 }
 
 cf_ip_rpc_lock_acquire() {
@@ -240,10 +248,10 @@ repair_schedule_unlocked() {
 	# configuration with missing managed entries is the only state this action
 	# repairs; invalid settings still need an explicit change in Settings.
 	validation="$("$CF_IP_AUTO_BIN" --validate-config 2>/dev/null)" || true
-	if ! printf '%s\n' "$validation" | jq -e 'type=="object" and .success==true and .valid==true' >/dev/null 2>&1; then
-		config_error="$(printf '%s\n' "$validation" | jq -r '.error // empty' 2>/dev/null | head -n1 || true)"
+	if ! printf '%s\n' "$validation" | cfip_rpc_cli validation-ok >/dev/null 2>&1; then
+		config_error="$(printf '%s\n' "$validation" | cfip_rpc_cli error-field 2>/dev/null | head -n1 || true)"
 		[ -n "$config_error" ] || config_error="configuration validation failed"
-		printf '{"success":false,"action":"repair-schedule","error":"invalid_configuration","configError":%s}\n' "$(printf '%s' "$config_error" | jq -Rs .)"
+		printf '{"success":false,"action":"repair-schedule","error":"invalid_configuration","configError":%s}\n' "$(printf '%s' "$config_error" | cfip_rpc_cli json-string)"
 		return 0
 	fi
 
@@ -301,14 +309,10 @@ if ! exec 3< <(
 ); then exit 1; fi
 if LC_ALL=C IFS= read -r -n 16385 -t "$wait_seconds" reply <&3; then
     exec 3<&-
-    if (( ${#reply} > 16384 )) || ! reply="$(printf '%s\n' "$reply" | jq -ces 'if length==1 and (.[0]|type)=="object" then .[0] else error("one result object required") end' 2>/dev/null)"; then
+    if (( ${#reply} > 16384 )) || ! reply="$(printf '%s\n' "$reply" | cfip_rpc_cli ack-normalize "$request" 2>/dev/null)"; then
         echo '{"success":false,"action":"run","error":"run_start_not_acknowledged","accepted":null,"running":null,"unconfirmed":true}'
-    elif printf '%s\n' "$reply" | jq -e --arg request "$request" '.success==true and .action=="run" and .running==true and .acknowledged==true and .accepted==true and .requestId==$request and (.runId|type)=="string" and (.runId|length)>0 and (.pid|type)=="number" and .pid>1 and (.pid|floor)==.pid' >/dev/null 2>&1; then
-        printf '%s\n' "$reply"
-    elif printf '%s\n' "$reply" | jq -e '.success==false' >/dev/null 2>&1; then
-        printf '%s\n' "$reply" | jq -c '. + {action:"run",accepted:false,running:false}'
     else
-        echo '{"success":false,"action":"run","error":"run_start_not_acknowledged","accepted":null,"running":null,"unconfirmed":true}'
+        printf '%s\n' "$reply"
     fi
 else
     exec 3<&-
@@ -415,12 +419,13 @@ EOF
 				;;
 			validate-config)
 				read _input
-				_candidate="$(printf '%s\n' "$_input" | jq -c '.candidate // {}' 2>/dev/null)" || _candidate='{}'
+				_candidate="$(printf '%s\n' "$_input" | cfip_rpc_cli candidate 2>/dev/null)" || _candidate='{}'
+				[ -n "$_candidate" ] || _candidate='{}'
 				command_result --validate-config "$_candidate"
 				;;
 			validate-targets)
 				read _input
-				_targets="$(printf '%s\n' "$_input" | jq -c 'if type=="object" then . else empty end' 2>/dev/null)" || _targets=''
+				_targets="$(printf '%s\n' "$_input" | cfip_rpc_cli object-only 2>/dev/null)" || _targets=''
 				if [ -z "$_targets" ]; then
 					printf '{"success":false,"valid":false,"error":"invalid validation targets request"}\n'
 				else
@@ -429,7 +434,7 @@ EOF
 				;;
 			target-autodetect)
 				read _input
-				_request="$(printf '%s\n' "$_input" | jq -c 'if type=="object" then . else empty end' 2>/dev/null)" || _request=''
+				_request="$(printf '%s\n' "$_input" | cfip_rpc_cli object-only 2>/dev/null)" || _request=''
 				if [ -z "$_request" ]; then
 					printf '{"success":false,"errorCode":"invalid_request","error":"invalid auto-detect request"}\n'
 				else
@@ -444,7 +449,7 @@ EOF
 				_log="$(command_result --read-log)"
 				# Both branches are normalized to one object, preserving their own
 				# backend failures without emitting a second top-level JSON value.
-				printf '%s\n' "$_status" "$_log" | jq -cs '.[0] + {log_data: .[1]}'
+				printf '%s\n' "$_status" "$_log" | cfip_rpc_cli merge-log
 				;;
 			version)
 				printf '{"version":"%s","package_version":"%s","package_release":"%s"}\n' "$RPCD_VERSION" "$RPCD_PACKAGE_VERSION" "$RPCD_PACKAGE_RELEASE"

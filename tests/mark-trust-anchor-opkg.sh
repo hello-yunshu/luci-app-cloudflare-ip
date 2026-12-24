@@ -4,7 +4,7 @@
 # /etc/opkg.conf on a stock OpenWrt release contains a bare
 # `option check_signature` line, which means "verify feed signatures". The
 # checker used to require a non-empty value, so every real router answered
-# trust_anchor_invalid and the optional component could never be installed,
+# trust_anchor_invalid and the required Mark component could never be installed,
 # while the host tests passed because they stubbed the checker out.
 #
 # The exit codes are the contract:

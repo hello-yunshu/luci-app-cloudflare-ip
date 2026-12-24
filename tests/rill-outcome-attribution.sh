@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,8 +21,8 @@ JSON
 cat > "$TMP/fake-runtime" <<'SH'
 #!/usr/bin/env bash
 touch "${RILL_MARKER:?}"
-id="$(jq -r .requestId)"
-jq -cn --arg id "$id" '{requestId:$id,apiVersion:3,response:{kind:"result",output:{accepted:true}}}'
+id="$(jsonq -r .requestId)"
+jsonq -cn --arg id "$id" '{requestId:$id,apiVersion:3,response:{kind:"result",output:{accepted:true}}}'
 SH
 chmod +x "$TMP/fake-runtime"
 export CFIP_RILL_RUNTIME="$TMP/fake-runtime" RILL_MARKER="$TMP/called"
@@ -29,8 +35,8 @@ JSON
 rc=0; cfip_rill_feedback "$TMP/decision.json" "$TMP/host-failure.json" || rc=$?
 test "$rc" -eq 13
 test ! -e "$RILL_MARKER"
-test "$(jq -r .feedbackCensored "$CFIP_RILL_QUALIFICATION_FILE")" = 1
-test "$(jq -r .validFeedback "$CFIP_RILL_QUALIFICATION_FILE")" = 0
+test "$(jsonq -r .feedbackCensored "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+test "$(jsonq -r .validFeedback "$CFIP_RILL_QUALIFICATION_FILE")" = 0
 
 cat > "$TMP/wrong-candidate.json" <<'JSON'
 {"candidateOutcome":"failure","hostOutcome":"success","censored":false,"observedIp":"104.16.1.1","decisionActionId":"104.16.1.1","reward":-1}
@@ -38,5 +44,5 @@ JSON
 rc=0; cfip_rill_feedback "$TMP/decision.json" "$TMP/wrong-candidate.json" || rc=$?
 test "$rc" -ne 0
 test ! -e "$RILL_MARKER"
-test "$(jq -r .validFeedback "$CFIP_RILL_QUALIFICATION_FILE")" = 0
+test "$(jsonq -r .validFeedback "$CFIP_RILL_QUALIFICATION_FILE")" = 0
 echo 'Rill candidate/host outcome attribution tests passed'

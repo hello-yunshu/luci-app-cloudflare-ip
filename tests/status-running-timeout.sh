@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/init" "$TMP/runtime" "$TMP/status"
@@ -13,5 +19,5 @@ elapsed=$(( $(date +%s) - started ))
 test "$elapsed" -le 5
 # Status must stay fast and must no longer probe a proxy that the engine does
 # not manage; the dependency environment is the only external evidence left.
-jq -e '.env|has("tar") and has("jq") and has("cfst_installed") and (has("passwall_installed")|not) and (has("openclash_running")|not)' "$CFIP_STATUS_FILE" >/dev/null
+jsonq -e '.env|has("tar") and has("cfst_installed") and (has("jsonq")|not) and (has("passwall_installed")|not) and (has("openclash_running")|not)' "$CFIP_STATUS_FILE" >/dev/null
 echo 'status write stays bounded and no longer probes proxy state'

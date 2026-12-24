@@ -297,7 +297,7 @@ function reasonText(reason, markCapability) {
 	if (reason === 'socket_mark_not_enforceable') {
 		if (markCapability && markCapability.component === 'absent' &&
 			markCapability.applicability === 'candidate_verified')
-			return _('A verified packet-mark exemption needs the optional direct-path compatibility component. CFI does not claim a direct path yet.');
+			return _('A verified packet-mark exemption needs the required Mark component (`cloudflare-ip-mark-exec`). CFI does not claim a direct path yet.');
 		if (markCapability && markCapability.component && markCapability.component !== 'absent')
 			return _('A packet-mark exemption was found, but the installed component did not pass its execution preflight. Reinstalling is not recommended until the actual failure is resolved.');
 		return _('A packet-mark exemption may exist, but CFI has not verified that the available measurement executables can enforce it. Missing components are only one possible cause.');
@@ -389,11 +389,11 @@ function proxyEnvironment(path) {
 
 function markPhaseTitle(phase) {
 	switch (String(phase || '')) {
-	case 'queued': return _('Waiting to install compatible component');
+	case 'queued': return _('Waiting to repair Mark component');
 	case 'waiting_lock': return _('Waiting for the package and measurement lock');
-	case 'downloading': return _('Downloading compatible component');
+	case 'downloading': return _('Downloading Mark package');
 	case 'verifying': return _('Verifying installation package');
-	case 'installing': return _('Installing compatible component');
+	case 'installing': return _('Installing Mark package');
 	case 'rechecking': return _('Component installed, rechecking direct conditions');
 	case 'done': return _('Component installed and direct path proven');
 	case 'recheck_failed': return _('Component installed, direct conditions not yet passed');
@@ -612,7 +612,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		if (scopeInfo && scopeInfo.scopeId)
 			rows.push([ _('Range identifier'), String(scopeInfo.scopeId).slice(0, 16) ]);
 		if (scopeInfo && scopeInfo.stale === true)
-			rows.push([ _('Range freshness'), _('Expired. Check the candidate range again before installing the optional component.') ]);
+			rows.push([ _('Range freshness'), _('Expired. Check the candidate range again before repairing the Mark component.') ]);
 		rows.push([ _('Current configuration'), _('UCI applied basis: bypass_proxy=%s, ip_type=%s. The status check is evidence for this basis only.')
 			.format(appliedAtCheck.bypass, appliedAtCheck.ipType) ]);
 		rows.push([ _('Future candidates'), _('The next run may probe a different candidate set. Recheck after Apply and before relying on whole-run readiness; this record does not prove every future candidate.') ]);
@@ -782,7 +782,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			(!capability || !capability.checkedScope || !capability.checkedScope.scopeId);
 	}
 
-	/* A checked range is the only thing that can authorise the optional
+	/* A checked range is the only thing that authorises the required Mark
 	 * component, so "no range", "range expired" and "range rejected" all keep
 	 * the non-measuring check reachable. Unsupported or unneeded conditions never
 	 * ask for a check. */
@@ -848,7 +848,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		var format = manual.format || capability.packageFormat || packageMetadata().format || '';
 		var version = packageMetadata().version || capability.compatibleVersion || '';
 		var rows = [
-			E('p', {}, _('No automatic installation is being claimed. In the router\'s native package manager, inspect the trusted feed and install only the matching package; do not ignore signature or architecture checks.')),
+			E('p', {}, _('Repair with the router\'s native package manager: install or reinstall only the matching package from the trusted feed; do not bypass signature or architecture checks.')),
 			E('div', { 'class': 'cfi-mark-manual-meta' }, [
 				E('div', {}, [ E('strong', {}, _('Component') + ': '), pkg ]),
 				version ? E('div', {}, [ E('strong', {}, _('Version') + ': '), String(version) ]) : '',
@@ -864,28 +864,29 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		var active = task && taskActive(task);
 		if (!bypassOn() || (error && !active) || checking)
 			return null;
-		/* A proven Native/Identity path means the optional component is not
+		/* A proven Native/Identity path means the Mark component is not
 		 * needed for this scope: an older install failure or a stale package
 		 * lookup must not take over the current status. */
 		var pathSettled = path && path.proven === true &&
 			(path.mode === 'native' || path.mode === 'identity');
-		if (pathSettled && !active)
+		var component = capability && capability.component;
+		var installedLike = [ 'installed', 'preflight_failed', 'incomplete', 'incompatible' ].indexOf(component) >= 0;
+		if (pathSettled && !active && !installedLike)
 			return null;
 		var failedTask = task && [ 'failed', 'canceled', 'recheck_failed' ].indexOf(task.phase) >= 0;
 		var showTask = !!task && (active || failedTask || task.phase === 'rechecking');
-		var showCandidate = isCandidate() && path && path.proven !== true && !scopeStale();
+		var showInstalled = installedLike;
+		var showCandidate = isCandidate() && path && path.proven !== true && !scopeStale() && !installedLike;
 		/* A missing or expired checked range is its own state. Rendering it as
 		 * "component needed" would be wrong, and returning early here is what
 		 * previously made the "check candidate range" button unreachable on a
 		 * first installation. */
-		var showScope = showScopeAction() && !showCandidate && !active && !pathSettled;
-		/* A proven path settles the optional-component question for this scope.
-		 * Right after a successful installation the package lookup that opened
-		 * the card is still in memory; keeping it would leave "component
-		 * needed" on screen although the task installed it and the recheck
-		 * already passed. */
-		var showInfo = (infoState !== 'idle' || !!infoError) && !(path && path.proven === true);
-		if (!showTask && !showCandidate && !showScope && !showInfo && !installUncertain)
+		var showScope = showScopeAction() && !showCandidate && !active && !pathSettled && !installedLike;
+		/* The task owns the card once it is active or has a terminal result.
+		 * A package lookup captured before repair must not leave a stale
+		 * "component needed" card on screen after the component is installed. */
+		var showInfo = !installedLike && (infoState !== 'idle' || !!infoError) && !(path && path.proven === true);
+		if (!showTask && !showCandidate && !showScope && !showInfo && !installUncertain && !showInstalled)
 			return null;
 
 		var title = '';
@@ -920,6 +921,19 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			title = _('Component installation canceled');
 			desc = _('The backend task was canceled before the package transaction completed. Check the package state before retrying.');
 		}
+		else if (capability && capability.component === 'installed') {
+			var installedVersion = capability.installedVersion ||
+				(capability.componentDetail && capability.componentDetail.installedVersion) || '';
+			title = _('Mark component installed');
+			desc = installedVersion
+				? _('Version %s. Execution preflight passed; the component is present, but the current direct path is still checked separately.').format(installedVersion)
+				: _('Execution preflight passed; the component is present, but the current direct path is still checked separately.');
+		}
+		else if (capability && capability.component === 'incomplete') {
+			title = _('Mark component installation incomplete');
+			desc = _('Package files or the compatibility manifest are missing or unreadable. Repair the package from the trusted feed before retrying.');
+			tone = 'is-warning';
+		}
 		else if (showScope) {
 			var checkedAt = scopeCheckedAt();
 			var neverChecked = scopeNeverChecked();
@@ -929,17 +943,17 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			desc = neverChecked
 				? _('Establish the candidate range first: the check reads the enabled candidate sources and inspects this router\'s rules and routes only. It does not run a speed test and installs nothing.')
 				: (scopeStale()
-					? _('The candidate range was last checked at %s. Check it again before installing the optional component.')
+					? _('The candidate range was last checked at %s. Check it again before repairing the Mark component.')
 						.format(checkedAt ? formatTime(checkedAt) : _('an unknown time'))
 					: _('Checking the candidate range reads the enabled candidate sources and inspects this router\'s rules and routes only. It does not run a speed test and installs nothing.'));
 			tone = (neverChecked || !scopeStale()) ? 'is-idle' : 'is-pending';
 		}
 		else if (infoState === 'loading') {
-			title = _('Getting installation information');
-			desc = _('Checking the trusted matching package for this router. No installation has started.');
+			title = _('Checking repair package');
+			desc = _('Reading the trusted feed for a matching Mark package. No package transaction has started.');
 		}
 		else if (infoError) {
-			title = _('Installation information unavailable');
+			title = _('Repair package unavailable');
 			desc = translatedFailure(infoError);
 			tone = 'is-warning';
 		}
@@ -949,13 +963,13 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			tone = 'is-warning';
 		}
 		else if (capability && capability.component === 'incompatible') {
-			title = _('A compatible component version is required');
+			title = _('Mark component incompatible');
 			desc = markComponentText(capability.component) + '. ' + markTaskReason(null, capability, null);
 			tone = 'is-warning';
 		}
 		else {
-			title = _('Direct-path compatibility component needed');
-			desc = _('The current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path.');
+			title = _('Mark component missing');
+			desc = _('The current network has a candidate traffic-mark exemption. The required dependency `cloudflare-ip-mark-exec` appears missing or damaged; repair it from the trusted feed. Repairing it does not by itself prove the direct path.');
 		}
 
 		var heading = E('div', { 'class': 'cfi-mark-heading' }, [
@@ -966,7 +980,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			'class': 'cfi-mark-phase',
 			'role': 'status',
 			'aria-live': 'polite'
-		}, active ? markPhaseTitle(task.phase) : (infoState === 'loading' ? _('Getting installation information…') : ''));
+		}, active ? markPhaseTitle(task.phase) : (infoState === 'loading' ? _('Checking repair package…') : ''));
 		var actions = [];
 		var anyPending = installationPending();
 		if (anyPending)
@@ -975,12 +989,25 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		if (rawEligible() && !active && !(task && task.installed === true) &&
 			!(task && [ 'recheck_failed', 'rechecking', 'done' ].indexOf(task.phase) >= 0)) {
 			actions.push(actionButton(
-				infoState === 'loading' ? _('Getting installation information…') : _('Install compatible component'),
+				infoState === 'loading' ? _('Checking repair package…') : _('Repair Mark component'),
 				'cbi-button-action cfi-mark-install-button',
 				requestInstallInfo,
 				anyPending || locked() || infoState === 'loading' || installUncertain,
-				infoState === 'loading' ? _('Getting installation information…') : ''
+				infoState === 'loading' ? _('Checking repair package…') : ''
 			));
+		}
+		else if (capability && capability.component === 'installed') {
+			var installedVersion = capability.installedVersion ||
+				(capability.componentDetail && capability.componentDetail.installedVersion) || '';
+			title = _('Mark component installed');
+			desc = installedVersion
+				? _('Version %s. Execution preflight passed; the component is present, but the current direct path is still checked separately.').format(installedVersion)
+				: _('Execution preflight passed; the component is present, but the current direct path is still checked separately.');
+		}
+		else if (capability && capability.component === 'incomplete') {
+			title = _('Mark component installation incomplete');
+			desc = _('Package files or the compatibility manifest are missing or unreadable. Repair the package from the trusted feed before retrying.');
+			tone = 'is-warning';
 		}
 		else if (showScope) {
 			/* No usable checked range exists yet, so installation cannot be
@@ -992,21 +1019,22 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 				anyPending || locked() || scopeChecking || installUncertain,
 				scopeChecking ? _('Checking candidate range…') : ''));
 		}
-		else if (isCandidate() && !active && [ 'absent', 'unknown' ].indexOf(capability.component) >= 0 &&
-			(!capability.packageAvailability || capability.packageAvailability === 'unknown') &&
-			!infoError && infoState !== 'loading') {
-			actions.push(actionButton(_('Get installation information'), '', requestInstallInfo,
-				anyPending || locked() || installUncertain));
-		}
+		/* No generic "get information" action: a missing default dependency
+		 * shows a concrete repair hint below, and only an eligible repair
+		 * package offers the explicit repair action above. */
 
 		var sourceErrorCode = infoError && (infoError.code || infoError.errorCode);
-		var showManual = isCandidate() && [ 'absent', 'incompatible' ].indexOf(capability.component) >= 0 &&
+		var showManual = isCandidate() && [ 'absent', 'incompatible', 'incomplete', 'preflight_failed' ].indexOf(capability.component) >= 0 &&
 			!active && (capability.packageAvailability === 'unavailable' ||
 				(sourceErrorCode && [ 'no_matching_package', 'source_unavailable', 'source_signature_invalid',
 					'abi_incompatible', 'trust_anchor_invalid', 'platform_unsupported' ].indexOf(sourceErrorCode) >= 0));
+		var showMissingHint = isCandidate() && capability.component === 'absent' && !rawEligible() && !active;
 		if (showManual)
-			actions.push(actionButton(showManualInstructions ? _('Hide installation instructions') : _('View installation instructions'),
+			actions.push(actionButton(showManualInstructions ? _('Hide repair instructions') : _('Repair instructions'),
 				'', function() { showManualInstructions = !showManualInstructions; render(); }, false));
+
+		if (showMissingHint && !showManual)
+			actions.push(E('span', { 'class': 'cfi-mark-pending' }, _('Repair with the router package manager: install or reinstall `cloudflare-ip-mark-exec` from the trusted feed, then run Recheck direct conditions.')));
 
 		if (task && (task.phase === 'queued' || task.phase === 'waiting_lock')) {
 			actions.push(actionButton(cancelSubmitting ? _('Canceling…') : _('Cancel before package transaction'),
@@ -1014,7 +1042,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 				cancelSubmitting ? _('Canceling…') : ''));
 		}
 		if ((task && [ 'recheck_failed', 'failed', 'canceled', 'done' ].indexOf(task.phase) >= 0) ||
-			(capability && [ 'preflight_failed', 'incompatible', 'incomplete' ].indexOf(capability.component) >= 0)) {
+			(capability && [ 'absent', 'preflight_failed', 'incompatible', 'incomplete' ].indexOf(capability.component) >= 0)) {
 			actions.push(actionButton(_('Recheck direct conditions'), '', recheck, locked(),
 				checking ? _('Checking…') : ''));
 		}
@@ -1023,7 +1051,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 
 		var size = formatPackageSize(packageMetadata().sizeBytes || capability.package && capability.package.sizeBytes);
 		if (rawEligible() && !active)
-			actions.push(E('span', { 'class': 'cfi-mark-size' }, _('On-demand installation · %s').format(size || _('Size unknown'))));
+			actions.push(E('span', { 'class': 'cfi-mark-size' }, _('Mark package size · %s').format(size || _('Size unknown'))));
 
 		var children = [ heading, statusLine ];
 		if (actions.length)
@@ -1041,7 +1069,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		var state = headline();
 		var children = [];
 		var recheckButton = null;
-		/* One primary status only. When the checked scope needs the optional
+		/* One primary status only. When the checked scope needs the required Mark
 		 * component, that card is the status; the generic "no trustworthy path"
 		 * heading is not repeated above it. */
 		var markPrimary = bypassOn() && !checking && !error &&
@@ -1344,7 +1372,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			infoError = failure;
 			applyCapability(failure.markCapability);
 			render();
-			notifyFailure(_('Unable to get installation information'), failure);
+			notifyFailure(_('Unable to check repair package'), failure);
 		});
 	}
 
@@ -1367,7 +1395,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		var confirmButton = E('button', {
 			'type': 'button',
 			'class': 'cbi-button cbi-button-action cfi-mark-confirm-install'
-		}, _('Confirm installation'));
+		}, _('Confirm repair'));
 		var cancelButton = E('button', {
 			'type': 'button',
 			'class': 'cbi-button cbi-button-reset cfi-mark-confirm-cancel'
@@ -1443,14 +1471,14 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 				confirmButton.disabled = false;
 				cancelButton.disabled = false;
 				confirmButton.removeAttribute('aria-busy');
-				confirmButton.textContent = _('Confirm installation');
+				confirmButton.textContent = _('Confirm repair');
 				infoError = failure;
 				render();
 				notifyFailure(_('Installation was not started'), failure);
 			});
 		});
-		ui.showModal(_('Install direct-path compatibility component?'), [
-			E('p', {}, _('The current network needs this optional component to try the verified traffic-mark exemption. The backend will recheck the path and configuration before downloading.')),
+		ui.showModal(_('Repair Mark component?'), [
+			E('p', {}, _('The current network needs the default dependency `cloudflare-ip-mark-exec` to try the verified traffic-mark exemption. The backend rechecks the path and configuration before downloading.')),
 			E('div', { 'class': 'cfi-mark-confirm-details' }, [
 				detail(_('Component'), MARK_PACKAGE_NAME),
 				detail(_('Version'), version || _('Read from verified package metadata')),
@@ -1458,7 +1486,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 				size ? detail(_('Download size'), size) : '',
 				detail(_('Source'), _('Yun signed software source'))
 			]),
-			E('p', {}, _('Installation will not actively restart the proxy or router. After installation, CFI will recheck direct conditions and will not automatically start a full speed test.')),
+			E('p', {}, _('Repair will not actively restart the proxy or router. After repair, CFI rechecks direct conditions and will not automatically start a full speed test.')),
 			E('div', { 'class': 'right cfi-mark-confirm-actions' }, [ cancelButton, confirmButton ])
 		]);
 	}

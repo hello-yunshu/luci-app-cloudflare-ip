@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Kernel-level evidence for the two mechanisms the resolver relies on.
 #
 # Runs in a throwaway network namespace with real nftables:
@@ -15,7 +21,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 command -v nft >/dev/null 2>&1 || { echo 'SKIP measurement path netns: nft not installed'; exit 0; }
 command -v python3 >/dev/null 2>&1 || { echo 'SKIP measurement path netns: python3 not installed'; exit 0; }
-command -v jq >/dev/null 2>&1 || { echo 'SKIP measurement path netns: jq not installed'; exit 0; }
+command -v jsonq >/dev/null 2>&1 || { echo 'SKIP measurement path netns: jsonq not installed'; exit 0; }
 unshare -Urn true 2>/dev/null || { echo 'SKIP measurement path netns: unprivileged namespaces unavailable'; exit 0; }
 
 work="$(mktemp -d)"
@@ -68,7 +74,7 @@ first="$(client)"
 wait || true
 [[ "$first" == connected ]] || { echo "FAIL intercepted connect was not redirected: $first" >&2; exit 1; }
 [[ -e "$hit" ]] || { echo 'FAIL proxy listener never saw the redirected connection' >&2; exit 1; }
-packets="$(nft -j list ruleset | jq '[.. | objects | .counter? // empty | .packets] | add // 0')"
+packets="$(nft -j list ruleset | jsonq '[.. | objects | .counter? // empty | .packets] | add // 0')"
 ((packets > 0)) || { echo 'FAIL redirect rule counter stayed at zero' >&2; exit 1; }
 rm -f "$hit"
 echo 'PASS nft redirect intercepts local HTTPS and its counter proves it'

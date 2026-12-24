@@ -25,7 +25,7 @@ printf 'CloudflareSpeedTest unknown\n'
 EOF_UNKNOWN
 chmod +x "$CFIP_WORK_DIR/cfst/cfst"
 if cfip_cfst_version "$CFIP_WORK_DIR/cfst/cfst" >/dev/null 2>&1; then exit 1; fi
-# The optional Mark package must name the remote archive explicitly. A cached
+# The Mark hard-dependency package must name the remote archive explicitly. A cached
 # PKG_SOURCE filename otherwise hides a 404 in clean SDK/CI downloads.
 python3 - "$ROOT" <<'PY'
 import pathlib, re, sys, urllib.parse

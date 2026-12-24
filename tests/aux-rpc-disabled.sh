@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Auxiliary/read-only RPCs must work before anything is configured.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -33,10 +39,10 @@ run_cli() {
     "$ROOT/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2" "$@"
 }
 
-run_cli --publisher-status | jq -e 'has("state")' >/dev/null
-run_cli --adaptive-status | jq -e '.success==true' >/dev/null
-run_cli --rill-diagnostics | jq -e '.success==true and .runtime.state=="disabled" and .runtime.protocolChannel==null and (.runtime.packageChannel|type=="string")' >/dev/null
-run_cli --rill-self-check | jq -e '.success==false and .status.state=="disabled" and .status.protocolChannel==null and (.status.packageChannel|type=="string")' >/dev/null
+run_cli --publisher-status | jsonq -e 'has("state")' >/dev/null
+run_cli --adaptive-status | jsonq -e '.success==true' >/dev/null
+run_cli --rill-diagnostics | jsonq -e '.success==true and .runtime.state=="disabled" and .runtime.protocolChannel==null and (.runtime.packageChannel|type=="string")' >/dev/null
+run_cli --rill-self-check | jsonq -e '.success==false and .status.state=="disabled" and .status.protocolChannel==null and (.status.packageChannel|type=="string")' >/dev/null
 # Hosts-backed auxiliary RPCs must answer too, even before any run happened.
-run_cli --hosts-status | jq -e '.success==true and .state=="disabled" and .canSync==false' >/dev/null
+run_cli --hosts-status | jsonq -e '.success==true and .state=="disabled" and .canSync==false' >/dev/null
 echo 'PASS auxiliary RPCs work with the engine disabled and no verification domain configured'

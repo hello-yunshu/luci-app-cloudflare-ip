@@ -11,23 +11,25 @@ CF_IP_RUNTIME_DIR="${CF_IP_RUNTIME_DIR:-/tmp/cf_ip}"
 CF_IP_STATUS_DIR="${CF_IP_STATUS_DIR:-/etc/cf_ip}"
 CF_IP_SYSUPGRADE_CONF="${CF_IP_SYSUPGRADE_CONF:-/etc/sysupgrade.conf}"
 
+cfip_init_rpc_cli() {
+	local bin lib
+	if [ -n "${CFIP_UCODE_BIN:-}" ] && [ -x "$CFIP_UCODE_BIN" ]; then
+		bin="$CFIP_UCODE_BIN"
+	elif command -v ucode >/dev/null 2>&1; then
+		bin="$(command -v ucode)"
+	elif [ -x /usr/bin/ucode ]; then
+		bin="/usr/bin/ucode"
+	else
+		return 127
+	fi
+	lib="${CFIP_LIB_DIR:-/usr/libexec/cf-ip}"
+	"$bin" "$lib/cfip-rpc-cli.uc" "$@"
+}
+
 cf_ip_write_status_json() {
-	local enabled="$1" enabled_json=false phase="$2" result="$3" error="$4" dir="$CF_IP_STATUS_DIR" tmp base='{}'
-	[ "$enabled" -eq 1 ] && enabled_json=true
+	local enabled="$1" phase="$2" result="$3" error="$4" dir="$CF_IP_STATUS_DIR"
 	mkdir -p "$dir" || return 1
-	if [ -s "$dir/status.json" ] && jq -es 'length==1 and (.[0]|type)=="object"' "$dir/status.json" >/dev/null 2>&1; then
-		base="$(cat "$dir/status.json")" || return 1
-	fi
-	tmp="$(mktemp "$dir/status.json.tmp.XXXXXX")" || return 1
-	if ! printf '%s\n' "$base" | jq -ce --argjson enabled "$enabled_json" --arg phase "$phase" --arg result "$result" --arg error "$error" '
-		. + {schemaVersion:2,running:false,enabled:$enabled,scheduled:false,disabled:($enabled|not),
-			active_run:false,jobRunning:false,phase:$phase,last_result:$result,
-			error:(if $error=="" then null else $error end),status_updated_at:(now|todateiso8601)}' >"$tmp"; then
-		rm -f "$tmp"
-		return 1
-	fi
-	chmod 600 "$tmp" 2>/dev/null || true
-	mv "$tmp" "$dir/status.json"
+	cfip_init_rpc_cli status-write "$dir/status.json" "$enabled" "$phase" "$result" "$error"
 }
 
 cf_ip_write_disabled_status() {
@@ -183,7 +185,7 @@ _start_service_unlocked() {
 	fi
 	local validation_output validation_error
 	validation_output="$("$CF_IP_AUTO_BIN" --validate-config 2>/dev/null)" || {
-		validation_error="$(printf '%s\n' "$validation_output" | jq -r '.error // empty' 2>/dev/null || true)"
+		validation_error="$(printf '%s\n' "$validation_output" | cfip_init_rpc_cli error-field 2>/dev/null || true)"
 		[ -n "$validation_error" ] || validation_error="semantic configuration validation failed"
 		logger -t cf_ip -p daemon.err "Semantic configuration validation failed: $validation_error"
 		cf_ip_write_start_failure "$validation_error; service not scheduled"
@@ -200,7 +202,7 @@ _start_service_unlocked() {
 		hosts_sync_rc=0
 		hosts_sync_output="$(CF_IP_LOCK_HELD=1 "$CF_IP_AUTO_BIN" --hosts-sync 2>/dev/null)" || hosts_sync_rc=$?
 		if [ "$hosts_sync_rc" -ne 0 ] || printf '%s\n' "$hosts_sync_output" | \
-			jq -e '.dnsRetryRequired == true' >/dev/null 2>&1; then
+			cfip_init_rpc_cli dns-retry >/dev/null 2>&1; then
 			# dnsmasq may not have generated its conf-dir yet even at START=99.
 			# One bounded delayed retry avoids turning boot ordering into a
 			# permanent Hosts/DNS outage; it does not loop or reboot the router.

@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,11 +20,11 @@ export CFIP_RILL_SCHEMA_FILE="$ROOT/package/luci-app-cloudflare-ip/root/usr/shar
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/common.sh"
 source "$RILL"
 
-state="$(jq -cn --arg s '{"handlerStateVersion":2,"featureCount":22,"weights":[],"actions":{}}' \
+state="$(jsonq -cn --arg s '{"handlerStateVersion":2,"featureCount":22,"weights":[],"actions":{}}' \
   '{formatVersion:1,partitions:[{clientIdentityName:"cloudflare-ip",partitionKey:"candidate",handlerSnapshot:{state:($s|explode),stateGeneration:4}},{clientIdentityName:"other-consumer",partitionKey:"other",handlerSnapshot:{state:[],stateGeneration:1}}]}')"
 printf '%s\n' "$state" > "$CFIP_RILL_STATE"
 cfip_rill_prepare_state
-test "$(jq '[.partitions[] | select(.clientIdentityName=="cloudflare-ip")] | length' "$CFIP_RILL_STATE")" = 1
-test "$(jq -r '[.partitions[] | select(.clientIdentityName=="cloudflare-ip")][0].partitionKey' "$CFIP_RILL_STATE")" = candidate
+test "$(jsonq '[.partitions[] | select(.clientIdentityName=="cloudflare-ip")] | length' "$CFIP_RILL_STATE")" = 1
+test "$(jsonq -r '[.partitions[] | select(.clientIdentityName=="cloudflare-ip")][0].partitionKey' "$CFIP_RILL_STATE")" = candidate
 test "$(cfip_rill_state_generation)" = 4
 echo 'Candidate-only Runtime learner contract passed'

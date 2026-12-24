@@ -43,7 +43,7 @@
 - 端口默认：http/ws/grpc 80；https/wss/grpcs/tls/tcp 443。`http://`/`https://` URL 输入仍会继续自动识别 WebSocket/gRPC。
 - HTTP/HTTPS：检查状态码、方法、路径、Headers、HTTP 版本、可选响应头与 `Content-Type` 前缀。`expectedStatus` 默认 `200-499`，接受单个数字（如 `[400]`，字符串 `"400"` 会归一化为 `400`）、状态范围（如 `"200-499"`）和类别（如 `"2xx"`）；HTTP/HTTPS/WS/WSS/gRPC/gRPCs 至少需要一项，TCP/TLS 使用 `[]`。`httpVersion` 支持 `auto`、`1.1`、`2`。
 - WS/WSS：要求 `101`、Upgrade/Connection 响应头正确，且 `Sec-WebSocket-Accept` 必须存在并与 RFC 6455 计算值完全一致，缺失或不匹配返回 `ws_accept_mismatch`。配置 `subprotocol` 时要求响应 `Sec-WebSocket-Protocol` 完全匹配，否则 `ws_subprotocol_mismatch`。收到 `101` 后立即受控结束，不进行帧收发。
-- gRPC/gRPCs：强制 HTTP/2（TLS 时 ALPN `h2`），发送空 gRPC 帧，检查 `200` 与 `application/grpc`；`grpc-status` 非 0 不单独判失败；无响应头返回 `grpc_no_response`。缺少 HTTP/2 返回 `http2_unsupported`。需要独立 `cloudflare-ip-mark` 包中的 `cfip-mark-curl` helper；helper 不存在时明确返回 `protocol_unsupported_in_mode`，并按整轮执行条件错误处理。
+- gRPC/gRPCs：强制 HTTP/2（TLS 时 ALPN `h2`），发送空 gRPC 帧，检查 `200` 与 `application/grpc`；`grpc-status` 非 0 不单独判失败；无响应头返回 `grpc_no_response`。缺少 HTTP/2 返回 `http2_unsupported`。需要 `cloudflare-ip-mark-exec` 包中的 `cfip-mark-curl` helper（该包为默认硬依赖，但 helper 运行时缺失仍 fail-closed）；helper 不存在时明确返回 `protocol_unsupported_in_mode`，并按整轮执行条件错误处理。
 - TLS：SNI 与 ALPN 校验；证书与主机名校验始终开启，不提供 `-k`/`--insecure`。
 - TCP：仅做 TCP 连接；mark 模式下没有可用的 mark TCP helper 时返回 `protocol_unsupported_in_mode` + `executorFailure:true`，不误报协议失败。
 - `dnsAnchor:true` 的目标需要 DNS Anchor：用上游解析器解析目标域名，只把得到的公网地址加入候选保护集合；不再按 hosts 映射或旧结果取 IP。
@@ -115,7 +115,7 @@ uci set cf_ip.main.dns_resolver='223.5.5.5'
 
 - 不发送 UUID、token、Cookie、认证头或业务 payload；仅做握手、必要非认证 HTTP 首包、空 gRPC 帧和 WS Upgrade；Header 值在日志/状态/错误中脱敏。
 - 不提供 `-k`/`--insecure`、代理覆盖或原始 curl 参数；所有 TLS 探测保持证书与主机名校验。
-- WS/gRPC/自动检测依赖独立 `cloudflare-ip-mark` 包提供的 `cfip-mark-curl` helper；未安装时明确报 `protocol_unsupported_in_mode` 并整轮中止，不会静默降级为普通 HTTP 或误报候选失败。
+- WS/gRPC/自动检测依赖 `cloudflare-ip-mark-exec` 包提供的 `cfip-mark-curl` helper；该包随主包默认安装，但 helper 运行时缺失或不可执行时仍明确报 `protocol_unsupported_in_mode` 并整轮中止，不会静默降级为普通 HTTP 或误报候选失败，也不表示直连证明通过。
 - 链路本地 IPv6 resolver `fe80::1%iface` 已通过配置校验与测试，但尚未在所有 OpenWrt/busybox nslookup 版本上做实机验证。
 - 当前 DNS 查询记录的是「UDP/TCP 53 均先证明 + nslookup 选择传输」，未强制或记录单次实际使用的传输协议。
 - 自动化测试覆盖 Node 语法检查、后端/夹具/前端纯函数与 i18n 文案契约；真实浏览器、窄屏和主题下的渲染仍需在每次发布前复核。
@@ -140,7 +140,7 @@ node tests/luci-validation-domains.cjs
 python3 -B tests/ci-test-inventory.py --self-test
 python3 -B tests/ci-test-inventory.py
 python3 -B tests/mark-package-contract.py
-python3 scripts/check-jq-data-arguments.py
+bash tests/json-runtime-portability.sh
 ```
 
 旧回归（无外网夹具）：`tests/v2-observation.sh`、`tests/measurement-direct-path.sh`、`tests/measurement-direct-path-nft.sh`、`tests/adaptive-run-v2-lifecycle.sh`、`tests/adaptive-guarded-run-lifecycle.sh`、`tests/adaptive-shadow-no-influence.sh`、`tests/adaptive-off-no-side-effect.sh`、`tests/mark-client-separation.sh`、`tests/v2-executor-contract.sh`、`tests/luci-staged-validation.sh`。

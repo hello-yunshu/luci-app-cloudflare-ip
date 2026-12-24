@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Targeted regressions for the Hosts fixes: permission conversion, snapshot
 # race, interrupted-commit recovery, stale deletion and verified mappings.
 set -Eeuo pipefail
@@ -13,6 +19,8 @@ export CFIP_HOSTS_OWNERSHIP_FILE="$TMP/status/hosts-block.sha256"
 export CFIP_HOSTS_PREIMAGE_FILE="$TMP/status/hosts-preimage"
 export CFIP_HOSTS_PREIMAGE_META_FILE="$TMP/status/hosts-preimage.meta"
 export CFIP_HOSTS_PENDING_FILE="$TMP/status/hosts-transaction"
+export CFIP_HOSTS_DNSMASQ_CONF="$TMP/missing-dnsmasq.conf" CFIP_HOSTS_DNSMASQ_CONF_DIR="$TMP/missing-dnsmasq.d"
+pidof() { :; }
 mkdir -p "$CFIP_RUNTIME_DIR" "$CFIP_STATUS_DIR"
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/common.sh"
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/source.sh"
@@ -111,18 +119,18 @@ cfip_hosts_result_is_current() { return 1; }
 CFIP_HOSTS_FILE="$TMP/stale-hosts" CFIP_HOSTS_OWNERSHIP_FILE="$TMP/stale.owner" \
     cfip_hosts_apply_config "$TMP/stale-bindings.normalized.json" true "$TMP/no-result.json" \
     "$TMP/stale-out-bindings.json" "$TMP/stale-selected.json" || fail 'stale configuration failed'
-jq -e '.state=="waiting" and .mappingStale==true and .mappings!=[]' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'waiting status lost mappings'
+jsonq -e '.state=="waiting" and .mappingStale==true and .mappings!=[]' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'waiting status lost mappings'
 grep -Fqx '104.16.12.8 cdn.cfi-gate.org' "$TMP/stale-hosts" || fail 'kept mapping missing'
 ! sed -n '/# BEGIN CFI MANAGED HOSTS/,/# END CFI MANAGED HOSTS/p' "$TMP/stale-hosts" | grep -Fq ' api.cfi-gate.org' || fail 'deleted domain kept'
 ! sed -n '/# BEGIN CFI MANAGED HOSTS/,/# END CFI MANAGED HOSTS/p' "$TMP/stale-hosts" | grep -Fq ' new.cfi-gate.org' || fail 'new domain mapped from stale result'
 grep -Fqx '192.0.2.44 manual.cfi-gate.org' "$TMP/stale-hosts" || fail 'outside line lost'
-jq -e '.domains==["cdn.cfi-gate.org","new.cfi-gate.org"] and .bindings[0].count=="2"' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'configured bindings not reported'
+jsonq -e '.domains==["cdn.cfi-gate.org","new.cfi-gate.org"] and .bindings[0].count=="2"' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'configured bindings not reported'
 
 printf '[]\n' >"$TMP/empty.json"
 CFIP_HOSTS_FILE="$TMP/stale-hosts" CFIP_HOSTS_OWNERSHIP_FILE="$TMP/stale.owner" \
     cfip_hosts_apply_config "$TMP/empty.json" true "$TMP/empty.json" "$TMP/empty-out-bindings.json" "$TMP/empty-selected.json" || fail 'empty cleanup failed'
 ! grep -Fq 'CFI MANAGED HOSTS' "$TMP/stale-hosts" || fail 'empty list kept the block'
-jq -e '.state=="waiting" and .applyState=="cleaned" and (.mappings|length)==0 and (.ips|length)==0' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'empty list left stale mappings or lost cleaned state'
+jsonq -e '.state=="waiting" and .applyState=="cleaned" and (.mappings|length)==0 and (.ips|length)==0' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'empty list left stale mappings or lost cleaned state'
 
 # F04: a failed stale prune must report failure, never a waiting success.
 printf '%s\n' '[{"domain":"api.cfi-gate.org","count":"1"}]' >"$TMP/prune-fail-bindings.json"
@@ -136,7 +144,7 @@ if CFIP_HOSTS_FILE="$TMP/prune-fail-hosts" CFIP_HOSTS_OWNERSHIP_FILE="$TMP/prune
     "$TMP/prune-fail-out-bindings.json" "$TMP/prune-fail-selected.json"; then
     fail 'failed stale prune was reported as success'
 fi
-jq -e '.success==false and .state=="failed" and .error=="managed_block_malformed"' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'failed prune status was not honest'
+jsonq -e '.success==false and .state=="failed" and .error=="managed_block_malformed"' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'failed prune status was not honest'
 cmp -s "$TMP/prune-fail-hosts" "$TMP/prune-fail-hosts.before" || fail 'failed prune modified the hosts file'
 unset -f cfip_hosts_prune_stale_domains
 eval "$(declare -f cfip_hosts_prune_stale_domains_real | sed '1s/cfip_hosts_prune_stale_domains_real/cfip_hosts_prune_stale_domains/')"
@@ -150,6 +158,6 @@ CFIP_HOSTS_FILE="$TMP/verified-hosts"
 CFIP_HOSTS_OWNERSHIP_FILE="$TMP/verified.owner"
 cfip_hosts_update_file "$TMP/verified-bindings.normalized.json" "$TMP/selected.json" || fail 'verified mapping setup failed'
 cfip_hosts_render_status verified '' '[]' "$TMP/verified-bindings.normalized.json"
-jq -e '.state=="verified" and (.mappings|length)==1 and .mappings[0].domain=="api.cfi-gate.org" and .mappings[0].ip=="104.16.12.8" and (.ips|length)==1 and .actualIpCount==1' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'verified status omitted mappings'
+jsonq -e '.state=="verified" and (.mappings|length)==1 and .mappings[0].domain=="api.cfi-gate.org" and .mappings[0].ip=="104.16.12.8" and (.ips|length)==1 and .actualIpCount==1' "$CFIP_HOSTS_STATUS_FILE" >/dev/null || fail 'verified status omitted mappings'
 
 echo 'PASS Hosts permission, snapshot race, recovery, stale deletion and verified-mapping regressions'

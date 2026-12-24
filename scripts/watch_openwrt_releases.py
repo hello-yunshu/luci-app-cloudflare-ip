@@ -2,9 +2,10 @@
 """Repository adapter for luci-app-cloudflare-ip OpenWrt release updates.
 
 Same-series updates add a test-only main package target (keeping historical
-migration artifacts available) and replace the current Mark release matrix for
-that package manager so release asset counts stay stable. Package releases and
-the Mark assets baseline are bumped as part of the same qualification PR.
+migration artifacts available) and add the matching Mark package rows for that
+branch on every supported architecture. Mark is a default hard dependency, so
+every main branch/format cell must keep complete Mark coverage; historical
+branches are never dropped from the Mark matrix.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class Plan:
     versions: list[str]
     main_additions: list[dict]
-    mark_replacements: dict[str, str]
+    mark_additions: list[dict]
     manual: list[str]
 
 
@@ -58,7 +59,7 @@ def plan(index: dict, main: dict, mark: dict) -> Plan:
     mark_rows = mark.get("targets", [])
     known = {row["branch"] for row in main_rows} | {row["branch"] for row in mark_rows}
     additions: list[dict] = []
-    replacements: dict[str, str] = {}
+    mark_additions: list[dict] = []
     manual: list[str] = []
     for version in stable_versions(index):
         branch = f"v{version}"
@@ -80,14 +81,22 @@ def plan(index: dict, main: dict, mark: dict) -> Plan:
             addition.pop("sdk_branch", None)
             addition.pop("sdk_swap", None)
             additions.append(addition)
-        replacements.setdefault(template, branch)
+        template_mark = [row for row in mark_rows if row["branch"] == template]
+        if not template_mark:
+            raise ValueError(f"Mark matrix lacks template branch {template}")
+        for row in template_mark:
+            addition = dict(row)
+            addition["branch"] = branch
+            addition.pop("sdk_branch", None)
+            addition.pop("sdk_swap", None)
+            mark_additions.append(addition)
         known.add(branch)
     versions = sorted(
         {row["branch"][1:] for row in additions},
         key=lambda value: tuple(int(part) for part in value.split(".")),
     )
     return Plan(versions=versions, main_additions=additions,
-                mark_replacements=replacements, manual=manual)
+                mark_additions=mark_additions, manual=manual)
 
 
 def apply(root: Path, main: dict, mark: dict, change: Plan) -> None:
@@ -99,19 +108,14 @@ def apply(root: Path, main: dict, mark: dict, change: Plan) -> None:
         json.dumps(main_updated, indent=2) + "\n", encoding="utf-8")
 
     mark_updated = json.loads(json.dumps(mark))
-    new_targets = []
-    for target in mark_updated["targets"]:
-        old = target["branch"]
-        if old in change.mark_replacements:
-            new = change.mark_replacements[old]
-            updated = dict(target)
-            updated["branch"] = new
-            updated.pop("sdk_branch", None)
-            updated.pop("sdk_swap", None)
-            new_targets.append(updated)
-        else:
-            new_targets.append(target)
-    mark_updated["targets"] = new_targets
+    existing_mark = {(t["branch"], t["pkgtype"], t["arch"])
+                     for t in mark_updated["targets"]}
+    for addition in change.mark_additions:
+        key = (addition["branch"], addition["pkgtype"], addition["arch"])
+        if key in existing_mark:
+            raise ValueError(f"duplicate Mark target addition: {key}")
+        existing_mark.add(key)
+    mark_updated["targets"].extend(change.mark_additions)
     (root / "contracts/mark-targets.json").write_text(
         json.dumps(mark_updated, indent=2) + "\n", encoding="utf-8")
 
@@ -125,7 +129,7 @@ def apply(root: Path, main: dict, mark: dict, change: Plan) -> None:
         makefile.write_text(updated, encoding="utf-8")
 
     latest = {}
-    for target in new_targets:
+    for target in mark_updated["targets"]:
         version = target["branch"][1:]
         current = latest.get(target["pkgtype"])
         if current is None or tuple(int(p) for p in version.split(".")) > tuple(int(p) for p in current.split(".")):
@@ -133,7 +137,7 @@ def apply(root: Path, main: dict, mark: dict, change: Plan) -> None:
     release = root / ".github/workflows/release.yml"
     rel_text = release.read_text(encoding="utf-8")
     rel_text2 = re.sub(
-        r"OpenWrt 24\.10\.\d+ IPK and 25\.12\.\d+ APK",
+        r"OpenWrt \d+\.\d+\.\d+ IPK and \d+\.\d+\.\d+ APK",
         f"OpenWrt {latest.get('ipk', '24.10.x')} IPK and {latest.get('apk', '25.12.x')} APK",
         rel_text,
     )
@@ -142,10 +146,10 @@ def apply(root: Path, main: dict, mark: dict, change: Plan) -> None:
     release.write_text(rel_text2, encoding="utf-8")
 
 
-def detect(root: Path, index: dict) -> dict:
+def detect(root: Path = ROOT, index: dict | None = None) -> dict:
     main, mark = load_registries(root)
     change = plan(index, main, mark)
-    messages = [f"  {version}: main target added; Mark matrix advanced" for version in change.versions]
+    messages = [f"  {version}: main target and matching Mark matrix rows added" for version in change.versions]
     messages.extend(f"  {version}: new release series needs manual target review"
                     for version in change.manual)
     return {

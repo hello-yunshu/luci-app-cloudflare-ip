@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 export CFIP_RUNTIME_DIR="$TMP/runtime" CFIP_PUBLISH_STATUS_FILE="$TMP/status.json" CFIP_PUBLISH_DIR="$TMP/publish"
@@ -10,32 +16,32 @@ printf '{"schemaVersion":1,"runId":"test","ips":["104.18.1.1"],"selected":[{"ip"
 CFIP_PUBLISH_ENABLED=true
 curl(){ return 7; }
 cfip_publisher_status_json >"$TMP/observed"
-jq -e '.success==false' "$TMP/observed" >/dev/null || { echo 'FAIL missing listener returned cached success'; exit 1; }
+jsonq -e '.success==false' "$TMP/observed" >/dev/null || { echo 'FAIL missing listener returned cached success'; exit 1; }
 # Read-only status must not rewrite the stored last-publish observation.
-jq -e '.success==true' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null
+jsonq -e '.success==true' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null
 cat >"$TMP/init" <<'INIT'
 #!/bin/sh
 exit 0
 INIT
 chmod +x "$TMP/init"; CFIP_PUBLISH_INIT="$TMP/init"; CFIP_PUBLISH_ENABLED=false
 cfip_publish_result "$TMP/unused"
-jq -e '.success==false and .state=="disabled"' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null || { echo 'FAIL disabling retained old ready status'; exit 1; }
+jsonq -e '.success==false and .state=="disabled"' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null || { echo 'FAIL disabling retained old ready status'; exit 1; }
 echo 'PASS publisher missing-listener status and disabled state are honest'
 
 # A stop failure must stay visible and must not claim disabled success.
 printf '#!/bin/sh\nexit 1\n' >"$CFIP_PUBLISH_INIT"
 rc=0; cfip_publish_result "$TMP/unused" || rc=$?
 test "$rc" != 0
-jq -e '.success==false and .error=="publisher_stop_failed"' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null
+jsonq -e '.success==false and .error=="publisher_stop_failed"' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null
 cfip_publisher_status_json >"$TMP/observed"
-jq -e '.error=="publisher_stop_failed"' "$TMP/observed" >/dev/null
+jsonq -e '.error=="publisher_stop_failed"' "$TMP/observed" >/dev/null
 echo 'PASS publisher stop failure stays visible'
 # Reject malformed and oversized persisted observations without unbounded reads.
 for malformed in broken oversized; do
  if [[ "$malformed" == broken ]]; then printf 'broken' >"$CFIP_PUBLISH_STATUS_FILE"
  else { printf '{"success":true}'; head -c 17000 /dev/zero | tr '\000' ' '; } >"$CFIP_PUBLISH_STATUS_FILE"; fi
  cfip_publisher_status_json >"$TMP/observed"
- jq -e '.success==false and .error=="publisher_status_invalid"' "$TMP/observed" >/dev/null
+ jsonq -e '.success==false and .error=="publisher_status_invalid"' "$TMP/observed" >/dev/null
 done
 echo 'PASS malformed/oversized publisher status is rejected'
 ubus(){ printf '{"up":true,"ipv4-address":[{"address":"8.8.8.8"},{"address":"192.168.01.1"},{"address":"192.168.5.1"}]}'; }
@@ -52,7 +58,7 @@ CFIP_PUBLISH_BIND=127.0.0.1; CFIP_PUBLISH_PORT=45678
 cfip_publisher_endpoint_open(){ [[ "$2" == 45678 ]]; }
 rc=0; cfip_publish_result "$TMP/unused" || rc=$?
 test "$rc" != 0
-jq -e '.error=="publisher_still_responding"' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null
+jsonq -e '.error=="publisher_still_responding"' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null
 echo 'PASS disable checks current and previously published endpoints'
 # Independent publisher-status command loads the committed configuration.
 bash -c '

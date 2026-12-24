@@ -34,26 +34,35 @@ cfip_source_policy_registry_json() {
 JSON
 }
 
-cfip_source_policy_valid() { cfip_source_policy_registry_json | jq -e --arg id "${1:-}" 'any(.[];.id==$id)' >/dev/null 2>&1; }
+cfip_runtime_cli() {
+    local bin
+    bin="$(cfip_ucode_resolve)" || { echo 'ucode is required for CFI JSON state operations' >&2; return 1; }
+    cfip_export_cfip_env
+    "$bin" "$CFIP_LIB_DIR/cfip-runtime-cli.uc" "$@"
+}
+
+# Injectable render/readback wrappers for the atomic source-cache publication.
+# Fault-injection tests may override these to reproduce render failure / readback
+# mismatch; the default implementation delegates to the ucode runtime CLI.
+__cfip_cache_render() { cfip_runtime_cli cache-publish "$@"; }
+__cfip_cache_content() { cfip_runtime_cli content "$@"; }
+
+cfip_source_policy_valid() { cfip_source_policy_registry_json | cfip_runtime_cli policy-valid "${1:-}" >/dev/null 2>&1; }
 
 cfip_source_policy_json() {
     local registry policy
     registry="$(cfip_source_policy_registry_json)"
     policy="$CFIP_SOURCE_POLICY_EFFECTIVE"
     cfip_source_policy_valid "$policy" || policy=balanced
-    jq -cn --arg requested "$CFIP_SOURCE_POLICY" --arg effective "$policy" --argjson registry "$registry" '{requested:$requested,effective:$effective,registry:$registry,deterministic:true}'
+    CFIP_SOURCE_POLICY="$CFIP_SOURCE_POLICY" CFIP_SOURCE_POLICY_EFFECTIVE="$policy" \
+        cfip_source_policy_registry_json | cfip_runtime_cli policy-json
 }
 
 cfip_source_policy_order() {
     local ids="$1" policy="${CFIP_SOURCE_POLICY_EFFECTIVE:-${CFIP_SOURCE_POLICY:-balanced}}"
     cfip_source_policy_valid "$policy" || policy=balanced
-    jq -rn --arg ids "$ids" --arg policy "$policy" --argjson registry "$(cfip_source_policy_registry_json)" --argjson sources "$(cfip_builtin_registry_json)" '
-      ($registry|map(select(.id==$policy))[0] // $registry[0]) as $p |
-      ($ids|split(" ")|map(select(length>0))) as $ids |
-      ($ids|to_entries|map(. as $entry | ($sources|map(select(.id==$entry.value))[0] // {sourceClass:"community"}) as $source |
-        {id:$entry.value,index:$entry.key,sourceClass:($source.sourceClass // "community"),rank:(if ($source.sourceClass // "community")=="official" then $p.official elif ($source.sourceClass // "community")=="carrier" then $p.carrier elif ($source.sourceClass // "community")=="measured" then $p.measured else $p.community end)})
-       |sort_by(-.rank,.index)|map(.id)|join(" "))
-    '
+    cfip_source_policy_registry_json | CFIP_SOURCE_POLICY_EFFECTIVE="$policy" \
+        cfip_runtime_cli policy-order "$ids" "$(cfip_builtin_registry_json)"
 }
 
 cfip_builtin_registry_json() {
@@ -75,7 +84,7 @@ JSON
 
 cfip_builtin_source_json() {
     local id="$1"
-    cfip_builtin_registry_json | jq -c --arg id "$id" '.[] | select(.id==$id)' | head -n1
+    cfip_builtin_registry_json | cfip_runtime_cli builtin-source "$id"
 }
 
 cfip_source_family_allowed() {
@@ -136,9 +145,10 @@ cfip_extract_ip_line() {
 
 cfip_parse_source_file() {
     local file="$1" parser="$2" source_id="$3" source_class="$4" family_hint="$5" stale="$6" output="$7"
-    local tmp line value fam count=0 rejected=0
-    tmp="$(mktemp "${TMPDIR:-/tmp}/cfip-source.XXXXXX")" || return 1
-    printf '[]' >"$tmp"
+    local line value fam count=0 rejected=0
+    local -a tokens=()
+    local stale_flag="false"
+    [[ "$stale" == true ]] && stale_flag="true"
     while IFS= read -r line || [[ -n "$line" ]]; do
         ((count + rejected >= CFIP_SOURCE_MAX_LINES || count >= CFIP_SOURCE_MAX_VALID_PER_SOURCE)) && break
         line="${line//$'\r'/}"
@@ -151,8 +161,7 @@ cfip_parse_source_file() {
             cfip_is_public_candidate "${value%/*}" || { rejected=$((rejected+1)); continue; }
             cfip_source_family_allowed "$fam" || continue
             if [[ "$family_hint" != auto && "$family_hint" != both && "$family_hint" != "$fam" ]]; then rejected=$((rejected+1)); continue; fi
-            jq -c --arg value "$value" --arg family "$fam" --arg sourceId "$source_id" --arg sourceClass "$source_class" --argjson stale "$stale" \
-              '. + [{kind:"cidr",value:$value,family:$family,sourceId:$sourceId,sourceClass:$sourceClass,stale:$stale}]' "$tmp" >"$tmp.next" && mv "$tmp.next" "$tmp"
+            tokens+=("cidr|$value|$fam|$source_id|$source_class|$stale_flag")
             count=$((count+1))
         else
             if value="$(cfip_extract_ip_line "$line")"; then
@@ -160,23 +169,20 @@ cfip_parse_source_file() {
                 cfip_is_public_candidate "$value" || { rejected=$((rejected+1)); continue; }
                 cfip_source_family_allowed "$fam" || continue
                 if [[ "$family_hint" != auto && "$family_hint" != both && "$family_hint" != "$fam" ]]; then rejected=$((rejected+1)); continue; fi
-                jq -c --arg ip "$value" --arg family "$fam" --arg sourceId "$source_id" --arg sourceClass "$source_class" --argjson stale "$stale" \
-                  '. + [{kind:"ip",value:$ip,family:$family,sourceId:$sourceId,sourceClass:$sourceClass,stale:$stale}]' "$tmp" >"$tmp.next" && mv "$tmp.next" "$tmp"
+                tokens+=("ip|$value|$fam|$source_id|$source_class|$stale_flag")
                 count=$((count+1))
             elif value="${line%%[[:space:]#]*}"; cfip_valid_cidr "$value"; then
                 fam="$(cfip_ip_family "${value%/*}")" || { rejected=$((rejected+1)); continue; }
                 cfip_is_public_candidate "${value%/*}" || { rejected=$((rejected+1)); continue; }
                 cfip_source_family_allowed "$fam" || continue
-                jq -c --arg value "$value" --arg family "$fam" --arg sourceId "$source_id" --arg sourceClass "$source_class" --argjson stale "$stale" \
-                  '. + [{kind:"cidr",value:$value,family:$family,sourceId:$sourceId,sourceClass:$sourceClass,stale:$stale}]' "$tmp" >"$tmp.next" && mv "$tmp.next" "$tmp"
+                tokens+=("cidr|$value|$fam|$source_id|$source_class|$stale_flag")
                 count=$((count+1))
             else
                 rejected=$((rejected+1))
             fi
         fi
     done <"$file"
-    jq --argjson rejected "$rejected" --argjson parsed "$count" '{records:.,parsedCount:$parsed,rejectedCount:$rejected}' "$tmp" | cfip_atomic_write "$output"
-    rm -f "$tmp"
+    cfip_runtime_cli parse-final "$count" "$rejected" "${tokens[@]}" | cfip_atomic_write "$output"
 }
 
 # Local refresh budgets, independent of the seven-day fallback limit.
@@ -188,12 +194,13 @@ cfip_source_interval() {
 }
 
 cfip_source_meta_write() {
-    local id="$1" success="$2" stale="$3" from_cache="$4" parsed="$5" rejected="$6" error="$7" hash="$8" cache_error="${9:-}" meta
+    local id="$1" success="$2" stale="$3" from_cache="$4" parsed="$5" rejected="$6" error="$7" hash="$8" cache_error="${9:-}" last_success="${10:-}" meta
     meta="$CFIP_SOURCE_RUNTIME_DIR/$id/metadata.json"
     mkdir -p "${meta%/*}"
-    jq -cn --argjson interval "${CFIP_REMOTE_INTERVAL:-null}" --argjson lastSuccess "${10:-null}" --arg id "$id" --arg error "$error" --arg hash "$hash" --arg cacheError "$cache_error" --argjson success "$success" --argjson stale "$stale" --argjson fromCache "$from_cache" --argjson parsed "$parsed" --argjson rejected "$rejected" \
-      '{schemaVersion:1,id:$id,success:$success,stale:$stale,fromCache:$fromCache,parsedCount:$parsed,rejectedCount:$rejected,lastError:(if $error=="" then null else $error end),cacheError:(if $cacheError=="" then null else $cacheError end),contentHash:(if $hash=="" then null else $hash end),lastSuccessAt:(if $lastSuccess!=null then $lastSuccess elif $success and $hash!="" then now else null end),observedAt:now,refreshInterval:$interval}
-      | .refreshDueAt=(if $interval==null then null elif .stale or (.success|not) then now+3600 else .lastSuccessAt+$interval end)' | cfip_atomic_write "$meta"
+    CFIP_MW_ID="$id" CFIP_MW_SUCCESS="$success" CFIP_MW_STALE="$stale" CFIP_MW_FROMCACHE="$from_cache" \
+    CFIP_MW_PARSED="$parsed" CFIP_MW_REJECTED="$rejected" CFIP_MW_ERROR="$error" CFIP_MW_HASH="$hash" \
+    CFIP_MW_CACHEERROR="$cache_error" CFIP_MW_LASTSUCCESS="$last_success" CFIP_MW_INTERVAL="${CFIP_REMOTE_INTERVAL:-null}" \
+        cfip_runtime_cli meta-write | cfip_atomic_write "$meta"
 }
 
 cfip_source_curl_max_filesize_supported() {
@@ -251,10 +258,7 @@ cfip_source_cache_valid() {
     bytes="$(wc -c <"$marker")" || return 1
     ((bytes <= 16384)) || return 1
     hash="$(sha256sum "$raw" | awk '{print $1}')" || return 1
-    jq -e --arg id "$id" --arg url "$url" --arg parser "$parser" --arg family "$family" --arg class "$source_class" --arg hash "$hash" --argjson age "$CFIP_SOURCE_CACHE_MAX_AGE_SECONDS" '
-      .schemaVersion==2 and .id==$id and .url==$url and .parser==$parser and .family==$family and .sourceClass==$class and .contentHash==$hash and
-      (.lastSuccessAt|type)=="number" and .lastSuccessAt <= now+60 and .lastSuccessAt >= now-$age
-    ' "$marker" >/dev/null 2>&1
+    cfip_runtime_cli cache-valid "$marker" "$id" "$url" "$parser" "$family" "$source_class" "$hash" "$CFIP_SOURCE_CACHE_MAX_AGE_SECONDS"
 }
 
 cfip_source_cache_work_mode() {
@@ -366,13 +370,12 @@ cfip_source_cache_publish_private() {
     local pdir="$1" raw="$2" id="$3" url="$4" parser="$5" family="$6" source_class="$7" hash="$8" pc="$9" rc="${10}" candidate observed bytes
     [[ ! -d "$pdir/last-good.json" && ! -L "$pdir/last-good.json" ]] || return 1
     candidate="$(mktemp "$work/.cache.XXXXXX")" || return 1
-    if ! jq -cn --rawfile content "$raw" --arg id "$id" --arg hash "$hash" --arg url "$url" --arg parser "$parser" --arg family "$family" --arg class "$source_class" --argjson parsed "$pc" --argjson rejected "$rc" \
-        '{schemaVersion:2,id:$id,url:$url,parser:$parser,family:$family,sourceClass:$class,contentHash:$hash,parsedCount:$parsed,rejectedCount:$rejected,lastSuccessAt:now,content:$content}' >"$candidate"; then
+    if ! __cfip_cache_render "$raw" "$id" "$hash" "$url" "$parser" "$family" "$source_class" "$pc" "$rc" >"$candidate"; then
         rm -f "$candidate"; return 1
     fi
     bytes="$(wc -c <"$candidate")" || { rm -f "$candidate"; return 1; }
     ((bytes <= CFIP_SOURCE_MAX_BYTES*6+16384)) || { rm -f "$candidate"; return 1; }
-    observed="$(jq -rj '.content' "$candidate" | sha256sum | awk '{print $1}')" || { rm -f "$candidate"; return 1; }
+    observed="$(__cfip_cache_content "$candidate" | sha256sum | awk '{print $1}')" || { rm -f "$candidate"; return 1; }
     [[ "$observed" == "$hash" ]] || { rm -f "$candidate"; return 1; }
     chmod 600 "$candidate" || { rm -f "$candidate"; return 1; }
     mv -f "$candidate" "$pdir/last-good.json" || { rm -f "$candidate"; return 1; }
@@ -387,9 +390,9 @@ cfip_source_cache_snapshot() {
         bundle="$(mktemp "${raw}.bundle.XXXXXX")" || return 1
         head -c "$((cap+1))" "$pdir/last-good.json" >"$bundle" || result=1
         bytes="$(wc -c <"$bundle")" || result=1
-        if ((result == 0 && bytes <= cap)) && jq -e '(.content|type)=="string"' "$bundle" >/dev/null 2>&1; then
-            jq -rj '.content' "$bundle" | head -c "$((CFIP_SOURCE_MAX_BYTES+1))" >"$raw" || result=1
-            jq 'del(.content)' "$bundle" | head -c 16385 >"$marker" || result=1
+        if ((result == 0 && bytes <= cap)) && cfip_runtime_cli content-string "$bundle" >/dev/null 2>&1; then
+            cfip_runtime_cli content "$bundle" | head -c "$((CFIP_SOURCE_MAX_BYTES+1))" >"$raw" || result=1
+            cfip_runtime_cli strip-content "$bundle" | head -c 16385 >"$marker" || result=1
         else result=1; fi
         rm -f "$bundle"
         return "$result"
@@ -407,7 +410,7 @@ cfip_source_fetch_remote() {
     rdir="$CFIP_SOURCE_RUNTIME_DIR/$id"; pdir="$CFIP_SOURCE_CACHE_DIR/$id"
     mkdir -p "$rdir" "$pdir"
     if [[ "${CFIP_REFRESH_DUE_ONLY:-0}" == 1 && -s "$rdir/metadata.json" ]] &&
-        jq -e '(.refreshDueAt|type)=="number" and .refreshDueAt>now and .refreshDueAt<=now+43260' "$rdir/metadata.json" >/dev/null; then
+        cfip_runtime_cli refresh-due "$rdir/metadata.json"; then
         # Scheduled collection does not build a measurement pool.
         return 1
     fi
@@ -431,11 +434,11 @@ cfip_source_fetch_remote() {
         bytes="$(wc -c <"$tmp" 2>/dev/null || printf 999999999)"; lines="$(wc -l <"$tmp" 2>/dev/null || printf 999999999)"
         if ((bytes <= CFIP_SOURCE_MAX_BYTES && lines <= CFIP_SOURCE_MAX_LINES)); then
             cfip_parse_source_file "$tmp" "$parser" "$id" "$source_class" "$family" false "$parsed" || error=parse_failed
-            pc="$(jq -r '.parsedCount//0' "$parsed" 2>/dev/null || printf 0)"; rc="$(jq -r '.rejectedCount//0' "$parsed" 2>/dev/null || printf 0)"
+            pc="$(cfip_runtime_cli get "$parsed" parsedCount --default 0 2>/dev/null || printf 0)"; rc="$(cfip_runtime_cli get "$parsed" rejectedCount --default 0 2>/dev/null || printf 0)"
             if [[ -z "$error" ]] && ((pc >= CFIP_SOURCE_MIN_VALID_REMOTE)); then
                 hash="$(sha256sum "$tmp" | awk '{print $1}')" || { rm -f "$tmp"; return 1; }
                 if cfip_source_cache_publish "$pdir" "$tmp" "$id" "$url" "$parser" "$family" "$source_class" "$hash" "$pc" "$rc"; then
-                    jq '.records' "$parsed" | cfip_atomic_write "$output" || { rm -f "$tmp"; return 1; }
+                    cfip_runtime_cli records "$parsed" | cfip_atomic_write "$output" || { rm -f "$tmp"; return 1; }
                     cfip_source_meta_write "$id" true false false "$pc" "$rc" "" "$hash" || { rm -f "$tmp"; return 1; }
                     rm -f "$tmp"
                     return 0
@@ -464,14 +467,14 @@ cfip_source_cache_read() {
     [[ -e "$pdir/last-good.json" || -s "$raw" ]] && cache_error=cache_unqualified
     if cfip_source_cache_snapshot "$pdir" "$cached" "$cache_marker" &&
         cfip_source_cache_valid "$cached" "$cache_marker" "$id" "$url" "$parser" "$family" "$source_class" &&
-        { [[ "$stale" == true ]] || jq -e --argjson ttl "$CFIP_REMOTE_INTERVAL" 'now - .lastSuccessAt < $ttl' "$cache_marker" >/dev/null; } &&
+        { [[ "$stale" == true ]] || cfip_runtime_cli fresh "$cache_marker" "$CFIP_REMOTE_INTERVAL"; } &&
         cfip_parse_source_file "$cached" "$parser" "$id" "$source_class" "$family" "$stale" "$parsed"; then
         cache_error=cache_insufficient
-        pc="$(jq -r '.parsedCount//0' "$parsed" 2>/dev/null || printf 0)"; rc="$(jq -r '.rejectedCount//0' "$parsed" 2>/dev/null || printf 0)"
+        pc="$(cfip_runtime_cli get "$parsed" parsedCount --default 0 2>/dev/null || printf 0)"; rc="$(cfip_runtime_cli get "$parsed" rejectedCount --default 0 2>/dev/null || printf 0)"
         if ((pc >= CFIP_SOURCE_MIN_VALID_REMOTE)); then
             hash="$(sha256sum "$cached" | awk '{print $1}')"
-            jq '.records' "$parsed" | cfip_atomic_write "$output" || { rm -f "$cached" "$cache_marker"; return 1; }
-            cfip_source_meta_write "$id" true "$stale" true "$pc" "$rc" "$error" "$hash" "" "$(jq -r '.lastSuccessAt' "$cache_marker")" || { rm -f "$cached" "$cache_marker"; return 1; }
+            cfip_runtime_cli records "$parsed" | cfip_atomic_write "$output" || { rm -f "$cached" "$cache_marker"; return 1; }
+            cfip_source_meta_write "$id" true "$stale" true "$pc" "$rc" "$error" "$hash" "" "$(cfip_runtime_cli get "$cache_marker" lastSuccessAt --default '' 2>/dev/null || true)" || { rm -f "$cached" "$cache_marker"; return 1; }
             rm -f "$cached" "$cache_marker"
             return 0
         fi
@@ -503,8 +506,8 @@ cfip_source_collect_custom() {
             for value in $ips; do printf '%s\n' "$value" >>"$raw"; done
             parsed="$CFIP_SOURCE_RUNTIME_DIR/$id/parsed.json"
             cfip_parse_source_file "$raw" ip-text "$id" "$source_class" "$family" false "$parsed" || true
-            jq '.records' "$parsed" | cfip_atomic_write "$tmp"
-            cfip_source_meta_write "$id" true false false "$(jq -r '.parsedCount//0' "$parsed")" "$(jq -r '.rejectedCount//0' "$parsed")" "" ""
+            cfip_runtime_cli records "$parsed" | cfip_atomic_write "$tmp"
+            cfip_source_meta_write "$id" true false false "$(cfip_runtime_cli get "$parsed" parsedCount --default 0 2>/dev/null || printf 0)" "$(cfip_runtime_cli get "$parsed" rejectedCount --default 0 2>/dev/null || printf 0)" "" ""
         else
             url="$(uci -q get "cf_ip.$section.url" 2>/dev/null || true)"
             if ! cfip_https_url_or_empty "$url" || [[ -z "$url" ]]; then
@@ -514,7 +517,7 @@ cfip_source_collect_custom() {
                 continue
             fi
         fi
-        jq -s '.[0] + .[1]' "$aggregate" "$tmp" >"$aggregate.next" && mv "$aggregate.next" "$aggregate"
+        cfip_runtime_cli merge "$aggregate" "$tmp" >"$aggregate.next" && mv "$aggregate.next" "$aggregate"
     done < <(uci -q show cf_ip 2>/dev/null | sed -n "s/^cf_ip\.\([^.=]*\)=source$/\1/p")
 }
 
@@ -534,12 +537,12 @@ cfip_collect_enabled_sources() {
         ((CFIP_SOURCE_USED_COUNT < CFIP_SOURCE_MAX_COUNT)) || break
         entry="$(cfip_builtin_source_json "$id")"; [[ -n "$entry" ]] || continue
         CFIP_SOURCE_USED_COUNT=$((CFIP_SOURCE_USED_COUNT+1))
-        family="$(jq -r '.family' <<<"$entry")"; cfip_source_family_allowed "$family" || [[ "$family" == auto ]] || continue
-        url="$(jq -r '.url' <<<"$entry")"; parser="$(jq -r '.parser' <<<"$entry")"; source_class="$(jq -r '.sourceClass' <<<"$entry")"
+        family="$(printf '%s' "$entry" | cfip_runtime_cli get family)"; cfip_source_family_allowed "$family" || [[ "$family" == auto ]] || continue
+        url="$(printf '%s' "$entry" | cfip_runtime_cli get url)"; parser="$(printf '%s' "$entry" | cfip_runtime_cli get parser)"; source_class="$(printf '%s' "$entry" | cfip_runtime_cli get sourceClass)"
         tmp="$CFIP_SOURCE_RUNTIME_DIR/$id/records.json"; mkdir -p "${tmp%/*}"
         active_metas+=("$CFIP_SOURCE_RUNTIME_DIR/$id/metadata.json")
         if ! cfip_source_fetch_remote "$id" "$url" "$parser" "$family" "$source_class" "$tmp"; then continue; fi
-        jq -s '.[0] + .[1]' "$aggregate" "$tmp" >"$aggregate.next" && mv "$aggregate.next" "$aggregate"
+        cfip_runtime_cli merge "$aggregate" "$tmp" >"$aggregate.next" && mv "$aggregate.next" "$aggregate"
     done
     cfip_source_collect_custom "$aggregate" "$status_output"
     if [[ "${CFIP_MAINTENANCE_ACTIVE:-0}" == 1 ]] && cfip_maintenance_should_yield; then
@@ -556,7 +559,7 @@ cfip_collect_enabled_sources() {
         if [[ -f "$mf" ]]; then metas+=("$mf"); fi
     done
     if ((${#metas[@]}>0)); then
-        jq -s 'sort_by(.id)' "${metas[@]}" | cfip_atomic_write "$status_output" || return 1
+        cfip_runtime_cli sort-by-id "${metas[@]}" | cfip_atomic_write "$status_output" || return 1
     else
         printf '[]' | cfip_atomic_write "$status_output" || return 1
     fi
@@ -572,10 +575,7 @@ cfip_history_pool_json() {
     now="$(cfip_now_epoch 2>/dev/null || date +%s)"
     cutoff=$((now-max_age))
     if [[ -s "${CFIP_RUN_HISTORY:-}" ]]; then
-        jq -s --argjson cutoff "$cutoff" '[.[] | select(.result=="success") | . as $r | (.bestIps[]? | {ip:.,time:($r.time//0)}) | select((.time|type)=="number" and .time >= $cutoff)]
-          | group_by(.ip)
-          | map({ip:.[0].ip,wins:length,lastSeen:(map(.time)|max),family:(if .[0].ip|contains(":") then "ipv6" else "ipv4" end)})
-          | sort_by(-.wins,-.lastSeen,.ip)' "$CFIP_RUN_HISTORY" 2>/dev/null | cfip_atomic_write "$output" || printf '[]' | cfip_atomic_write "$output"
+        cfip_runtime_cli history-pool "$cutoff" "$CFIP_RUN_HISTORY" 2>/dev/null | cfip_atomic_write "$output" || printf '[]' | cfip_atomic_write "$output"
     else
         printf '[]' | cfip_atomic_write "$output"
     fi
@@ -652,7 +652,7 @@ cfip_sample_one_cidr() {
 
 cfip_pick_json_slice() {
     local json="$1" start="$2" count="$3"
-    jq --argjson s "$start" --argjson c "$count" '.[$s:($s+$c)]' "$json"
+    cfip_runtime_cli slice "$json" "$start" $((start+count))
 }
 
 # Schedule one family. Simple allocation:
@@ -666,58 +666,61 @@ cfip_schedule_family() {
     ((budget>0)) || { printf '[]' | cfip_atomic_write "$output"; return 0; }
     [[ -s "${CFIP_RUN_HISTORY:-}" ]] && run_offset="$(wc -l <"$CFIP_RUN_HISTORY" 2>/dev/null || printf 0)"
     hist="$(mktemp "${TMPDIR:-/tmp}/cfip-hist.XXXXXX")"; community="$(mktemp "${TMPDIR:-/tmp}/cfip-community.XXXXXX")"; ranges="$(mktemp "${TMPDIR:-/tmp}/cfip-ranges.XXXXXX")"; selected="$(mktemp "${TMPDIR:-/tmp}/cfip-selected.XXXXXX")"
-    jq --arg f "$family" '[.[]|select(.family==$f)]' "$history_file" >"$hist"
-    jq --arg f "$family" '[.[]|select(.kind=="ip" and .family==$f and .sourceClass!="official")]
-      | group_by(.value)
-      | map({ip:.[0].value,family:.[0].family,origin:"community",sources:(map(.sourceId)|unique),sourceClass:(map(.sourceClass)|unique|join(",")),sourceCount:(map(.sourceId)|unique|length),stale:(all(.stale==true))})
-      | sort_by(.stale,-.sourceCount,.ip)' "$all_records" >"$community"
-    jq --arg f "$family" '[.[]|select(.kind=="cidr" and .family==$f)] | unique_by(.value)' "$all_records" >"$ranges"
+    cfip_runtime_cli filter-family "$history_file" "$family" >"$hist"
+    cfip_runtime_cli community-pool "$all_records" "$family" >"$community"
+    cfip_runtime_cli cidr-ranges "$all_records" "$family" >"$ranges"
     printf '[]' >"$selected"
 
     # Champions first.
-    jq --argjson n "$hq" '[.[:$n][] | {ip,family,origin:"history",sources:["local-history"],sourceClass:"history",sourceCount:0,stale:false}]' "$hist" >"$selected"
-    history_actual="$(jq 'length' "$selected")"; community_target=$((cq + hq - history_actual))
+    cfip_runtime_cli history-champions "$hist" "$hq" >"$selected"
+    history_actual="$(cfip_runtime_cli len "$selected")"; community_target=$((cq + hq - history_actual))
 
     # Community: 2/3 strongest consensus, 1/3 rotating tail. Unused history quota flows here first.
-    tmp="$(mktemp "${TMPDIR:-/tmp}/cfip-cpick.XXXXXX")"; topq=$((community_target*2/3)); tailq=$((community_target-topq)); clen="$(jq 'length' "$community")"
-    jq --argjson n "$topq" --slurpfile s "$selected" '[.[] | select(.ip as $ip | ($s[0]|map(.ip)|index($ip)|not))][:$n]' "$community" >"$tmp.top"
-    jq --slurpfile top "$tmp.top" --slurpfile s "$selected" '[.[] | select(.ip as $ip | (($top[0]+$s[0])|map(.ip)|index($ip)|not))]' "$community" >"$tmp.rest"
+    tmp="$(mktemp "${TMPDIR:-/tmp}/cfip-cpick.XXXXXX")"; topq=$((community_target*2/3)); tailq=$((community_target-topq)); clen="$(cfip_runtime_cli len "$community")"
+    cfip_runtime_cli exclude-ips "$community" "$selected" >"$tmp.excl"
+    cfip_runtime_cli slice "$tmp.excl" 0 "$topq" >"$tmp.top"
+    cfip_runtime_cli combine "$selected" "$tmp.top" >"$tmp.sel"
+    cfip_runtime_cli exclude-ips "$community" "$tmp.sel" >"$tmp.rest"
     local restlen start
-    restlen="$(jq 'length' "$tmp.rest")"; start=0; ((restlen>0)) && start=$((run_offset % restlen))
+    restlen="$(cfip_runtime_cli len "$tmp.rest")"; start=0; ((restlen>0)) && start=$((run_offset % restlen))
     if ((restlen>0 && tailq>0)); then
-        jq --argjson start "$start" --argjson n "$tailq" '(.[$start:] + .[:$start])[:$n]' "$tmp.rest" >"$tmp.tail"
+        cfip_runtime_cli rotate-slice "$tmp.rest" "$start" "$tailq" >"$tmp.tail"
     else printf '[]' >"$tmp.tail"; fi
-    jq -s 'add' "$selected" "$tmp.top" "$tmp.tail" >"$selected.next" && mv "$selected.next" "$selected"
-    rm -f "$tmp" "$tmp.top" "$tmp.rest" "$tmp.tail"
+    cfip_runtime_cli combine "$selected" "$tmp.top" "$tmp.tail" >"$selected.next" && mv "$selected.next" "$selected"
+    rm -f "$tmp" "$tmp.excl" "$tmp.top" "$tmp.rest" "$tmp.tail" "$tmp.sel"
 
     # CIDR exploration; sample explicit IPs and avoid selected duplicates.
     local want current rlen idx attempts=0 ip cidr max_attempts sample_seed
-    current="$(jq 'length' "$selected")"; want=$((budget-current)); ((want<oq)) && want=$oq
-    rlen="$(jq 'length' "$ranges")"; max_attempts=$((want*20+100)); idx=0
-    while ((rlen>0 && $(jq 'length' "$selected") < budget && attempts < max_attempts)); do
-        cidr="$(jq -r --argjson i "$((idx%rlen))" '.[$i].value' "$ranges")"; idx=$((idx+1)); attempts=$((attempts+1))
+    current="$(cfip_runtime_cli len "$selected")"; want=$((budget-current)); ((want<oq)) && want=$oq
+    rlen="$(cfip_runtime_cli len "$ranges")"; max_attempts=$((want*20+100)); idx=0
+    while ((rlen>0 && current < budget && attempts < max_attempts)); do
+        cidr="$(cfip_runtime_cli at-field "$ranges" "$((idx%rlen))" value)"; idx=$((idx+1)); attempts=$((attempts+1))
         sample_seed="${CFIP_SAMPLE_SEED:-$run_offset}:$idx:$attempts"
         ip="$(cfip_sample_one_cidr "$cidr" "$sample_seed" 2>/dev/null || true)"; [[ -n "$ip" ]] || continue
         # A public CIDR base does not imply every sampled address is public.
         cfip_is_public_candidate "$ip" || continue
-        jq -e --arg ip "$ip" 'map(.ip)|index($ip)!=null' "$selected" >/dev/null && continue
-        jq --arg ip "$ip" --arg family "$family" --arg cidr "$cidr" --arg class "$(jq -r --arg cidr "$cidr" 'first(.[]|select(.kind=="cidr" and .value==$cidr)|.sourceClass) // "unknown"' "$all_records")" '. + [{ip:$ip,family:$family,origin:"range-explore",sources:["cidr:"+$cidr],sourceClass:$class,sourceCount:0,stale:false}]' "$selected" >"$selected.next" && mv "$selected.next" "$selected"
+        cfip_runtime_cli pred any-ip "$selected" "$ip" >/dev/null 2>&1 && continue
+        cfip_runtime_cli push-range "$selected" "$ip" "$family" "$cidr" "$(cfip_runtime_cli cidr-class "$all_records" "$cidr")" >"$selected.next" && mv "$selected.next" "$selected"
+        current="$(cfip_runtime_cli len "$selected")"
     done
 
     # If ranges could not fill the target, consume all remaining community/history candidates.
-    count="$(jq 'length' "$selected")"; deficit=$((budget-count))
+    count="$(cfip_runtime_cli len "$selected")"; deficit=$((budget-count))
     if ((deficit>0)); then
-        jq --slurpfile s "$selected" '[.[] | select(.ip as $ip | ($s[0]|map(.ip)|index($ip)|not))]' "$community" >"$community.left"
-        jq --argjson n "$deficit" --slurpfile s "$selected" '$s[0] + .[:$n]' "$community.left" >"$selected.next" && mv "$selected.next" "$selected"
-        rm -f "$community.left"
+        cfip_runtime_cli exclude-ips "$community" "$selected" >"$community.excl"
+        cfip_runtime_cli slice "$community.excl" 0 "$deficit" >"$community.left"
+        cfip_runtime_cli combine "$selected" "$community.left" >"$selected.next" && mv "$selected.next" "$selected"
+        rm -f "$community.excl" "$community.left"
     fi
-    count="$(jq 'length' "$selected")"; deficit=$((budget-count))
+    count="$(cfip_runtime_cli len "$selected")"; deficit=$((budget-count))
     if ((deficit>0)); then
-        jq --arg f "$family" --slurpfile s "$selected" '[.[] | select(.family==$f) | {ip,family,origin:"history",sources:["local-history"],sourceClass:"history",sourceCount:0,stale:false} | select(.ip as $ip | ($s[0]|map(.ip)|index($ip)|not))]' "$history_file" >"$hist.left"
-        jq --argjson n "$deficit" --slurpfile s "$selected" '$s[0] + .[:$n]' "$hist.left" >"$selected.next" && mv "$selected.next" "$selected"
-        rm -f "$hist.left"
+        cfip_runtime_cli history-records "$history_file" "$family" >"$hist.left"
+        cfip_runtime_cli exclude-ips "$hist.left" "$selected" >"$hist.excl"
+        cfip_runtime_cli slice "$hist.excl" 0 "$deficit" >"$hist.left.take"
+        cfip_runtime_cli combine "$selected" "$hist.left.take" >"$selected.next" && mv "$selected.next" "$selected"
+        rm -f "$hist.left" "$hist.excl" "$hist.left.take"
     fi
-    jq --argjson n "$budget" '(reduce .[] as $x ([]; if any(.[]; .ip==$x.ip) then . else .+[$x] end))[:$n]' "$selected" | cfip_atomic_write "$output"
+    cfip_runtime_cli dedup-slice "$budget" "$selected" | cfip_atomic_write "$output"
     rm -f "$hist" "$community" "$ranges" "$selected"
 }
 
@@ -727,13 +730,13 @@ cfip_add_local_cfst_range_fallbacks() {
         [[ "${CFIP_IP_TYPE:-ipv4}" == "$fam" || "${CFIP_IP_TYPE:-ipv4}" == both ]] || continue
         [[ "$fam" == ipv4 ]] && id=cloudflare-official-v4 || id=cloudflare-official-v6
         [[ " $ids " == *" $id "* ]] || continue
-        if jq -e --arg f "$fam" 'any(.[]; .kind=="cidr" and .family==$f and .sourceClass=="official")' "$all_records" >/dev/null 2>&1; then continue; fi
+        if cfip_runtime_cli has-official-cidr "$all_records" "$fam"; then continue; fi
         [[ "$fam" == ipv4 ]] && file="${CFIP_WORK_DIR:-/usr/bin}/cfst/ip.txt" || file="${CFIP_WORK_DIR:-/usr/bin}/cfst/ipv6.txt"
         [[ -s "$file" ]] || continue
         parsed="$(mktemp "${TMPDIR:-/tmp}/cfip-local-range.XXXXXX")"; tmp="$(mktemp "${TMPDIR:-/tmp}/cfip-local-records.XXXXXX")"
         cfip_parse_source_file "$file" cidr "cfst-local-$fam" official "$fam" true "$parsed" || { rm -f "$parsed" "$tmp"; continue; }
-        jq '.records' "$parsed" >"$tmp"
-        jq -s '.[0]+.[1]' "$all_records" "$tmp" >"$all_records.next" && mv "$all_records.next" "$all_records"
+        cfip_runtime_cli records "$parsed" >"$tmp"
+        cfip_runtime_cli merge "$all_records" "$tmp" >"$all_records.next" && mv "$all_records.next" "$all_records"
         rm -f "$parsed" "$tmp"
     done
 }
@@ -751,18 +754,18 @@ cfip_prepare_candidate_pool() {
     esac
     cfip_schedule_family ipv4 "$v4budget" "$all_records" "$history" "$v4"
     cfip_schedule_family ipv6 "$v6budget" "$all_records" "$history" "$v6"
-    v4count="$(jq 'length' "$v4")"; v6count="$(jq 'length' "$v6")"
+    v4count="$(cfip_runtime_cli len "$v4")"; v6count="$(cfip_runtime_cli len "$v6")"
     if [[ "${CFIP_IP_TYPE:-ipv4}" == both ]]; then
         deficit=$((budget-v4count-v6count))
         if ((deficit>0 && v6count<v6budget)); then cfip_schedule_family ipv4 "$((v4budget+deficit))" "$all_records" "$history" "$v4"; fi
-        v4count="$(jq 'length' "$v4")"; v6count="$(jq 'length' "$v6")"; deficit=$((budget-v4count-v6count))
+        v4count="$(cfip_runtime_cli len "$v4")"; v6count="$(cfip_runtime_cli len "$v6")"; deficit=$((budget-v4count-v6count))
         if ((deficit>0)); then cfip_schedule_family ipv6 "$((v6budget+deficit))" "$all_records" "$history" "$v6"; fi
     fi
-    jq -s --argjson budget "$budget" '(.[0]+.[1]) | reduce .[] as $x ([]; if any(.[]; .ip==$x.ip) then . else .+[$x] end) | .[:$budget]' "$v4" "$v6" | cfip_atomic_write "$pool_output"
+    cfip_runtime_cli dedup-slice "$budget" "$v4" "$v6" | cfip_atomic_write "$pool_output"
     : >"$input_output"
     while IFS=$'\t' read -r ip family; do
         [[ "$family" == ipv6 ]] && printf '%s/128\n' "$ip" >>"$input_output" || printf '%s/32\n' "$ip" >>"$input_output"
-    done < <(jq -r '.[]|[.ip,.family]|@tsv' "$pool_output")
+    done < <(cfip_runtime_cli tsv "$pool_output")
     rm -f "$all_records" "$history" "$v4" "$v6"
     [[ -s "$input_output" ]]
 }

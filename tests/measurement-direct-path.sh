@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # CFI Measurement Direct Path resolver contract.
 #
 # The rulesets in tests/fixtures/measurement-direct-path were produced by real
@@ -93,12 +99,12 @@ CFIP_PROBE_EXEC="$tmp/probe-exec"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-# OpenWrt builds jq without oniguruma; test()/match() abort the whole program and
-# silently downgrade every run to the text fallback.
-program="$(cfip_dp_compile_program)"
-regex_hits="$(grep -oE '(^|[|][[:space:]]*)(test|match|capture|sub|gsub|scan|splits)\(' <<<"$program" | sort -u | tr '\n' ' ' || true)"
+# The ruleset compiler lives in cfip-runtime-dp-compile.uc; it must avoid regex
+# helpers that are unavailable in the OpenWrt ucode runtime.
+compiler_src="$(cat "$libdir/cfip-runtime-dp-compile.uc")"
+regex_hits="$(grep -oE '\b(test|match|capture|gsub|scan|splits)\(' <<<"$compiler_src" | sort -u | tr '\n' ' ' || true)"
 if [[ -n "$regex_hits" ]]; then
-    fail "compile program uses jq regex functions (unsupported by OpenWrt jq): $regex_hits"
+    fail "compiler uses regex functions unavailable to the ucode runtime: $regex_hits"
 fi
 scope_json="$(CFIP_MEASUREMENT_CANDIDATE_IPS='1.1.1.1, 1.1.1.2' cfip_dp_scope_json)" ||
     fail "candidate scope normalization failed"
@@ -145,7 +151,7 @@ expect openclash both @default identity openclash true openclash_exempt_identity
 expect passwall_uid ipv4 @default identity exempt true identity_exempt
 [[ "$CFIP_DP_UID" == 65534 && "$CFIP_DP_GID" == 65534 ]] ||
     fail "nobody uid identity ${CFIP_DP_UID}:${CFIP_DP_GID} != 65534:65534"
-jq -e '.identity.kind=="unprivileged-identity" and .identity.role=="unprivileged-nobody"' \
+jsonq -e '.identity.kind=="unprivileged-identity" and .identity.role=="unprivileged-nobody"' \
     <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "unprivileged identity evidence missing"
 
 # Mark-only exemptions are detected, never claimed as usable.
@@ -187,7 +193,7 @@ CFIP_PROBE_EXEC="$tmp/probe-exec-mark" CFIP_MARK_CURL_BIN="$mark_bin/cfip-mark-c
 CFIP_PROBE_EXEC="$tmp/probe-exec-mark" CFIP_MARK_CURL_BIN="$mark_bin/cfip-mark-curl" \
     CFIP_MARK_CFST_BIN="$mark_bin/cfst-mark" \
     expect mark_only ipv4 @none mark mark false candidate_scope_pending
-jq -e '.ip4.state == "direct"' <<<"$CFIP_DP_FAMILIES_JSON" >/dev/null ||
+jsonq -e '.ip4.state == "direct"' <<<"$CFIP_DP_FAMILIES_JSON" >/dev/null ||
     fail "preliminary Mark family lost its exemption: $CFIP_DP_FAMILIES_JSON"
 CFIP_PROBE_EXEC="$tmp/probe-exec-mark" CFIP_MARK_CURL_BIN="$mark_bin/cfip-mark-curl" \
     CFIP_MARK_CFST_BIN="$mark_bin/cfst-mark" \
@@ -230,7 +236,7 @@ unset CFIP_MARK_CURL_BIN CFIP_MARK_CFST_BIN
 # a new measurement flow, but other ct states/sets/negation remain unknown.
 ct_rule() {
     local right="$1" op="${2:-in}"
-    jq -cn --arg right "$right" --arg op "$op" '{nftables:[
+    jsonq -cn --arg right "$right" --arg op "$op" '{nftables:[
       {chain:{family:"inet",table:"fw4",name:"accept_to_wan",type:"filter",hook:"output",prio:0,policy:"accept"}},
       {rule:{family:"inet",table:"fw4",chain:"accept_to_wan",expr:[
       {match:{op:"==",left:{meta:{key:"nfproto"}},right:"ipv4"}},
@@ -342,14 +348,14 @@ expect_chain_uncertain() {
 expect_chain_uncertain unknown_cgroup_mangle ipv4 "1.1.1.1"
 expect_chain_uncertain negated_dport_redirect ipv4 "1.1.1.1"
 expect_chain_uncertain dual_ipv6_blocked both "1.1.1.1 2606:4700::1111"
-jq -e '.ip4.state != "direct" and .ip6.state == "blocked"' <<<"$CFIP_DP_FAMILIES_JSON" >/dev/null ||
+jsonq -e '.ip4.state != "direct" and .ip6.state == "blocked"' <<<"$CFIP_DP_FAMILIES_JSON" >/dev/null ||
     fail "dual-stack final family evidence was not retained: $CFIP_DP_FAMILIES_JSON"
 
 # Dedicated PassWall2 GID 9912 is accepted only with matching installed
 # generator evidence. The number itself is never a universal trust value.
 make_gid_fixture() {
     local gid="$1" out="$2"
-    jq -c --argjson gid "$gid" '
+    jsonq -c --argjson gid "$gid" '
         .nftables |= map(if .rule then .rule.expr |= map(
             if (.match.left.meta.key? == "skuid") then .match.left.meta.key="skgid" | .match.right=$gid else . end)
             else . end)' "$fixtures/passwall_uid.json" >"$out"
@@ -361,7 +367,7 @@ make_gid_fixture 0 "$tmp/gid0.json"
 make_gid_fixture 27 "$tmp/gid27.json"
 expect "$tmp/gid9912" ipv4 @default identity exempt true identity_exempt
 [[ "$CFIP_DP_UID:$CFIP_DP_GID" == 0:9912 ]] || fail "9912 was not used: $CFIP_DP_UID:$CFIP_DP_GID"
-jq -e '.identity.kind=="root-group-exemption" and .identity.role=="passwall2"' \
+jsonq -e '.identity.kind=="root-group-exemption" and .identity.role=="passwall2"' \
     <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "9912 identity evidence: $(cfip_dp_json_from_globals)"
 # Eligibility is derived from the actual upstream assignment.
 printf 'DIRECT_GID=9913\n' >"$identity_root/usr/share/passwall2/utils.sh"
@@ -370,7 +376,7 @@ printf 'DIRECT_GID=9912\n' >"$identity_root/usr/share/passwall2/utils.sh"
 # PassWall's distinct current dedicated GID is also evidence-driven.
 expect "$tmp/gid9911" ipv4 @default identity exempt true identity_exempt
 [[ "$CFIP_DP_GID" == 9911 ]] || fail "9911 was not used"
-jq -e '.identity.role=="passwall"' <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "9911 role mismatch"
+jsonq -e '.identity.role=="passwall"' <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "9911 role mismatch"
 # Unknown low/high ids and a privileged named group are rejected.
 printf 'root:x:0:\nsudo:x:27:\nnogroup:x:65534:\n' >"$identity_root/etc/group"
 expect "$tmp/gid12345" ipv4 @default unsupported blocked false local_output_interception_unresolved
@@ -380,8 +386,8 @@ printf 'root:x:0:\nnogroup:x:65534:\n' >"$identity_root/etc/group"
 # result; it must never be serialized as a borrowed identity.
 expect "$tmp/gid0" ipv4 @default native standard true direct_egress
 [[ -z "$CFIP_DP_GID" ]] || fail "GID 0 was claimed as a dedicated identity"
-jq -e '.identity==null' <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "native GID0 result exported identity"
-jq -c '.nftables |= map(if .rule then .rule.expr |= map(
+jsonq -e '.identity==null' <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "native GID0 result exported identity"
+jsonq -c '.nftables |= map(if .rule then .rule.expr |= map(
     if (.match.left.meta.key? == "skuid") then .match.right=0 else . end) else . end)' \
     "$fixtures/passwall_uid.json" >"$tmp/uid0.json"
 expect "$tmp/uid0" ipv4 @default native standard true direct_egress
@@ -391,7 +397,7 @@ expect "$tmp/uid0" ipv4 @default native standard true direct_egress
 # identity. Ordering is lexical: 65534 before 9912. Make 65534 route to a
 # tunnel and prove 9912 is then selected.
 make_two_identity_fixture() {
-    jq -c '.nftables |= (map(if .rule and (.rule.expr[0].match.left.meta.key? == "skuid") then
+    jsonq -c '.nftables |= (map(if .rule and (.rule.expr[0].match.left.meta.key? == "skuid") then
         . as $uidrule |
         [$uidrule,
          ($uidrule | .rule.expr[0].match.left.meta.key="skgid" | .rule.expr[0].match.right=9912)]
@@ -411,14 +417,14 @@ unset fixture_route_by_target
 
 # Static Mark analysis needs no executor and never changes top-level proven.
 CFIP_PROBE_EXEC=/bin/false expect mark_only ipv4 @default unsupported blocked false socket_mark_not_enforceable
-jq -e '.markAnalysis.applicability=="unknown" and
+jsonq -e '.markAnalysis.applicability=="unknown" and
         .markAnalysis.reasonCode=="scope_incomplete" and
         .markAnalysis.scopeComplete==false and .proven==false' \
     <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "known incomplete scope was not unknown"
 CFIP_MEASUREMENT_SCOPE_COMPLETE=1 CFIP_PROBE_EXEC=/bin/false \
     expect mark_only ipv4 @default unsupported blocked false socket_mark_not_enforceable
 [[ "$CFIP_DP_PROVEN" == false ]] || fail "static Mark analysis set proven=true"
-jq -e '.markAnalysis.applicability=="candidate_verified" and
+jsonq -e '.markAnalysis.applicability=="candidate_verified" and
         .markAnalysis.value==354 and .markAnalysis.mask==4294967295 and
         .markAnalysis.checkedCount==1 and .markAnalysis.totalCount==1 and
         .markAnalysis.familyCounts.ip4==1 and .markAnalysis.scopeComplete==true' \
@@ -427,12 +433,12 @@ jq -e '.markAnalysis.applicability=="candidate_verified" and
 CFIP_MEASUREMENT_SCOPE_COMPLETE=1 CFIP_TEST_ROUTE_RULES='32765: from all fwmark 0x162 lookup 100' \
     CFIP_TEST_ROUTE_GET='42.0.0.0 via 192.168.1.1 dev eth0 src 192.168.1.2' \
     expect mark_only ipv4 @default unsupported blocked false socket_mark_not_enforceable
-jq -e '.markAnalysis.applicability=="unknown" and .markAnalysis.scopeComplete==true' \
+jsonq -e '.markAnalysis.applicability=="unknown" and .markAnalysis.scopeComplete==true' \
     <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "bad marked route became verified"
 unset CFIP_TEST_ROUTE_RULES CFIP_TEST_ROUTE_GET CFIP_MEASUREMENT_SCOPE_COMPLETE
 # No exact scope means pending_scope even when a literal mark exists.
 CFIP_PROBE_EXEC=/bin/false expect mark_only ipv4 @none unsupported blocked false socket_mark_not_enforceable
-jq -e '.markAnalysis.applicability=="pending_scope" and .markAnalysis.scopeComplete==false' \
+jsonq -e '.markAnalysis.applicability=="pending_scope" and .markAnalysis.scopeComplete==false' \
     <<<"$(cfip_dp_json_from_globals)" >/dev/null || fail "unscoped Mark analysis was not pending"
 
 # Enforcement must fail closed: no drop capability means no identity claim.
@@ -444,7 +450,7 @@ CFIP_PROBE_EXEC="$tmp/probe-exec"
 
 # Status surface mirrors the resolver and never invents proven=true.
 CFIP_DP_NFT_JSON_FIXTURE="$fixtures/native.json" CFIP_IP_TYPE=ipv4 CFIP_MEASUREMENT_CANDIDATE_IPS=1.1.1.1 cfip_dp_capture authoritative
-jq -e '.mode=="native" and .proven==true and .families.ip4.state=="direct" and (.checkedAt|type)=="number"' \
+jsonq -e '.mode=="native" and .proven==true and .families.ip4.state=="direct" and (.checkedAt|type)=="number"' \
     "$CFIP_RUNTIME_DIR/measurement-path.json" >/dev/null || fail "status record incomplete"
 
 # A firewall change between the decision and the end of the run is detected.

@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Real Linux PID files and locks, isolated from UCI, network, and system cron.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -71,9 +77,9 @@ cfip_rill_lineage_id(){ :; }
 cfip_rill_context_fingerprint(){ :; }
 cfip_rill_feedback_ledger_status(){ :; }
 mkdir -p "$CFIP_STATUS_DIR"
-jq -n '[range(0;4)|{decision:{},outcome:{},decisionId:tostring,dueAt:(if .==0 then 9999999999 else 1 end)}]' >"$CFIP_RILL_PENDING_FILE"
+jsonq -n '[range(0;4)|{decision:{},outcome:{},decisionId:tostring,dueAt:(if .==0 then 9999999999 else 1 end)}]' >"$CFIP_RILL_PENDING_FILE"
 cfip_rill_process_pending_feedback
-jq -e 'map(.decisionId)==["0","1","2","3"]' "$CFIP_RILL_PENDING_FILE" >/dev/null
+jsonq -e 'map(.decisionId)==["0","1","2","3"]' "$CFIP_RILL_PENDING_FILE" >/dev/null
 echo 'PASS queue handoff preserves deferred and untouched feedback in order'
 
 # Do not replace the aggregate with a partial list when a measurement arrives.
@@ -90,9 +96,9 @@ cfip_source_download(){
 echo '[{"id":"previous"}]' >"$tmp/status-list"
 cfip_collect_enabled_sources "$tmp/pool" "$tmp/status-list"
 test "$(wc -l <"$CFIP_RUNTIME_DIR/fetches")" -eq 1
-jq -e '.[0].id=="previous"' "$tmp/status-list" >/dev/null
+jsonq -e '.[0].id=="previous"' "$tmp/status-list" >/dev/null
 CFIP_MAINTENANCE_ACTIVE=0
 CFIP_SOURCE_PREFER_CACHE=1 cfip_collect_enabled_sources "$tmp/pool" "$tmp/status-list"
 test "$(wc -l <"$CFIP_RUNTIME_DIR/fetches")" -eq 2
-jq -e 'length==2 and all(.[];.success)' "$tmp/status-list" >/dev/null
+jsonq -e 'length==2 and all(.[];.success)' "$tmp/status-list" >/dev/null
 echo 'PASS partial source refresh leaves prior status and resumes from cache'

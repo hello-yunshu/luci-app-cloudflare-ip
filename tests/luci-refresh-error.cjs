@@ -13,12 +13,12 @@ function flatten(n){return typeof n==='string'?n:!n?'':(n.attrs.class||'')+' '+n
 function find(n,p){if(n&&typeof n==='object'){if(p(n))return n;for(const c of n.children){const result=find(c,p);if(result)return result;}}}
 const source=fs.readFileSync(path.join(__dirname,'../package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js'),'utf8');
 (async()=>{
- for(const response of [{success:false,error:'controlled refresh failure'},{success:false},null,{success:true,tar:true,jq:true}]){
+ for(const response of [{success:false,error:'controlled refresh failure'},{success:false},null,{success:true,tar:true,cfst_installed:true}]){
   const notices=[];let busy=0,reset=0;
   const utils={loadSharedCSS(){},waitForServiceReady:()=>new Promise(()=>{}),appendFooter:x=>x,FOOTER_OPTIONS:{},setBusy(){busy++;},resetBusy(){reset++;},
    noticeError(title,message,error){notices.push({text:title+' '+String((error&&error.message)||error||''),kind:'error'});}};
   const view=new Function('view','ui','rpc','uci','form','utils','E','_','setTimeout',source)({extend:x=>x},{addNotification:(a,b,c)=>notices.push({text:flatten(b),kind:c})},{declare:()=>()=>Promise.resolve(response)},{get:()=>undefined},{},utils,E,x=>x,()=>{});
-  const root=view.render({running:false,env:{tar:true,jq:true}});
+  const root=view.render({running:false,env:{tar:true,cfst_installed:true}});
   const button=find(root,n=>n.tag==='button'&&flatten(n).includes('Refresh Environment'));
   assert.ok(button);
   const before=flatten(root);

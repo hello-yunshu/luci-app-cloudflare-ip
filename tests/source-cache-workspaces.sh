@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Actual cache publisher and process KILL; no remote endpoints or proxy mutation.
 set -euo pipefail
 umask 077
@@ -36,7 +42,7 @@ for position in before after; do
  left="$(find "$CFIP_TEST_CACHE" -name '.cache.*' -type f | wc -l)"
  if [[ -d "$CFIP_TEST_CACHE/.cfip-cache-work" ]]; then left=$((left+$(find "$CFIP_TEST_CACHE/.cfip-cache-work" -mindepth 1 -maxdepth 1 -type d | wc -l))); fi
  test "$left" -eq 0 || { echo "FAIL source cache retains $left abandoned candidates after KILL $position and next publication"; exit 1; }
- jq -e --arg hash "$CFIP_INPUT_HASH" '.contentHash==$hash and .parsedCount==2' "$CFIP_TEST_CACHE/last-good.json" >/dev/null
+ jsonq -e --arg hash "$CFIP_INPUT_HASH" '.contentHash==$hash and .parsedCount==2' "$CFIP_TEST_CACHE/last-good.json" >/dev/null
  echo "PASS source cache reclaims three killed $position-switch workspaces on next publication"
 done
 
@@ -65,8 +71,8 @@ CFIP_SOURCE_CACHE_DIR="$TMP"; CFIP_SOURCE_RUNTIME_DIR="$TMP/runtime"
 curl(){ cat "$CFIP_INPUT"; }
 cfip_source_fetch_remote cache https://one.example/list ip-text ipv4 community "$TMP/fallback-result"
 unset -f curl
-jq -e 'length==2 and .[0].value=="104.18.1.1"' "$TMP/fallback-result" >/dev/null
-jq -e '.fromCache==true and .lastError=="cache_publication_failed"' "$CFIP_SOURCE_RUNTIME_DIR/cache/metadata.json" >/dev/null
+jsonq -e 'length==2 and .[0].value=="104.18.1.1"' "$TMP/fallback-result" >/dev/null
+jsonq -e '.fromCache==true and .lastError=="cache_publication_failed"' "$CFIP_SOURCE_RUNTIME_DIR/cache/metadata.json" >/dev/null
 [[ "$(sha256sum "$CFIP_TEST_CACHE/last-good.json")" == "$before" ]]
 echo 'PASS full source refresh falls back to qualified last-good when workspace admission fails'
 rm -rf "${leases[0]}"

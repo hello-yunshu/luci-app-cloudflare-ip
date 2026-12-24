@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 CONTAINER="${1:-cfip-ui-gate}"
@@ -13,7 +19,7 @@ done
 
 docker exec "$CONTAINER" sh -c '
 	set -eu
-	for command in bash jq curl; do
+	for command in bash jsonq curl; do
 		command -v "$command" >/dev/null || { echo "missing container command: $command" >&2; exit 1; }
 	done
 	mkdir -p /etc/cf_ip /usr/libexec/cf-ip /usr/libexec/rpcd /usr/share/cf-ip \

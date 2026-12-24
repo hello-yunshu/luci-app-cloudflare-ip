@@ -67,10 +67,10 @@ mv(){
 # errexit cannot substitute for explicit per-operation error handling.
 if [[ "$CFIP_TEST_CASE" == bad-release-digest ]]; then
  RELEASE_API=https://one.example/release; RELEASE_DOWNLOAD_BASE=https://one.example/releases
- need_cmd(){ :; }; ensure_jq(){ :; }; detect_arch_tag(){ builtin printf test; }
+ need_cmd(){ :; }; ensure_json_helper(){ :; }; detect_arch_tag(){ builtin printf test; }
  curl_fetch(){
   if [[ "$2" == "$RELEASE_API" ]]; then
-   command jq -cn --arg digest "sha256:$CFIP_TEST_RELEASE_DIGEST" '{tag_name:"v2",assets:[{name:"cfst_linux_test.tar.gz",browser_download_url:"https://one.example/cfst",digest:$digest}]}' >"$1"
+   command jsonq -cn --arg digest "sha256:$CFIP_TEST_RELEASE_DIGEST" '{tag_name:"v2",assets:[{name:"cfst_linux_test.tar.gz",browser_download_url:"https://one.example/cfst",digest:$digest}]}' >"$1"
   else command cp "$CFIP_TEST_ROOT/incoming.tar.gz" "$1"; fi
  }
  if download_speedtest; then builtin printf retained; exit 0; else exit 1; fi
@@ -100,7 +100,7 @@ else builtin printf rejected; exit 1; fi
   if name=='target-directory':(target/'cfst').unlink();(target/'cfst').mkdir();(target/'cfst'/'user-data').write_text('retained directory')
   digest=hashlib.sha256(archive.read_bytes()).hexdigest();new_archive=archive.read_bytes()
   if name.startswith('cached-'):(target/'cfst.tar.gz').write_bytes(new_archive);old['cfst.tar.gz']=new_archive
-  env=dict(os.environ,CFIP_TEST_SUPPORT=LEGACY,CFIP_TEST_ROOT=str(root),CFIP_TEST_CASE=name,CFIP_TEST_DIGEST='' if name=='missing-digest' else ('0'*64 if name=='bad-digest' else digest),CFIP_TEST_RELEASE_DIGEST='0'*64)
+  env=dict(os.environ,CFIP_TEST_SUPPORT=LEGACY,CFIP_TEST_ROOT=str(root),PATH=str(ROOT/'scripts')+os.pathsep+os.environ.get('PATH',''),CFIP_TEST_CASE=name,CFIP_TEST_DIGEST='' if name=='missing-digest' else ('0'*64 if name=='bad-digest' else digest),CFIP_TEST_RELEASE_DIGEST='0'*64)
   before=installed_state(target,old)
   run=subprocess.run([BASH,str(worker)],env=env,capture_output=True,text=True,timeout=12)
   after=installed_state(target,old)

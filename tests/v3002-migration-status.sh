@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Migration pause explanation and current-vs-history status contract.
 set -Eeuo pipefail
 ROOT="${CFIP_TEST_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
@@ -88,9 +94,9 @@ bash ${CFIP_TEST_TRACE:+-x} "$CFIP_LIB_DIR/migrate-managed-config.sh" >"$TMP/mig
 [[ "$(uci -q get cf_ip.rill.mode)" == shadow ]] || fail 'Rill setting not preserved'
 [[ "$(uci -q get cf_ip.main.validation_domains)" == *'verify.example'* ]] || fail 'targets not carried'
 [[ -f "$CFIP_STATUS_DIR/migration.json" ]] || fail 'migration pause state missing'
-jq -e '.state=="paused" and .reason=="legacy_proxy_mode_retired" and .legacyMode=="openclash" and .targetsCarried==true and .automaticResume==false and (.backup|type)=="string"' "$CFIP_STATUS_DIR/migration.json" >/dev/null || fail 'bad migration state'
+jsonq -e '.state=="paused" and .reason=="legacy_proxy_mode_retired" and .legacyMode=="openclash" and .targetsCarried==true and .automaticResume==false and (.backup|type)=="string"' "$CFIP_STATUS_DIR/migration.json" >/dev/null || fail 'bad migration state'
 ! grep -Rq 'must-not-be-copied' "$CFIP_STATUS_DIR/migration.json" || fail 'sensitive legacy value copied into migration state'
-backup="$(jq -r '.backup' "$CFIP_STATUS_DIR/migration.json")"
+backup="$(jsonq -r '.backup' "$CFIP_STATUS_DIR/migration.json")"
 [[ -f "$backup/cf_ip" && -s "$backup/cf_ip" ]] || fail 'pre-upgrade config backup missing'
 # Repeated migration must not create a second pause or change explicit enable.
 uci set cf_ip.main.enabled=1
@@ -102,7 +108,7 @@ bash "$CFIP_LIB_DIR/migrate-managed-config.sh" >/dev/null 2>&1 || fail 'second m
 # Seeing enabled=1 during an upgrade is not proof that the explicit recovery
 # start succeeded. Only init's post-validation/cron/status path may clear it.
 [[ -f "$CFIP_STATUS_DIR/migration.json" ]] || fail 'repeat migration cleared pause before successful start'
-jq -e '.state=="paused" and .reason=="legacy_proxy_mode_retired"' "$CFIP_STATUS_DIR/migration.json" >/dev/null || fail 'pause notice changed on repeat migration'
+jsonq -e '.state=="paused" and .reason=="legacy_proxy_mode_retired"' "$CFIP_STATUS_DIR/migration.json" >/dev/null || fail 'pause notice changed on repeat migration'
 
 # 3.0.0-r1 -> r2: no legacy mode, existing bindings and custom schedule are
 # already authoritative. Migration must not pause or rewrite them.
@@ -141,15 +147,15 @@ cp "$TMP/hosts" "$TMP/dns-conf/cf_ip-hosts/hosts"
 printf '# active test drop-in\n' >"$TMP/dns-conf/50-cf_ip-hosts-only.conf"
 mappings="$(cfip_hosts_block_mappings)"
 fp="$(cfip_hosts_mappings_fingerprint "$mappings")"
-jq -cn --arg fp old-fingerprint '{mappedKnown:true,mappingFingerprint:$fp,dnsState:"mismatch",applyState:"applied",state:"dns_mismatch",error:"dns_mismatch"}' >"$CFIP_STATUS_DIR/hosts-status.json"
+jsonq -cn --arg fp old-fingerprint '{mappedKnown:true,mappingFingerprint:$fp,dnsState:"mismatch",applyState:"applied",state:"dns_mismatch",error:"dns_mismatch"}' >"$CFIP_STATUS_DIR/hosts-status.json"
 # Source only status helpers without executing CLI entrypoint.
 CFIP_STATUS_DIR="$CFIP_STATUS_DIR"
 eval "$(sed -n '/^cfip_current_hosts_health_json()/,/^cmd_status(){/p' "$PKG/root/usr/bin/cf-ip-auto-v2" | sed '$d')"
 health="$(cfip_current_hosts_health_json)"
-jq -e '.current==false and .dnsState=="unverified" and .lastOperationState=="dns_mismatch"' <<<"$health" >/dev/null || fail 'old mismatch shown as current health'
-jq -cn --arg fp "$fp" '{mappedKnown:true,mappingFingerprint:$fp,dnsMappingFingerprint:$fp,dnsState:"verified",applyState:"applied",state:"verified",error:null}' >"$CFIP_STATUS_DIR/hosts-status.json"
+jsonq -e '.current==false and .dnsState=="unverified" and .lastOperationState=="dns_mismatch"' <<<"$health" >/dev/null || fail 'old mismatch shown as current health'
+jsonq -cn --arg fp "$fp" '{mappedKnown:true,mappingFingerprint:$fp,dnsMappingFingerprint:$fp,dnsState:"verified",applyState:"applied",state:"verified",error:null}' >"$CFIP_STATUS_DIR/hosts-status.json"
 health="$(cfip_current_hosts_health_json)"
-jq -e '.current==true and .dnsCurrent==true and .dnsState=="verified"' <<<"$health" >/dev/null || fail 'current verified health not reported'
+jsonq -e '.current==true and .dnsCurrent==true and .dnsState=="verified"' <<<"$health" >/dev/null || fail 'current verified health not reported'
 # A later successful synchronization must replace the current mismatch while
 # leaving the previous run's warning untouched in the main status record.
 printf '{"schemaVersion":2,"enabled":true,"running":false,"last_result":"warning","error":"Hosts: dns_mismatch"}' >"$CFIP_STATUS_DIR/status.json"
@@ -159,15 +165,15 @@ CFIP_HOSTS_DNS_MAPPING_FINGERPRINT="$fp"
 CFIP_HOSTS_DNS_CHECKED=1 CFIP_HOSTS_DNS_COMPLETED=1 CFIP_HOSTS_DNS_TOTAL=1 CFIP_HOSTS_DNS_CHECKED_AT="$(date +%s)"
 cfip_hosts_render_status verified '' '[]' "$TMP/bindings.json" >/dev/null
 cfip_hosts_status_json >"$TMP/hosts-status.out"
-jq -e '.dnsState=="verified" and .state=="verified" and .error==null' "$TMP/hosts-status.out" >/dev/null || { cat "$TMP/hosts-status.out" >&2; fail 'manual sync did not clear current mismatch'; }
+jsonq -e '.dnsState=="verified" and .state=="verified" and .error==null' "$TMP/hosts-status.out" >/dev/null || { cat "$TMP/hosts-status.out" >&2; fail 'manual sync did not clear current mismatch'; }
 # An inactive drop-in invalidates the old DNS pass without rewriting the last
 # successful operation record. Discovery is already isolated above.
 rm -f "$TMP/dns-conf/50-cf_ip-hosts-only.conf"
 CFIP_HOSTS_ENABLED=true cfip_hosts_status_json >"$TMP/hosts-missing.out"
-jq -e '.dnsState=="unverified" and .dnsRuntimeState=="inactive" and .state=="verified"' "$TMP/hosts-missing.out" >/dev/null || { cat "$TMP/hosts-missing.out" >&2; fail 'inactive DNS projection retained verified state'; }
+jsonq -e '.dnsState=="unverified" and .dnsRuntimeState=="inactive" and .state=="verified"' "$TMP/hosts-missing.out" >/dev/null || { cat "$TMP/hosts-missing.out" >&2; fail 'inactive DNS projection retained verified state'; }
 printf '# test\n' >"$TMP/dns-conf/50-cf_ip-hosts-only.conf"
 rm -f "$TMP/dns-conf/cf_ip-hosts/hosts"
 CFIP_HOSTS_ENABLED=true cfip_hosts_status_json >"$TMP/hosts-projection-missing.out"
-jq -e '.dnsState=="failed" and .dnsRuntimeState=="missing" and .state=="verified"' "$TMP/hosts-projection-missing.out" >/dev/null || { cat "$TMP/hosts-projection-missing.out" >&2; fail 'missing DNS projection retained verified state'; }
+jsonq -e '.dnsState=="failed" and .dnsRuntimeState=="missing" and .state=="verified"' "$TMP/hosts-projection-missing.out" >/dev/null || { cat "$TMP/hosts-projection-missing.out" >&2; fail 'missing DNS projection retained verified state'; }
 
 echo 'PASS migration preservation/idempotence/safe pause metadata and current-vs-history Hosts health'

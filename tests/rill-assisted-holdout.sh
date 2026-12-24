@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -16,10 +22,10 @@ cat >"$TMP/native.json" <<'JSON'
 JSON
 printf '%s\n' '[{"ip":"104.16.1.2"}]' >"$TMP/selected.json"
 printf '%s\n' '{"reward":0.8}' >"$TMP/actual.json"
-cfip_probe_one() { jq -cn --arg ip "$1" --arg domain "$2" --arg family "$3" '{ip:$ip,domain:$domain,family:$family,success:true,connectMs:5,tlsMs:5,ttfbMs:10,totalMs:20}'; }
+cfip_probe_one() { jsonq -cn --arg ip "$1" --arg domain "$2" --arg family "$3" '{ip:$ip,domain:$domain,family:$family,success:true,connectMs:5,tlsMs:5,ttfbMs:10,totalMs:20}'; }
 cfip_rill_holdout "$TMP/decision.json" "$TMP/native.json" "$TMP/actual.json" "$CFIP_TARGET_DOMAINS" 1 "$TMP/holdout.json"
-test "$(jq -r '.performed' "$TMP/holdout.json")" = true
-test "$(jq -r '.nativeTop1' "$TMP/holdout.json")" = 104.16.1.1
-test "$(jq -r '.feedbackEligible' "$TMP/holdout.json")" = false
-test "$(jq -c . "$TMP/selected.json")" = '[{"ip":"104.16.1.2"}]'
+test "$(jsonq -r '.performed' "$TMP/holdout.json")" = true
+test "$(jsonq -r '.nativeTop1' "$TMP/holdout.json")" = 104.16.1.1
+test "$(jsonq -r '.feedbackEligible' "$TMP/holdout.json")" = false
+test "$(jsonq -c . "$TMP/selected.json")" = '[{"ip":"104.16.1.2"}]'
 echo 'Assisted holdout is evaluation-only and preserves production selection'

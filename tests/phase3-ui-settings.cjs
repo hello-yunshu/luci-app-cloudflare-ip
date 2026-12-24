@@ -258,8 +258,8 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
   };
   const markPath = { mode: 'unsupported', proven: false, reason: 'socket_mark_not_enforceable', ipType: 'ipv4', bypassEnabled: true };
   h = await harness({ status: { measurementPathCurrent: markPath, markCapability: eligibleCapability } });
-  assert.match(h.text(), /Direct-path compatibility component needed/);
-  assert.ok(h.button(/Install compatible component/), 'eligible missing component offers install');
+  assert.match(h.text(), /Mark component missing/);
+  assert.ok(h.button(/Repair Mark component/), 'eligible missing component offers install');
   assert.equal(h.rpcCalls.some(call => call.method === 'mark-info'), false, 'page load must not query package source');
 
   /* A first installation has no checked range: the non-measuring check must be
@@ -267,7 +267,7 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
   const pendingScopeCapability = { ...eligibleCapability, applicability: 'pending_scope', installEligible: false, packageAvailability: 'unknown' };
   h = await harness({ status: { measurementPathCurrent: { ...markPath, reason: 'candidate_scope_pending' },
     markCapability: pendingScopeCapability } });
-  assert.doesNotMatch(h.text(), /Install compatible component|Get installation information/);
+  assert.doesNotMatch(h.text(), /Repair Mark component|Get installation information/);
   assert.match(h.text(), /Waiting for candidate scope confirmation/);
   assert.ok(h.button(/Check candidate range/), 'pending scope must expose the candidate range check button');
   assert.doesNotMatch(h.text(), /Direct-path compatibility component needed/, 'pending scope is not "component needed"');
@@ -279,14 +279,14 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
   /* No component is needed: no scope or install action may appear. */
   h = await harness({ status: { measurementPathCurrent: { mode: 'native', proven: true, ipType: 'ipv4', bypassEnabled: true },
     markCapability: { ...eligibleCapability, applicability: 'not_needed', installEligible: false, packageAvailability: 'unknown' } } });
-  assert.equal(h.button(/Check candidate range|Install compatible component|Get installation information/), null,
+  assert.equal(h.button(/Check candidate range|Repair Mark component|Get installation information/), null,
     'a native path must not ask for a scope check or a component');
   h.destroy();
 
   /* Unknown/unsupported rules: diagnose, never offer an install. */
   h = await harness({ status: { measurementPathCurrent: { ...markPath, reason: 'local_output_interception_unresolved' },
     markCapability: { ...eligibleCapability, applicability: 'unsupported', installEligible: false, packageAvailability: 'unavailable' } } });
-  assert.doesNotMatch(h.text(), /Install compatible component|Check candidate range/);
+  assert.doesNotMatch(h.text(), /Repair Mark component|Check candidate range/);
   assert.match(h.text(), /No trustworthy direct path yet/);
   h.destroy();
 
@@ -296,12 +296,12 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
       checkedScope: { checkedCount: 2, totalCount: 2, scopeComplete: true, stale: true, checkedAt: 1700000000, scopeId: 'scope-old' } } } });
   assert.match(h.text(), /Last candidate range check is out of date/);
   assert.ok(h.button(/Check candidate range again/), 'expired range offers a fresh check');
-  assert.equal(h.button(/Install compatible component/), null, 'expired range cannot authorise installation');
+  assert.equal(h.button(/Repair Mark component/), null, 'expired range cannot authorise installation');
   h.destroy();
 
   h = await harness({ changes: { cf_ip: [['set', 'main', 'cron_interval', '1h']] },
     status: { measurementPathCurrent: markPath, markCapability: eligibleCapability } });
-  const blockedInstall = h.button(/Install compatible component/);
+  const blockedInstall = h.button(/Repair Mark component/);
   assert.equal(blockedInstall, null, 'any unapplied UCI change disables installation');
   assert.match(h.text(), /Settings not applied/);
 
@@ -314,12 +314,12 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
       'mark-task-status': () => ({ success: true, task: { taskId: 'task-1', phase: 'downloading', state: 'running' }, markCapability: null })
     }
   });
-  await h.click(h.button(/Install compatible component/));
+  await h.click(h.button(/Repair Mark component/));
   assert.equal(h.modals.length, 1, 'trusted info opens native confirmation modal');
   assert.match(text(h.modals[0]), /cloudflare-ip-mark-exec/);
   assert.match(text(h.modals[0]), /3\.1\.0-r1/);
   assert.match(text(h.modals[0]), /x86_64/);
-  const confirm = find(h.modals[0], n => n.tag === 'button' && /Confirm installation/.test(text(n)));
+  const confirm = find(h.modals[0], n => n.tag === 'button' && /Confirm repair/.test(text(n)));
   await h.click(confirm);
   assert.deepEqual(installArgs, [true, 'a'.repeat(48)], 'LuCI declare params map to confirmed/token in fixed order');
   assert.equal(h.uciCalls.some(call => call === 'set' || call === 'save'), false, 'install never submits UCI drafts');
@@ -351,8 +351,8 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
     }
   });
   const postInstallGate = h.deferStatus();
-  await h.click(h.button(/Install compatible component/));
-  const confirmGood = find(h.modals[0], n => n.tag === 'button' && /Confirm installation/.test(text(n)));
+  await h.click(h.button(/Repair Mark component/));
+  const confirmGood = find(h.modals[0], n => n.tag === 'button' && /Confirm repair/.test(text(n)));
   await h.click(confirmGood);
   await new Promise(resolve => setTimeout(resolve, 50));
   postInstallGate.resolve({
@@ -363,8 +363,22 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
   await new Promise(resolve => setTimeout(resolve, 50));
   assert.doesNotMatch(h.text(), /Direct-path compatibility component needed/,
     'a finished installation must clear the stale component-needed card');
-  assert.equal(h.button(/Install compatible component|Get installation information/), null,
+  assert.equal(h.button(/Repair Mark component|Get installation information/), null,
     'an installed component offers no further install affordance');
+  h.destroy();
+
+  /* A normally installed default dependency is reported with its version and
+   * preflight state, without presenting it as an optional/on-demand component. */
+  h = await harness({ status: {
+    measurementPathCurrent: { mode: 'mark', proven: true, reason: 'mark_execution_verified', ipType: 'ipv4', bypassEnabled: true },
+    markCapability: { ...installedCapability, applicability: 'candidate_verified',
+      componentDetail: { state: 'installed', installedVersion: '3.1.0-r1', executorAbi: 1, cfstVersion: 'v2.3.5-cfi-mark' } }
+  } });
+  assert.match(h.text(), /Mark component installed/);
+  assert.match(h.text(), /Version 3\.1\.0-r1/);
+  assert.equal(h.button(/Repair Mark component|Get installation information|Install compatible component/), null,
+    'installed default dependency has no optional/install button');
+  assert.doesNotMatch(h.text(), /optional component|On-demand installation|optional direct-path/i);
   h.destroy();
 
   console.log('PASS phase3 settings current/history, scope honesty, stale responses and Mark install gating');

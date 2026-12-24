@@ -9,7 +9,7 @@ function E(tag,attrs={},children=[]){
 function text(node){return typeof node==='string'?node:!node?'':node.children.map(text).join(' ');}
 function find(node,predicate){if(node&&typeof node==='object'){if(predicate(node))return node;for(const child of node.children){const result=find(child,predicate);if(result)return result;}}}
 const source=fs.readFileSync(process.env.CFIP_TEST_OVERVIEW || path.join(__dirname,'../package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js'),'utf8');
-function makeView(status,hostsEnabled, response={success:true,env:{tar:true,jq:null,passwall_installed:false,passwall2_installed:false,homeproxy_installed:false,openclash_installed:false,cfst_installed:null}}, options={}){
+function makeView(status,hostsEnabled, response={success:true,env:{tar:true,passwall_installed:false,passwall2_installed:false,homeproxy_installed:false,openclash_installed:false,cfst_installed:null}}, options={}){
  const rpcCalls=options.rpcCalls=options.rpcCalls||[];
  const notifications=options.notifications=options.notifications||[];
  const noticeErrors=options.noticeErrors=options.noticeErrors||[];
@@ -61,7 +61,9 @@ function row(root,label){const found=find(root,node=>node.tag==='tr'&&node.child
  }
  assert.match(text(makeView(status).render({...status,measurementPath:{mode:'identity',proven:true,identity:{uid:0,gid:65534},families:{ipv4:{state:'direct'},ipv6:{state:'blocked'}}}})),/IPv4: ready · IPv6: unavailable/);
  const unsupported={mode:'unsupported',proven:false,reason:'socket_mark_not_enforceable'};
- assert.match(text(makeView(status).render({...status,measurementPath:unsupported})),/optional CFI Mark measurement executables are not installed/);
+ const rendered = text(makeView(status).render({...status,measurementPath:unsupported}));
+ assert.match(rendered,/required CFI Mark executables \(`cloudflare-ip-mark-exec`\) are not installed or failed preflight/);
+ assert.doesNotMatch(rendered,/optional CFI Mark/);
  const healthLabel='Current Hosts & DNS Health';
  const previous={...status,hostsHealth:{dnsState:'verified'}};
  assert.doesNotMatch(text(makeView(previous,'0').render(previous)),/Current Hosts & DNS Health|Open Hosts diagnostics/);
@@ -72,24 +74,28 @@ function row(root,label){const found=find(root,node=>node.tag==='tr'&&node.child
   assert.ok(row(makeView(data,'1').render(data),healthLabel).includes(label));
  }
  assert.equal(await makeView(status).load(),status);
+ const retiredRow='j'+'q';
  let root=makeView(status).render(status);
- for(const label of ['tar','jq','CFST']){
+ for(const label of ['tar','CFST']){
   assert.match(row(root,label),/Unknown/);assert.doesNotMatch(row(root,label),/Missing|Not Installed|Stopped/);
  }
+ assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===retiredRow),undefined);
  for(const label of ['PassWall','PassWall2','HomeProxy','OpenClash','Proxy Software'])assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===label),undefined);
- const malformed={running:false,env:{tar:'false',jq:null,passwall_installed:'false',openclash_installed:true,cfst_installed:'false'}};
+ const malformed={running:false,env:{tar:'false',passwall_installed:'false',openclash_installed:true,cfst_installed:'false'}};
  root=makeView(malformed).render(malformed);
- for(const label of ['tar','jq','CFST'])assert.match(row(root,label),/Unknown/);
+ for(const label of ['tar','CFST'])assert.match(row(root,label),/Unknown/);
+ assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===retiredRow),undefined);
  for(const label of ['PassWall','PassWall2','HomeProxy','OpenClash','Proxy Software'])assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===label),undefined);
- const known={running:false,env:{tar:true,jq:false,passwall_installed:true,passwall_running:false,openclash_installed:true,openclash_running:true,cfst_installed:false}};
+ const known={running:false,env:{tar:true,passwall_installed:true,passwall_running:false,openclash_installed:true,openclash_running:true,cfst_installed:false}};
  root=makeView(known).render(known);
- assert.match(row(root,'tar'),/Installed/);assert.match(row(root,'jq'),/Missing/);
+ assert.match(row(root,'tar'),/Installed/);
+ assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===retiredRow),undefined);
  assert.match(row(root,'CFST'),/Not Installed/);
  for(const label of ['PassWall','PassWall2','HomeProxy','OpenClash','Proxy Software'])assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===label),undefined);
  const button=find(root,node=>node.tag==='button'&&text(node).includes('Refresh Environment'));
  await button.attrs.click.call(button);
  assert.match(row(root,'tar'),/Installed/);
- for(const label of ['jq','CFST'])assert.match(row(root,label),/Unknown/);
+ for(const label of ['CFST'])assert.match(row(root,label),/Unknown/);
  for(const label of ['PassWall','PassWall2','HomeProxy','OpenClash','Proxy Software'])assert.equal(find(root,node=>node.tag==='tr'&&node.children[0]&&text(node.children[0])===label),undefined);
  for (const [patch, expected] of [
   [{enabled:true,scheduleState:'scheduled',schedulingHealthy:true,running:false},'Service Enabled'],

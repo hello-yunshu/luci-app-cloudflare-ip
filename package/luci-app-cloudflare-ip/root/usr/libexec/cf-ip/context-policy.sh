@@ -6,6 +6,23 @@
 
 CFIP_CONTEXT_POLICY_ID="${CFIP_CONTEXT_POLICY_ID:-conservative-default}"
 
+cfip_context_policy_cli() {
+    local bin lib_dir _name
+    if [[ -n "${CFIP_UCODE_BIN:-}" && -x "${CFIP_UCODE_BIN}" ]]; then
+        bin="${CFIP_UCODE_BIN}"
+    elif bin="$(command -v ucode 2>/dev/null)" && [[ -n "$bin" && -x "$bin" ]]; then
+        :
+    elif [[ -x /usr/bin/ucode ]]; then
+        bin=/usr/bin/ucode
+    else
+        echo 'ucode is required for CFI JSON policy operations' >&2
+        return 1
+    fi
+    lib_dir="${CFIP_LIB_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+    if declare -F cfip_export_cfip_env >/dev/null 2>&1; then cfip_export_cfip_env; fi
+    "$bin" "$lib_dir/cfip-context-cli.uc" "$@"
+}
+
 cfip_context_pool_bucket() {
     local size="${1:-0}"
     [[ "$size" =~ ^[0-9]+$ ]] || size=0
@@ -16,15 +33,9 @@ cfip_context_pool_bucket() {
 }
 
 cfip_context_policy_json() {
-    local family="${CFIP_IP_TYPE:-ipv4}" pool="${CFIP_PROBE_TOP_COUNT:-0}" bucket
-    bucket="$(cfip_context_pool_bucket "$pool")"
-    jq -cn --arg family "$family" --arg bucket "$bucket" --argjson ipCount "${CFIP_IP_COUNT:-1}" \
-      --argjson ratio "${CFIP_ADAPTIVE_TARGET_RATIO_PERCENT:-25}" --argjson minProbe "${CFIP_ADAPTIVE_MIN_PROBE_COUNT:-8}" \
-      --argjson audit "${CFIP_ADAPTIVE_AUDIT_INTERVAL:-20}" --argjson exploration "${CFIP_ADAPTIVE_EXPLORATION_RATIO_PERCENT:-10}" \
-      --arg id "$CFIP_CONTEXT_POLICY_ID" \
-      '{schemaVersion:1,policyId:$id,supported:false,reason:"insufficient_context_evidence",context:{ipFamily:$family,poolBucket:$bucket,ipCount:$ipCount},targetRatioPercent:$ratio,minProbeCount:$minProbe,auditInterval:$audit,explorationRatioPercent:$exploration,allowedAdjustments:["targetRatioPercent","minProbeCount","auditInterval","explorationRatioPercent"],protectedBoundaries:["nativeEligibility","transactionHealth","rillSafeTopK","rollbackPolicy"]}'
+    cfip_context_policy_cli policy
 }
 
 cfip_context_policy_id() {
-    cfip_context_policy_json | jq -r '.policyId'
+    cfip_context_policy_cli policy-id
 }

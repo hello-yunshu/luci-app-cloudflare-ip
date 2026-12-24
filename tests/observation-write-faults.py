@@ -28,9 +28,12 @@ with tempfile.TemporaryDirectory(prefix='cfip-observe-faults-') as directory:
     worker.write_text(r'''set -uo pipefail
 source "$CFIP_TEST_LIB_DIR/common.sh"
 source "$CFIP_TEST_LIB_DIR/observe.sh"
-jq(){
- if [[ "$CFIP_TEST_CASE" == row-json && "$*" == *'candidateId:'* ]]; then return 23; fi
- command jq "$@"
+# The row-json fault formerly intercepted the shell JSON render helper; after the
+# ucode migration it injects into the equivalent append-candidate runtime command.
+cfip_observe_cli(){
+ if [[ "$CFIP_TEST_CASE" == row-json && "${1:-}" == append-candidate ]]; then return 23; fi
+ local bin="${CFIP_UCODE_BIN:-$(command -v ucode)}"
+ "$bin" "$CFIP_TEST_LIB_DIR/cfip-observe-cli.uc" "$@"
 }
 mv(){
  if [[ "$CFIP_TEST_CASE" == row-rename && ( "${1:-}" == */next.json || "${1:-}" == *.next ) ]]; then return 29; fi

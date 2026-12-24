@@ -181,7 +181,6 @@ function buildEnvironmentTable(environment, cfstVersion) {
 	var table = E('table', { 'class': 'table cfi-env-table' });
 	var items = [
 		{ label: _('tar'), key: 'tar' },
-		{ label: _('jq'), key: 'jq' },
 		{ label: _('CFST'), key: 'cfst_installed', cfst: true }
 	];
 
@@ -707,7 +706,7 @@ return view.extend({
 			candidate_scope_pending: _('The candidate scope is not known yet; the path is verified again before measuring.'),
 			local_output_interception_unresolved: _('Local output rules redirect HTTPS traffic and no existing exemption matches a measurement identity.'),
 			legacy_iptables_interception: _('Legacy iptables rules redirect local HTTPS traffic. CFI does not change them; remove the local output redirect or exempt the measurement group yourself.'),
-			socket_mark_not_enforceable: _('A packet-mark exemption was found, but the optional CFI Mark measurement executables are not installed. CFI does not claim a direct path.'),
+			socket_mark_not_enforceable: _('A packet-mark exemption was found, but the required CFI Mark executables (`cloudflare-ip-mark-exec`) are not installed or failed preflight. CFI does not claim a direct path.'),
 			mark_execution_not_proven: _('A packet-mark exemption was found, but the pinned CFST/HTTPS executables could not both apply and verify that mark. CFI does not claim a direct path.'),
 			socket_mark_exempt: _('CFST and HTTPS probes use the verified packet-mark exemption.'),
 			identity_enforcement_failed: _('The measurement identity could not be applied, so no direct path is claimed.'),

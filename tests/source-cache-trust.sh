@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -18,17 +24,17 @@ cp -R "$CFIP_SOURCE_CACHE_DIR/trust" "$TMP/pristine"
   bundle="$CFIP_SOURCE_CACHE_DIR/trust/last-good.json"
   CFIP_SOURCE_PREFER_CACHE=1 read_pool
   test ! -e "$TMP/requests"
-  jq -e '.fromCache and (.stale|not) and (.lastSuccessAt>0)' "$meta" >/dev/null
+  jsonq -e '.fromCache and (.stale|not) and (.lastSuccessAt>0)' "$meta" >/dev/null
   CFIP_SOURCE_PREFER_CACHE=0 read_pool
   test "$(wc -l <"$TMP/requests")" -eq 1
-  jq -e '.fromCache and .stale and .lastError=="fetch_failed"' "$meta" >/dev/null
-  jq '.lastSuccessAt=now-21601' "$bundle" >"$TMP/aged"
+  jsonq -e '.fromCache and .stale and .lastError=="fetch_failed"' "$meta" >/dev/null
+  jsonq '.lastSuccessAt=now-21601' "$bundle" >"$TMP/aged"
   cp "$TMP/aged" "$bundle"
   CFIP_SOURCE_PREFER_CACHE=1 read_pool
   test "$(wc -l <"$TMP/requests")" -eq 2
-  jq -e '.fromCache and .stale and .lastSuccessAt < now-21600' "$meta" >/dev/null
+  jsonq -e '.fromCache and .stale and .lastSuccessAt < now-21600' "$meta" >/dev/null
   CFIP_SOURCE_REFRESH_DEADLINE=1 read_pool
-  jq -e '.fromCache and .lastError=="source_refresh_deadline"' "$meta" >/dev/null
+  jsonq -e '.fromCache and .lastError=="source_refresh_deadline"' "$meta" >/dev/null
   echo 'PASS fresh reuse, forced refresh, six-hour expiry and timeout fallback'
 )
 curl(){ return 22; }
@@ -37,28 +43,28 @@ for scenario in valid pair bare legacy hash url parser family class id expired f
  cp -R "$TMP/pristine" "$CFIP_SOURCE_CACHE_DIR/trust"
  dir="$CFIP_SOURCE_CACHE_DIR/trust"; meta="$dir/last-good.json"
  case "$scenario" in
-  pair) jq -rj '.content' "$meta" >"$dir/last-good.txt"; jq 'del(.content)' "$meta" >"$dir/metadata.json"; rm "$meta" ;;
-  bare) jq -rj '.content' "$meta" >"$dir/last-good.txt"; rm "$meta" ;;
-  legacy) jq ' .schemaVersion=1' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
-  hash) jq '.content="104.18.9.1\n104.18.9.2\n"' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
-  url) jq '.url="https://other.example/list"' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
-  parser) jq '.parser="cidr"' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
-  family) jq '.family="ipv6"' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
-  class) jq '.sourceClass="official"' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
-  id) jq '.id="other"' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
-  expired) jq '.lastSuccessAt=(now-604801)' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
-  future) jq '.lastSuccessAt=(now+3600)' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
-  oversized) head -c 524289 /dev/zero >"$TMP/oversized"; jq --rawfile content "$TMP/oversized" '.content=$content' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
-  bundle-shadow) jq -rj '.content' "$meta" >"$dir/last-good.txt"; jq 'del(.content)' "$meta" >"$dir/metadata.json"; printf 'broken' >"$meta" ;;
+  pair) jsonq -rj '.content' "$meta" >"$dir/last-good.txt"; jsonq 'del(.content)' "$meta" >"$dir/metadata.json"; rm "$meta" ;;
+  bare) jsonq -rj '.content' "$meta" >"$dir/last-good.txt"; rm "$meta" ;;
+  legacy) jsonq ' .schemaVersion=1' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
+  hash) jsonq '.content="104.18.9.1\n104.18.9.2\n"' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
+  url) jsonq '.url="https://other.example/list"' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
+  parser) jsonq '.parser="cidr"' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
+  family) jsonq '.family="ipv6"' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
+  class) jsonq '.sourceClass="official"' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
+  id) jsonq '.id="other"' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
+  expired) jsonq '.lastSuccessAt=(now-604801)' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
+  future) jsonq '.lastSuccessAt=(now+3600)' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
+  oversized) head -c 524289 /dev/zero >"$TMP/oversized"; jsonq --rawfile content "$TMP/oversized" '.content=$content' "$meta" >"$meta.next"; mv "$meta.next" "$meta" ;;
+  bundle-shadow) jsonq -rj '.content' "$meta" >"$dir/last-good.txt"; jsonq 'del(.content)' "$meta" >"$dir/metadata.json"; printf 'broken' >"$meta" ;;
   malformed) printf 'broken' >"$meta" ;;
  esac
  rc=0; cfip_source_fetch_remote trust https://one.example/list ip-text ipv4 community "$TMP/result" || rc=$?
  if [[ "$scenario" == valid || "$scenario" == pair ]]; then
-  test "$rc" = 0; test "$(jq length "$TMP/result")" = 2
+  test "$rc" = 0; test "$(jsonq length "$TMP/result")" = 2
  else
   test "$rc" != 0 || { echo "FAIL untrusted cache accepted: $scenario"; exit 1; }
-  test "$(jq length "$TMP/result")" = 0
-  jq -e '.success==false and .fromCache==false and .cacheError=="cache_unqualified"' "$CFIP_SOURCE_RUNTIME_DIR/trust/metadata.json" >/dev/null
+  test "$(jsonq length "$TMP/result")" = 0
+  jsonq -e '.success==false and .fromCache==false and .cacheError=="cache_unqualified"' "$CFIP_SOURCE_RUNTIME_DIR/trust/metadata.json" >/dev/null
  fi
  echo "PASS source cache $scenario"
 done
@@ -66,12 +72,12 @@ done
 curl(){ cat "$TMP/remote"; }
 cfip_source_fetch_remote trust https://one.example/list ip-text ipv4 community "$TMP/result"
 meta="$CFIP_SOURCE_CACHE_DIR/trust/last-good.json"
-jq '.lastSuccessAt=1' "$meta" >"$meta.next"; mv "$meta.next" "$meta"
-jq '.content="104.18.9.1\n104.18.9.2\n"' "$meta" >"$meta.next"; mv "$meta.next" "$meta"
+jsonq '.lastSuccessAt=1' "$meta" >"$meta.next"; mv "$meta.next" "$meta"
+jsonq '.content="104.18.9.1\n104.18.9.2\n"' "$meta" >"$meta.next"; mv "$meta.next" "$meta"
 cfip_source_fetch_remote trust https://one.example/list ip-text ipv4 community "$TMP/result"
-jq -rj '.content' "$meta" >"$TMP/observed"
+jsonq -rj '.content' "$meta" >"$TMP/observed"
 cmp "$TMP/remote" "$TMP/observed"
-jq -e '.lastSuccessAt > now-60' "$meta" >/dev/null
+jsonq -e '.lastSuccessAt > now-60' "$meta" >/dev/null
 echo 'PASS source cache same-bytes refresh renews age and repairs changed bytes'
 
 # A seven-hour-old list is fresh for a twice-daily feed only.
@@ -82,11 +88,11 @@ echo 'PASS source cache same-bytes refresh renews age and repairs changed bytes'
   read_carrier
   bundle="$CFIP_SOURCE_CACHE_DIR/$id/last-good.json"
   meta="$CFIP_SOURCE_RUNTIME_DIR/$id/metadata.json"
-  jq '.lastSuccessAt=now-25200' "$bundle" >"$TMP/aged"
+  jsonq '.lastSuccessAt=now-25200' "$bundle" >"$TMP/aged"
   cp "$TMP/aged" "$bundle"
   curl(){ echo download >>"$TMP/carrier-requests"; return 22; }
   CFIP_SOURCE_PREFER_CACHE=1 read_carrier
-  jq -e '.fromCache and (.stale|not) and .refreshDueAt==(.lastSuccessAt+43200)' "$meta" >/dev/null
+  jsonq -e '.fromCache and (.stale|not) and .refreshDueAt==(.lastSuccessAt+43200)' "$meta" >/dev/null
   test ! -e "$TMP/carrier-requests"
   test "$(cfip_source_interval custom-123)" = 21600
   test "$(cfip_source_interval ipdb-bestcf-v4)" = 21600
@@ -103,17 +109,17 @@ echo 'PASS source cache same-bytes refresh renews age and repairs changed bytes'
   uci(){ return 1; }
   curl(){ echo "$*" >>"$TMP/requests-by-source"; cat "$TMP/remote"; }
   cfip_collect_enabled_sources "$TMP/aggregate" "$TMP/status-list"
-  jq -e 'length==2 and all(.[];.success)' "$TMP/status-list" >/dev/null
+  jsonq -e 'length==2 and all(.[];.success)' "$TMP/status-list" >/dev/null
   test "$(wc -l <"$TMP/requests-by-source")" -eq 2
   for id in $CFIP_BUILTIN_SOURCES; do
     bundle="$CFIP_SOURCE_CACHE_DIR/$id/last-good.json"
     meta="$CFIP_SOURCE_RUNTIME_DIR/$id/metadata.json"
-    jq '.lastSuccessAt=now-25200' "$bundle" >"$TMP/aged"; cp "$TMP/aged" "$bundle"
-    jq '.refreshDueAt-=25200' "$meta" >"$TMP/aged"; cp "$TMP/aged" "$meta"
+    jsonq '.lastSuccessAt=now-25200' "$bundle" >"$TMP/aged"; cp "$TMP/aged" "$bundle"
+    jsonq '.refreshDueAt-=25200' "$meta" >"$TMP/aged"; cp "$TMP/aged" "$meta"
   done
   cfip_collect_enabled_sources "$TMP/aggregate" "$TMP/status-list"
   test "$(wc -l <"$TMP/requests-by-source")" -eq 3
   tail -1 "$TMP/requests-by-source" | grep -q bestcfv4
-  jq -e 'length==2 and all(.[];.refreshDueAt>now)' "$TMP/status-list" >/dev/null
+  jsonq -e 'length==2 and all(.[];.refreshDueAt>now)' "$TMP/status-list" >/dev/null
   echo 'PASS maintenance refreshes only the due source'
 )

@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Generic target smart filtering, protected-capacity, review confidence,
 # round-local CF-RAY colo and native-ranking contracts (no network).
 set -euo pipefail
@@ -14,7 +20,7 @@ source package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/candidate-rill.sh
 export CFIP_VALIDATION_MODE=generic
 
 fail() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
-json_assert() { local json="$1" filter="$2" msg="$3"; jq -e "$filter" >/dev/null 2>&1 <<<"$json" || { printf '%s\n' "$json" >&2; fail "$msg"; }; }
+json_assert() { local json="$1" filter="$2" msg="$3"; jsonq -e "$filter" >/dev/null 2>&1 <<<"$json" || { printf '%s\n' "$json" >&2; fail "$msg"; }; }
 
 # --- Protected capacity: never truncated by candidate_budget. -------------
 cat >"$tmp/pool.json" <<'JSON'
@@ -59,7 +65,7 @@ cfip_vp_probe_targets() {
     total="$(sed -n "$((n+1))p" "$MOCK_DIR/totals" 2>/dev/null || printf 100)"
     [[ -z "$total" ]] && total=100
     if [[ "${MOCK_FAIL_AT:-0}" == "$((n+1))" ]]; then ok=false; fi
-    jq -cn --arg ip "$ip" --argjson ok "$ok" --argjson total "$total" --argjson timeout "$timeout_s" '
+    jsonq -cn --arg ip "$ip" --argjson ok "$ok" --argjson total "$total" --argjson timeout "$timeout_s" '
       if $ok then {ip:$ip,success:true,errorClass:"none",totalMs:$total,connectMs:($total/4),tlsMs:0,ttfbMs:($total/5),executorFailure:false,colo:"LHR",colos:["LHR"],targetResults:[]}
       else {ip:$ip,success:false,errorClass:"timeout",totalMs:$total,connectMs:0,tlsMs:0,ttfbMs:0,executorFailure:false,colo:null,colos:[],targetResults:[]} end'
 }
@@ -149,7 +155,7 @@ if CFIP_PROTECTED_CANDIDATES_JSON="$(cat "$tmp/adaptive-prot.json")" cfip_adapti
 json_assert "$(cat "$tmp/plan-fail.json")" '.success==false and .error=="protected_candidates_unplaced" and .protectedCount==6 and .effectiveMax==4 and (.protectedUnplaced|length)==2' "protected overflow is a controlled failure with unplaced records"
 # 3 protected + 5 normal with max 4: expand k to protected count? 3 <= planned k 2 => k=3; protected all present first.
 head -c 0 /dev/null
-jq '.[0:3]' "$tmp/adaptive-prot.json" >"$tmp/prot3.json"
+jsonq '.[0:3]' "$tmp/adaptive-prot.json" >"$tmp/prot3.json"
 CFIP_PROTECTED_CANDIDATES_JSON="$(cat "$tmp/prot3.json")" cfip_adaptive_prepare_probe_input "$tmp/adaptive-input.json" "$tmp/probe-input-3.json" "$tmp/plan-3.json" || fail "adaptive plan with 3 protected"
 json_assert "$(cat "$tmp/plan-3.json")" '.success==true and .plannedK==2 and .selectedK==3 and .protectedExpanded==true and .protectedCount==3 and .protectedUnplaced==[] and (.selectedIps[0:3]|sort)==(["198.51.100.10","198.51.100.11","198.51.100.12"]|sort)' "protected set expands effective k and is never truncated"
 json_assert "$(cat "$tmp/probe-input-3.json")" 'map(.ip)[0:3]==["198.51.100.10","198.51.100.11","198.51.100.12"]' "protected candidates enter probe input first"
@@ -175,9 +181,9 @@ json_assert "$(cfip_vt_anchor_colos "$(cat "$tmp/round2.json")")" 'sort==["FRA"]
 rctx1="$(CFIP_VALIDATION_MODE=generic CFIP_VALIDATION_TARGETS_FINGERPRINT='abc123' CFIP_DNS_RESOLVER='203.0.113.53' cfip_rill_context_json)"
 rctx2="$(CFIP_VALIDATION_MODE=generic CFIP_VALIDATION_TARGETS_FINGERPRINT='def456' CFIP_DNS_RESOLVER='203.0.113.53' cfip_rill_context_json)"
 rctx3="$(CFIP_VALIDATION_MODE=generic CFIP_VALIDATION_TARGETS_FINGERPRINT='abc123' CFIP_DNS_RESOLVER='203.0.113.54' cfip_rill_context_json)"
-jq -e '.validationMode=="generic" and .validationTargetsFingerprint=="abc123" and .dnsResolver=="203.0.113.53"' >/dev/null <<<"$rctx1" || fail "rill context lacks generic validation identity"
+jsonq -e '.validationMode=="generic" and .validationTargetsFingerprint=="abc123" and .dnsResolver=="203.0.113.53"' >/dev/null <<<"$rctx1" || fail "rill context lacks generic validation identity"
 [[ "$rctx1" != "$rctx2" && "$rctx1" != "$rctx3" ]] || fail "rill context must change with targets/resolver"
 legacy_ctx="$(CFIP_VALIDATION_MODE=legacy CFIP_TARGET_DOMAINS='a.example' cfip_rill_context_json)"
-jq -e '.normalizedTargetDomains==["a.example"] and (has("validationMode")|not)' >/dev/null <<<"$legacy_ctx" || fail "legacy rill context shape changed"
+jsonq -e '.normalizedTargetDomains==["a.example"] and (has("validationMode")|not)' >/dev/null <<<"$legacy_ctx" || fail "legacy rill context shape changed"
 
 printf 'PASS generic target filtering, protected capacity, review confidence, round colo and native ranking\n'

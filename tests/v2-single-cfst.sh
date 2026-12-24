@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/cfst"
@@ -28,8 +34,8 @@ DATA
 [{"ip":"104.16.1.1","family":"ipv4","origin":"community","sources":["s1"],"sourceCount":1,"stale":false},{"ip":"2606:4700::1111","family":"ipv6","origin":"range-explore","sources":["cidr:v6"],"sourceCount":0,"stale":false},{"ip":"104.16.1.2","family":"ipv4","origin":"history","sources":["local-history"],"sourceCount":0,"stale":false}]
 JSON
   run_cfst
-  test "$(jq length "$CFIP_CANDIDATES_FILE")" -eq 3
-  jq -e '"'"'.[0].origin=="community" and .[1].family=="ipv6" and .[2].origin=="history"'"'"' "$CFIP_CANDIDATES_FILE" >/dev/null
+  test "$(jsonq length "$CFIP_CANDIDATES_FILE")" -eq 3
+  jsonq -e '"'"'.[0].origin=="community" and .[1].family=="ipv6" and .[2].origin=="history"'"'"' "$CFIP_CANDIDATES_FILE" >/dev/null
 ' _ "$ROOT" "$TMP"
 test "$(wc -l <"$TMP/count")" -eq 1
 echo 'v2 single-CFST contract test passed'

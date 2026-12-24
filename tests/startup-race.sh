@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
-# Startup behaviour test. Requires an OpenWrt root (bash, jq, flock, uci,
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
+# Startup behaviour test. Requires an OpenWrt root (bash, python3, flock, uci,
 # /lib/functions.sh); run it inside a disposable 24.10/25.12 container.
 set -euo pipefail
 

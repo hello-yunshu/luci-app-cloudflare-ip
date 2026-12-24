@@ -32,9 +32,16 @@ cfip_dp_capture authoritative
 end="$(awk '{printf "%.0f", $1 * 1000}' /proc/uptime)"
 ms="$((end-start)).000"
 routes="$(grep -c ' route get ' "$CFIP_PERF_IP_LOG" || true)"
-jq -cn --arg version "$(basename "$ROOT")" --arg case "$CASE" --argjson budget "$BUDGET" \
-  --arg ms "$ms" --arg mode "$CFIP_DP_MODE" --arg reason "$CFIP_DP_REASON" \
-  --argjson proven "$CFIP_DP_PROVEN" --argjson routes "$routes" \
-  --argjson analysis "${CFIP_DP_MARK_ANALYSIS_JSON:-null}" \
-  '{version:$version,case:$case,budget:$budget,captureMs:($ms|tonumber),
-    mode:$mode,reason:$reason,proven:$proven,routeGet:$routes,markAnalysis:$analysis}'
+VERSION="$(basename "$ROOT")" CASE="$CASE" BUDGET="$BUDGET" MS="$ms" \
+  MODE="$CFIP_DP_MODE" REASON="$CFIP_DP_REASON" PROVEN="$CFIP_DP_PROVEN" \
+  ROUTES="$routes" ANALYSIS="${CFIP_DP_MARK_ANALYSIS_JSON:-null}" python3 - <<'PY'
+import json, os
+env = os.environ
+out = {
+    "version": env["VERSION"], "case": env["CASE"], "budget": int(env["BUDGET"]),
+    "captureMs": float(env["MS"]), "mode": env["MODE"], "reason": env["REASON"],
+    "proven": json.loads(env.get("PROVEN") or "false"), "routeGet": int(env["ROUTES"]),
+    "markAnalysis": json.loads(env.get("ANALYSIS") or "null"),
+}
+print(json.dumps(out, separators=(",", ":")))
+PY

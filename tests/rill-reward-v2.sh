@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,9 +30,9 @@ cat >"$TMP/failure.json" <<'JSON'
 JSON
 good="$(cfip_rill_reward_json "$TMP/good.json")"
 worst="$(cfip_rill_reward_json "$TMP/worst-domain.json")"
-test "$(jq -r '.rewardVersion' <<<"$good")" = 2
-test "$(jq -r '.reward' <<<"$good")" != "-1"
-awk -v x="$(jq -r '.reward' <<<"$good")" 'BEGIN { exit !(x >= -1 && x <= 1) }'
-awk -v good="$(jq -r '.reward' <<<"$good")" -v worst="$(jq -r '.reward' <<<"$worst")" 'BEGIN { exit !(good > worst) }'
+test "$(jsonq -r '.rewardVersion' <<<"$good")" = 2
+test "$(jsonq -r '.reward' <<<"$good")" != "-1"
+awk -v x="$(jsonq -r '.reward' <<<"$good")" 'BEGIN { exit !(x >= -1 && x <= 1) }'
+awk -v good="$(jsonq -r '.reward' <<<"$good")" -v worst="$(jsonq -r '.reward' <<<"$worst")" 'BEGIN { exit !(good > worst) }'
 test "$(cfip_rill_reward_from_outcome "$TMP/failure.json")" = -1
 echo 'Rill Reward v2 multi-domain contract passed'

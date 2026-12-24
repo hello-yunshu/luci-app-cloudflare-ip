@@ -13,6 +13,31 @@ cfip_vp_lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 
 CFIP_VP_WANT_FORMAT='%{http_code},%{time_connect},%{time_appconnect},%{time_starttransfer},%{time_total},%{remote_ip},%{http_version}'
 
+# ucode backend resolution (private to this file; mirrors common.sh).
+cfip_vp_lib_dir() {
+    printf '%s' "${CFIP_LIB_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)}"
+}
+cfip_vp_self_dir() {
+    cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd
+}
+cfip_vp_cli_path() {
+    local lib self
+    lib="$(cfip_vp_lib_dir)"; self="$(cfip_vp_self_dir)"
+    if [ -f "$lib/cfip-probes-cli.uc" ]; then printf '%s' "$lib/cfip-probes-cli.uc"
+    else printf '%s' "$self/cfip-probes-cli.uc"; fi
+}
+cfip_vp_export_env() {
+    if declare -F cfip_export_cfip_env >/dev/null 2>&1; then cfip_export_cfip_env; fi
+}
+cfip_vp_cli() {
+    local bin
+    bin="${CFIP_UCODE_BIN:-$(command -v ucode 2>/dev/null || true)}"
+    [[ -n "$bin" && -x "$bin" ]] || bin=/usr/bin/ucode
+    [[ -x "$bin" ]] || { echo 'ucode is required for CFI JSON operations' >&2; return 1; }
+    cfip_vp_export_env
+    "$bin" "$(cfip_vp_cli_path)" "$@"
+}
+
 cfip_vp_now_ms() {
     if declare -F cfip_now_millis >/dev/null 2>&1; then cfip_now_millis; return; fi
     local value
@@ -68,20 +93,7 @@ cfip_vp_effective_timeout() {
 
 cfip_vp_status_matches() {
     local code="$1" expected_json="$2"
-    jq -en --argjson code "${code:-0}" --argjson expected "$expected_json" '
-      def sm($c; $e):
-        if ($e|type)=="number" then ($e==$c)
-        elif ($e|type)=="string" and $e=="1xx" then ($c>=100 and $c<200)
-        elif ($e|type)=="string" and $e=="2xx" then ($c>=200 and $c<300)
-        elif ($e|type)=="string" and $e=="3xx" then ($c>=300 and $c<400)
-        elif ($e|type)=="string" and $e=="4xx" then ($c>=400 and $c<500)
-        elif ($e|type)=="string" and $e=="5xx" then ($c>=500 and $c<600)
-        elif ($e|type)=="string" then
-          ($e|split("-")) as $p
-          | (($p|length)==2) and ($p[0]|tonumber? // -1)>=100 and ($p[1]|tonumber? // -1)<=599
-            and ($c>=($p[0]|tonumber)) and ($c<=($p[1]|tonumber))
-        else false end;
-      any($expected[]; sm($code; .))' 2>/dev/null
+    cfip_vp_cli status-match "${code:-0}" "$expected_json" 2>/dev/null
 }
 
 # Header files come from `curl -D`; keep the first matching field, case
@@ -170,20 +182,10 @@ cfip_vp_run() {
 # Emit the minimal probe record. JSON values are passed as --argjson where they
 # are already computed numbers/booleans.
 cfip_vp_record_json() {
-    jq -cn \
-      --arg ip "$1" --arg family "$2" --arg domain "$3" --arg targetId "$4" --arg targetName "$5" \
-      --arg adapter "$6" --arg host "$7" --argjson port "${8:-0}" --argjson success "${9:-false}" \
-      --arg errorClass "${10:-none}" --argjson curlExit "${11:-0}" --argjson httpCode "${12:-0}" \
-      --argjson connectMs "${13:-0}" --argjson tlsMs "${14:-0}" --argjson ttfbMs "${15:-0}" --argjson totalMs "${16:-0}" \
-      --arg remoteIp "${17:-}" --arg expectedIp "${18:-$1}" --arg pathEvidence "${19:-unavailable}" \
-      --argjson pathBlocked "${20:-false}" --argjson executorFailure "${21:-false}" --arg detail "${22:-}" \
-      --arg httpVersion "${23:-}" --arg validationLevel "${24:-}" \
-      '{schemaVersion:1,ip:$ip,family:$family,domain:$domain,targetId:$targetId,targetName:$targetName,
-        adapter:$adapter,host:$host,port:$port,success:$success,errorClass:$errorClass,curlExit:$curlExit,
-        httpCode:$httpCode,connectMs:$connectMs,tlsMs:$tlsMs,ttfbMs:$ttfbMs,totalMs:$totalMs,
-        remoteIp:$remoteIp,expectedIp:$expectedIp,pathEvidence:$pathEvidence,
-        pathInterventionSuspected:$pathBlocked,executorFailure:$executorFailure,detail:$detail,
-        httpVersion:$httpVersion,validationLevel:$validationLevel}'
+    cfip_vp_cli record "$1" "$2" "$3" "$4" "$5" "$6" "$7" "${8:-0}" "${9:-false}" \
+        "${10:-none}" "${11:-0}" "${12:-0}" "${13:-0}" "${14:-0}" "${15:-0}" "${16:-0}" \
+        "${17:-}" "${18:-$1}" "${19:-unavailable}" "${20:-false}" "${21:-false}" "${22:-}" \
+        "${23:-}" "${24:-}"
 }
 
 cfip_vp_ms_from_seconds() {
@@ -195,10 +197,10 @@ cfip_vp_ms_from_seconds() {
 cfip_vp_probe_tcp() {
     local ip="$1" family="$2" target_json="$3" timeout_s="$4"
     local port host target_id target_name start elapsed rc=0 path_evidence="pinned-endpoint"
-    port="$(jq -r '.port' <<<"$target_json")"
-    host="$(jq -r '.host' <<<"$target_json")"
-    target_id="$(jq -r '.id // ""' <<<"$target_json")"
-    target_name="$(jq -r '.name // .host' <<<"$target_json")"
+    port="$(cfip_vp_cli get-num "$target_json" port 0)"
+    host="$(cfip_vp_cli get-str "$target_json" host "")"
+    target_id="$(cfip_vp_cli get-str "$target_json" id "")"
+    target_name="$(cfip_vp_cli get-name "$target_json" host)"
     if [[ "${CFIP_DP_MODE:-native}" == mark ]]; then
         cfip_vp_record_json "$ip" "$family" "$host" "$target_id" "$target_name" tcp "$host" "$port" \
             false protocol_unsupported_in_mode 0 0 0 0 0 0 "" "$ip" "$path_evidence" false true "mark helper has no TCP adapter" "" tcp
@@ -284,25 +286,25 @@ cfip_vp_probe_curl() {
     local ip="$1" family="$2" target_json="$3" timeout_s="$4"
     local adapter host port path method http_version expected_json ct_prefix expect_header_name expect_header_contains
     local sni auth_mode auth_user auth_pass subprotocol
-    adapter="$(jq -r '.adapter' <<<"$target_json")"
-    host="$(jq -r '.host' <<<"$target_json")"
-    port="$(jq -r '.port' <<<"$target_json")"
-    path="$(jq -r '.path // "/"' <<<"$target_json")"
-    method="$(jq -r '.method // "GET"' <<<"$target_json")"
-    http_version="$(jq -r '.httpVersion // "auto"' <<<"$target_json")"
-    expected_json="$(jq -c '.expectedStatus // []' <<<"$target_json")"
-    ct_prefix="$(jq -r '.expectContentTypePrefix // ""' <<<"$target_json")"
-    expect_header_name="$(jq -r '.expectHeader.name // ""' <<<"$target_json")"
-    expect_header_contains="$(jq -r '.expectHeader.contains // ""' <<<"$target_json")"
-    sni="$(jq -r '.sni // ""' <<<"$target_json")"
-    auth_mode="$(jq -r '.auth.mode // "none"' <<<"$target_json")"
-    auth_user="$(jq -r '.auth.username // ""' <<<"$target_json")"
-    auth_pass="$(jq -r '.auth.password // ""' <<<"$target_json")"
-    subprotocol="$(jq -r '.subprotocol // ""' <<<"$target_json")"
+    adapter="$(cfip_vp_cli get-str "$target_json" adapter "")"
+    host="$(cfip_vp_cli get-str "$target_json" host "")"
+    port="$(cfip_vp_cli get-num "$target_json" port 0)"
+    path="$(cfip_vp_cli get-str "$target_json" path "/")"
+    method="$(cfip_vp_cli get-str "$target_json" method "GET")"
+    http_version="$(cfip_vp_cli get-str "$target_json" httpVersion "auto")"
+    expected_json="$(cfip_vp_cli get-json "$target_json" expectedStatus "[]")"
+    ct_prefix="$(cfip_vp_cli get-str "$target_json" expectContentTypePrefix "")"
+    expect_header_name="$(cfip_vp_cli get-str "$target_json" expectHeader.name "")"
+    expect_header_contains="$(cfip_vp_cli get-str "$target_json" expectHeader.contains "")"
+    sni="$(cfip_vp_cli get-str "$target_json" sni "")"
+    auth_mode="$(cfip_vp_cli get-str "$target_json" auth.mode "none")"
+    auth_user="$(cfip_vp_cli get-str "$target_json" auth.username "")"
+    auth_pass="$(cfip_vp_cli get-str "$target_json" auth.password "")"
+    subprotocol="$(cfip_vp_cli get-str "$target_json" subprotocol "")"
     local target_id target_name validation_level
-    target_id="$(jq -r '.id // ""' <<<"$target_json")"
-    target_name="$(jq -r '.name // .host' <<<"$target_json")"
-    validation_level="$(jq -r '.validationLevel // "http-status"' <<<"$target_json")"
+    target_id="$(cfip_vp_cli get-str "$target_json" id "")"
+    target_name="$(cfip_vp_cli get-name "$target_json" host)"
+    validation_level="$(cfip_vp_cli get-str "$target_json" validationLevel "http-status")"
 
     local protocol_adapter=false
     case "$adapter" in ws|wss|grpc|grpcs) protocol_adapter=true ;; esac
@@ -422,7 +424,7 @@ cfip_vp_probe_curl() {
     while IFS=$'\t' read -r hname hvalue; do
         [[ -n "$hname" ]] || continue
         args+=(-H "${hname}: ${hvalue}")
-    done < <(jq -r '(.headers // {}) | to_entries[] | [.key, (.value|tostring)] | @tsv' <<<"$target_json")
+    done < <(cfip_vp_cli headers-tsv "$target_json")
 
     local auth_env=false
     if [[ "$auth_mode" == basic || "$auth_mode" == digest ]]; then
@@ -439,7 +441,7 @@ cfip_vp_probe_curl() {
     fi
 
     local alpn_csv
-    alpn_csv="$(jq -r '(.alpn // []) | join(",")' <<<"$target_json")"
+    alpn_csv="$(cfip_vp_cli alpn-csv "$target_json")"
     if [[ -n "$alpn_csv" ]] && "$curl_bin" --help all 2>/dev/null | grep -q -- '--alpn'; then
         args+=(--alpn "$alpn_csv")
     elif [[ "$alpn_csv" == "h2" ]]; then
@@ -602,7 +604,7 @@ cfip_vp_probe_curl() {
     if [[ -f "$hdrfile" ]]; then
         local colo=""
         colo="$(cfip_vp_header_colo "$hdrfile" 2>/dev/null || true)"
-        record="$(jq -cn --argjson r "$record" --arg colo "$colo" '$r + {colo:(if $colo=="" then null else $colo end)}')"
+        record="$(cfip_vp_cli add-colo "$record" "$colo")"
     fi
     if [[ "${CFIP_VP_CAPTURE_HEADERS:-0}" == 1 && -f "$hdrfile" ]]; then
         headers_json="$(awk '
@@ -614,8 +616,8 @@ cfip_vp_probe_curl() {
             if (val != "") vals[key] = (key in vals && vals[key] != "" ? vals[key] " | " val : val)
           }
           END { for (k in vals) printf "%s\t%s\n", k, vals[k] }
-        ' "$hdrfile" | jq -Rn '[inputs | select(length>0) | split("\t") | {(.[0]): .[1]}] | add // {}' 2>/dev/null || printf '{}')"
-        record="$(jq -cn --argjson r "$record" --argjson h "$headers_json" '$r + {responseHeaders:$h}')"
+        ' "$hdrfile" | cfip_vp_cli capture-headers 2>/dev/null || printf '{}')"
+        record="$(cfip_vp_cli add-headers "$record" "$headers_json")"
     fi
     printf '%s' "$record"
     rm -rf "$tmpdir"
@@ -624,17 +626,17 @@ cfip_vp_probe_curl() {
 cfip_vp_probe_target() {
     local ip="$1" family="$2" target_json="$3" timeout_s="${4:-5}"
     local adapter target_timeout effective
-    adapter="$(jq -r '.adapter' <<<"$target_json")"
-    target_timeout="$(jq -r '.timeoutSec // 0' <<<"$target_json")"
+    adapter="$(cfip_vp_cli get-str "$target_json" adapter "")"
+    target_timeout="$(cfip_vp_cli get-num "$target_json" timeoutSec 0)"
     effective="$(cfip_vp_effective_timeout "$timeout_s" "$target_timeout")"
     if (( effective <= 0 )); then
         local host target_id target_name level
-        host="$(jq -r '.host' <<<"$target_json")"
-        target_id="$(jq -r '.id // ""' <<<"$target_json")"
-        target_name="$(jq -r '.name // .host' <<<"$target_json")"
-        level="$(jq -r '.validationLevel // ""' <<<"$target_json")"
+        host="$(cfip_vp_cli get-str "$target_json" host "")"
+        target_id="$(cfip_vp_cli get-str "$target_json" id "")"
+        target_name="$(cfip_vp_cli get-name "$target_json" host)"
+        level="$(cfip_vp_cli get-str "$target_json" validationLevel "")"
         cfip_vp_record_json "$ip" "$family" "$host" "$target_id" "$target_name" "$adapter" "$host" \
-            "$(jq -r '.port' <<<"$target_json")" false measurement_budget 124 0 0 0 0 0 "" "$ip" unavailable false false "" "" "$level"
+            "$(cfip_vp_cli get-num "$target_json" port 0)" false measurement_budget 124 0 0 0 0 0 "" "$ip" unavailable false false "" "" "$level"
         return 0
     fi
     if [[ "$adapter" == tcp ]]; then
@@ -649,7 +651,7 @@ cfip_vp_probe_target() {
 cfip_vp_probe_targets() {
     local ip="$1" family="$2" timeout_s="${3:-5}" targets="${4:-${CFIP_TARGETS_JSON:-[]}}"
     local results='[]' target rec count=0 total=0
-    total="$(jq -r '(if type=="array" then . else [.] end) | map(select(.enabled != false)) | length' <<<"$targets" 2>/dev/null || printf 0)"
+    total="$(cfip_vp_cli count-enabled "$targets" 2>/dev/null || printf 0)"
     [[ "$total" =~ ^[0-9]+$ ]] || total=0
     # Cheapest contract first: TCP -> TLS -> plain HTTP -> Upgrade -> gRPC.
     # A clear failure ends the candidate early; only network-transient errors
@@ -657,54 +659,18 @@ cfip_vp_probe_targets() {
     while IFS= read -r target; do
         [[ -n "$target" ]] || continue
         rec="$(cfip_vp_probe_target "$ip" "$family" "$target" "$timeout_s")"
-        if jq -e '.success != true and (.errorClass == "timeout" or .errorClass == "http_or_transport")' >/dev/null 2>&1 <<<"$rec"; then
+        if cfip_vp_cli is-retry "$rec" >/dev/null 2>&1; then
             rec="$(cfip_vp_probe_target "$ip" "$family" "$target" "$timeout_s")"
         fi
-        results="$(jq -cn --argjson a "$results" --argjson p "$rec" '$a+[$p]')"
+        results="$(cfip_vp_cli append "$results" "$rec")"
         count=$((count+1))
-        if ! jq -e '.success == true' >/dev/null 2>&1 <<<"$rec"; then
+        if ! cfip_vp_cli is-success "$rec" >/dev/null 2>&1; then
             break
         fi
-    done < <(jq -c '
-      def cost: if .adapter=="tcp" then 1
-        elif .adapter=="tls" then 2
-        elif (.adapter=="http" or .adapter=="https") then 3
-        elif (.adapter=="ws" or .adapter=="wss") then 4
-        elif (.adapter=="grpc" or .adapter=="grpcs") then 5
-        else 9 end;
-      (if type=="array" then . else [.] end)
-      | map(select(type=="object" and .enabled != false) | . + {__cost: cost})
-      | sort_by(.__cost, (.id // .host // ""))[]' <<<"$targets" 2>/dev/null)
+    done < <(cfip_vp_cli order-targets "$targets" 2>/dev/null)
     if (( total == 0 )); then
-        jq -cn --arg ip "$ip" --arg family "$family" '{schemaVersion:1,ip:$ip,family:$family,domain:"",success:false,errorClass:"no_enabled_targets",curlExit:0,httpCode:0,connectMs:0,tlsMs:0,ttfbMs:0,totalMs:0,remoteIp:"",expectedIp:$ip,pathEvidence:"unavailable",pathInterventionSuspected:false,executorFailure:false,probeCount:0,successCount:0,targetResults:[]}'
+        cfip_vp_cli empty-record "$ip" "$family"
         return 0
     fi
-    jq -cn --argjson results "$results" --arg ip "$ip" --arg family "$family" --argjson total "$total" '
-      ($results) as $r |
-      ([ $r[] | select(.success==true) ]) as $ok |
-      ([ $r[] | select(.success!=true) ]) as $bad |
-      ($bad[0] // {}) as $firstBad |
-      {
-        schemaVersion:1, ip:$ip, family:$family,
-        domain:("targets:"+(($r|length)|tostring)),
-        adapter:"multi", targetCount:$total, successCount:($ok|length), probeCount:($r|length),
-        notRunTargetCount:([$total-($r|length),0]|max),
-        success: (($bad|length)==0 and ($r|length)==$total),
-        errorClass: (if ($bad|length)==0 and ($r|length)==$total then "none" else (($firstBad.errorClass // "multi_target_failed")) end),
-        failingTargetId: (if ($bad|length)==0 then null else ($firstBad.targetId // null) end),
-        curlExit: (if ($bad|length)==0 then 0 else ($firstBad.curlExit // 0) end),
-        httpCode: (if ($bad|length)==0 then 0 else ($firstBad.httpCode // 0) end),
-        connectMs: (if ($r|length)>0 then ($r|map(.connectMs // 0)|max) else 0 end),
-        tlsMs: (if ($r|length)>0 then ($r|map(.tlsMs // 0)|max) else 0 end),
-        ttfbMs: (if ($r|length)>0 then ($r|map(.ttfbMs // 0)|max) else 0 end),
-        totalMs: (if ($r|length)>0 then ($r|map(.totalMs // 0)|max) else 0 end),
-        remoteIp: (($r|map(select(.remoteIp != ""))|.[0].remoteIp) // ""),
-        colo: ([$r[] | .colo // empty] | (.[0] // null)),
-        colos: ([$r[] | .colo // empty] | unique),
-        expectedIp:$ip,
-        pathEvidence: (if any($r[]; .pathEvidence=="connected-address") then "connected-address" elif any($r[]; .pathEvidence=="pinned-endpoint") then "pinned-endpoint" else "unavailable" end),
-        pathInterventionSuspected: any($r[]; .pathInterventionSuspected==true),
-        executorFailure: any($r[]; .executorFailure==true),
-        targetResults: $r
-      }'
+    cfip_vp_cli aggregate "$results" "$ip" "$family" "$total"
 }

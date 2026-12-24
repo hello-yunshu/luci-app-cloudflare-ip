@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Backend auto-detection contract with deterministic probe and DNS doubles.
 # Exercises HTTP/WS/gRPC discrimination, catch-all fallbacks, multi-IP
 # stability, DNS path proof failures, resolver precedence, redaction and
@@ -9,7 +15,7 @@ source package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/validation-probes.s
 source package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/validation-targets.sh
 
 fail() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
-json_assert() { local json="$1" filter="$2" msg="$3"; jq -e "$filter" >/dev/null 2>&1 <<<"$json" || { printf '%s\n' "$json" >&2; fail "$msg"; }; }
+json_assert() { local json="$1" filter="$2" msg="$3"; jsonq -e "$filter" >/dev/null 2>&1 <<<"$json" || { printf '%s\n' "$json" >&2; fail "$msg"; }; }
 
 CFIP_VT_RESOLV_CONF_AUTO="/nonexistent/resolv.conf.auto"
 CFIP_DNS_RESOLVER="203.0.113.53"
@@ -19,32 +25,32 @@ MOCK_DNS="single"; MOCK_DNS_STATE="resolved"; MOCK_PROOF="ok"; MOCK_QUERY_LOG=""
 cfip_vt_dns_path_prove() {
     local r="$1" f="$2"
     if [[ "$MOCK_PROOF" != ok ]]; then
-        jq -cn --arg r "$r" --arg f "$f" '{resolver:$r,family:$f,proven:false,mode:"unsupported",reason:"dns_53_unsupported_in_mode",transports:{}}'
+        jsonq -cn --arg r "$r" --arg f "$f" '{resolver:$r,family:$f,proven:false,mode:"unsupported",reason:"dns_53_unsupported_in_mode",transports:{}}'
         return 0
     fi
-    jq -cn --arg r "$r" --arg f "$f" '{resolver:$r,family:$f,proven:true,mode:"native",reason:"direct_egress",transports:{udp:{proven:true,mode:"native"},tcp:{proven:true,mode:"native"}}}'
+    jsonq -cn --arg r "$r" --arg f "$f" '{resolver:$r,family:$f,proven:true,mode:"native",reason:"direct_egress",transports:{udp:{proven:true,mode:"native"},tcp:{proven:true,mode:"native"}}}'
 }
 cfip_is_public_candidate() { case "$1" in 10.*|127.*|192.168.*|0.*|::1) return 1 ;; esac; return 0; }
 cfip_dns_query_json() {
     local domain="$1" resolver="$2" family="$3"
     [[ -z "$MOCK_QUERY_LOG" ]] || printf '%s|%s\n' "$resolver" "$family" >>"$MOCK_QUERY_LOG"
     if [[ "$MOCK_DNS_STATE" == negative ]]; then
-        jq -cn --arg d "$domain" --arg r "$resolver" '{domain:$d,resolver:$r,state:"negative",addresses:[],queryTransport:"udp+tcp",transportVerified:["udp","tcp"]}'
+        jsonq -cn --arg d "$domain" --arg r "$resolver" '{domain:$d,resolver:$r,state:"negative",addresses:[],queryTransport:"udp+tcp",transportVerified:["udp","tcp"]}'
         return 0
     fi
     if [[ "$family" == ipv4 ]]; then
         local addrs='["203.0.113.10"]'
         [[ "$MOCK_DNS" == multi ]] && addrs='["203.0.113.10","203.0.113.11"]'
         [[ "$MOCK_DNS_STATE" == filtered ]] && addrs='["10.0.0.7"]'
-        jq -cn --arg d "$domain" --arg r "$resolver" --argjson a "$addrs" '{domain:$d,resolver:$r,state:"resolved",addresses:$a,queryTransport:"udp+tcp",transportVerified:["udp","tcp"]}'
+        jsonq -cn --arg d "$domain" --arg r "$resolver" --argjson a "$addrs" '{domain:$d,resolver:$r,state:"resolved",addresses:$a,queryTransport:"udp+tcp",transportVerified:["udp","tcp"]}'
     else
-        jq -cn --arg d "$domain" --arg r "$resolver" '{domain:$d,resolver:$r,state:"negative",addresses:[],queryTransport:"udp+tcp",transportVerified:["udp","tcp"]}'
+        jsonq -cn --arg d "$domain" --arg r "$resolver" '{domain:$d,resolver:$r,state:"negative",addresses:[],queryTransport:"udp+tcp",transportVerified:["udp","tcp"]}'
     fi
 }
 mkrec() { # ip adapter code success err ct total headers
     local ip="$1" adapter="$2" code="$3" success="$4" err="$5" ct="$6" total="${7:-110}" headers='{}'
     if [[ $# -ge 8 ]]; then headers="$8"; fi
-    jq -cn --arg ip "$ip" --arg adapter "$adapter" --argjson code "$code" --argjson success "$success" \
+    jsonq -cn --arg ip "$ip" --arg adapter "$adapter" --argjson code "$code" --argjson success "$success" \
       --arg err "$err" --arg ct "$ct" --argjson total "$total" --argjson headers "$headers" \
       '{ip:$ip,family:"ipv4",domain:"t.example",targetId:"autodetect",adapter:$adapter,host:"t.example",port:443,
         success:$success,errorClass:$err,httpCode:$code,responseHeaders:($headers + (if $ct=="" then {} else {"content-type":$ct} end)),
@@ -52,7 +58,7 @@ mkrec() { # ip adapter code success err ct total headers
 }
 cfip_vp_probe_target() {
     local ip="$1" fam="$2" target="$3" timeout="$4" adapter path
-    adapter="$(jq -r '.adapter' <<<"$target")"; path="$(jq -r '.path // "/"' <<<"$target")"
+    adapter="$(jsonq -r '.adapter' <<<"$target")"; path="$(jsonq -r '.path // "/"' <<<"$target")"
     case "$adapter" in
       tcp)
         if [[ "$MOCK_TCP" == fail ]]; then mkrec "$ip" tcp 0 false connect "" 10; else mkrec "$ip" tcp 0 true none "" 10; fi ;;
@@ -109,11 +115,11 @@ run_auto() { cfip_vt_autodetect "$1"; }
 
 # --- Input grammar and forced adapters/ports. ---
 for inp in 'http://user@example.com/x' 'https://example.com/x?y=1' 'https://example.com/x#f' 'https://example.com/a b' 'example.com:99999/x' 'cf-pool.home.arpa/x' 'localhost/x' '127.0.0.1/x' 127.0.0.1/x "$(printf 'example.com/a\tb')"; do
-    out="$(run_auto "$(jq -cn --arg i "$inp" '{input:$i}')")"
-    [[ "$(jq -r '.success' <<<"$out")" == false ]] || fail "invalid input accepted: $inp"
+    out="$(run_auto "$(jsonq -cn --arg i "$inp" '{input:$i}')")"
+    [[ "$(jsonq -r '.success' <<<"$out")" == false ]] || fail "invalid input accepted: $inp"
 done
 out="$(run_auto '{"input":"example.com/'$(printf 'a%.0s' $(seq 1 1025))'"}')"
-[[ "$(jq -r '.errorCode' <<<"$out")" == invalid_input || "$(jq -r '.errorCode' <<<"$out")" == invalid_path ]] || fail "overlong path accepted"
+[[ "$(jsonq -r '.errorCode' <<<"$out")" == invalid_input || "$(jsonq -r '.errorCode' <<<"$out")" == invalid_path ]] || fail "overlong path accepted"
 
 MOCK_WS="ok"; MOCK_HTTP="app"
 out="$(run_auto '{"input":"example.com/ws"}')"

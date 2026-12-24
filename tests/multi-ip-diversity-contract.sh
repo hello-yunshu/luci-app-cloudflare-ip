@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -25,9 +31,9 @@ cat > "$CFIP_RILL_FILE" <<'JSON'
 JSON
 cfip_rill_qualified() { return 0; }
 select_assisted_candidates
-test "$(jq -r '.[0].ip' "$CFIP_SELECTED_FILE")" = 104.16.1.1
-test "$(jq -r '.[1].ip' "$CFIP_SELECTED_FILE")" = 104.17.2.2
-test "$(jq -r '.[2].ip' "$CFIP_SELECTED_FILE")" = 2606:4700::1
-test "$(jq -r '.[0].sourceClass' "$CFIP_SELECTED_FILE")" = official
-test "$(jq -r '.[2].sourceClass' "$CFIP_SELECTED_FILE")" = community
+test "$(jsonq -r '.[0].ip' "$CFIP_SELECTED_FILE")" = 104.16.1.1
+test "$(jsonq -r '.[1].ip' "$CFIP_SELECTED_FILE")" = 104.17.2.2
+test "$(jsonq -r '.[2].ip' "$CFIP_SELECTED_FILE")" = 2606:4700::1
+test "$(jsonq -r '.[0].sourceClass' "$CFIP_SELECTED_FILE")" = official
+test "$(jsonq -r '.[2].sourceClass' "$CFIP_SELECTED_FILE")" = community
 echo 'Native-safe multi-IP diversity contract passed'

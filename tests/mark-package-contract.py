@@ -47,10 +47,18 @@ class MarkContract(unittest.TestCase):
         self.assertEqual(contract['distributionTrust']['publisherSignatureVerification'],
                          'NOT_PERFORMED_BY_THIS_CONTRACT')
         targets = identity.mark_targets()
-        self.assertEqual(len(targets), 4)
+        main = identity.targets()
+        supported_arches = set(identity.MARK_SUPPORTED_ARCHES)
+        self.assertEqual(supported_arches, {
+            'x86_64', 'aarch64_generic', 'aarch64_cortex-a53',
+            'aarch64_cortex-a72', 'aarch64_cortex-a76',
+            'arm_cortex-a7_neon-vfpv4', 'mipsel_24kc'})
+        expected = {(t['branch'], t['pkgtype'], arch) for t in main for arch in supported_arches}
+        self.assertEqual({(t['branch'], t['pkgtype'], t['arch']) for t in targets}, expected)
+        self.assertEqual(len(targets), len(main) * len(supported_arches))
+        self.assertEqual({t['arch'] for t in targets}, supported_arches)
         self.assertEqual({(t['pkgtype'], t['arch']) for t in targets}, {
-            ('ipk', 'x86_64'), ('ipk', 'aarch64_cortex-a53'),
-            ('apk', 'x86_64'), ('apk', 'aarch64_cortex-a53')})
+            (t['pkgtype'], arch) for t in main for arch in supported_arches})
         makefile = (ROOT / 'package/cloudflare-ip-mark/Makefile').read_text()
         self.assertIn('include $(TOPDIR)/package-version.mk', makefile)
         self.assertNotIn('PKG_VERSION:=3.1.0', makefile)
@@ -64,10 +72,13 @@ class MarkContract(unittest.TestCase):
     def test_release_names_are_unique_across_architectures(self):
         names = [a['releaseName'] for a in self.manifest['markAssets']]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(sum(n.endswith('.ipk') for n in names), 2)
-        self.assertEqual(sum(n.endswith('.apk') for n in names), 2)
+        targets = identity.mark_targets()
+        self.assertEqual(sum(n.endswith('.ipk') for n in names),
+                         sum(t['pkgtype'] == 'ipk' for t in targets))
+        self.assertEqual(sum(n.endswith('.apk') for n in names),
+                         sum(t['pkgtype'] == 'apk' for t in targets))
         for asset in self.manifest['markAssets']:
-            self.assertEqual(identity.mark_asset_name(asset['package']), asset['releaseName'])
+            self.assertEqual(identity.mark_asset_name(asset['package'], asset['target']), asset['releaseName'])
 
     def test_valid_synthetic_binding(self):
         self.validate()
@@ -170,9 +181,9 @@ class MarkContract(unittest.TestCase):
                 result = checks.check_mark_sdk(root)
             finally:
                 checks.inspect_mark = original
-            self.assertEqual(len(result), 4)
-            self.assertEqual({r['target']['arch'] for r in result},
-                             {t['arch'] for t in identity.mark_targets()})
+            self.assertEqual(len(result), len(identity.mark_targets()))
+            self.assertEqual({(r['target']['branch'], r['target']['pkgtype'], r['target']['arch']) for r in result},
+                             {(t['branch'], t['pkgtype'], t['arch']) for t in identity.mark_targets()})
 
     def test_ci_loads_hyphenated_qualification_script_by_path(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
@@ -190,6 +201,24 @@ class MarkContract(unittest.TestCase):
             with self.assertRaises(ValueError):
                 identity.mark_targets(ROOT)
             identity.MARK_TARGET_MATRIX = original + (copy.deepcopy(original[0]),)
+            with self.assertRaises(ValueError):
+                identity.mark_targets(ROOT)
+            # Removing every row of one architecture must fail even though the
+            # remaining targets still cover other architectures.
+            identity.MARK_TARGET_MATRIX = tuple(
+                t for t in original if t['arch'] != 'mipsel_24kc')
+            with self.assertRaises(ValueError):
+                identity.mark_targets(ROOT)
+            # An asymmetric branch cell (one branch missing an architecture)
+            # must not be accepted as complete coverage.
+            identity.MARK_TARGET_MATRIX = tuple(
+                t for t in original
+                if not (t['branch'] == 'v25.12.6' and t['arch'] == 'arm_cortex-a7_neon-vfpv4'))
+            with self.assertRaises(ValueError):
+                identity.mark_targets(ROOT)
+            swapped = copy.deepcopy(original[0])
+            swapped['packageArch'] = 'mips_24kc'
+            identity.MARK_TARGET_MATRIX = (swapped,) + original[1:]
             with self.assertRaises(ValueError):
                 identity.mark_targets(ROOT)
         finally:

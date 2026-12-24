@@ -3,6 +3,27 @@
 # config is copied to /etc/cf_ip/backups before the first mutation.
 set -u
 
+_cfip_rt_lib_dir() {
+    local src="${BASH_SOURCE[0]}"
+    (cd "$(dirname "$src")" && pwd)
+}
+
+_cfip_rt_resolve() {
+    local candidate="${CFIP_UCODE_BIN:-}"
+    if [[ -n "$candidate" && -x "$candidate" ]]; then printf '%s' "$candidate"; return 0; fi
+    candidate="$(command -v ucode 2>/dev/null || true)"
+    if [[ -n "$candidate" && -x "$candidate" ]]; then printf '%s' "$candidate"; return 0; fi
+    if [[ -x /usr/bin/ucode ]]; then printf '/usr/bin/ucode'; return 0; fi
+    return 1
+}
+
+_cfip_rt_cli() {
+    local bin
+    bin="$(_cfip_rt_resolve)" || { echo 'ucode is required for CFI JSON state operations' >&2; return 1; }
+    if declare -F cfip_export_cfip_env >/dev/null 2>&1; then cfip_export_cfip_env; fi
+    "$bin" "$(_cfip_rt_lib_dir)/cfip-runtime-cli.uc" "$@"
+}
+
 CONFIG=${CFIP_UCI_CONFIG:-/etc/config/cf_ip}
 # UCI keeps uncommitted changes separately from /etc/config. Preserve both:
 # restoring only the config file would silently discard a pre-existing delta.
@@ -460,10 +481,10 @@ if [[ -n "$MIGRATION_PAUSE_REASON" ]]; then
     if mkdir -p "${migration_state%/*}" 2>/dev/null; then
         tmp="$(mktemp "${migration_state}.tmp.XXXXXX" 2>/dev/null)" || tmp=""
         if [[ -n "$tmp" ]]; then
-            jq -cn --arg schema 1 --arg reason "$MIGRATION_PAUSE_REASON" --arg legacyMode "$MIGRATION_PAUSE_DETAIL" \
-              --arg backup "$BACKUP_DIR" --argjson targetsCarried "$MIGRATION_TARGETS_CARRIED" \
-              '{schemaVersion:$schema,state:"paused",reason:$reason,legacyMode:(if $legacyMode=="" then null else $legacyMode end),targetsCarried:$targetsCarried,backup:(if $backup=="" then null else $backup end),architecture:"hosts-only",automaticResume:false,updatedAt:(now|floor)}' \
-              >"$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$migration_state" || { rm -f "$tmp"; logger -t cf_ip -p daemon.warn "migration pause state could not be written"; }
+            CFIP_MIG_REASON="$MIGRATION_PAUSE_REASON" CFIP_MIG_LEGACY="$MIGRATION_PAUSE_DETAIL" \
+            CFIP_MIG_BACKUP="$BACKUP_DIR" CFIP_MIG_CARRIED="$MIGRATION_TARGETS_CARRIED" \
+            _cfip_rt_cli migration-pause-state >"$tmp" \
+              && chmod 600 "$tmp" && mv -f "$tmp" "$migration_state" || { rm -f "$tmp"; logger -t cf_ip -p daemon.warn "migration pause state could not be written"; }
         fi
     fi
 fi

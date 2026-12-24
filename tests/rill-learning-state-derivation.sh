@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # learningState reflects what actually happened, not only the qualification.
 #
 # A qualified model that fell back to Native last run, an unhealthy Runtime, a
@@ -28,12 +34,12 @@ STUB_HEALTHY=true; STUB_STATUS=healthy; STUB_PRESSURE=false
 cfip_rill_runtime_channel() { printf 'stable'; }
 cfip_rill_runtime_call() {
     local request="$1" schema="$2" id
-    id="$(jq -r '.requestId' <<<"$request")"
-    jq -cn --arg id "$id" --arg schema "$schema" \
+    id="$(jsonq -r '.requestId' <<<"$request")"
+    jsonq -cn --arg id "$id" --arg schema "$schema" \
       '{requestId:$id,apiVersion:3,runtimeIdentity:{name:"rill-runtime",version:"1.9.0"},response:{kind:"handshake",capabilities:["org.rill.preview.decide","org.rill.preview.feedback"],featureSchemaHash:$schema,handlerApiVersion:2,channel:"stable"},stateGeneration:3,modelGeneration:2}'
 }
 cfip_rill_health_json() {
-    jq -cn --arg status "$STUB_STATUS" --argjson healthy "$STUB_HEALTHY" \
+    jsonq -cn --arg status "$STUB_STATUS" --argjson healthy "$STUB_HEALTHY" \
       '{response:{kind:"health",status:$status,healthy:$healthy,reasonCodes:(if $healthy then [] else ["unhealthy"] end)}}'
 }
 cfip_rill_inspect_json() {
@@ -46,16 +52,16 @@ cfip_rill_inspect_json() {
 
 seed() {
     rm -f "$TMP/qualification.json" "$TMP/meta.json" "$TMP/status.json"
-    jq -n '{state:"shadow-qualified",validFeedback:40,attributedFeedback:40,feedbackAttempted:40,feedbackAccepted:40,
+    jsonq -n '{state:"shadow-qualified",validFeedback:40,attributedFeedback:40,feedbackAttempted:40,feedbackAccepted:40,
             trainingWindow:[range(1;41)|{decisionId:("d-"+tostring),attributed:true,delayed:true,error:false,reward:0.5,at:(now|floor)}],
             evaluationWindow:[range(1;11)|{decisionId:("e-"+tostring),comparisonResult:"win",rewardDelta:0.2,at:(now|floor)}],
             evaluationHealth:"healthy",evaluationFreshAt:(now|floor)}' > "$CFIP_RILL_QUALIFICATION_FILE"
-    jq -n '{lineageId:("a"*64),contextFingerprint:"x",resetRequired:false,contextTransitionPending:false}' > "$CFIP_RILL_STATE_META_FILE"
+    jsonq -n '{lineageId:("a"*64),contextFingerprint:"x",resetRequired:false,contextTransitionPending:false}' > "$CFIP_RILL_STATE_META_FILE"
 }
 set_last_mode() {
-    jq -n --arg mode "$1" '{decision:{effectiveMode:$mode}}' > "$CFIP_STATUS_FILE"
+    jsonq -n --arg mode "$1" '{decision:{effectiveMode:$mode}}' > "$CFIP_STATUS_FILE"
 }
-state_of() { cfip_rill_status_json | jq -r .learningState; }
+state_of() { cfip_rill_status_json | jsonq -r .learningState; }
 
 # 1. Healthy and the last run really was assisted.
 seed; set_last_mode assisted; CFIP_RILL_MODE=assisted
@@ -64,7 +70,7 @@ test "$(state_of)" = assisted
 # 2. Qualified, but the last run fell back to Native: never claim assisted.
 seed; set_last_mode native; CFIP_RILL_MODE=assisted
 test "$(state_of)" = native
-test "$(cfip_rill_status_json | jq -r .learningReason)" = last_run_not_assisted
+test "$(cfip_rill_status_json | jsonq -r .learningReason)" = last_run_not_assisted
 
 # 3. No run recorded yet: nothing has proven assistance.
 seed; rm -f "$CFIP_STATUS_FILE"; CFIP_RILL_MODE=assisted
@@ -73,13 +79,13 @@ test "$(state_of)" = native
 # 4. Runtime unhealthy: Native regardless of the last run.
 seed; set_last_mode assisted; STUB_HEALTHY=false; STUB_STATUS=degraded; CFIP_RILL_MODE=assisted
 test "$(state_of)" = native
-test "$(cfip_rill_status_json | jq -r .learningReason)" = runtime_unhealthy
+test "$(cfip_rill_status_json | jsonq -r .learningReason)" = runtime_unhealthy
 STUB_HEALTHY=true; STUB_STATUS=healthy
 
 # 5. Resource pressure: Native, with the pause reason.
 seed; set_last_mode assisted; STUB_PRESSURE=true
 test "$(state_of)" = native
-test "$(cfip_rill_status_json | jq -r .learningReason)" = resource_pressure
+test "$(cfip_rill_status_json | jsonq -r .learningReason)" = resource_pressure
 STUB_PRESSURE=false
 
 # 6. Observe only: the configured mode wins over a previous assisted run.
@@ -87,13 +93,13 @@ seed; set_last_mode assisted; CFIP_RILL_MODE=shadow
 test "$(state_of)" = observe
 
 # 7. Not qualified: learning, even when the last run was assisted.
-jq '.state="learning"' "$CFIP_RILL_QUALIFICATION_FILE" > "$TMP/q" && mv "$TMP/q" "$CFIP_RILL_QUALIFICATION_FILE"
+jsonq '.state="learning"' "$CFIP_RILL_QUALIFICATION_FILE" > "$TMP/q" && mv "$TMP/q" "$CFIP_RILL_QUALIFICATION_FILE"
 set_last_mode assisted; CFIP_RILL_MODE=assisted
 test "$(state_of)" = learning
 
 # 8. A quarantined snapshot that can be verified is recovering, not attention.
 seed; set_last_mode native
-jq '. + {resetRequired:true,resetReason:"invalid_or_legacy_snapshot"}' "$CFIP_RILL_STATE_META_FILE" > "$TMP/m" && mv "$TMP/m" "$CFIP_RILL_STATE_META_FILE"
+jsonq '. + {resetRequired:true,resetReason:"invalid_or_legacy_snapshot"}' "$CFIP_RILL_STATE_META_FILE" > "$TMP/m" && mv "$TMP/m" "$CFIP_RILL_STATE_META_FILE"
 test "$(state_of)" = recovering
 
 # 9. Half-migrated qualification: the stored state still says guarded-assisted,
@@ -101,25 +107,25 @@ test "$(state_of)" = recovering
 #    before the downgrade, or a crash landed between the two writes). The UI
 #    must follow the gate, never the stale field.
 seed; set_last_mode assisted; CFIP_RILL_MODE=assisted
-jq '. + {contextMigrated:true}' "$CFIP_RILL_STATE_META_FILE" > "$TMP/m" && mv "$TMP/m" "$CFIP_RILL_STATE_META_FILE"
-test "$(jq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" = shadow-qualified
+jsonq '. + {contextMigrated:true}' "$CFIP_RILL_STATE_META_FILE" > "$TMP/m" && mv "$TMP/m" "$CFIP_RILL_STATE_META_FILE"
+test "$(jsonq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" = shadow-qualified
 if cfip_rill_qualified; then echo 'half migration must not stay qualified' >&2; exit 1; fi
 test "$(state_of)" = learning
-test "$(cfip_rill_status_json | jq -r .learningReason)" = context_migration_revalidation
-test "$(cfip_rill_status_json | jq -r .runtimeQualified)" = false
+test "$(cfip_rill_status_json | jsonq -r .learningReason)" = context_migration_revalidation
+test "$(cfip_rill_status_json | jsonq -r .runtimeQualified)" = false
 
 # 10. The same file after Shadow re-verification completed is assisted again.
-jq '. + {revalidationCompletedAt:(now|floor)}' "$CFIP_RILL_QUALIFICATION_FILE" > "$TMP/q" && mv "$TMP/q" "$CFIP_RILL_QUALIFICATION_FILE"
+jsonq '. + {revalidationCompletedAt:(now|floor)}' "$CFIP_RILL_QUALIFICATION_FILE" > "$TMP/q" && mv "$TMP/q" "$CFIP_RILL_QUALIFICATION_FILE"
 test "$(state_of)" = assisted
-test "$(cfip_rill_status_json | jq -r .runtimeQualified)" = true
+test "$(cfip_rill_status_json | jsonq -r .runtimeQualified)" = true
 
 # 11. Qualified-looking state whose evidence hard-expired: the gate refuses it,
 #     so the status must not claim assistance either.
 seed; set_last_mode assisted; CFIP_RILL_MODE=assisted
 old="$(( $(date +%s) - 2000000 ))"
-jq --argjson at "$old" '.evaluationFreshAt=$at | .evaluationWindow |= map(.at=$at)' "$CFIP_RILL_QUALIFICATION_FILE" > "$TMP/q" && mv "$TMP/q" "$CFIP_RILL_QUALIFICATION_FILE"
-test "$(jq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" = shadow-qualified
+jsonq --argjson at "$old" '.evaluationFreshAt=$at | .evaluationWindow |= map(.at=$at)' "$CFIP_RILL_QUALIFICATION_FILE" > "$TMP/q" && mv "$TMP/q" "$CFIP_RILL_QUALIFICATION_FILE"
+test "$(jsonq -r '.state' "$CFIP_RILL_QUALIFICATION_FILE")" = shadow-qualified
 test "$(state_of)" = native
-test "$(cfip_rill_status_json | jq -r .learningReason)" = qualification_not_verified
+test "$(cfip_rill_status_json | jsonq -r .learningReason)" = qualification_not_verified
 
 echo 'Rill learningState derives from the actual mode, live health and the runtime gate'

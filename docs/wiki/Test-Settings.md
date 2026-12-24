@@ -64,8 +64,8 @@
 ### 绕过代理 `main.bypass_proxy`
 
 - 默认开启；它只控制测量直连层，不是代理类型选择器。
-- 开启时，CFI 在候选池就绪后分析本机 OUTPUT 规则，按 **Native → 安全 UID/GID Identity → 按需 Mark** 选择；CFST、HTTPS 验证、Reuse、Adaptive 和 Rill 主动测量都走同一执行上下文。UID/GID 必须有实际规则和专用用途依据，不能把 65534、9911、9912 或任意高数值当成通用白名单；`root + GID` 也不是降权沙箱。
-- Mark 执行器 `cloudflare-ip-mark-exec` 是独立可选包，主包不硬依赖、不默认下载。普通状态轮询不查包；只有用户主动获取安装信息，才查询固定 Yun 签名源。未知规则、候选 scope 未定、无匹配包或 ABI/签名/架构不符时不诱导安装。安装不重启代理/路由器、不自动开始完整测速，也不提交未应用的 UCI 草稿。
+- 开启时，CFI 在候选池就绪后分析本机 OUTPUT 规则，按 **Native → 安全 UID/GID Identity → Mark** 选择；CFST、HTTPS 验证、Reuse、Adaptive 和 Rill 主动测量都走同一执行上下文。UID/GID 必须有实际规则和专用用途依据，不能把 65534、9911、9912 或任意高数值当成通用白名单；`root + GID` 也不是降权沙箱。
+- Mark 执行器 `cloudflare-ip-mark-exec` 是主包的默认硬依赖，随主包安装；`cfip-mark-curl` 和 `cfst-mark` 随包提供，但运行时缺失或不匹配仍 fail-closed。已安装时显示已安装/版本/预检状态，不显示可选安装按钮；仅缺失、损坏或不兼容时提供修复提示（可信修复路径仍保留 token、签名、ABI、架构、路径绑定、并发和回滚校验，不绕过包管理器）。修复不重启代理/路由器、不自动开始完整测速，也不提交未应用的 UCI 草稿；安装本身不代表直连证明通过。
 - 无法建立可信直连路径（例如旧 xtables 重定向、无法可靠判定或 Mark 条件不足）时，本轮停止发布并保留上一份结果，不会把网络问题算成 IP 质量下降。缺包只有在静态 Mark 路径已验证且匹配组件可用时才是可安装条件；详见 [Mark 组件生命周期](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md#106-mark-组件安装升级与卸载)。
 - 关闭后使用普通套接字，仍清除代理环境变量并验证 HTTPS 目标；透明代理可能影响结果。
 - 该开关不会停止代理、改写代理节点或添加防火墙规则；候选来源下载、CFST/Rill Runtime 更新和 LAN 发布也不因此改走直连。原因码与兼容范围见 [Proxy Integration](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md#10-测量路径干预与代理使用的关系)。

@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Isolated runtime test: actual uhttpd listener, fixture init, loopback only.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -25,15 +31,15 @@ INIT
 chmod +x "$TMP/init"; CFIP_PUBLISH_INIT="$TMP/init"
 printf '[{"ip":"104.18.1.1","family":"ipv4"}]' >"$TMP/selected"
 cfip_publish_result "$TMP/selected"
-jq -e '.success==true' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null
+jsonq -e '.success==true' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null
 echo 'PASS actual isolated uhttpd serves exact published bytes'
-prefix="$(jq -r '.generationPath' "$CFIP_PUBLISH_DIR/result.json")"
+prefix="$(jsonq -r '.generationPath' "$CFIP_PUBLISH_DIR/result.json")"
 while IFS=$'\t' read -r name hash; do
  curl --noproxy '*' -fsS --connect-timeout 2 --max-time 3 "http://$CFIP_PUBLISH_BIND:$CFIP_PUBLISH_PORT$prefix/$name" -o "$TMP/download"
  test "$(sha256sum "$TMP/download" | awk '{print $1}')" = "$hash"
-done < <(jq -r '.artifacts|to_entries[]|[.key,.value.sha256]|@tsv' "$CFIP_PUBLISH_DIR/result.json")
+done < <(jsonq -r '.artifacts|to_entries[]|[.key,.value.sha256]|@tsv' "$CFIP_PUBLISH_DIR/result.json")
 echo 'PASS actual uhttpd serves pinned generation artifacts with matching digests'
-cfip_publisher_status_json | jq -e '.success==true and .listenerReady==true' >/dev/null
+cfip_publisher_status_json | jsonq -e '.success==true and .listenerReady==true' >/dev/null
 # The independent backend command must read enabled state from a real isolated
 # UCI configuration, rather than its process-default disabled flag.
 mkdir -p "$TMP/config" "$TMP/delta" "$TMP/status"
@@ -48,12 +54,12 @@ uci set "cf_ip.lan.port=$CFIP_PUBLISH_PORT"
 uci set "cf_ip.rill.state_file=$TMP/status/rill-state.json"
 uci commit cf_ip
 CFIP_STATUS_DIR="$TMP/status" CFIP_LIB_DIR="$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip" bash "$ROOT/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2" --publisher-status >"$TMP/command-status"
-jq -e '.success==true and .listenerReady==true' "$TMP/command-status" >/dev/null
+jsonq -e '.success==true and .listenerReady==true' "$TMP/command-status" >/dev/null
 echo 'PASS backend publisher-status loads real isolated UCI enabled state'
 unset -f uci
 CFIP_PUBLISH_ENABLED=false
 cfip_publish_result "$TMP/selected"
-jq -e '.success==false and .state=="disabled" and .listenerReady==false' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null
+jsonq -e '.success==false and .state=="disabled" and .listenerReady==false' "$CFIP_PUBLISH_STATUS_FILE" >/dev/null
 CFIP_PUBLISH_READY_ATTEMPTS=1
 if cfip_publisher_wait_ready "$CFIP_PUBLISH_BIND" "$CFIP_PUBLISH_PORT" "$CFIP_PUBLISH_DIR/result.json"; then echo 'FAIL stopped uhttpd reported ready'; exit 1; fi
 echo 'PASS stopped actual uhttpd fails readiness'

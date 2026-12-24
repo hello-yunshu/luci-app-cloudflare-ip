@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Layer C: run lifecycle with the real resolver and real publication gates.
 #
 # The measurement clients, probe executor and Hosts/LAN writers are stubs at the
@@ -58,15 +64,15 @@ cfip_probe_candidates_batched() {
     probe_fixture "$1" "$2"
 }
 probe_fixture() {
-    jq 'map(. + {eligible:true,lossRate:0,downloadMBps:20,probes:[{errorClass:"none"}],
+    jsonq 'map(. + {eligible:true,lossRate:0,downloadMBps:20,probes:[{errorClass:"none"}],
         probeSummary:{probeCount:1,successCount:1,totalMs:40,ttfbMs:20}})' "$1" >"$2"
 }
 cfip_probe_one() {
-    jq -cn --arg ip "$1" '{success:true,pathEvidence:"connected-address",pathInterventionSuspected:false,remoteIp:$ip,expectedIp:$ip,errorClass:"none",curlExit:0,httpCode:200}'
+    jsonq -cn --arg ip "$1" '{success:true,pathEvidence:"connected-address",pathInterventionSuspected:false,remoteIp:$ip,expectedIp:$ip,errorClass:"none",curlExit:0,httpCode:200}'
 }
 cfip_post_apply_probe() {
     local selected="$1"
-    jq -cn --arg ip "$(jq -r '.[0].ip' "$selected")" \
+    jsonq -cn --arg ip "$(jsonq -r '.[0].ip' "$selected")" \
         '{schemaVersion:2,validated:true,candidateOutcome:"success",hostOutcome:"success",censored:false,observedIp:$ip,decisionActionId:$ip,probes:[{ip:$ip,success:true,totalMs:40,ttfbMs:20}]}' >"$4"
 }
 cfip_rill_update_history() { touch "$tmp/history-updated"; }
@@ -110,7 +116,7 @@ failures=0
 
 record() {
     local label="$1" ok="$2" detail="${3:-}"
-    jq -cn --arg label "$label" --argjson ok "$ok" --arg detail "$detail" \
+    jsonq -cn --arg label "$label" --argjson ok "$ok" --arg detail "$detail" \
         '{label:$label,ok:$ok,detail:$detail}' >>"$results"
     if [[ "$ok" == true ]]; then
         printf 'PASS layer-c %s\n' "$label"
@@ -150,7 +156,7 @@ cfip_reuse_try_current() {
     printf 'reuse-gate enabled=%s guard=%s fingerprint=%s stateFingerprint=%s\n' \
         "$CFIP_REUSE_ENABLED" "${CFIP_PROBE_GUARD:-}" \
         "$(cfip_reuse_config_fingerprint)" \
-        "$(jq -r '.configFingerprint // ""' "$CFIP_REUSE_STATE_FILE" 2>/dev/null)" >>"$tmp/reuse-debug.txt"
+        "$(jsonq -r '.configFingerprint // ""' "$CFIP_REUSE_STATE_FILE" 2>/dev/null)" >>"$tmp/reuse-debug.txt"
     cfip_reuse_try_current_real "$@"
 }
 
@@ -164,7 +170,7 @@ c1_ok=true c1_detail=""
 [[ -f "$tmp/hosts-published" ]] || { c1_ok=false; c1_detail+="Hosts not published; "; }
 [[ -f "$tmp/history-updated" ]] || { c1_ok=false; c1_detail+="history not updated; "; }
 [[ -f "$tmp/feedback-consumed" ]] || { c1_ok=false; c1_detail+="proven path did not consume deferred feedback; "; }
-jq -e '.last_result=="success" and .best_ips==["1.1.1.1"]' "$CFIP_STATUS_FILE" >/dev/null 2>&1 ||
+jsonq -e '.last_result=="success" and .best_ips==["1.1.1.1"]' "$CFIP_STATUS_FILE" >/dev/null 2>&1 ||
     { c1_ok=false; c1_detail+="status not successful; "; }
 grep -q 'measurement direct path confirmed' "$tmp/log" ||
     { c1_ok=false; c1_detail+="no confirmed-path log; "; }
@@ -180,7 +186,7 @@ c2_ok=true c2_detail=""
     { c2_ok=false; c2_detail+="identity run did not publish; "; }
 grep -q '^identity:0:65534$' "$tmp/probe-env.ndjson" 2>/dev/null ||
     { c2_ok=false; c2_detail+="probes did not run as identity 0:65534 ($(tr '\n' ' ' <"$tmp/probe-env.ndjson" 2>/dev/null)); "; }
-jq -e '.last_result=="success" and .directPath.mode=="identity"' "$CFIP_STATUS_FILE" >/dev/null 2>&1 ||
+jsonq -e '.last_result=="success" and .directPath.mode=="identity"' "$CFIP_STATUS_FILE" >/dev/null 2>&1 ||
     { c2_ok=false; c2_detail+="status did not record the identity path; "; }
 record identity-success "$c2_ok" "$c2_detail"
 
@@ -204,11 +210,11 @@ run_refusal() {
     [[ ! -e "$tmp/probe-env.ndjson" ]] || { ok=false; detail+="; measurement probes ran"; }
     [[ "$(sha256sum "$hosts_file" | awk '{print $1}')" == "$hosts_before" ]] ||
         { ok=false; detail+="; Hosts file changed"; }
-    jq -e '.snapshotSaved==false' "$(last_run_dir)/transaction.json" >/dev/null 2>&1 ||
+    jsonq -e '.snapshotSaved==false' "$(last_run_dir)/transaction.json" >/dev/null 2>&1 ||
         { ok=false; detail+="; transaction did not record discarded snapshot"; }
-    jq -e --arg detail "unsupported/$want_reason" '.detail==$detail' "$(last_run_dir)/transaction.json" >/dev/null 2>&1 ||
-        { ok=false; detail+="; transaction detail $(jq -r .detail "$(last_run_dir)/transaction.json" 2>/dev/null) != unsupported/$want_reason"; }
-    jq -e '.last_result=="error" and (.best_ips|length)==0' "$CFIP_STATUS_FILE" >/dev/null 2>&1 ||
+    jsonq -e --arg detail "unsupported/$want_reason" '.detail==$detail' "$(last_run_dir)/transaction.json" >/dev/null 2>&1 ||
+        { ok=false; detail+="; transaction detail $(jsonq -r .detail "$(last_run_dir)/transaction.json" 2>/dev/null) != unsupported/$want_reason"; }
+    jsonq -e '.last_result=="error" and (.best_ips|length)==0' "$CFIP_STATUS_FILE" >/dev/null 2>&1 ||
         { ok=false; detail+="; status invented a result"; }
     [[ ! -e "$tmp/feedback-consumed" ]] || { ok=false; detail+="; deferred feedback consumed"; }
     # Status is rewritten by the failed run (last_result=error); the previously
@@ -234,7 +240,7 @@ rm -f "$CFIP_STATUS_DIR/operational-health.json" "$CFIP_STATUS_DIR/operational-h
 now="$(date +%s)"
 fp="$(CFIP_TARGET_DOMAINS="one.example" CFIP_IP_TYPE=ipv4 CFIP_SPEEDTEST_PROTOCOL=tcp \
     CFIP_SOURCE_POLICY=balanced cfip_reuse_config_fingerprint)"
-jq -cn --arg fp "$fp" --argjson now "$now" \
+jsonq -cn --arg fp "$fp" --argjson now "$now" \
     '{schemaVersion:1,lastFullOptimizeAt:$now,lastValidationAt:$now,validationSuccess:true,
       configFingerprint:$fp,probeGuard:"standard",reuseCount:0,fullOptimizeCount:1,
       savedProbes:null,savedRuntimeSeconds:null,validationProbeCount:0,validationRuntimeSeconds:0,
@@ -266,17 +272,17 @@ grep -q 'reuse validation suppressed: measurement path unproven' "$tmp/log" ||
     { c5_ok=false; c5_detail+="; Hosts changed"; }
 [[ "$(sha256sum "$CFIP_REUSE_STATE_FILE" | awk '{print $1}')" == "$reuse_before" ]] ||
     { c5_ok=false; c5_detail+="; reuse policy state changed"; }
-jq -e '.last_result=="error" and .best_ips==["104.16.5.5"]' "$CFIP_STATUS_FILE" >/dev/null 2>&1 ||
+jsonq -e '.last_result=="error" and .best_ips==["104.16.5.5"]' "$CFIP_STATUS_FILE" >/dev/null 2>&1 ||
     { c5_ok=false; c5_detail+="; validated current IP was not preserved"; }
-jq -e '.snapshotSaved==false and .reason=="measurement_path_rule_intervention"' \
+jsonq -e '.snapshotSaved==false and .reason=="measurement_path_rule_intervention"' \
     "$(last_run_dir)/transaction.json" >/dev/null 2>&1 ||
     { c5_ok=false; c5_detail+="; transaction did not record the refused reuse"; }
 record reuse-authoritative-refusal "$c5_ok" "$c5_detail"
 cp "$(last_run_dir)/reuse-decision.json" "$out/c5-reuse-decision.json" 2>/dev/null || true
 cp "$(last_run_dir)/transaction.json" "$out/c5-transaction.json" 2>/dev/null || true
 
-total="$(jq -s 'length' "$results")"
-passed="$(jq -s 'map(select(.ok)) | length' "$results")"
+total="$(jsonq -s 'length' "$results")"
+passed="$(jsonq -s 'map(select(.ok)) | length' "$results")"
 if ((failures > 0)); then
     echo "layer C: $passed/$total checks passed, $failures failed" | tee "$out/summary.txt" >&2
     exit 1

@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 source "$(dirname "$0")/../package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/direct-path.sh"
 check_map() {
     local rules compiled actual
-    rules=$(jq -cn --arg state "$1" --arg key "$2" '{
+    rules=$(jsonq -cn --arg state "$1" --arg key "$2" '{
       nftables:[
         {chain:{family:"inet",table:"fw4",name:"output",hook:"output",prio:0,policy:"accept",type:"filter"}},
         {rule:{family:"inet",table:"fw4",chain:"output",expr:[
@@ -22,7 +28,7 @@ check_map invalid status blocked
 
 check_output() {
     local expected="$1" rules compiled actual
-    rules=$(jq -cn --argjson expressions "$2" --arg policy "$3" --arg family "${4:-inet}" '
+    rules=$(jsonq -cn --argjson expressions "$2" --arg policy "$3" --arg family "${4:-inet}" '
       {nftables:([{chain:{family:$family,table:"fw4",name:"output",hook:"output",prio:0,policy:$policy}},
                   {chain:{family:$family,table:"fw4",name:"child"}}] +
         [$expressions[] | {rule:{family:$family,table:"fw4",chain:"output",expr:.}}] +

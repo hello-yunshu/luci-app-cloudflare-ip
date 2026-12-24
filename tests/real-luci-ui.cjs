@@ -376,7 +376,7 @@ async function run() {
 		const cmdFont = await page.evaluate(() => {
 			const el = document.createElement('div');
 			el.className = 'cfi-cmd-box';
-			el.textContent = 'opkg install curl jq tar';
+			el.textContent = 'opkg install curl tar';
 			document.querySelector('#maincontent').appendChild(el);
 			const size = parseFloat(getComputedStyle(el).fontSize);
 			el.remove();

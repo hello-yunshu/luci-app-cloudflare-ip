@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 export CFIP_STATUS_DIR="$TMP/status" CFIP_RUNTIME_DIR="$TMP/runtime" CFIP_LOG_FILE="$TMP/log" CFIP_IP_TYPE=both CFIP_CANDIDATE_BUDGET=100
@@ -14,8 +20,8 @@ cat >"$TMP/records.json" <<'JSON'
 JSON
 printf '[]\n' >"$TMP/history.json"
 cfip_schedule_family ipv4 100 "$TMP/records.json" "$TMP/history.json" "$TMP/scheduled.json"
-jq -e 'length==100 and any(.[]; .ip=="104.17.1.1") and all(.[]; (.ip|contains("/"))|not)' "$TMP/scheduled.json" >/dev/null
-if jq -r '.[].ip' "$TMP/scheduled.json" | grep -Fx '104.16.0.0/24' >/dev/null; then
+jsonq -e 'length==100 and any(.[]; .ip=="104.17.1.1") and all(.[]; (.ip|contains("/"))|not)' "$TMP/scheduled.json" >/dev/null
+if jsonq -r '.[].ip' "$TMP/scheduled.json" | grep -Fx '104.16.0.0/24' >/dev/null; then
   echo 'CIDR leaked into scheduled candidate pool' >&2
   exit 1
 fi

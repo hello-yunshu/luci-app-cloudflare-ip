@@ -17,15 +17,18 @@
 
 ## 需要进一步定位时
 
-不要把删除 CFI 恢复记录、清空托管块、忽略证书错误、清除全部 DNS 缓存、重置学习状态或重启生产路由器当成通用修复。旧映射和恢复记录往往是回滚依据。以下命令以 OpenWrt 常见的 root SSH 只读环境为例；`jq`、`curl` 是主包依赖，`nslookup`、`ip`、`nft`、`iptables-save` 等是否存在取决于固件，缺失时改用 LuCI 状态页，不要为排障盲目升级或替换系统组件。输出中的域名、地址、镜像 URL 和订阅信息在公开分享前应脱敏。
+不要把删除 CFI 恢复记录、清空托管块、忽略证书错误、清除全部 DNS 缓存、重置学习状态或重启生产路由器当成通用修复。旧映射和恢复记录往往是回滚依据。以下命令以 OpenWrt 常见的 root SSH 只读环境为例；`curl` 是主包依赖，`ucode` 由主包安装，`nslookup`、`ip`、`nft`、`iptables-save` 等是否存在取决于固件，缺失时改用 LuCI 状态页，不要为排障盲目升级或替换系统组件。CFI 不再依赖或探测外部 JSON 工具；下面直接运行 `cf-ip-auto` 查看完整 JSON，并按注释关注相应字段。输出中的域名、地址、镜像 URL 和订阅信息在公开分享前应脱敏。
 
 ### 收集版本、状态和日志
 
 ```sh
 cf-ip-auto --version
-cf-ip-auto --status | jq '{package_version,enabled,scheduleState,schedulingHealthy,last_result,error,phase,active_run,last_completed_run_at,requested_ip_count,candidate_count,eligible_count,selected: .ip_count,degraded_candidate_count,validationDomains,cfst_installed,cfst_version,reusePolicy,transaction,migration,hostsHealth}'
-cf-ip-auto --hosts-status | jq '{state,applyState,error,recoveryState,conflicts,mappingCurrent,dnsCurrent,dnsState,dnsCheckedDomains,dnsTotalDomains,dnsUnmappedDomains,lastSuccessAt,canSync,dnsIntegration,dnsDropinPresent,dnsProjectionPresent,dnsRuntimeState,dnsJailReadback}'
-cf-ip-auto --validate-config | jq '{valid,cron_interval,cron_custom,cron_expression,validation_domains,hosts_enabled}'
+# 状态关注字段：package_version、enabled、scheduleState、schedulingHealthy、last_result、error、phase、active_run、last_completed_run_at、requested_ip_count、candidate_count、eligible_count、ip_count、degraded_candidate_count、validationDomains、cfst_installed、cfst_version、reusePolicy、transaction、migration、hostsHealth
+cf-ip-auto --status
+# Hosts 关注字段：state、applyState、error、recoveryState、conflicts、mappingCurrent、dnsCurrent、dnsState、dnsCheckedDomains、dnsTotalDomains、dnsUnmappedDomains、lastSuccessAt、canSync、dnsIntegration、dnsDropinPresent、dnsProjectionPresent、dnsRuntimeState、dnsJailReadback
+cf-ip-auto --hosts-status
+# 配置校验关注字段：valid、cron_interval、cron_custom、cron_expression、validation_domains、hosts_enabled
+cf-ip-auto --validate-config
 tail -n 120 /tmp/cf_ip/cf-ip-auto.log
 logread 2>/dev/null | grep -Ei 'cf_ip|cf-ip' | tail -n 80
 ```
@@ -41,7 +44,8 @@ logread 2>/dev/null | grep -Ei 'cf_ip|cf-ip' | tail -n 80
 ```sh
 uci -q get cf_ip.main.work_dir
 ls -l /usr/bin/cfst/cfst 2>/dev/null || true
-cf-ip-auto --status | jq '{cfst_installed,cfst_version,error}'
+# 关注字段：cfst_installed、cfst_version、error
+cf-ip-auto --status
 date -u
 df -h / /tmp
 ```
@@ -59,7 +63,8 @@ df -h / /tmp
 **只读检查：** 先看错误发生在 CFST 还是 HTTPS 阶段，再看验证域名、IP 类型、延迟上下界、HTTP 机房筛选和来源状态：
 
 ```sh
-cf-ip-auto --status | jq '{error,validationDomains,ip_type,speedtest_protocol,candidate_count,eligible_count,measurement_input_count,sources}'
+# 关注字段：error、validationDomains、ip_type、speedtest_protocol、candidate_count、eligible_count、measurement_input_count、sources
+cf-ip-auto --status
 uci -q get cf_ip.main.speedtest_tll; uci -q get cf_ip.main.speedtest_tl
 uci -q get cf_ip.main.speedtest_cfcolo
 ```
@@ -95,7 +100,8 @@ IPv6 改用 `-6`。若 CFST 就无候选，重点查过严的 `tll/tl`、机房�
 **只读检查：**
 
 ```sh
-cf-ip-auto --status | jq '{active_run,jobRunning,last_result,error,last_completed_run_at,runId,requested_ip_count,ip_count,eligible_count,degraded_candidate_count,transaction}'
+# 关注字段：active_run、jobRunning、last_result、error、last_completed_run_at、runId、requested_ip_count、ip_count、eligible_count、degraded_candidate_count、transaction
+cf-ip-auto --status
 ```
 
 若 `active_run=true`，先看阶段和日志，不要重复启动任务。若 `reusePolicy.actualPolicy=REUSE_CURRENT` 且运行成功，本次本来就不需要新 CFST。若失败发生在发布前探测、证据无效或路径干预，CFI 会有意不接受新结果并保留旧可信历史。
@@ -111,7 +117,8 @@ cf-ip-auto --status | jq '{active_run,jobRunning,last_result,error,last_complete
 **只读检查：**
 
 ```sh
-cf-ip-auto --hosts-status | jq '{state,conflicts,error,recoveryState,mappedKnown}'
+# 关注字段：state、conflicts、error、recoveryState、mappedKnown
+cf-ip-auto --hosts-status
 sed -n '/# BEGIN CFI MANAGED HOSTS/,/# END CFI MANAGED HOSTS/p' /etc/hosts
 ```
 
@@ -129,7 +136,8 @@ sed -n '/# BEGIN CFI MANAGED HOSTS/,/# END CFI MANAGED HOSTS/p' /etc/hosts
 
 ```sh
 nslookup cf-a.home.arpa 127.0.0.1
-cf-ip-auto --hosts-status | jq '{dnsState,dnsCheckedDomains,dnsTotalDomains,dnsCompletedDomains,dnsUnmappedDomains,dnsCheckedAt,dnsIntegration,dnsProjectionPresent,dnsJailReadback}'
+# 关注字段：dnsState、dnsCheckedDomains、dnsTotalDomains、dnsCompletedDomains、dnsUnmappedDomains、dnsCheckedAt、dnsIntegration、dnsProjectionPresent、dnsJailReadback
+cf-ip-auto --hosts-status
 # 找到真实 dnsmasq 守护进程后，可只读比较主机与 jail 内的 CFI 投影：
 # cmp /tmp/dnsmasq.*/cf_ip-hosts/hosts /proc/<dnsmasq-pid>/root/tmp/dnsmasq.*/cf_ip-hosts/hosts
 ```
@@ -196,7 +204,8 @@ logread 2>/dev/null | grep -Ei 'cf_ip|migration|backup' | tail -n 100
 
 ```sh
 cf-ip-auto --rill-self-check
-cf-ip-auto --adaptive-status | jq '.adaptiveMeasurement | {requestedMode,effectiveMode,qualificationState,evidenceCount,lastFallbackReason}'
+cf-ip-auto --adaptive-status
+# adaptiveMeasurement 关注字段：requestedMode、effectiveMode、qualificationState、evidenceCount、lastFallbackReason
 [ -x /usr/bin/rill-runtime ] && echo 'runtime executable present' || echo 'runtime executable absent'
 cat /usr/share/rill/runtime-channel 2>/dev/null || true
 ```
@@ -214,7 +223,8 @@ cat /usr/share/rill/runtime-channel 2>/dev/null || true
 **只读检查：**
 
 ```sh
-cf-ip-auto --status | jq '{reusePolicy,speedtestCompleted,last_result,error,best_ips}'
+# 关注字段：reusePolicy、speedtestCompleted、last_result、error、best_ips
+cf-ip-auto --status
 ```
 
 **下一步：** `validated_current_ip` 表示现有地址复验通过；`configuration_changed` 对应验证域名、地址族、TCP/HTTP 协议或来源策略变化；达到 `max_full_optimize_interval`、当前数量不足、最近失败或质量回退会重新完整优化。Hosts/DNS 警告本身不会使可信候选失效。
@@ -233,7 +243,7 @@ cf-ip-auto --status | jq '{reusePolicy,speedtestCompleted,last_result,error,best
 | --- | --- |
 | `candidate_scope_pending` / `scope_incomplete` | 尚无完整实际候选范围，不能提前断定需要 Mark。先取得合法候选池并完成权威范围检查；不要为消除提示而自动测速、伪造候选或安装组件。 |
 | `local_output_interception_unresolved` | 本机规则重定向测量流量，但没有找到适用的 UID/GID 豁免。检查代理软件的“本机/透明代理”设置，或改用仍保留身份豁免的模式。 |
-| `socket_mark_not_enforceable` | 可能存在 mark 豁免，但当前没有可用执行能力或预检未通过。先看 `markCapability`：只有完整 scope 的静态 Mark 路径已验证、组件确实缺失且可信匹配包可用时，才获取/安装 `cloudflare-ip-mark-exec`；已安装或规则/路由未知时不要盲目重装。也可改用已证明的 UID/GID 豁免、关闭本机透明代理后测量。不要把“检测到 mark”当成已直连。 |
+| `socket_mark_not_enforceable` | 可能存在 mark 豁免，但当前没有可用执行能力或预检未通过。先看 `markCapability`：`cloudflare-ip-mark-exec` 是默认硬依赖，正常应已安装；只有组件确实缺失、损坏或不兼容且可信匹配包可用时才按修复提示处理，已安装或规则/路由未知时不要盲目重装。也可改用已证明的 UID/GID 豁免、关闭本机透明代理后测量。不要把“检测到 mark”当成已直连。 |
 | `legacy_iptables_interception` | 检测到旧 xtables 本机重定向。CFI 不修改这些规则，请自行调整代理软件或豁免测量身份。 |
 | `family_unusable` | 所选 IPv4/IPv6 没有可用直连路由；可先只测另一侧。 |
 | `identity_enforcement_failed` | 规则给出的身份无法实际用于测量子进程，本轮按失败关闭处理。 |
@@ -253,7 +263,7 @@ command -v ip >/dev/null && ip route show table all 2>/dev/null | head -n 80 || 
 
 **下一步：** 在你自有或获授权的网络中，检查本机透明代理、策略路由、防火墙和上游网关，按对应软件官方方法确认或调整测量环境。CFI 不会自动停代理、改防火墙、添加临时规则或添加旁路，也不应指导绕过组织安全控制。证据文件缺失/不可读时，同样不要把它解释成“IP 质量差”。
 
-如果正在处理可选 Mark 组件：
+如果正在处理缺失、损坏或不兼容的 Mark 组件（默认硬依赖）：
 
 - `trust_anchor_invalid` / `source_signature_invalid`：核对 Yun 源配置、系统时间和信任密钥；不要关闭签名校验或改用任意 URL 包。
 - `no_matching_package` / `abi_incompatible` / `platform_unsupported`：当前 release、架构、格式或 ABI 没有匹配资产；保留手动诊断并等待适配，不要强制安装。
@@ -297,7 +307,7 @@ logread 2>/dev/null | grep -Ei 'rpcd|cf_ip|cf-ip' | tail -n 80
 - **规则语义不确定（`rule_semantics_uncertain`）**：防火墙里存在无法判定是否会影响测量流量的规则（未知条件跳转、Mark 写入、取反或部分候选豁免等）。CFI 会停止发布。用只读方式检查 `nft list ruleset` 与 `iptables-save -t nat`，确认没有影响本机 HTTPS 的 REDIRECT/TPROXY；不要为了“让它通过”而删除不理解的规则。
 - **直连条件已通过但历史运行被阻断**：设置页主状态只代表当前条件；折叠的“诊断详情”里的最近一次测量是历史证据，二者不一致是正常的。需要重新确认当前条件时使用“重新检查”。
 - **PPPoE 用户看到“出口不可用”**：确认默认路由的 `dev` 是 `pppoe-wan`/`pppN` 还是 TUN/WireGuard。普通 PPPoE 已按正常出口处理；若仍失败，检查是否有策略路由把测量流量送入隧道。
-- **Mark-only 代理显示“需要组件”或“不支持”**：先区分“静态 Mark 路径已验证且只缺执行包”和“规则/路由/执行条件无法证明”。前者可在核对 release、架构、ABI 与 Yun 签名源后按需安装固定包；后者即使安装也不能保证解决，不应反复重装。可以改用已证明的 Native/Identity 模式，或关闭“绕过代理”接受普通测量语义（不宣称直连）。安装与卸载边界见 [Mark 组件生命周期](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md#106-mark-组件安装升级与卸载)。
+- **Mark-only 代理显示“组件缺失”或“不支持”**：先区分“静态 Mark 路径已验证但安装确实缺失/损坏”和“规则/路由/执行条件无法证明”。前者在核对 release、架构、ABI 与 Yun 签名源后从可信 feed 修复固定包；后者即使安装也不能保证解决，不应反复重装。可以改用已证明的 Native/Identity 模式，或关闭“绕过代理”接受普通测量语义（不宣称直连）。安装与卸载边界见 [Mark 组件生命周期](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md#106-mark-组件安装升级与卸载)。
 - **身份 GID 不能照抄**：65534、9911、9912 只是 OpenClash、PassWall、PassWall2 特定上游实现的专用线索，不是通用高 UID/GID 白名单；版本、安装脚本、账户用途、实际规则或路由不符时不会使用。`root + GID` 仍保留 root 能力，不是降权沙箱。
 - **Hosts 开关与保存互斥**：开关请求未完成时保存按钮不会执行，等待状态刷新后再操作；不要连续点击开关。
 

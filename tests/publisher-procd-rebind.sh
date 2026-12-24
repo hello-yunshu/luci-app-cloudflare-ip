@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Real procd/uhttpd fixture: the production init script is started by procd,
 # its registered interface trigger is asserted, and the exact command that
 # procd would run (the init script's reload) rebinds the real listener.
@@ -24,7 +30,7 @@ ubus(){
   cat '$TMP/network.json'
  elif [ "\$1 \${2:-} \${3:-}" = 'call service set' ]; then
   # Isolate the interface name at the RPC boundary; production trigger code runs.
-  payload="\$(printf '%s' "\$4" | jq --arg interface '$name' '.triggers |= map(if .[0]=="interface.*" then .[1][1][2]=\$interface else . end)')"
+  payload="\$(printf '%s' "\$4" | jsonq --arg interface '$name' '.triggers |= map(if .[0]=="interface.*" then .[1][1][2]=\$interface else . end)')"
   command ubus call service set "\$payload"
  else command ubus "\$@"; fi
 }
@@ -50,14 +56,14 @@ status true 127.0.0.1
 "$fixture" start
 wait_up 127.0.0.1 || exit 1
 echo 'PASS real procd fixture starts actual HTTP listener'
-ubus call service list "{\"name\":\"$name\",\"verbose\":true}" | jq -e --arg name "$name" --arg script "$fixture" \
+ubus call service list "{\"name\":\"$name\",\"verbose\":true}" | jsonq -e --arg name "$name" --arg script "$fixture" \
  '.[$name].triggers | any(.[]; .[0]=="interface.*" and .[1][1][0]=="eq" and .[1][1][1]=="interface" and .[1][1][2]==$name and .[1][2][0]=="run_script" and .[1][2][1]==$script and .[1][2][2]=="reload")' >/dev/null
 echo 'PASS procd registers the production interface trigger for this fixture'
 status true 127.0.0.2
 "$fixture" reload
 wait_up 127.0.0.2 || exit 1
 wait_down 127.0.0.1 || exit 1
-ubus call service list "{\"name\":\"$name\"}" | jq -e --arg name "$name" --arg bind "127.0.0.2:$port" '.[$name].instances|any(.[]; .running==true and (.command|index($bind)!=null))' >/dev/null
+ubus call service list "{\"name\":\"$name\"}" | jsonq -e --arg name "$name" --arg bind "127.0.0.2:$port" '.[$name].instances|any(.[]; .running==true and (.command|index($bind)!=null))' >/dev/null
 echo 'PASS trigger reload rebinds owned listener and closes old address'
 status false 127.0.0.2
 # The production init returns non-zero when no LAN bind can be resolved, but
@@ -75,7 +81,7 @@ echo 'PASS interface restoration restarts actual listener through retained trigg
 printf 0 >"$TMP/enabled"
 "$fixture" reload
 wait_down 127.0.0.1 || exit 1
-ubus call service list "{\"name\":\"$name\"}" | jq -e --arg name "$name" '[.[$name].instances[]? | select(.running==true)] | length==0' >/dev/null
+ubus call service list "{\"name\":\"$name\"}" | jsonq -e --arg name "$name" '[.[$name].instances[]? | select(.running==true)] | length==0' >/dev/null
 echo 'PASS disabled reload removes real owned procd listener'
 "$fixture" restart
 wait_down 127.0.0.1 || exit 1

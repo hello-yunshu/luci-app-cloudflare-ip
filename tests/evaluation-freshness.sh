@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Evidence freshness is graded, not binary: fresh keeps full confidence, stale
 # keeps the qualification but lowers confidence, expired falls back to Native.
 # A 24h-only cutoff made assisted mode flap on sparse run schedules even though
@@ -18,7 +24,7 @@ source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/candidate-ri
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 seed() {
-	jq -cn --argjson at "$1" '{state:"shadow-qualified",evaluationHealth:"healthy",evaluationFreshAt:$at,
+	jsonq -cn --argjson at "$1" '{state:"shadow-qualified",evaluationHealth:"healthy",evaluationFreshAt:$at,
 		evaluationWindow:[{comparisonResult:"win",rewardDelta:0.1,at:$at}],trainingWindow:[],window:[]}' \
 		>"$CFIP_RILL_QUALIFICATION_FILE"
 }
@@ -37,11 +43,11 @@ cfip_rill_qualified && fail "expired evidence kept the qualification"
 
 # A negative evaluation still revokes regardless of freshness.
 seed 950
-jq '.evaluationHealth="negative"' "$CFIP_RILL_QUALIFICATION_FILE" >"$TMP/q" && mv "$TMP/q" "$CFIP_RILL_QUALIFICATION_FILE"
+jsonq '.evaluationHealth="negative"' "$CFIP_RILL_QUALIFICATION_FILE" >"$TMP/q" && mv "$TMP/q" "$CFIP_RILL_QUALIFICATION_FILE"
 cfip_rill_qualified && fail "negative evaluation health kept the qualification"
 
 # No comparable evidence at all can never qualify, however fresh the file looks.
-jq -cn '{state:"shadow-qualified",evaluationHealth:"stale",evaluationFreshAt:null,evaluationWindow:[],trainingWindow:[],window:[]}' \
+jsonq -cn '{state:"shadow-qualified",evaluationHealth:"stale",evaluationFreshAt:null,evaluationWindow:[],trainingWindow:[],window:[]}' \
 	>"$CFIP_RILL_QUALIFICATION_FILE"
 [ "$(cfip_rill_qualification_freshness)" = none ] || fail "empty evaluation window not reported as none"
 cfip_rill_qualified && fail "missing evidence qualified the candidate"

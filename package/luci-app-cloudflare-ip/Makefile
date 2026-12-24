@@ -16,7 +16,7 @@ define Package/luci-app-cloudflare-ip
   # uhttpd is only used by the optional LAN Result Publisher. Do not install a
   # second web server on nginx/lighttpd systems; the publisher fails closed and
   # reports a missing runtime when it is enabled without uhttpd.
-  DEPENDS:=+luci-base +bash +flock +curl +tar +jq +ca-bundle +ca-certificates +rill-runtime-manager
+  DEPENDS:=+luci-base +bash +flock +curl +tar +ucode +ucode-mod-fs +ca-bundle +ca-certificates +rill-runtime-manager +cloudflare-ip-mark-exec
   PKGARCH:=all
 endef
 
@@ -26,8 +26,9 @@ CloudflareSpeedTest, re-verifies every candidate against the real target
 domains over HTTPS, and publishes the result to the hosts file and an
 optional LAN endpoint. Includes Native ranking, Adaptive Measurement,
 Reuse policy, Operational Health, and the optional Candidate Rill consumer
-integration. The Rill Runtime binary remains an independently packaged
-optional dependency.
+integration. Mark mode's measurement executables are supplied by the default
+hard dependency cloudflare-ip-mark-exec. The Rill Runtime binary remains an
+independently packaged optional dependency.
 endef
 
 define Package/luci-app-cloudflare-ip/conffiles
@@ -75,6 +76,9 @@ define Package/luci-app-cloudflare-ip/install
 	$(INSTALL_DIR) $(1)/usr/libexec/cf-ip
 	for script in writer-lock.sh common.sh config.sh status.sh source.sh candidate-scope.sh scheduler.sh cfst.sh support.sh direct-path.sh observe.sh adaptive-measurement.sh context-policy.sh validation-probes.sh validation-targets.sh probe-exec publisher.sh rill-disabled.sh candidate-rill.sh reuse.sh operational-health.sh hosts.sh mark-install.sh; do \
 		$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/$$$$script $(1)/usr/libexec/cf-ip/; \
+	done
+	for module in cfip-adaptive-runtime-cli.uc cfip-adaptive-runtime-plan.uc cfip-adaptive-runtime.uc cfip-adaptive.uc cfip-cfst-cli.uc cfip-cfst.uc cfip-common-cli.uc cfip-common.uc cfip-context-cli.uc cfip-context.uc cfip-core-config.uc cfip-core-program.uc cfip-core-targets.uc cfip-core-text.uc cfip-core.uc cfip-hosts-cli.uc cfip-hosts.uc cfip-install-cli.uc cfip-install.uc cfip-json.uc cfip-mark-capability.uc cfip-mark-dp.uc cfip-mark-hosts.uc cfip-mark.uc cfip-observe-cli.uc cfip-observe.uc cfip-operational.uc cfip-probes-cli.uc cfip-probes.uc cfip-publish-cli.uc cfip-publish.uc cfip-report-cli.uc cfip-report.uc cfip-reuse.uc cfip-rill-cli.uc cfip-rill-context.uc cfip-rill-core.uc cfip-rill-domain.uc cfip-rill-flow.uc cfip-rill-flowtail.uc cfip-rill-history.uc cfip-rill-ops.uc cfip-rill-qualrecord.uc cfip-rpc-cli.uc cfip-runtime-cli.uc cfip-runtime-common.uc cfip-runtime-dp-compile.uc cfip-runtime-dp.uc cfip-runtime-source.uc cfip-runtime-v2.uc cfip-scope-cli.uc cfip-scope.uc cfip-state.uc cfip-status.uc cfip-support-cli.uc cfip-support.uc cfip-validation-autodetect.uc cfip-validation-cli.uc cfip-validation-common.uc cfip-validation-filtering.uc cfip-validation-resolvers.uc cfip-validation.uc; do \
+		$(INSTALL_DATA) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/$$$$module $(1)/usr/libexec/cf-ip/; \
 	done
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/migrate-self-update-url.sh $(1)/usr/libexec/cf-ip/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/root/usr/libexec/cf-ip/migrate-managed-config.sh $(1)/usr/libexec/cf-ip/

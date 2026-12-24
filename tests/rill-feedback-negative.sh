@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,15 +28,15 @@ cat >"$TMP/fake-runtime" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 request="$(cat)"
-request_id="$(jq -r '.requestId' <<<"$request")"
+request_id="$(jsonq -r '.requestId' <<<"$request")"
 case "${CFIP_NEGATIVE_CASE:?}" in
   malformed) printf '%s\n' 'not-json' ;;
-  rejected-result) jq -cn --arg id "$request_id" '{requestId:$id,apiVersion:3,response:{kind:"result",output:{accepted:false}}}' ;;
-  duplicate) jq -cn --arg id "$request_id" '{requestId:$id,apiVersion:3,response:{kind:"error",error:{code:"duplicateFeedback",retryable:false,message:"feedback was already applied"}}}' ;;
-  unknown) jq -cn --arg id "$request_id" '{requestId:$id,apiVersion:3,response:{kind:"error",error:{code:"internal",retryable:false,message:"decision id is not pending"}}}' ;;
-  stale) jq -cn --arg id "$request_id" '{requestId:$id,apiVersion:3,response:{kind:"error",error:{code:"incompatibleGeneration",retryable:false,message:"feedback generation is stale"}}}' ;;
-  schema) jq -cn --arg id "$request_id" '{requestId:$id,apiVersion:3,response:{kind:"error",error:{code:"stateMismatch",retryable:false,message:"feature schema hash does not match"}}}' ;;
-  mismatched-request) jq -cn '{requestId:"wrong-request",apiVersion:3,response:{kind:"result",output:{accepted:true}}}' ;;
+  rejected-result) jsonq -cn --arg id "$request_id" '{requestId:$id,apiVersion:3,response:{kind:"result",output:{accepted:false}}}' ;;
+  duplicate) jsonq -cn --arg id "$request_id" '{requestId:$id,apiVersion:3,response:{kind:"error",error:{code:"duplicateFeedback",retryable:false,message:"feedback was already applied"}}}' ;;
+  unknown) jsonq -cn --arg id "$request_id" '{requestId:$id,apiVersion:3,response:{kind:"error",error:{code:"internal",retryable:false,message:"decision id is not pending"}}}' ;;
+  stale) jsonq -cn --arg id "$request_id" '{requestId:$id,apiVersion:3,response:{kind:"error",error:{code:"incompatibleGeneration",retryable:false,message:"feedback generation is stale"}}}' ;;
+  schema) jsonq -cn --arg id "$request_id" '{requestId:$id,apiVersion:3,response:{kind:"error",error:{code:"stateMismatch",retryable:false,message:"feature schema hash does not match"}}}' ;;
+  mismatched-request) jsonq -cn '{requestId:"wrong-request",apiVersion:3,response:{kind:"result",output:{accepted:true}}}' ;;
   *) exit 2 ;;
 esac
 SH

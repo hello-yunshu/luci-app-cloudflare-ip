@@ -23,7 +23,7 @@ jobs:
           KEEP_DAYS=14
           KEEP_MIN=5
 
-          mapfile -t lines < <(gh run list --limit 100 --json databaseId,createdAt,name,event,headBranch --jq '.[] | "\(.databaseId)\t\(.createdAt)\t\(.name)\t\(.event)\t\(.headBranch)"')
+          mapfile -t lines < <(gh run list --limit 100 --json databaseId,createdAt,name,event,headBranch | python3 -c 'import json,sys; rows=json.load(sys.stdin) or []; [print("%s\t%s\t%s\t%s\t%s" % (r["databaseId"], r["createdAt"], r["name"], r["event"], r["headBranch"])) for r in rows]')
 
           total=${#lines[@]}
           echo "Found $total workflow runs"

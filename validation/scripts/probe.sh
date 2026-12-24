@@ -11,4 +11,7 @@ else
     export CFIP_DP_MODE=""
 fi
 out="$(cfip_probe_one 1.1.1.100 cfi.test ipv4 8)"
-echo "$out" | jq -c '{success,errorClass,httpCode,remoteIp,expectedIp,pathEvidence,pathInterventionSuspected,connectMs,totalMs}'
+printf '%s' "$out" | python3 -c 'import json,sys
+d=json.load(sys.stdin)
+keys=("success","errorClass","httpCode","remoteIp","expectedIp","pathEvidence","pathInterventionSuspected","connectMs","totalMs")
+print(json.dumps({k:d.get(k) for k in keys},separators=(",",":")))'

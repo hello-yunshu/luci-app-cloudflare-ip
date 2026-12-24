@@ -67,7 +67,7 @@ def validate(manifest: dict, release_dir: Path, expected_commit: str, expected_r
         actual = PACKAGE.inspect(file, fmt, apk_bin or str(HERE / "apk-metadata.sh"), "luci-app-cloudflare-ip")
         require(actual["sha256"] == item["sha256"] and actual["size"] == item["size"], "package changed during evidence validation")
         require(actual["package"] == meta, f"{fmt} actual package metadata differs from evidence")
-        CHECK.assert_main_not_mark_dependent(file, fmt, apk_bin or str(HERE / "apk-metadata.sh"))
+        CHECK.assert_main_depends_on_mark(file, fmt, apk_bin or str(HERE / "apk-metadata.sh"))
         results.append(file)
     mark_results = []
     for item in manifest["markAssets"]:
@@ -75,7 +75,7 @@ def validate(manifest: dict, release_dir: Path, expected_commit: str, expected_r
         pure = PurePosixPath(path)
         require(not pure.is_absolute() and all(part not in ("", ".", "..") for part in pure.parts),
                 "unsafe Mark asset path")
-        name = mark_asset_name(item["package"])
+        name = mark_asset_name(item["package"], item["target"])
         matches = [p for p in release_dir.iterdir() if p.is_file() and p.name == name]
         require(all(not p.is_symlink() for p in matches), "symlink Mark release asset")
         require(len(matches) == 1, f"release directory does not contain exactly the Mark asset {name}")
@@ -103,6 +103,16 @@ def validate(manifest: dict, release_dir: Path, expected_commit: str, expected_r
         require(inspected["releaseName"] == item.get("releaseName") == name,
                 "Mark release name differs from evidence")
         mark_results.append(file)
+    from package_identity import mark_targets
+    expected_mark = {(t["branch"], t["pkgtype"], t["arch"]) for t in mark_targets()}
+    actual_mark = {(a["target"]["branch"], a["target"]["pkgtype"], a["target"]["arch"])
+                   for a in manifest["markAssets"]}
+    require(actual_mark == expected_mark, "release Mark matrix differs from contract")
+    main_keys = {(a["package"]["format"], a["package"]["version"], a["package"]["release"])
+                 for a in manifest["assetFiles"]}
+    for mark in manifest["markAssets"]:
+        key = (mark["package"]["format"], mark["package"]["version"], mark["package"]["release"])
+        require(key in main_keys, "Mark version/release differs from the matching main artifact")
     package_files = [p for p in release_dir.rglob("*") if p.suffix in (".ipk", ".apk")]
     require(set(package_files) == set(results + mark_results),
             "release directory contains an extra or substituted package")

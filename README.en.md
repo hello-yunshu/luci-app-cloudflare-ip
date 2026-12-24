@@ -34,7 +34,7 @@ With scheduled optimization enabled, CFI chooses a five-minute maintenance sched
 
 A node with a fixed IP ignores Hosts. Test a local alias on a spare node and keep the original TLS server name. Confirm the destination of a new connection. A DNS lookup alone cannot confirm which resolver the proxy used.
 
-Proxy bypass during measurement is a separate setting. Install `cloudflare-ip-mark-exec` only when the current path check requests it. The 3.2.0-r2 Mark builds target OpenWrt 24.10.8 and 25.12.6 on x86_64 and aarch64_cortex-a53. Keep signature and architecture checks enabled.
+`cloudflare-ip-mark-exec` is a default hard dependency of `luci-app-cloudflare-ip`: installing the main package brings in the matching same-version/same-release Mark package from the trusted feed (`cfip-mark-curl` and `cfst-mark` included). Installation only provides the runtime prerequisite; Mark mode still enforces ABI, preflight and path evidence at runtime and fails closed when missing or mismatched. Installing Mark does not prove a direct path. Mark artifacts cover every supported CFI branch/format on all seven supported architectures (x86_64, aarch64_generic, aarch64_cortex-a53, aarch64_cortex-a72, aarch64_cortex-a76, arm_cortex-a7_neon-vfpv4, mipsel_24kc); keep signature and architecture checks enabled.
 
 ## Release files
 

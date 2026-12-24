@@ -42,8 +42,12 @@ class OpenWrtWatcherTests(unittest.TestCase):
         self.assertNotIn("sdk_swap", added)
         self.assertNotIn("sdk_branch", added)
         self.assertFalse(added["public"])
-        self.assertEqual(change.mark_replacements,
-                         {self.latest_apk: f"v{self.next_apk_version}"})
+        expected_new = f"v{self.next_apk_version}"
+        self.assertEqual({row["branch"] for row in change.mark_additions}, {expected_new})
+        template_arches = {row["arch"] for row in self.mark["targets"]
+                           if row["branch"] == self.latest_apk}
+        self.assertEqual({row["arch"] for row in change.mark_additions}, template_arches)
+        self.assertEqual(len(change.mark_additions), len(template_arches))
         self.assertFalse(change.manual)
 
     def test_plan_handles_both_series_updates(self):
@@ -54,10 +58,12 @@ class OpenWrtWatcherTests(unittest.TestCase):
                                    key=lambda value: tuple(int(p) for p in value.split(".")))
         self.assertEqual(change.versions, expected_versions)
         self.assertEqual(len(change.main_additions), 2)
-        self.assertEqual(change.mark_replacements, {
-            self.latest_ipk: f"v{self.next_ipk_version}",
-            self.latest_apk: f"v{self.next_apk_version}",
+        self.assertEqual({row["branch"] for row in change.mark_additions}, {
+            f"v{self.next_ipk_version}",
+            f"v{self.next_apk_version}",
         })
+        self.assertEqual(len(change.mark_additions), 2 * len({
+            row["arch"] for row in self.mark["targets"] if row["branch"] == self.latest_ipk}))
 
     def test_plan_leaves_new_series_for_manual_review(self):
         index = {"stable_version": "26.04.0",
@@ -94,9 +100,19 @@ class OpenWrtWatcherTests(unittest.TestCase):
             self.assertIn(f"v{self.next_apk_version}", branches)
             self.assertIn(f"v{self.next_ipk_version}", branches)
             self.assertIn(self.latest_apk, branches)
-            self.assertEqual(len(mark["targets"]), 4)
-            self.assertEqual({row["branch"] for row in mark["targets"]},
-                             {f"v{self.next_ipk_version}", f"v{self.next_apk_version}"})
+            main_branches = {row["branch"] for row in main["targets"]}
+            mark_branches = {row["branch"] for row in mark["targets"]}
+            self.assertEqual(mark_branches, main_branches)
+            supported_arches = {row["arch"] for row in self.mark["targets"]}
+            self.assertEqual(len(supported_arches), 7)
+            for branch in main_branches:
+                cell = {row["arch"] for row in mark["targets"] if row["branch"] == branch}
+                self.assertEqual(cell, supported_arches, branch)
+            self.assertEqual(len(mark["targets"]), len(main_branches) * len(supported_arches))
+            # Historical branches stay covered; new branches are added, not substituted.
+            for row in self.mark["targets"]:
+                if row["branch"] not in {self.latest_ipk, self.latest_apk}:
+                    self.assertIn(row, mark["targets"])
             self.assertIn("PKG_RELEASE:=2", (root / "package/luci-app-cloudflare-ip/Makefile").read_text())
             self.assertIn("PKG_RELEASE:=2", (root / "package/cloudflare-ip-mark/Makefile").read_text())
             self.assertIn(f"OpenWrt {self.next_ipk_version} IPK and {self.next_apk_version} APK",

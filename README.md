@@ -45,13 +45,13 @@ CFI 在路由器上筛选 Cloudflare IP，再用你指定的网站做 HTTPS 验�
 | 给一个域名分配多个 IP | [在 Hosts 页添加映射，设置每个域名取前几个地址](docs/wiki/Hosts-and-DNS.md) |
 | 让 OpenClash、PassWall 或 HomeProxy 使用优选 IP | [用备用节点验证地址、SNI 和实际连接](docs/wiki/Proxy-Integration.md) |
 | 配置 HTTP/WS/gRPC/TLS/TCP 多目标验证、DNS Anchor 与自动检测 | [通用验证目标](docs/GENERIC_VALIDATION_TARGETS.md) |
-| 排查测速绕过代理失败 | [检查当前候选范围和可选 Mark 组件](docs/wiki/Proxy-Integration.md#106-mark-组件安装升级与卸载) |
+| 排查测速绕过代理失败 | [检查当前候选范围和 Mark 组件状态](docs/wiki/Proxy-Integration.md#106-mark-组件安装升级与卸载) |
 | 缩短测速时间或了解为何复用了旧 IP | [测速参数](docs/wiki/Test-Settings.md) · [复用与 Rill](docs/wiki/Intelligent-Optimization.md) |
 | 让局域网工具读取结果 | [局域网发布](docs/wiki/Advanced-and-LAN.md) |
 
 **Hosts 已写入，代理仍连旧 IP？** 3.x 只维护本机 Hosts，不改写代理节点。若节点地址写的是固定 IP，Hosts 不会生效。若使用域名，检查代理的 DNS、缓存和现有连接。路由器 DNS 返回正确地址后，还要核对代理新连接的目标 IP。
 
-**需要安装 Mark 或 Rill 吗？** 首次使用先装主包和 CFST。只有在启用测速绕过代理、页面检查提示确需组件且系统匹配时，才按提示安装 `cloudflare-ip-mark-exec`。Rill 是可选的候选辅助工具。`uhttpd` 不是硬依赖，启用 LAN 发布时才需要它提供 HTTP 服务。
+**主包和 Mark 依赖怎么装？** `cloudflare-ip-mark-exec` 是 `luci-app-cloudflare-ip` 的默认硬依赖，安装主包时会由包管理器一并安装同版本、同 release 的配套 Mark 包（`cfip-mark-curl` 与 `cfst-mark` 随包提供）。安装成功只表示具备运行前提，Mark 模式仍会在运行时执行 ABI、预检和路径证据门禁，缺失或不匹配时 fail-closed；安装 Mark 不等于直连证明通过。Native 和 Identity 仍可独立使用。Rill 是可选的候选辅助工具。`uhttpd` 不是硬依赖，启用 LAN 发布时才需要它提供 HTTP 服务。
 
 **Rill 自动模式会做什么？** 选一次「自动」即可：CFI 自行完成初始学习、资格评估、参与排序和持续评估；性能下降、资源紧张或证据过期时退回原生排序，条件恢复后再自动参与。主页面只显示五种状态：正在学习、智能选址已生效、暂时使用原生选址、正在自动恢复、需要处理。有效反馈只统计 Runtime 明确接受且成功归因的样本；拒绝、过期（`expired`）、被屏蔽（`censored`）、归因失败和运行错误分别计数，细节在高级诊断。模型代次、探索比例、窗口大小等技术参数无需调整。
 

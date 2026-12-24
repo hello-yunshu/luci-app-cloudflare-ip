@@ -8,7 +8,20 @@ mkdir -p "$CFIP_RUNTIME_DIR" "$CFIP_STATUS_DIR"
 source /usr/bin/cf-ip-auto
 set +e
 
-cnt() { nft -j list table inet cfi_proxy 2>/dev/null | jq -r '[.nftables[].rule? | select(.expr[]? | has("counter")) | [(.comment // "rule"), ([.expr[]? | select(has("counter")) | .counter.packets] | add)] | "\(.[0])=\(.[1])"] | join(" ")'; }
+cnt() {
+  nft -j list table inet cfi_proxy 2>/dev/null | python3 -c 'import json,sys
+try: d=json.load(sys.stdin)
+except Exception: raise SystemExit(0)
+out=[]
+for item in d.get("nftables",[]):
+    rule=item.get("rule") or {}
+    exprs=rule.get("expr") or []
+    if not any("counter" in (e or {}) for e in exprs):
+        continue
+    packets=sum(((e or {}).get("counter") or {}).get("packets",0) for e in exprs if "counter" in (e or {}))
+    out.append("%s=%s" % (rule.get("comment") or "rule", packets))
+print(" ".join(out))'
+}
 install_rules() {
   nft delete table inet cfi_proxy 2>/dev/null
   nft -f - <<EOF
@@ -29,7 +42,7 @@ rules() { nft -a list table inet cfi_proxy 2>/dev/null; }
   uname -a
   cat /etc/openwrt_release | grep -E 'DISTRIB_(DESCRIPTION|RELEASE)'
   echo "nft: $(nft --version)"
-  echo "jq: $(jq --version)"
+  echo "python3: $(python3 --version)"
   echo "bash: $BASH_VERSION"
   echo "## addresses"
   ip -4 addr show br-lan
@@ -38,7 +51,7 @@ rules() { nft -a list table inet cfi_proxy 2>/dev/null; }
   echo "## route to candidate"
   ip route get 1.1.1.100
   echo "## package"
-  opkg list-installed | grep -E 'cloudflare|luci-base|tcpdump|jq|bash|curl'
+  opkg list-installed | grep -E 'cloudflare|luci-base|tcpdump|bash|curl'
   echo "## mihomo"
   /tmp/mihomo/mihomo -v 2>/dev/null | head -2
   echo "pid=$(pidof mihomo) uid=$(awk '/^Uid:/{print $2}' /proc/$(pidof mihomo)/status)"
@@ -118,7 +131,23 @@ install_rules
 # Abnormal termination: ruleset before/after, no orphans, rerun.
 {
   echo "## measurement killed with SIGKILL"
-  h0=$(nft -j list ruleset | jq -S 'walk(if type=="object" then del(.handle) | (if (.counter?|type)=="object" then .counter={} else . end) else . end)' | sha256sum | awk '{print $1}')
+  h0=$(nft -j list ruleset | python3 -c 'import hashlib,json,sys
+def clean(v):
+    if isinstance(v,dict):
+        out={}
+        for k,x in v.items():
+            if k=="handle":
+                continue
+            if k=="counter" and isinstance(x,dict):
+                out[k]={}
+            else:
+                out[k]=clean(x)
+        return out
+    if isinstance(v,list):
+        return [clean(x) for x in v]
+    return v
+data=clean(json.load(sys.stdin))
+print(hashlib.sha256(json.dumps(data,sort_keys=True,separators=(",",":")).encode()).hexdigest())' | awk '{print $1}')
   CFIP_DP_MODE=identity CFIP_DP_UID=0 CFIP_DP_GID=65534 /usr/libexec/cf-ip/probe-exec sh -c 'echo $$ >/tmp/measure.pid; exec sleep 120' &
   sleep 1
   pid=$(cat /tmp/measure.pid)
@@ -126,7 +155,23 @@ install_rules
   awk '/^(Uid|Gid):/' /proc/$pid/status
   kill -9 "$pid"; sleep 1
   echo "alive=$(kill -0 $pid 2>/dev/null && echo yes || echo no)"
-  h1=$(nft -j list ruleset | jq -S 'walk(if type=="object" then del(.handle) | (if (.counter?|type)=="object" then .counter={} else . end) else . end)' | sha256sum | awk '{print $1}')
+  h1=$(nft -j list ruleset | python3 -c 'import hashlib,json,sys
+def clean(v):
+    if isinstance(v,dict):
+        out={}
+        for k,x in v.items():
+            if k=="handle":
+                continue
+            if k=="counter" and isinstance(x,dict):
+                out[k]={}
+            else:
+                out[k]=clean(x)
+        return out
+    if isinstance(v,list):
+        return [clean(x) for x in v]
+    return v
+data=clean(json.load(sys.stdin))
+print(hashlib.sha256(json.dumps(data,sort_keys=True,separators=(",",":")).encode()).hexdigest())' | awk '{print $1}')
   echo "ruleset_before=$h0"
   echo "ruleset_after =$h1"
   echo "unchanged=$([ "$h0" = "$h1" ] && echo yes || echo no)"

@@ -183,10 +183,10 @@ def _raw_dependencies_and_provides(path: Path, fmt: str, apk_bin: str,
     return _names(depends), _names(provides)
 
 
-def assert_main_not_mark_dependent(path: Path, fmt: str, apk_bin: str) -> None:
+def assert_main_depends_on_mark(path: Path, fmt: str, apk_bin: str) -> None:
     depends, _ = _raw_dependencies_and_provides(path, fmt, apk_bin, 'luci-app-cloudflare-ip')
-    if MARK_NAME in depends or any(name.startswith(MARK_NAME) for name in depends):
-        raise ValueError('main package must not depend on the optional Mark package')
+    if MARK_NAME not in depends:
+        raise ValueError(f'main package must depend on {MARK_NAME} (default hard dependency): {depends}')
 
 
 def inspect_mark(path: Path, fmt: str, apk_bin: str, target: dict,
@@ -216,7 +216,7 @@ def inspect_mark(path: Path, fmt: str, apk_bin: str, target: dict,
     if compat != {'schemaVersion': 1, 'executorAbi': MARK_ABI, 'cfstVersion': MARK_CFST_VERSION}:
         raise ValueError('Mark compatibility manifest does not match executor ABI/source contract')
     meta.update(packageFilename=original_name, provides=provides, dependencies=depends)
-    release_name = mark_asset_name(meta)
+    release_name = mark_asset_name(meta, target)
     return {
         **metadata,
         'path': path.name,
@@ -284,7 +284,7 @@ def check_mark_sdk(directory: Path, apk_bin: str | None = None) -> list[dict]:
 def check_mark_release(directory: Path, apk_bin: str | None = None) -> list[dict]:
     authority = source()
     targets_list = mark_targets()
-    by_key = {(t['pkgtype'], t['packageArch']): t for t in targets_list}
+    by_key = {(t['branch'], t['pkgtype'], t['packageArch']): t for t in targets_list}
     files = [p for p in _safe_packages(directory) if p.name.startswith(MARK_NAME)]
     if any(p.parent != directory for p in files):
         raise ValueError('Mark release packages must be flat top-level assets')
@@ -300,13 +300,13 @@ def check_mark_release(directory: Path, apk_bin: str | None = None) -> list[dict
                                      'architecture': target['packageArch'],
                                      'packageFilename': (f'{MARK_NAME}_{raw}_{target["packageArch"]}.ipk'
                                                          if target['pkgtype'] == 'ipk'
-                                                         else f'{MARK_NAME}-{raw}.apk')})
+                                                         else f'{MARK_NAME}-{raw}.apk')}, target)
             if p.name == alias:
                 matched = target
                 break
         if matched is None:
             raise ValueError(f'unknown or incorrectly named Mark release asset: {p.name}')
-        key = (matched['pkgtype'], matched['packageArch'])
+        key = (matched['branch'], matched['pkgtype'], matched['packageArch'])
         if key in seen:
             raise ValueError('duplicate Mark target asset')
         seen.add(key)
@@ -358,7 +358,7 @@ def check(directory: Path, release_dir: bool = False, apk_bin: str | None = None
                 if sidecar.is_symlink() or json.loads(sidecar.read_text()) != metadata:
                     raise ValueError('SDK sidecar differs from actual package bytes/metadata')
             elif include_mark:
-                assert_main_not_mark_dependent(p, p.suffix[1:], apk_bin or str(ROOT / 'scripts/apk-metadata.sh'))
+                assert_main_depends_on_mark(p, p.suffix[1:], apk_bin or str(ROOT / 'scripts/apk-metadata.sh'))
             results.append({'path': str(p.relative_to(directory)), **metadata})
     if release_dir and include_mark:
         results.extend(check_mark_release(directory, apk_bin))

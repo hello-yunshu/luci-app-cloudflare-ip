@@ -21,23 +21,19 @@ source /usr/bin/cf-ip-auto
 
 load_config aux >/dev/null
 init_run_paths "rc-install-scope"
-jq -cn '[{"ip":"10.0.2.2","family":"ipv4"}]' >"$CFIP_INPUT_POOL_FILE"
+printf '%s\n' '[{"ip":"10.0.2.2","family":"ipv4"}]' >"$CFIP_INPUT_POOL_FILE"
 CFIP_MEASUREMENT_CANDIDATES_FILE="$CFIP_INPUT_POOL_FILE"
 cfip_dp_capture authoritative
 CFIP_MEASUREMENT_SCOPE_CHECKED=true
 write_status false failed measurement_path_rule_intervention \
     "TEST_ONLY complete-scope resolver gate; Mark absent; no CFST or probe" \
     >/root/cfi-rc-install-work/write-status.json
-jq -c '{
-  testOnly:true,
-  mode:.measurementPathCurrent.mode,
-  reason:.measurementPathCurrent.reason,
-  proven:.measurementPathCurrent.proven,
-  mark:.measurementPathCurrent.socketMark,
-  analysis:.measurementPathCurrent.markAnalysis,
-  scopeTotal:.measurementScopeTotal,
-  scopeComplete:.measurementScopeComplete,
-  scopeChecked:.measurementScopeCheckedCount,
-  candidateScope:.candidateScope
-}' /root/cfi-rc-install-work/write-status.json \
+python3 -c 'import json,sys
+d=json.load(open(sys.argv[1]))
+m=d.get("measurementPathCurrent") or {}
+out={"testOnly":True,"mode":m.get("mode"),"reason":m.get("reason"),"proven":m.get("proven"),
+     "mark":m.get("socketMark"),"analysis":m.get("markAnalysis"),
+     "scopeTotal":d.get("measurementScopeTotal"),"scopeComplete":d.get("measurementScopeComplete"),
+     "scopeChecked":d.get("measurementScopeCheckedCount"),"candidateScope":d.get("candidateScope")}
+print(json.dumps(out,separators=(",",":")))' /root/cfi-rc-install-work/write-status.json \
     | tee /root/cfi-rc-install-work/scope-result.json

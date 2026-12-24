@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,19 +17,19 @@ export CFIP_RILL_STATE="$TMP/state.json" CFIP_STATUS_DIR="$TMP"
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/common.sh"
 source "$ROOT/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/candidate-rill.sh"
 
-old_state="$(jq -cn --arg s '{"handlerStateVersion":2,"featureCount":8,"weights":[],"actions":{}}' \
+old_state="$(jsonq -cn --arg s '{"handlerStateVersion":2,"featureCount":8,"weights":[],"actions":{}}' \
   '{formatVersion:1,partitions:[{clientIdentityName:"cloudflare-ip",partitionKey:"candidate",handlerSnapshot:{state:($s|explode),stateGeneration:4}}]}')"
 printf '%s\n' "$old_state" > "$CFIP_RILL_STATE"
 cfip_rill_prepare_state
 quarantine="$(find "$TMP" -maxdepth 1 -name 'state.json.quarantine.*' -type f -print -quit)"
 test -n "$quarantine"
-test "$(jq -r .resetRequired "$CFIP_RILL_STATE_META_FILE")" = true
-test "$(jq -r .resetReason "$CFIP_RILL_STATE_META_FILE")" = feature_width_mismatch
+test "$(jsonq -r .resetRequired "$CFIP_RILL_STATE_META_FILE")" = true
+test "$(jsonq -r .resetReason "$CFIP_RILL_STATE_META_FILE")" = feature_width_mismatch
 
 printf '%s\n' '{not-json' > "$CFIP_RILL_STATE"
 cfip_rill_prepare_state
 test "$(find "$TMP" -maxdepth 1 -name 'state.json.quarantine.*' -type f | wc -l | tr -d ' ')" -ge 2
-test "$(jq -r .resetReason "$CFIP_RILL_STATE_META_FILE")" = invalid_or_legacy_snapshot
+test "$(jsonq -r .resetReason "$CFIP_RILL_STATE_META_FILE")" = invalid_or_legacy_snapshot
 
 cat > "$TMP/decision.json" <<'JSON'
 {"decisionId":"delayed-decision","selectedActionId":"104.16.1.1"}
@@ -34,22 +40,22 @@ JSON
 cat > "$TMP/fake-runtime" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
-id="$(jq -r .requestId)"
-jq -cn --arg id "$id" '{requestId:$id,apiVersion:3,response:{kind:"result",output:{accepted:true}}}'
+id="$(jsonq -r .requestId)"
+jsonq -cn --arg id "$id" '{requestId:$id,apiVersion:3,response:{kind:"result",output:{accepted:true}}}'
 SH
 chmod +x "$TMP/fake-runtime"
 export CFIP_RILL_RUNTIME="$TMP/fake-runtime" CFIP_RUN_ID=delayed-run CFIP_RILL_DELAYED_FEEDBACK_SECONDS=600
 cfip_rill_queue_feedback "$TMP/decision.json" "$TMP/outcome.json"
-jq '.[].dueAt=0' "$CFIP_RILL_PENDING_FILE" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
+jsonq '.[].dueAt=0' "$CFIP_RILL_PENDING_FILE" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
 cfip_rill_process_pending_feedback
 test "$(cfip_rill_pending_count)" = 0
-test "$(jq -r .delayedCompleted "$CFIP_RILL_QUALIFICATION_FILE")" = 1
-test "$(jq -r .lastReward "$CFIP_RILL_QUALIFICATION_FILE")" = 0.75
+test "$(jsonq -r .delayedCompleted "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+test "$(jsonq -r .lastReward "$CFIP_RILL_QUALIFICATION_FILE")" = 0.75
 
 # Delayed feedback must re-observe the selected candidate against the original
 # domain set, rather than replaying the first observation forever.
 printf '%s\n' '{"state":"cold","validFeedback":0,"attributedFeedback":0,"delayedCompleted":0,"errors":0,"candidateFailures":0,"window":[],"recentRewards":[]}' \
-  | jq -c . | cfip_atomic_write "$CFIP_RILL_QUALIFICATION_FILE"
+  | jsonq -c . | cfip_atomic_write "$CFIP_RILL_QUALIFICATION_FILE"
 export CFIP_RILL_DELAYED_PROBE_TIMEOUT=1
 cat > "$TMP/fresh-decision.json" <<'JSON'
 {"decisionId":"fresh-delayed-decision","selectedActionId":"104.16.1.1","generation":7,"candidates":[{"ip":"104.16.1.1","family":"ipv4","lossRate":0.02,"downloadMBps":80}]}
@@ -59,21 +65,21 @@ cat > "$TMP/fresh-outcome.json" <<'JSON'
 JSON
 cfip_probe_one() {
   printf '%s\n' "$2" >> "$TMP/delayed-probes.log"
-  jq -cn --arg domain "$2" '{success:true,family:"ipv4",domain:$domain,connectMs:10,tlsMs:10,ttfbMs:30,totalMs:60}'
+  jsonq -cn --arg domain "$2" '{success:true,family:"ipv4",domain:$domain,connectMs:10,tlsMs:10,ttfbMs:30,totalMs:60}'
 }
 cfip_rill_queue_feedback "$TMP/fresh-decision.json" "$TMP/fresh-outcome.json" 'fresh.example,second.example'
-jq '.[].dueAt=0' "$CFIP_RILL_PENDING_FILE" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
+jsonq '.[].dueAt=0' "$CFIP_RILL_PENDING_FILE" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
 cfip_rill_process_pending_feedback
 test "$(wc -l < "$TMP/delayed-probes.log" | tr -d ' ')" = 2
 test "$(sed -n '1p' "$TMP/delayed-probes.log")" = fresh.example
 test "$(sed -n '2p' "$TMP/delayed-probes.log")" = second.example
-test "$(jq -r '.window[-1].delayed' "$CFIP_RILL_QUALIFICATION_FILE")" = true
-test "$(jq -r '.window[-1].rewardVersion // 2' "$CFIP_RILL_QUALIFICATION_FILE")" = 2
+test "$(jsonq -r '.window[-1].delayed' "$CFIP_RILL_QUALIFICATION_FILE")" = true
+test "$(jsonq -r '.window[-1].rewardVersion // 2' "$CFIP_RILL_QUALIFICATION_FILE")" = 2
 
 # A due item that can no longer be delivered because the Runtime is absent must
 # be visible: censored with a reason, on both the feedback and delayed axes.
 printf '%s\n' '{"state":"cold","validFeedback":0,"attributedFeedback":0,"delayedCompleted":0,"delayedRejected":0,"feedbackCensored":0,"errors":0,"candidateFailures":0,"window":[],"recentRewards":[]}' \
-  | jq -c . | cfip_atomic_write "$CFIP_RILL_QUALIFICATION_FILE"
+  | jsonq -c . | cfip_atomic_write "$CFIP_RILL_QUALIFICATION_FILE"
 cat > "$TMP/gone-decision.json" <<'JSON'
 {"decisionId":"runtime-gone-decision","selectedActionId":"104.16.1.1","generation":1}
 JSON
@@ -81,23 +87,23 @@ cat > "$TMP/gone-outcome.json" <<'JSON'
 {"candidateOutcome":"success","hostOutcome":"success","censored":false,"observedIp":"104.16.1.1","decisionActionId":"104.16.1.1"}
 JSON
 cfip_rill_queue_feedback "$TMP/gone-decision.json" "$TMP/gone-outcome.json"
-jq '.[].dueAt=0' "$CFIP_RILL_PENDING_FILE" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
+jsonq '.[].dueAt=0' "$CFIP_RILL_PENDING_FILE" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
 export CFIP_RILL_RUNTIME="$TMP/runtime-that-does-not-exist"
 cfip_rill_process_pending_feedback
 test "$(cfip_rill_pending_count)" = 0
-test "$(jq -r .feedbackCensored "$CFIP_RILL_QUALIFICATION_FILE")" = 1
-test "$(jq -r .delayedRejected "$CFIP_RILL_QUALIFICATION_FILE")" = 1
-test "$(jq -r .delayedCompleted "$CFIP_RILL_QUALIFICATION_FILE")" = 0
-test "$(jq -r .validFeedback "$CFIP_RILL_QUALIFICATION_FILE")" = 0
-test "$(jq -r '.feedbackEvents[-1].status' "$CFIP_RILL_QUALIFICATION_FILE")" = censored
-test "$(jq -r '.feedbackEvents[-1].reason' "$CFIP_RILL_QUALIFICATION_FILE")" = runtime_unavailable
-test "$(jq -r '.feedbackLedger["runtime-gone-decision"].status' "$CFIP_RILL_QUALIFICATION_FILE")" = censored
-test "$(jq -r '.feedbackLedger["runtime-gone-decision"].reason' "$CFIP_RILL_QUALIFICATION_FILE")" = runtime_unavailable
+test "$(jsonq -r .feedbackCensored "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+test "$(jsonq -r .delayedRejected "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+test "$(jsonq -r .delayedCompleted "$CFIP_RILL_QUALIFICATION_FILE")" = 0
+test "$(jsonq -r .validFeedback "$CFIP_RILL_QUALIFICATION_FILE")" = 0
+test "$(jsonq -r '.feedbackEvents[-1].status' "$CFIP_RILL_QUALIFICATION_FILE")" = censored
+test "$(jsonq -r '.feedbackEvents[-1].reason' "$CFIP_RILL_QUALIFICATION_FILE")" = runtime_unavailable
+test "$(jsonq -r '.feedbackLedger["runtime-gone-decision"].status' "$CFIP_RILL_QUALIFICATION_FILE")" = censored
+test "$(jsonq -r '.feedbackLedger["runtime-gone-decision"].reason' "$CFIP_RILL_QUALIFICATION_FILE")" = runtime_unavailable
 # Re-enabling the Runtime must not resurrect the censored item.
 export CFIP_RILL_RUNTIME="$TMP/fake-runtime"
 cfip_rill_process_pending_feedback
 test "$(cfip_rill_pending_count)" = 0
-test "$(jq -r .feedbackCensored "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+test "$(jsonq -r .feedbackCensored "$CFIP_RILL_QUALIFICATION_FILE")" = 1
 
 printf '%s\n' '{broken' > "$CFIP_RILL_PENDING_FILE"
 cfip_rill_process_pending_feedback

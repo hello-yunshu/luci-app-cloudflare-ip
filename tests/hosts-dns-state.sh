@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -169,7 +175,7 @@ if cfip_hosts_apply_config "$TMP/cleanup-bindings.json" false \
     "$TMP/cleanup-selected.json" "$TMP/cleanup-out-bindings.json" "$TMP/cleanup-out-selected.json"; then
     fail 'disable reported success after a failed DNS refresh'
 fi
-[[ "$(jq -r '.state' "$CFIP_HOSTS_STATUS_FILE")" == failed ]] || fail 'failed cleanup state not written'
+[[ "$(jsonq -r '.state' "$CFIP_HOSTS_STATUS_FILE")" == failed ]] || fail 'failed cleanup state not written'
 grep -Fqx '104.16.12.8 api.example.org' "$CFIP_HOSTS_FILE" || fail 'rollback did not restore the block'
 unset KILL_FAIL
 

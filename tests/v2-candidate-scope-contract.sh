@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # RC 6.2: the persisted candidate scope is the exact, normalized input pool,
 # not the selected best IPs and not a silently truncated 256-address sample.
 set -Eeuo pipefail
@@ -63,7 +69,7 @@ PY
 # stdout invalidates the entire status projection (seen with BusyBox sort -o).
 printf '[{"ip":"104.16.0.1","family":"ipv4"}]\n' >"$TMP/one-pool.json"
 normalized_only="$(cfip_candidate_scope_run_json "$TMP/one-pool.json" ipv4 128 true)"
-jq -e 'type=="object" and .scopeComplete==true and (.authoritativeIps|length)==1' <<<"$normalized_only" >/dev/null
+jsonq -e 'type=="object" and .scopeComplete==true and (.authoritativeIps|length)==1' <<<"$normalized_only" >/dev/null
 printf 'ok normalizer emits exactly one JSON object\n'
 
 write_pool_status() {
@@ -80,7 +86,7 @@ write_pool_status() {
 write_pool_status 128 128
 CFIP_MEASUREMENT_SCOPE_CHECKED=false
 write_status true acquiring running '' >/dev/null
-jq -e '
+jsonq -e '
   (.measurementScope | length) == 128 and
   .measurementScopeComplete == false and
   .measurementScopeCheckedCount == 0 and
@@ -98,7 +104,7 @@ printf 'ok acquired-but-unchecked pool remains pending\n'
 
 for n in 128 256 512; do
     write_pool_status "$n" "$n"
-    jq -e --argjson n "$n" '
+    jsonq -e --argjson n "$n" '
       (.measurementScope | length) == $n and
       (.measurement_input_count == $n) and
       (.measurementScopeTotal == $n) and
@@ -118,10 +124,10 @@ for n in 128 256 512; do
       (.candidateScope.config.budget == $n)
     ' "$CFIP_STATUS_FILE" >/dev/null || {
         echo "FAIL complete scope not preserved for n=$n" >&2
-        jq '{measurementScope:(.measurementScope|length),measurement_input_count,candidateScope}' "$CFIP_STATUS_FILE" >&2
+        jsonq '{measurementScope:(.measurementScope|length),measurement_input_count,candidateScope}' "$CFIP_STATUS_FILE" >&2
         exit 1
     }
-    bytes="$(jq -c '.candidateScope' "$CFIP_STATUS_FILE" | wc -c | tr -d ' ')"
+    bytes="$(jsonq -c '.candidateScope' "$CFIP_STATUS_FILE" | wc -c | tr -d ' ')"
     [[ "$bytes" -lt 65536 ]] || {
         echo "FAIL candidate metadata exceeds bounded size at n=$n: $bytes" >&2
         exit 1
@@ -143,7 +149,7 @@ JSON
 CFIP_CANDIDATE_BUDGET=128
 CFIP_MEASUREMENT_SCOPE_CHECKED=true
 write_status false done success '' >/dev/null
-jq -e '
+jsonq -e '
   .measurementScope == ["104.16.0.1","2606:4700:0000:0000:0000:0000:1111:84e5"] and
   .candidateScope.rawCount == 4 and
   .candidateScope.validCount == 4 and
@@ -154,14 +160,14 @@ jq -e '
   .measurementScopeComplete == true
 ' "$CFIP_STATUS_FILE" >/dev/null || {
     echo 'FAIL IP validation/canonicalization/deduplication' >&2
-    jq '.measurementScope,.candidateScope' "$CFIP_STATUS_FILE" >&2
+    jsonq '.measurementScope,.candidateScope' "$CFIP_STATUS_FILE" >&2
     exit 1
 }
 cfip_status_candidate_scope_fragment "$CFIP_STATUS_FILE" both 128 >"$TMP/read-duplicates.json"
-jq -e '.measurementScopeComplete == true and .measurementScopeTotal == 2 and
+jsonq -e '.measurementScopeComplete == true and .measurementScopeTotal == 2 and
   (.candidateScope.authoritativeIps | length) == 2' "$TMP/read-duplicates.json" >/dev/null || {
     echo 'FAIL canonical duplicate aliases lost unique complete scope' >&2
-    jq '{flat:{measurementScopeComplete,measurementScopeTotal,measurementScopeCheckedCount},candidateScope}' "$TMP/read-duplicates.json" >&2
+    jsonq '{flat:{measurementScopeComplete,measurementScopeTotal,measurementScopeCheckedCount},candidateScope}' "$TMP/read-duplicates.json" >&2
     exit 1; }
 printf 'ok canonical v4/v6 unique dedup and duplicate counts\n'
 
@@ -173,21 +179,21 @@ cat >"$CFIP_INPUT_POOL_FILE" <<'JSON'
 JSON
 CFIP_MEASUREMENT_SCOPE_CHECKED=true
 write_status false done success '' >/dev/null
-jq -e '.candidateScope.invalidCount == 1 and .measurementScopeComplete == false and
+jsonq -e '.candidateScope.invalidCount == 1 and .measurementScopeComplete == false and
   (.candidateScope.authoritativeIps | length) == 0' "$CFIP_STATUS_FILE" >/dev/null || {
     echo 'FAIL ip_type/family mismatch accepted' >&2; exit 1; }
 printf 'ok configured address-family mismatch invalidates pool\n'
 
 printf '{broken json\n' >"$CFIP_INPUT_POOL_FILE"
 write_status false failed error '' >/dev/null
-jq -e '.candidateScope.reasonCode == "invalid_pool" and .measurementScopeComplete == false and
+jsonq -e '.candidateScope.reasonCode == "invalid_pool" and .measurementScopeComplete == false and
   (.measurementScope | length) == 0' "$CFIP_STATUS_FILE" >/dev/null || {
     echo 'FAIL malformed pool did not produce explicit incomplete evidence' >&2; exit 1; }
 printf 'ok malformed pool remains explicit and bounded\n'
 
 # An invalid record is never silently dropped to make the pool look complete.
 write_pool_status 2 128 invalid
-jq -e '
+jsonq -e '
   .candidateScope.invalidCount == 1 and
   .candidateScope.poolComplete == false and
   .candidateScope.scopeComplete == false and
@@ -203,7 +209,7 @@ printf 'ok invalid address fails completeness\n'
 printf '[]\n' >"$CFIP_INPUT_POOL_FILE"
 CFIP_MEASUREMENT_SCOPE_CHECKED=true
 write_status false done success '' >/dev/null
-jq -e '
+jsonq -e '
   .measurementScope == [] and
   .candidateScope.totalCount == 0 and
   .candidateScope.poolComplete == true and
@@ -221,12 +227,12 @@ printf 'ok empty pool remains unproven\n'
 rm -f "$CFIP_INPUT_POOL_FILE"
 printf '[{"ip":"104.16.0.1"},{"ip":"104.16.0.2"}]\n' >"$CFIP_SELECTED_FILE"
 write_status false done success '' >/dev/null
-jq -e '.candidateScope == null and .measurementScope == [] and
+jsonq -e '.candidateScope == null and .measurementScope == [] and
   .measurementScopeComplete == false and .measurementScopeLimitedHistory == true' \
     "$CFIP_STATUS_FILE" >/dev/null || {
     echo 'FAIL Reuse/write without pool fabricated complete scope' >&2; exit 1; }
 cfip_status_candidate_scope_fragment "$CFIP_STATUS_FILE" ipv4 128 >"$TMP/read-reuse.json"
-jq -e '.candidateScope.source == "selected_best_ips" and
+jsonq -e '.candidateScope.source == "selected_best_ips" and
   .measurementScopeLimitedHistory == true and .measurementScopeComplete == false and
   (.candidateScope.authoritativeIps | length) == 0' "$TMP/read-reuse.json" >/dev/null || {
     echo 'FAIL Reuse selected IPs promoted to full pool' >&2; exit 1; }
@@ -235,7 +241,7 @@ printf 'ok reuse/selected-only status is limited history\n'
 # More than the supported maximum is reported as overflow, never quietly
 # truncated and labelled complete. Persisted IP output stays bounded.
 write_pool_status 513 512
-jq -e '
+jsonq -e '
   .candidateScope.overflow == true and
   .candidateScope.reportedTotalCount == 513 and
   .candidateScope.poolComplete == false and
@@ -249,7 +255,7 @@ jq -e '
 printf 'ok 513 pool overflow is explicit and bounded\n'
 
 write_pool_status 512 128
-jq -e '.candidateScope.reasonCode == "pool_over_budget" and
+jsonq -e '.candidateScope.reasonCode == "pool_over_budget" and
   .measurementScopeComplete == false and .measurementScopePoolComplete == false and
   (.candidateScope.authoritativeIps | length) == 0' "$CFIP_STATUS_FILE" >/dev/null || {
     echo 'FAIL actual pool above configured budget accepted' >&2; exit 1; }
@@ -259,7 +265,7 @@ printf 'ok 512 actual candidates under budget=128 are not certified complete\n'
 # read-only; cmd_status can merge this fragment without reimplementing checks.
 write_pool_status 256 256
 cfip_status_candidate_scope_fragment "$CFIP_STATUS_FILE" ipv4 256 >"$TMP/read-same.json"
-jq -e '
+jsonq -e '
   .measurementScopeComplete == true and
   .measurementScopeTotal == 256 and
   (.measurementScope | length) == 256 and
@@ -271,7 +277,7 @@ jq -e '
     exit 1
 }
 cfip_status_candidate_scope_fragment "$CFIP_STATUS_FILE" ipv4 512 >"$TMP/read-budget-change.json"
-jq -e '
+jsonq -e '
   .measurementScopeComplete == false and
   .measurementScopeConfigMatches == false and
   .measurementScopeLimitedHistory == true and
@@ -283,7 +289,7 @@ jq -e '
     exit 1
 }
 cfip_status_candidate_scope_fragment "$CFIP_STATUS_FILE" both 256 >"$TMP/read-type-change.json"
-jq -e '.measurementScopeComplete == false and .measurementScopeConfigMatches == false' \
+jsonq -e '.measurementScopeComplete == false and .measurementScopeConfigMatches == false' \
     "$TMP/read-type-change.json" >/dev/null || {
     echo 'FAIL ip_type change did not invalidate historical scope' >&2
     exit 1
@@ -305,7 +311,7 @@ json.dump({
 }, open(sys.argv[2], 'w'))
 PY
 cfip_status_candidate_scope_fragment "$TMP/legacy-status.json" ipv4 512 >"$TMP/read-legacy.json"
-jq -e '
+jsonq -e '
   .measurementScopeComplete == false and
   .measurementScopeLimitedHistory == true and
   .candidateScope.historyOnly == true and
@@ -317,13 +323,13 @@ jq -e '
   .measurementScopeTotal == null
 ' "$TMP/read-legacy.json" >/dev/null || {
     echo 'FAIL legacy truncated scope inferred as complete' >&2
-    jq . "$TMP/read-legacy.json" >&2
+    jsonq . "$TMP/read-legacy.json" >&2
     exit 1
 }
-jq '{best_ips:["104.16.0.1","104.16.0.2"],measurement_input_count:512,ip_type:"ipv4",candidate_budget:512}' \
+jsonq '{best_ips:["104.16.0.1","104.16.0.2"],measurement_input_count:512,ip_type:"ipv4",candidate_budget:512}' \
     "$CFIP_STATUS_FILE" >"$TMP/best-only-status.json"
 cfip_status_candidate_scope_fragment "$TMP/best-only-status.json" ipv4 512 >"$TMP/read-best.json"
-jq -e '
+jsonq -e '
   .measurementScopeComplete == false and
   .measurementScopeLimitedHistory == true and
   .candidateScope.source == "selected_best_ips" and

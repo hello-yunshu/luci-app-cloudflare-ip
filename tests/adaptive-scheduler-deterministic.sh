@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp" || true' EXIT
@@ -9,5 +15,5 @@ printf '%s\n' '[{"ip":"192.0.2.1","family":"ipv4","cfstRank":2,"sourceReliabilit
 cfip_adaptive_orders_json "$tmp/input.json" >"$tmp/one.json"
 cfip_adaptive_orders_json "$tmp/input.json" >"$tmp/two.json"
 cmp "$tmp/one.json" "$tmp/two.json"
-test "$(jq -r '.adaptiveOrder|length' "$tmp/one.json")" = 3
+test "$(jsonq -r '.adaptiveOrder|length' "$tmp/one.json")" = 3
 echo 'Adaptive scheduler deterministic contract passed'

@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,19 +33,19 @@ cat >"$TMP/observations.json" <<'JSON'
 JSON
 cfip_rill_update_prefix_history "$TMP/observations.json"
 cfip_rill_update_colo_history "$TMP/observations.json"
-jq -e '.["104.16.1.0/24"].samples == 2 and .["104.16.1.0/24"].failures == 1 and .["104.17.1.0/24"].samples == 1' "$CFIP_RILL_PREFIX_HISTORY_FILE" >/dev/null
-jq -e '.entries.HKG.samples == 2 and .entries.LAX.samples == 1 and .unknownCount == 1 and .entries.HKG.successRate == 0.5' "$CFIP_RILL_COLO_HISTORY_FILE" >/dev/null
+jsonq -e '.["104.16.1.0/24"].samples == 2 and .["104.16.1.0/24"].failures == 1 and .["104.17.1.0/24"].samples == 1' "$CFIP_RILL_PREFIX_HISTORY_FILE" >/dev/null
+jsonq -e '.entries.HKG.samples == 2 and .entries.LAX.samples == 1 and .unknownCount == 1 and .entries.HKG.successRate == 0.5' "$CFIP_RILL_COLO_HISTORY_FILE" >/dev/null
 
 cat >"$TMP/candidates.json" <<'JSON'
 [{"ip":"104.17.1.9","prefixKey":"104.17.1.0/24","family":"ipv4","avgLatencyMs":100,"downloadMBps":80,"lossRate":0,"probeSummary":{"connectMs":10,"tlsMs":10,"ttfbMs":20,"totalMs":100},"cfstRank":1,"sourceCount":1,"sources":["official"],"sourceStale":false}]
 JSON
 actions="$(cfip_rill_actions_json "$TMP/candidates.json")"
-test "$(jq -r '.[0].features | length' <<<"$actions")" = 22
-test "$(jq -r '.[0].features[21] > 0.5' <<<"$actions")" = true
-jq '.[0].sources=["OFFICIAL","Community-seed","manual"]' "$TMP/candidates.json" >"$TMP/source-kinds.json"
+test "$(jsonq -r '.[0].features | length' <<<"$actions")" = 22
+test "$(jsonq -r '.[0].features[21] > 0.5' <<<"$actions")" = true
+jsonq '.[0].sources=["OFFICIAL","Community-seed","manual"]' "$TMP/candidates.json" >"$TMP/source-kinds.json"
 actions="$(cfip_rill_actions_json "$TMP/source-kinds.json")"
-jq -e '.[0].features[11:14] == [1,1,1]' <<<"$actions" >/dev/null
-jq '.[0].sources=["unrelated"]' "$TMP/candidates.json" >"$TMP/source-kinds.json"
+jsonq -e '.[0].features[11:14] == [1,1,1]' <<<"$actions" >/dev/null
+jsonq '.[0].sources=["unrelated"]' "$TMP/candidates.json" >"$TMP/source-kinds.json"
 actions="$(cfip_rill_actions_json "$TMP/source-kinds.json")"
-jq -e '.[0].features[11:14] == [0,0,0]' <<<"$actions" >/dev/null
+jsonq -e '.[0].features[11:14] == [0,0,0]' <<<"$actions" >/dev/null
 echo 'Prefix aggregate, IPv6 normalization and Colo intelligence passed'

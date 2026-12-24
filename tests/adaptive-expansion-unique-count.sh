@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -13,5 +19,5 @@ cat >"$tmp/duplicates.json" <<'EOF_JSON'
 ]
 EOF_JSON
 test "$(cfip_adaptive_safe_count <"$tmp/duplicates.json")" = 2
-test "$(cfip_adaptive_unique_json <"$tmp/duplicates.json" | jq '[.[].ip]|unique|length')" = 2
+test "$(cfip_adaptive_unique_json <"$tmp/duplicates.json" | jsonq '[.[].ip]|unique|length')" = 2
 echo 'Adaptive safe and selected counts are unique by IP'

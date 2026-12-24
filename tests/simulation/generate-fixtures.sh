@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Regenerate the structured fixtures with real nftables.
 #
 # Every fixture is loaded inside a throwaway user+network namespace and dumped
@@ -20,7 +26,7 @@ mode="${1:-write}"
 export PATH="/usr/sbin:/sbin:$PATH"
 
 command -v nft >/dev/null 2>&1 || { echo 'SKIP fixture generation: nft not installed' >&2; exit 0; }
-command -v jq >/dev/null 2>&1 || { echo 'SKIP fixture generation: jq not installed' >&2; exit 0; }
+command -v jsonq >/dev/null 2>&1 || { echo 'SKIP fixture generation: jsonq not installed' >&2; exit 0; }
 unshare -Urn true 2>/dev/null || { echo 'SKIP fixture generation: unprivileged namespaces unavailable' >&2; exit 0; }
 
 tmp="$(mktemp -d)"
@@ -42,9 +48,9 @@ for file in "$src"/*.nft; do
     # A fresh ruleset per fixture: no fixture may inherit another one's chains.
     nft flush ruleset
     nft -f "$file"
-    nft -j list ruleset | jq -S "$normalize" >"$dest/$name.json"
+    nft -j list ruleset | jsonq -S "$normalize" >"$dest/$name.json"
     # A fixture that produced no rules would silently weaken every assertion.
-    jq -e '[.nftables[] | select(has("rule"))] | length > 0' "$dest/$name.json" >/dev/null
+    jsonq -e '[.nftables[] | select(has("rule"))] | length > 0' "$dest/$name.json" >/dev/null
 done
 GEN
 unshare -Urn bash "$tmp/gen.sh" "$src" "$tmp/out"
@@ -68,7 +74,7 @@ for committed in "$out"/*.json; do
     name="$(basename "$committed" .json)"
     [[ "$name" == manifest ]] && continue
     [[ -f "$src/$name.nft" ]] && continue
-    jq -e 'has("_cfipSimulation")' "$committed" >/dev/null 2>&1 ||
+    jsonq -e 'has("_cfipSimulation")' "$committed" >/dev/null 2>&1 ||
         { echo "FAIL fixture $name has neither an nft source nor a simulation note" >&2; status=1; }
 done
 

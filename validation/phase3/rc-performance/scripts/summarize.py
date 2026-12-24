@@ -49,7 +49,7 @@ def traces(path):
     for r in sorted(selected.values(),key=lambda x:(x['case'],x['budget'],x['version'])):
         c=r.get('successfulExecve',{})
         out.append({'version':r['version'],'case':r['case'],'budget':r['budget'],
-          'routeGet':r.get('routeGet'),'ip':c.get('ip',0),'jq':c.get('jq',0),
+          'routeGet':r.get('routeGet'),'ip':c.get('ip',0),
           'awk':c.get('awk',0),'sed':c.get('sed',0),'grep':c.get('grep',0),
           'sort':c.get('sort',0),'sha256sum':c.get('sha256sum',0),
           'probeExec':c.get('probe-exec',0),'totalSuccessful':r.get('totalSuccessful'),

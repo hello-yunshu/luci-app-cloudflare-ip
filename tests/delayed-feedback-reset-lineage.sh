@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,7 +20,7 @@ cat >"$CFIP_RILL_RUNTIME" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 request="$(cat)"
-jq -cn --arg id "$(jq -r .requestId <<<"$request")" '{requestId:$id,apiVersion:3,response:{kind:"result",output:{accepted:true}}}'
+jsonq -cn --arg id "$(jsonq -r .requestId <<<"$request")" '{requestId:$id,apiVersion:3,response:{kind:"result",output:{accepted:true}}}'
 SH
 chmod +x "$CFIP_RILL_RUNTIME"
 cat >"$TMP/decision.json" <<'JSON'
@@ -24,12 +30,12 @@ cat >"$TMP/outcome.json" <<'JSON'
 {"candidateOutcome":"success","hostOutcome":"success","censored":false,"observedIp":"104.16.1.1","decisionActionId":"104.16.1.1","reward":0.8}
 JSON
 cfip_rill_queue_feedback "$TMP/decision.json" "$TMP/outcome.json"
-old_lineage="$(jq -r '.[0].stateLineage' "$CFIP_RILL_PENDING_FILE")"
+old_lineage="$(jsonq -r '.[0].stateLineage' "$CFIP_RILL_PENDING_FILE")"
 cfip_rill_rotate_lineage reset
-test "$(jq -r '.lineageId' "$CFIP_RILL_STATE_META_FILE")" != "$old_lineage"
-jq '.[].dueAt=0' "$CFIP_RILL_PENDING_FILE" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
+test "$(jsonq -r '.lineageId' "$CFIP_RILL_STATE_META_FILE")" != "$old_lineage"
+jsonq '.[].dueAt=0' "$CFIP_RILL_PENDING_FILE" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE"
 cfip_rill_process_pending_feedback
-test "$(jq -r 'length' "$CFIP_RILL_PENDING_FILE")" = 0
-test "$(jq -r '.delayedRejected' "$CFIP_RILL_QUALIFICATION_FILE")" = 1
+test "$(jsonq -r 'length' "$CFIP_RILL_PENDING_FILE")" = 0
+test "$(jsonq -r '.delayedRejected' "$CFIP_RILL_QUALIFICATION_FILE")" = 1
 test ! -e "$CFIP_RILL_STATE"
 echo 'Delayed feedback reset lineage rejection passed'

@@ -26,7 +26,7 @@ for asset in manifest["assetFiles"]:
     files[name]=f"synthetic {fmt} byte-binding payload".encode()
     (release_dir/name).write_bytes(files[name])
 for asset in manifest["markAssets"]:
-    name=mark_asset_name(asset["package"])
+    name=mark_asset_name(asset["package"], asset["target"])
     raw=f'synthetic Mark {asset["target"]["arch"]} {asset["target"]["pkgtype"]} byte-binding payload'.encode()
     assert hashlib.sha256(raw).hexdigest() == asset["sha256"] and len(raw) == asset["size"]
     files[name]=raw
@@ -34,19 +34,21 @@ for asset in manifest["markAssets"]:
 # This test isolates byte binding. Real metadata is exercised unmocked by
 # tests/real-package-identity.py and the SDK artifact contract job.
 metadata_by_format={a["package"]["format"]:a["package"] for a in manifest["assetFiles"]}
-mark_metadata={mark_asset_name(a["package"]):a["package"] for a in manifest["markAssets"]}
+mark_metadata={mark_asset_name(a["package"], a["target"]):a["package"] for a in manifest["markAssets"]}
 def mocked_inspect(file,fmt,apk_bin,expected_name):
     meta=(mark_metadata[file.name] if expected_name == "cloudflare-ip-mark-exec"
           else metadata_by_format[fmt])
     return {"package":meta,"sha256":hashlib.sha256(file.read_bytes()).hexdigest(),"size":file.stat().st_size}
 module.PACKAGE.inspect=mocked_inspect
-module.CHECK.assert_main_not_mark_dependent=lambda *args: None
+main_dependency_checks = []
+module.CHECK.assert_main_depends_on_mark = lambda *args: main_dependency_checks.append(args)
 def synthetic_mark(file,fmt,apk_bin,target,authority,original_name=None):
-    asset=next(a for a in manifest["markAssets"] if mark_asset_name(a["package"]) == file.name)
+    asset=next(a for a in manifest["markAssets"] if mark_asset_name(a["package"], a["target"]) == file.name)
     return {"package":dict(asset["package"]),"compatibility":dict(asset["compatibility"]),
             "releaseName":asset["releaseName"]}
 module.CHECK.inspect_mark=synthetic_mark
 module.validate(manifest, release_dir, commit, run_id, version, release, contract, expected_run_attempt=1)
+assert len(main_dependency_checks) == 2, "main Mark dependency must be checked for IPK and APK"
 print("synthetic byte-binding input accepted; real metadata coverage is separate")
 
 def rejected(label, changed_manifest=None, mutate_files=None):

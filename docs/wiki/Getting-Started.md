@@ -17,7 +17,7 @@
 
 CFST 是插件调用的测速工具。按页面概览/诊断入口安装或选择与设备匹配的版本；下载失败时先检查设备时间、DNS、CA 和网络。Rill 运行环境不是必需依赖。
 
-Native 或安全 UID/GID Identity 可用时，不需要额外安装 Mark 组件。`cloudflare-ip-mark-exec` 仅在当前 Mark 路径已验证且确实缺包时按需安装；它不是主包硬依赖，普通状态页不会自动下载或查询软件包。安装前核对 OpenWrt release、架构、格式和签名/ABI，不要使用 `--force-depends`、`--allow-untrusted` 或任意 URL 包。详见 [Mark 组件安装、升级与卸载](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md#106-mark-组件安装升级与卸载)。
+`cloudflare-ip-mark-exec` 是主包的默认硬依赖，随主包一并安装；Native 或安全 UID/GID Identity 可用时不会使用 Mark。组件已安装时设置页显示已安装/版本/预检状态，不显示可选安装按钮；只有缺失、损坏或不兼容时才给出真实修复提示。运行时仍会执行 ABI、预检和路径证据门禁，缺失或不匹配时 fail-closed；安装 Mark 不等于直连证明通过。修复时核对 OpenWrt release、架构、格式和签名/ABI，不要使用 `--force-depends`、`--allow-untrusted` 或任意 URL 包。详见 [Mark 组件安装、升级与卸载](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/docs/wiki/Proxy-Integration.md#106-mark-组件安装升级与卸载)。
 
 ## 2. 填写验证域名
 

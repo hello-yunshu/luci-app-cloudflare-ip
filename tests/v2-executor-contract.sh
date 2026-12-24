@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # RC 6.1: prepare and record the executor selected by the authoritative path,
 # and never accept a partial CSV after a nonzero CFST process result.
 set -Eeuo pipefail
@@ -82,11 +88,11 @@ ensure_cfst
 [[ -x "$CFIP_WORK_DIR/cfst/cfst" ]]
 [[ "$(wc -l <"$CFIP_TEST_DOWNLOAD_LOG")" -eq 1 ]]
 cfip_cfst_executor_json native >"$TMP/executor-native.json"
-jq -e '.kind=="standard" and .installed==true and .version=="v2.3.5" and .compatible==true and .path=="standard"' \
+jsonq -e '.kind=="standard" and .installed==true and .version=="v2.3.5" and .compatible==true and .path=="standard"' \
     "$TMP/executor-native.json" >/dev/null
 CFIP_DP_MODE=identity CFIP_DP_UID=0 CFIP_DP_GID=65534
 ensure_cfst
-jq -e '.kind=="standard"' <<<"$(cfip_cfst_executor_json identity)" >/dev/null
+jsonq -e '.kind=="standard"' <<<"$(cfip_cfst_executor_json identity)" >/dev/null
 printf 'ok native/identity standard preparation\n'
 
 # Mark requires only the already verified matching executor. Remove every
@@ -99,9 +105,9 @@ ensure_cfst
 [[ ! -e "$CFIP_WORK_DIR/cfst/cfst" ]]
 [[ ! -s "$CFIP_TEST_DOWNLOAD_LOG" ]]
 cfip_cfst_executor_json mark >"$TMP/executor-mark.json"
-jq -e '.kind=="cfst-mark" and .installed==true and .version=="v2.3.5-cfi-mark" and .compatible==true and .path=="mark"' \
+jsonq -e '.kind=="cfst-mark" and .installed==true and .version=="v2.3.5-cfi-mark" and .compatible==true and .path=="mark"' \
     "$TMP/executor-mark.json" >/dev/null
-[[ "$(jq -r '.version' "$TMP/executor-mark.json")" != v2.3.5 ]]
+[[ "$(jsonq -r '.version' "$TMP/executor-mark.json")" != v2.3.5 ]]
 mv "$CFIP_MARK_CFST_BIN" "$CFIP_MARK_CFST_BIN.off"
 if ensure_cfst >/dev/null 2>&1; then echo 'FAIL missing Mark CFST accepted' >&2; exit 1; fi
 [[ ! -s "$CFIP_TEST_DOWNLOAD_LOG" ]]
@@ -160,7 +166,7 @@ for spec in '1:partial_csv_rejected' '124:measurement_timeout' '125:executor_pre
         echo "FAIL rc=$rc_want accepted partial CSV candidates" >&2; exit 1; }
     [[ "$(cfip_cfst_failure_reason_code "$actual")" == "$reason_want" ]] || {
         echo "FAIL rc=$actual reason=$(cfip_cfst_failure_reason_code "$actual") want=$reason_want" >&2; exit 1; }
-    jq -e --argjson rc "$actual" --arg reason "$reason_want" '
+    jsonq -e --argjson rc "$actual" --arg reason "$reason_want" '
       .rc==$rc and .reasonCode==$reason and .accepted==false and
       .executor.kind=="standard" and .executor.version=="v2.3.5"' \
       <<<"$CFIP_CFST_LAST_RUN_JSON" >/dev/null || {
@@ -186,8 +192,8 @@ head -n 2 "$ROOT/tests/fixtures/cfst/mixed-normal.csv" >"$TMP/one-row.csv"
 CFIP_TEST_CSV="$TMP/one-row.csv"
 CFIP_TEST_CLIENT_RC=0
 run_cfst
-[[ "$(jq length "$CFIP_CANDIDATES_FILE")" -eq 1 ]]
-jq -e '.rc==0 and .accepted==true and .candidateCount==1 and .partialCsvPresent==true' \
+[[ "$(jsonq length "$CFIP_CANDIDATES_FILE")" -eq 1 ]]
+jsonq -e '.rc==0 and .accepted==true and .candidateCount==1 and .partialCsvPresent==true' \
     <<<"$CFIP_CFST_LAST_RUN_JSON" >/dev/null
 printf 'ok zero-exit one-row upstream result accepted as valid filtered output\n'
 
@@ -212,7 +218,7 @@ p="$(cfip_probe_one 104.16.1.1 one.example ipv4 2 2>/dev/null || true)"
 # rejects before invoking the network.
 CFIP_DP_MODE=mark CFIP_DP_MARK=354
 p="$(cfip_probe_one 104.16.1.1 one.example ipv4 2 2>/dev/null || true)"
-jq -e '.success==false and .curlExit==125 and .errorClass=="measurement_executor_failed" and .executorFailure==true' \
+jsonq -e '.success==false and .curlExit==125 and .errorClass=="measurement_executor_failed" and .executorFailure==true' \
     <<<"$p" >/dev/null || { echo "FAIL executor failure classification: $p" >&2; exit 1; }
 printf '[{"ip":"104.16.1.1","family":"ipv4","eligible":false,"probes":['"$p"']}]' >"$TMP/probed.json"
 cfip_probe_records_executor_failed "$TMP/probed.json"
@@ -293,7 +299,7 @@ cfip_dp_check() {
     return 0
 }
 cfip_probe_one() {
-    jq -cn '{success:false,errorClass:"timeout",curlExit:28,httpCode:0,remoteIp:"",expectedIp:"104.16.0.1",pathEvidence:"unavailable",pathInterventionSuspected:false,executorFailure:false}'
+    jsonq -cn '{success:false,errorClass:"timeout",curlExit:28,httpCode:0,remoteIp:"",expectedIp:"104.16.0.1",pathEvidence:"unavailable",pathInterventionSuspected:false,executorFailure:false}'
 }
 ensure_cfst() { echo ensure >>"$ORDER_LOG"; cfip_test_ensure_cfst_original; }
 run_cfst() { echo cfst >>"$ORDER_LOG"; return 1; }
@@ -315,7 +321,7 @@ rc="$(run_order_case native 0)"
 [[ "$rc" -ne 0 ]] || { echo 'FAIL order fixture unexpectedly completed after stub CFST rc=0' >&2; exit 1; }
 [[ "$(paste -sd, "$ORDER_LOG")" == pool,capture,ensure,check,cfst ]] || {
     echo "FAIL native preparation order: $(paste -sd, "$ORDER_LOG")" >&2; exit 1; }
-jq -e '.cfst_executor.kind=="standard" and .cfst_executor.version=="v2.3.5" and
+jsonq -e '.cfst_executor.kind=="standard" and .cfst_executor.version=="v2.3.5" and
   .cfst_version=="v2.3.5" and .measurementScopeComplete==true and
   .measurementScopeTotal==1 and .candidateScope.checkedCount==1' "$CFIP_STATUS_FILE" >/dev/null || {
     echo 'FAIL native run status executor/scope evidence' >&2; exit 1; }
@@ -326,11 +332,11 @@ rc="$(run_order_case mark 0)"
 [[ "$(paste -sd, "$ORDER_LOG")" == pool,capture,ensure,check,cfst ]] || {
     echo "FAIL Mark preparation order: $(paste -sd, "$ORDER_LOG")" >&2; exit 1; }
 [[ ! -s "$CFIP_TEST_DOWNLOAD_LOG" ]] || { echo 'FAIL Mark run downloaded standard CFST' >&2; exit 1; }
-jq -e '.cfst_executor.kind=="cfst-mark" and .cfst_executor.version=="v2.3.5-cfi-mark" and
+jsonq -e '.cfst_executor.kind=="cfst-mark" and .cfst_executor.version=="v2.3.5-cfi-mark" and
   .cfst_executor.compatible==true and .cfst_version==null and .cfst_installed==false' \
     "$CFIP_STATUS_FILE" >/dev/null || {
     echo 'FAIL Mark run status mixed executor versions' >&2
-    jq '{cfst_executor,cfst_version,cfst_installed}' "$CFIP_STATUS_FILE" >&2
+    jsonq '{cfst_executor,cfst_version,cfst_installed}' "$CFIP_STATUS_FILE" >&2
     exit 1; }
 printf 'ok run_v2 Mark order, no standard download, actual version reported (rc=%s)\n' "$rc"
 
@@ -338,7 +344,7 @@ rc="$(run_order_case native 1)"
 [[ "$rc" -ne 0 ]] || { echo 'FAIL pre-CFST path change did not stop run' >&2; exit 1; }
 [[ "$(paste -sd, "$ORDER_LOG")" == pool,capture,ensure,check ]] || {
     echo "FAIL pre-CFST check ordering/short-circuit: $(paste -sd, "$ORDER_LOG")" >&2; exit 1; }
-jq -e '.last_result=="error" and (.error|contains("unavailable or changed"))' "$CFIP_STATUS_FILE" >/dev/null
+jsonq -e '.last_result=="error" and (.error|contains("unavailable or changed"))' "$CFIP_STATUS_FILE" >/dev/null
 printf 'ok pre-CFST authoritative recheck failure prevents CFST (rc=%s)\n' "$rc"
 
 # An unsupported/missing-Mark path is not trusted, but its fully acquired and
@@ -360,7 +366,7 @@ rc="$(run_order_case native 0)"
 [[ "$rc" -ne 0 ]] || { echo 'FAIL unsupported path did not stop run' >&2; exit 1; }
 [[ "$(paste -sd, "$ORDER_LOG")" == pool,capture ]] || {
     echo "FAIL unsupported path continued to executor: $(paste -sd, "$ORDER_LOG")" >&2; exit 1; }
-jq -e '.measurementScopeComplete==true and .measurementScopeCheckedCount==1 and
+jsonq -e '.measurementScopeComplete==true and .measurementScopeCheckedCount==1 and
   .candidateScope.scopeComplete==true and .directPath.proven==false and
   .cfst_executor==null' "$CFIP_STATUS_FILE" >/dev/null || {
     echo 'FAIL rejected path lost complete scope or invented executor/proof' >&2; exit 1; }

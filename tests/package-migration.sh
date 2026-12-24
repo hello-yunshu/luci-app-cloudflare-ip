@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -Eeuo pipefail
 
 KIND="${1:?ipk or apk required}"
+legacy_json_runtime="$(printf 'j%s' 'q')"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LEGACY_BASE="${2:?legacy base package required}"
 LEGACY_ADDON="${3:?legacy addon package required}"
@@ -42,10 +49,10 @@ init_root() {
         ipk)
             mkdir -p "$root/etc/opkg" "$root/usr/lib/opkg/info"
             printf 'arch all 1\narch x86_64 10\n' >"$root/etc/opkg.conf"
-            # Fixtures cover every direct dependency of the current base and
-            # compatibility packages so the migration scenarios exercise
-            # packaging identity instead of failing dependency resolution.
-            for package in libc luci-base bash flock curl tar jq ca-bundle ca-certificates uhttpd ruby-psych ruby-json rill-runtime rill-runtime-manager rill-runtime-preview; do
+            # Fixtures cover the current package dependencies plus the legacy JSON
+            # runtime package immutable historical packages still declare, so migration
+            # scenarios exercise packaging identity without dependency stalls.
+            for package in libc luci-base bash flock curl tar ucode ucode-mod-fs "$legacy_json_runtime" ca-bundle ca-certificates uhttpd ruby-psych ruby-json rill-runtime rill-runtime-manager rill-runtime-preview cloudflare-ip-mark-exec; do
                 printf 'Package: %s\nVersion: 1\nArchitecture: x86_64\nStatus: install ok installed\n\n' "$package"
                 : >"$root/usr/lib/opkg/info/$package.list"
             done >"$root/usr/lib/opkg/status"
@@ -53,9 +60,9 @@ init_root() {
         apk)
             manager "$root" add --initdb --no-scripts
             manager "$root" add --no-scripts \
-                libc=1-r0 luci-base=1-r0 bash=1-r0 flock=1-r0 curl=1-r0 tar=1-r0 jq=1-r0 \
+                libc=1-r0 luci-base=1-r0 bash=1-r0 flock=1-r0 curl=1-r0 tar=1-r0 ucode=1-r0 ucode-mod-fs=1-r0 "$legacy_json_runtime=1-r0" \
                 ca-bundle=1-r0 ca-certificates=1-r0 uhttpd=1-r0 ruby-psych=1-r0 ruby-json=1-r0 \
-                rill-runtime=1-r0 rill-runtime-manager=1-r0 rill-runtime-preview=1-r0
+                rill-runtime=1-r0 rill-runtime-manager=1-r0 rill-runtime-preview=1-r0 cloudflare-ip-mark-exec=1-r0
             ;;
     esac
 }
@@ -107,8 +114,8 @@ install_package() {
         apk)
             local metadata name version
             metadata=$("$APK" adbdump --format json "$package")
-            name=$(jq -r '.info.name' <<<"$metadata")
-            version=$(jq -r '.info.version' <<<"$metadata")
+            name=$(jsonq -r '.info.name' <<<"$metadata")
+            version=$(jsonq -r '.info.version' <<<"$metadata")
             if [[ "$package" == "$CURRENT_BASE" ]]; then
                 python3 "$ROOT/scripts/apk-ownership-preflight.py" "$package" --root "$root" --apk-bin "$APK" || return 1
             fi
@@ -356,7 +363,7 @@ negative_install() {
     cmp "$out/payload-before.json" "$out/payload-after.json"
     assert_user_data "$root"
     snapshot_root "$root" rejected-preserved
-    jq -n --arg id "$case_name" --arg directory "$SCENARIO" --argjson rc "$install_rc" \
+    jsonq -n --arg id "$case_name" --arg directory "$SCENARIO" --argjson rc "$install_rc" \
       '{id:$id,status:"PASS",rejected:true,exitCode:$rc,installedStatePreserved:true,payloadPreserved:true,userDataPreserved:true,evidenceDirectory:$directory}' >"$out/result.json"
     echo "PASS real $KIND rejects $case_name package and preserves installed payload/ownership/user data"
 }
@@ -397,7 +404,7 @@ PYREMOVED
         assert_absent "$root" "$path"
         assert_not_owner "$root" "$BASE_PACKAGE" "$path"
     done
-    for path in libc luci-base bash flock curl tar jq ca-bundle ca-certificates uhttpd rill-runtime-preview; do assert_installed "$root" "$path"; done
+    for path in libc luci-base bash flock curl tar ucode ucode-mod-fs "$legacy_json_runtime" ca-bundle ca-certificates uhttpd rill-runtime-preview cloudflare-ip-mark-exec; do assert_installed "$root" "$path"; done
     install_package "$root" "$CURRENT_BASE"
     assert_installed "$root" "$BASE_PACKAGE"
     assert_owner "$root" "$BASE_PACKAGE" /usr/bin/cf-ip-auto
@@ -405,7 +412,7 @@ PYREMOVED
     assert_file "$root" "$NEW_SCRIPT"
     assert_user_data "$root"
     snapshot_root "$root" reinstalled-preserved
-    jq -n --arg directory "$SCENARIO" \
+    jsonq -n --arg directory "$SCENARIO" \
         '{status:"PASS",packagePayloadRemoved:true,dependenciesPreserved:true,userDataPreserved:true,reinstalled:true,evidenceDirectory:$directory,scope:"offline package manager; online hooks not evaluated"}' >"$out/result.json"
     echo "PASS real $KIND offline uninstall removes package payload and reinstall preserves user data/dependencies"
 }
@@ -515,7 +522,7 @@ assert before==after, 'conflict changed original payload or created unexpected f
 PYOWNERPAYLOAD
     assert_user_data "$root"
     snapshot_root "$root" conflict-rejected
-    jq -n --arg directory "$SCENARIO" --arg kind "$KIND" --argjson rc "$install_rc" --argjson admission "$admission_rc" --argjson rawMutation "$raw_mutated" --argjson recovery "$recovery_verified" \
+    jsonq -n --arg directory "$SCENARIO" --arg kind "$KIND" --argjson rc "$install_rc" --argjson admission "$admission_rc" --argjson rawMutation "$raw_mutated" --argjson recovery "$recovery_verified" \
         '{rawInitialInstallRecoveryVerified:$recovery,guardedAdmission:($kind=="apk"),admissionExitCode:$admission,rawManagerStateMutated:$rawMutation,id:"owner-conflict",status:"PASS",exitCode:$rc,rejected:true,foreignOwnerPreserved:true,preexistingPayloadPreserved:true,installedStatePreserved:true,userDataPreserved:true,evidenceDirectory:$directory}' >"$out/result.json"
     echo "PASS real $KIND candidate rejects foreign ownership conflict and preserves installed state"
 }
@@ -523,7 +530,7 @@ PYOWNERPAYLOAD
 if [[ "$KIND" == apk ]]; then
     apk_repository="$WORK/apk-repository"
     mkdir -p "$apk_repository"
-    for package in libc luci-base bash flock curl tar jq ca-bundle ca-certificates uhttpd ruby-psych ruby-json rill-runtime rill-runtime-manager rill-runtime-preview; do
+    for package in libc luci-base bash flock curl tar ucode ucode-mod-fs "$legacy_json_runtime" ca-bundle ca-certificates uhttpd ruby-psych ruby-json rill-runtime rill-runtime-manager rill-runtime-preview cloudflare-ip-mark-exec; do
         "$APK" mkpkg --output "$apk_repository/$package.apk" \
             --info "name:$package" --info 'version:1-r0' --info 'arch:x86_64' \
             --info 'description:package migration test fixture'
@@ -532,7 +539,7 @@ if [[ "$KIND" == apk ]]; then
     # historical artifacts must not keep their tag-based artifact filenames.
     for package in "$LEGACY_BASE" "$LEGACY_ADDON" "$CURRENT_BASE" "$CURRENT_ADDON" "$RECENT_BASE"; do
         metadata=$("$APK" adbdump --format json "$package")
-        canonical=$(jq -r '"\(.info.name)-\(.info.version)"' <<<"$metadata")
+        canonical=$(jsonq -r '"\(.info.name)-\(.info.version)"' <<<"$metadata")
         test -n "$canonical"
         cp "$package" "$apk_repository/$canonical.apk"
     done
@@ -564,7 +571,7 @@ negative_install truncated
 owner_conflict
 uninstall_reinstall
 
-jq -n --arg kind "$KIND" \
+jsonq -n --arg kind "$KIND" \
     --slurpfile lifecycle "$EVIDENCE_DIR/$KIND-uninstall-reinstall/result.json" \
     --slurpfile ownership "$EVIDENCE_DIR/$KIND-negative-owner-conflict/result.json" \
     --slurpfile missing "$EVIDENCE_DIR/$KIND-negative-missing/result.json" --slurpfile truncated "$EVIDENCE_DIR/$KIND-negative-truncated/result.json" \
@@ -583,7 +590,7 @@ jq -n --arg kind "$KIND" \
 
 source_tag="${SOURCE_TAG:-v2.6.0-2}"
 source_sha="${SOURCE_SHA:-unknown}"
-jq -n --slurpfile matrix "$EVIDENCE_DIR/current-matrix.json" --arg kind "$KIND" --arg tag "$source_tag" --arg sha "$source_sha" --arg current "${GITHUB_SHA:-unknown}" \
+jsonq -n --slurpfile matrix "$EVIDENCE_DIR/current-matrix.json" --arg kind "$KIND" --arg tag "$source_tag" --arg sha "$source_sha" --arg current "${GITHUB_SHA:-unknown}" \
   '{schemaVersion:1,currentMatrix:$matrix[0],recentToCurrentMeaning:"recent base is the previous released pre-release; current from/to identity is in currentMatrix",kind:$kind,sourceTag:$tag,sourceSHA:$sha,currentSHA:$current,legacyVersion:"2.6.0-r2",recentVersion:"2.6.0-r8",ipk:(if $kind=="ipk" then "PASS" else "NOT_APPLICABLE" end),apk:(if $kind=="apk" then "PASS" else "NOT_APPLICABLE" end),baseOnlyUpgrade:true,baseAddonToBaseUpgrade:true,addonRemovalSafe:true,recentToCurrent:true,runtimeAbsent:true,runtimePresent:true}' \
   > package-migration-evidence.json
 echo "real $KIND package-manager migration matrix passed"

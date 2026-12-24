@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Layer D inner: runs inside a throwaway user+network namespace as root.
 #
 # Proves the mechanism the resolver depends on with a real kernel: a nat OUTPUT
@@ -16,7 +22,7 @@ ev="$2"
 export PATH="/usr/sbin:/sbin:/usr/bin:/bin"
 
 record() { # label ok detail
-    jq -cn --arg label "$1" --argjson ok "$2" --arg detail "$3" \
+    jsonq -cn --arg label "$1" --argjson ok "$2" --arg detail "$3" \
         '{label:$label,ok:$ok,detail:$detail}' >>"$ev/scenarios.ndjson"
     if [[ "$2" == true ]]; then
         printf 'PASS layer-d %s\n' "$1"
@@ -98,10 +104,10 @@ probe() { # label host port mode uid gid
     [[ -n "$out" ]] || out='{"error":"no output"}'
     printf '%s\n' "$out" >"$ev/$label.json"
     PROBE_RC="$rc"
-    PROBE_SERVICE="$(jq -r '.service // ""' <<<"$out" 2>/dev/null || true)"
-    PROBE_PEER="$(jq -c '.peer // []' <<<"$out" 2>/dev/null || true)"
-    PROBE_ERROR="$(jq -r '.error // ""' <<<"$out" 2>/dev/null || true)"
-    PROBE_CN="$(jq -r '.certCN // ""' <<<"$out" 2>/dev/null || true)"
+    PROBE_SERVICE="$(jsonq -r '.service // ""' <<<"$out" 2>/dev/null || true)"
+    PROBE_PEER="$(jsonq -c '.peer // []' <<<"$out" 2>/dev/null || true)"
+    PROBE_ERROR="$(jsonq -r '.error // ""' <<<"$out" 2>/dev/null || true)"
+    PROBE_CN="$(jsonq -r '.certCN // ""' <<<"$out" 2>/dev/null || true)"
 }
 
 expect_service() { # label expected
@@ -134,7 +140,7 @@ probe d5-late-chain-exempt 127.0.0.9 9999 identity 0 65534
 expect_service d5-late-chain-exempt "cfip-upstream:127.0.0.9"
 
 # D6: the client cannot see the redirect in getpeername().
-d3_peer="$(jq -c '.peer' "$ev/d3-gid-exempt-same-address.json")"
+d3_peer="$(jsonq -c '.peer' "$ev/d3-gid-exempt-same-address.json")"
 record redirect-invisible-to-getpeername "$([[ "$d3_peer" == '["127.0.0.2",443]' ]] && echo true || echo false)" \
     "getpeername keeps the original destination: $d3_peer"
 
@@ -155,11 +161,11 @@ tcpdump -Z root -nn -r "$ev/lo.pcap" >"$ev/pcap.txt" 2>&1 || true
 
 # Counters live inside the rule expression list, not on the rule object.
 if nft -j list ruleset >"$ev/nft-ruleset-after.json" 2>/dev/null; then
-    redirect_hits="$(jq '[.nftables[] | select(has("rule")) | .rule.expr
+    redirect_hits="$(jsonq '[.nftables[] | select(has("rule")) | .rule.expr
         | select(any(.[]?; has("redirect")))
         | [.[] | select(has("counter")) | .counter.packets] | add] | add // 0' \
         "$ev/nft-ruleset-after.json")"
-    exempt_hits="$(jq '[.nftables[] | select(has("rule")) | .rule.expr
+    exempt_hits="$(jsonq '[.nftables[] | select(has("rule")) | .rule.expr
         | select(any(.[]?; has("return")))
         | [.[] | select(has("counter")) | .counter.packets] | add] | add // 0' \
         "$ev/nft-ruleset-after.json")"
@@ -208,8 +214,8 @@ grep -q 'fingerprint_stable=true check_rc=0' "$resolver_log" &&
 
 # No service error may be silently ignored: a TLS failure would make the
 # answering-endpoint assertions meaningless.
-if jq -e 'select(has("error"))' "$log" >/dev/null 2>&1; then
-    record tls-endpoints-clean false "$(jq -r 'select(has("error")) | .service+": "+.error' "$log" | head -3 | tr '\n' ' ')"
+if jsonq -e 'select(has("error"))' "$log" >/dev/null 2>&1; then
+    record tls-endpoints-clean false "$(jsonq -r 'select(has("error")) | .service+": "+.error' "$log" | head -3 | tr '\n' ' ')"
 else
     record tls-endpoints-clean true "all accepted connections completed TLS"
 fi
@@ -218,4 +224,4 @@ if ((FAILED > 0)); then
     echo "layer D: $FAILED failed checks (see scenarios.ndjson)" >"$ev/summary.txt"
     exit 1
 fi
-echo "layer D: all checks passed ($(jq -s 'length' "$ev/scenarios.ndjson") checks)" >"$ev/summary.txt"
+echo "layer D: all checks passed ($(jsonq -s 'length' "$ev/scenarios.ndjson") checks)" >"$ev/summary.txt"

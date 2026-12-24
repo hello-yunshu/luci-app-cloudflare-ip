@@ -902,9 +902,6 @@ msgstr "Environment Detection"
 msgid "tar"
 msgstr "tar"
 
-#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:524
-msgid "jq"
-msgstr "jq"
 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js:527
 msgid "CFST"
@@ -3284,9 +3281,6 @@ msgstr "residual state remains"
 msgid "Settings changed while checking. Review pending changes and check again after Apply."
 msgstr "Settings changed while checking. Review pending changes and check again after Apply."
 
-msgid "A packet-mark exemption was found, but the optional CFI Mark measurement executables are not installed. CFI does not claim a direct path."
-msgstr "A packet-mark exemption was found, but the optional CFI Mark measurement executables are not installed. CFI does not claim a direct path."
-
 msgid "A packet-mark exemption was found, but the pinned CFST/HTTPS executables could not both apply and verify that mark. CFI does not claim a direct path."
 msgstr "A packet-mark exemption was found, but the pinned CFST/HTTPS executables could not both apply and verify that mark. CFI does not claim a direct path."
 
@@ -3308,9 +3302,6 @@ msgstr "Not reported"
 msgid "Not confirmed"
 msgstr "Not confirmed"
 
-msgid "A compatible component version is required"
-msgstr "A compatible component version is required"
-
 msgid "A component installation task is already running. Its real status has been restored below."
 msgstr "A component installation task is already running. Its real status has been restored below."
 
@@ -3319,9 +3310,6 @@ msgstr "A packet-mark exemption may exist, but CFI has not verified that the ava
 
 msgid "A packet-mark exemption was found, but the installed component did not pass its execution preflight. Reinstalling is not recommended until the actual failure is resolved."
 msgstr "A packet-mark exemption was found, but the installed component did not pass its execution preflight. Reinstalling is not recommended until the actual failure is resolved."
-
-msgid "A verified packet-mark exemption needs the optional direct-path compatibility component. CFI does not claim a direct path yet."
-msgstr "A verified packet-mark exemption needs the optional direct-path compatibility component. CFI does not claim a direct path yet."
 
 msgid "After using the native package manager, return here and choose Recheck direct conditions. Installing the package alone does not prove the direct path."
 msgstr "After using the native package manager, return here and choose Recheck direct conditions. Installing the package alone does not prove the direct path."
@@ -3386,23 +3374,11 @@ msgstr "Confirm installation"
 msgid "Direct path passed for the checked scope. No speed test was started."
 msgstr "Direct path passed for the checked scope. No speed test was started."
 
-msgid "Direct-path compatibility component needed"
-msgstr "Direct-path compatibility component needed"
-
 msgid "Download size"
 msgstr "Download size"
 
 msgid "Downloading compatible component"
 msgstr "Downloading compatible component"
-
-msgid "Get installation information"
-msgstr "Get installation information"
-
-msgid "Getting installation information"
-msgstr "Getting installation information"
-
-msgid "Getting installation information…"
-msgstr "Getting installation information…"
 
 msgid "Hide installation instructions"
 msgstr "Hide installation instructions"
@@ -3410,20 +3386,11 @@ msgstr "Hide installation instructions"
 msgid "Incompatible version or architecture"
 msgstr "Incompatible version or architecture"
 
-msgid "Install compatible component"
-msgstr "Install compatible component"
-
-msgid "Install direct-path compatibility component?"
-msgstr "Install direct-path compatibility component?"
-
 msgid "Install task"
 msgstr "Install task"
 
 msgid "Installation incomplete"
 msgstr "Installation incomplete"
-
-msgid "Installation information unavailable"
-msgstr "Installation information unavailable"
 
 msgid "Installation request result unknown"
 msgstr "Installation request result unknown"
@@ -3472,9 +3439,6 @@ msgstr "Not applicable to this unsupported path"
 
 msgid "Not needed for the current direct path"
 msgstr "Not needed for the current direct path"
-
-msgid "On-demand installation · %s"
-msgstr "On-demand installation · %s"
 
 msgid "Only the confirmation token is sent; no UCI draft or package path is submitted."
 msgstr "Only the confirmation token is sent; no UCI draft or package path is submitted."
@@ -3560,12 +3524,6 @@ msgstr "The component runtime directory or backend environment failed its safety
 msgid "The current Mark path has not passed static candidate verification. Installation is not recommended."
 msgstr "The current Mark path has not passed static candidate verification. Installation is not recommended."
 
-msgid "The current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path."
-msgstr "The current network has a candidate traffic-mark exemption. Installing the optional component may allow direct measurement; this is not yet a proven direct path."
-
-msgid "The current network needs this optional component to try the verified traffic-mark exemption. The backend will recheck the path and configuration before downloading."
-msgstr "The current network needs this optional component to try the verified traffic-mark exemption. The backend will recheck the path and configuration before downloading."
-
 msgid "The downloaded package hash did not match the verified metadata. The package was rejected."
 msgstr "The downloaded package hash did not match the verified metadata. The package was rejected."
 
@@ -3625,9 +3583,6 @@ msgstr "This is not a direct-path success yet"
 
 msgid "Unable to cancel installation task"
 msgstr "Unable to cancel installation task"
-
-msgid "Unable to get installation information"
-msgstr "Unable to get installation information"
 
 msgid "Unable to open installation confirmation"
 msgstr "Unable to open installation confirmation"
@@ -3710,9 +3665,6 @@ msgstr "Checking the candidate range reads the enabled candidate sources and ins
 msgid "Direct conditions passed at the last check"
 msgstr "Direct conditions passed at the last check"
 
-msgid "Expired. Check the candidate range again before installing the optional component."
-msgstr "Expired. Check the candidate range again before installing the optional component."
-
 msgid "Explicit candidate range check"
 msgstr "Explicit candidate range check"
 
@@ -3733,9 +3685,6 @@ msgstr "Range identifier"
 
 msgid "Range source"
 msgstr "Range source"
-
-msgid "The candidate range was last checked at %s. Check it again before installing the optional component."
-msgstr "The candidate range was last checked at %s. Check it again before installing the optional component."
 
 msgid "an earlier check"
 msgstr "an earlier check"
@@ -4474,3 +4423,94 @@ msgstr "Normal"
 
 msgid "Validation Passed"
 msgstr "Validation Passed"
+
+
+msgid "A packet-mark exemption was found, but the required CFI Mark executables (`cloudflare-ip-mark-exec`) are not installed or failed preflight. CFI does not claim a direct path."
+msgstr "A packet-mark exemption was found, but the required CFI Mark executables (`cloudflare-ip-mark-exec`) are not installed or failed preflight. CFI does not claim a direct path."
+
+msgid "A verified packet-mark exemption needs the required Mark component (`cloudflare-ip-mark-exec`). CFI does not claim a direct path yet."
+msgstr "A verified packet-mark exemption needs the required Mark component (`cloudflare-ip-mark-exec`). CFI does not claim a direct path yet."
+
+msgid "Checking repair package"
+msgstr "Checking repair package"
+
+msgid "Checking repair package…"
+msgstr "Checking repair package…"
+
+msgid "Confirm repair"
+msgstr "Confirm repair"
+
+msgid "Downloading Mark package"
+msgstr "Downloading Mark package"
+
+msgid "Execution preflight passed; the component is present, but the current direct path is still checked separately."
+msgstr "Execution preflight passed; the component is present, but the current direct path is still checked separately."
+
+msgid "Expired. Check the candidate range again before repairing the Mark component."
+msgstr "Expired. Check the candidate range again before repairing the Mark component."
+
+msgid "Hide repair instructions"
+msgstr "Hide repair instructions"
+
+msgid "Installing Mark package"
+msgstr "Installing Mark package"
+
+msgid "Mark component incompatible"
+msgstr "Mark component incompatible"
+
+msgid "Mark component installation incomplete"
+msgstr "Mark component installation incomplete"
+
+msgid "Mark component installed"
+msgstr "Mark component installed"
+
+msgid "Mark component missing"
+msgstr "Mark component missing"
+
+msgid "Mark package size · %s"
+msgstr "Mark package size · %s"
+
+msgid "Package files or the compatibility manifest are missing or unreadable. Repair the package from the trusted feed before retrying."
+msgstr "Package files or the compatibility manifest are missing or unreadable. Repair the package from the trusted feed before retrying."
+
+msgid "Reading the trusted feed for a matching Mark package. No package transaction has started."
+msgstr "Reading the trusted feed for a matching Mark package. No package transaction has started."
+
+msgid "Repair Mark component"
+msgstr "Repair Mark component"
+
+msgid "Repair Mark component?"
+msgstr "Repair Mark component?"
+
+msgid "Repair instructions"
+msgstr "Repair instructions"
+
+msgid "Repair package unavailable"
+msgstr "Repair package unavailable"
+
+msgid "Repair will not actively restart the proxy or router. After repair, CFI rechecks direct conditions and will not automatically start a full speed test."
+msgstr "Repair will not actively restart the proxy or router. After repair, CFI rechecks direct conditions and will not automatically start a full speed test."
+
+msgid "Repair with the router package manager: install or reinstall `cloudflare-ip-mark-exec` from the trusted feed, then run Recheck direct conditions."
+msgstr "Repair with the router package manager: install or reinstall `cloudflare-ip-mark-exec` from the trusted feed, then run Recheck direct conditions."
+
+msgid "Repair with the router's native package manager: install or reinstall only the matching package from the trusted feed; do not bypass signature or architecture checks."
+msgstr "Repair with the router's native package manager: install or reinstall only the matching package from the trusted feed; do not bypass signature or architecture checks."
+
+msgid "The candidate range was last checked at %s. Check it again before repairing the Mark component."
+msgstr "The candidate range was last checked at %s. Check it again before repairing the Mark component."
+
+msgid "The current network has a candidate traffic-mark exemption. The required dependency `cloudflare-ip-mark-exec` appears missing or damaged; repair it from the trusted feed. Repairing it does not by itself prove the direct path."
+msgstr "The current network has a candidate traffic-mark exemption. The required dependency `cloudflare-ip-mark-exec` appears missing or damaged; repair it from the trusted feed. Repairing it does not by itself prove the direct path."
+
+msgid "The current network needs the default dependency `cloudflare-ip-mark-exec` to try the verified traffic-mark exemption. The backend rechecks the path and configuration before downloading."
+msgstr "The current network needs the default dependency `cloudflare-ip-mark-exec` to try the verified traffic-mark exemption. The backend rechecks the path and configuration before downloading."
+
+msgid "Unable to check repair package"
+msgstr "Unable to check repair package"
+
+msgid "Version %s. Execution preflight passed; the component is present, but the current direct path is still checked separately."
+msgstr "Version %s. Execution preflight passed; the component is present, but the current direct path is still checked separately."
+
+msgid "Waiting to repair Mark component"
+msgstr "Waiting to repair Mark component"

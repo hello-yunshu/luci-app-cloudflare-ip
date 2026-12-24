@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,10 +33,10 @@ cat >"$tmp/input.json" <<'EOF_INPUT'
 EOF_INPUT
 
 orders="$(cfip_adaptive_orders_json "$tmp/input.json")"
-test "$(jq -r '.baselineOrder|join(",")' <<<"$orders")" = "2.2.2.2,2606:4700::1,1.1.1.1,2606:4700::2"
-test "$(jq -r '.adaptiveOrder|length' <<<"$orders")" = 4
-test "$(jq -e '.candidates|all(has("probes")|not)' <<<"$orders")" = true
-test "$(cfip_adaptive_contract_json | jq -r '.forbiddenFields|index("probes")')" = 0
+test "$(jsonq -r '.baselineOrder|join(",")' <<<"$orders")" = "2.2.2.2,2606:4700::1,1.1.1.1,2606:4700::2"
+test "$(jsonq -r '.adaptiveOrder|length' <<<"$orders")" = 4
+test "$(jsonq -e '.candidates|all(has("probes")|not)' <<<"$orders")" = true
+test "$(cfip_adaptive_contract_json | jsonq -r '.forbiddenFields|index("probes")')" = 0
 
 cp "$tmp/input.json" "$tmp/baseline.json"
 cfip_adaptive_prepare_probe_input "$tmp/input.json" "$tmp/shadow.json" "$tmp/plan.json"
@@ -38,88 +44,88 @@ cmp "$tmp/input.json" "$tmp/shadow.json"
 test "$(cfip_adaptive_effective_mode)" = shadow
 
 export CFIP_ADAPTIVE_MEASUREMENT_MODE=guarded
-jq -n --argjson at "$CFIP_ADAPTIVE_NOW" --arg ctx "$CFIP_ADAPTIVE_CONTEXT_FINGERPRINT" \
+jsonq -n --argjson at "$CFIP_ADAPTIVE_NOW" --arg ctx "$CFIP_ADAPTIVE_CONTEXT_FINGERPRINT" \
     --argjson scheduler "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson n "${CFIP_ADAPTIVE_MIN_EVIDENCE:-50}" '
     [range(1;$n)|{runId:("seed-"+tostring),at:($at-.),fullAudit:true,auditComplete:true,auditCensored:false,contextFingerprint:$ctx,
       schedulerVersion:$scheduler,featureContractVersion:1,winnerRecall:1,topNRecall:1,severeMiss:0,
       eligibleInsufficiencyRate:0,probeSavings:0.25}]' >"$CFIP_ADAPTIVE_EVIDENCE_FILE"
-jq --argjson at "$CFIP_ADAPTIVE_NOW" '.[0]+{at:$at,runId:"seed-current"}' "$CFIP_ADAPTIVE_EVIDENCE_FILE" >"$tmp/seed"
+jsonq --argjson at "$CFIP_ADAPTIVE_NOW" '.[0]+{at:$at,runId:"seed-current"}' "$CFIP_ADAPTIVE_EVIDENCE_FILE" >"$tmp/seed"
 cfip_adaptive_record_audit "$tmp/seed"
 cfip_adaptive_prepare_probe_input "$tmp/input.json" "$tmp/guarded.json" "$tmp/guarded-plan.json"
-test "$(jq 'length' "$tmp/guarded.json")" = 2
-test "$(jq -r '[.[].family]|sort|join(",")' "$tmp/guarded.json")" = "ipv4,ipv6"
-test "$(jq -r '.selectedIps|index("1.1.1.1")' "$tmp/guarded-plan.json")" = 0
-test "$(jq -r '.selectedIps|index("2606:4700::1")' "$tmp/guarded-plan.json")" = 1
+test "$(jsonq 'length' "$tmp/guarded.json")" = 2
+test "$(jsonq -r '[.[].family]|sort|join(",")' "$tmp/guarded.json")" = "ipv4,ipv6"
+test "$(jsonq -r '.selectedIps|index("1.1.1.1")' "$tmp/guarded-plan.json")" = 0
+test "$(jsonq -r '.selectedIps|index("2606:4700::1")' "$tmp/guarded-plan.json")" = 1
 
 cfip_probe_candidates() {
-    jq '.[] | . + {eligible:true,lossRate:0,probeSummary:{totalMs:10,ttfbMs:5}}' "$1" | jq -s . >"$2"
+    jsonq '.[] | . + {eligible:true,lossRate:0,probeSummary:{totalMs:10,ttfbMs:5}}' "$1" | jsonq -s . >"$2"
 }
 cfip_adaptive_probe "$tmp/input.json" "$tmp/probed.json" example.test 1 2 2 4 "$tmp/guarded-plan.json" "$tmp/metrics.json" guarded
-test "$(jq 'length' "$tmp/probed.json")" = 2
-test "$(jq -r '.adaptiveFallback' "$tmp/metrics.json")" = false
+test "$(jsonq 'length' "$tmp/probed.json")" = 2
+test "$(jsonq -r '.adaptiveFallback' "$tmp/metrics.json")" = false
 
 cfip_probe_candidates() {
     if [[ ! -e "$tmp/expanded-first" ]]; then
         : >"$tmp/expanded-first"
-        jq '.[] | . + {eligible:false,lossRate:1,probeSummary:{totalMs:9000,ttfbMs:9000}}' "$1" | jq -s . >"$2"
+        jsonq '.[] | . + {eligible:false,lossRate:1,probeSummary:{totalMs:9000,ttfbMs:9000}}' "$1" | jsonq -s . >"$2"
     else
-        jq '.[] | . + {eligible:true,lossRate:0,probeSummary:{totalMs:10,ttfbMs:5}}' "$1" | jq -s . >"$2"
+        jsonq '.[] | . + {eligible:true,lossRate:0,probeSummary:{totalMs:10,ttfbMs:5}}' "$1" | jsonq -s . >"$2"
     fi
 }
 cfip_probe_candidates_batched() {
-    jq '.[] | . + {eligible:true,lossRate:0,probeSummary:{totalMs:10,ttfbMs:5}}' "$1" | jq -s . >"$2"
+    jsonq '.[] | . + {eligible:true,lossRate:0,probeSummary:{totalMs:10,ttfbMs:5}}' "$1" | jsonq -s . >"$2"
 }
 cfip_adaptive_probe "$tmp/input.json" "$tmp/expanded.json" example.test 1 2 2 4 "$tmp/guarded-plan.json" "$tmp/expanded-metrics.json" guarded
-test "$(jq -r '.adaptiveFallback' "$tmp/expanded-metrics.json")" = false
-test "$(jq -r '.adaptiveProbed' "$tmp/expanded-metrics.json")" = 4
-test "$(jq -r '.lastExpansionCount' "$CFIP_ADAPTIVE_STATE_FILE")" = 1
+test "$(jsonq -r '.adaptiveFallback' "$tmp/expanded-metrics.json")" = false
+test "$(jsonq -r '.adaptiveProbed' "$tmp/expanded-metrics.json")" = 4
+test "$(jsonq -r '.lastExpansionCount' "$CFIP_ADAPTIVE_STATE_FILE")" = 1
 
 cfip_probe_candidates() { return 1; }
 cfip_adaptive_probe "$tmp/input.json" "$tmp/fallback.json" example.test 1 2 2 4 "$tmp/guarded-plan.json" "$tmp/fallback-metrics.json" guarded
-test "$(jq -r '.adaptiveFallback' "$tmp/fallback-metrics.json")" = true
-test "$(jq 'length' "$tmp/fallback.json")" = 4
+test "$(jsonq -r '.adaptiveFallback' "$tmp/fallback-metrics.json")" = true
+test "$(jsonq 'length' "$tmp/fallback.json")" = 4
 
 rm -f "$CFIP_ADAPTIVE_EVIDENCE_FILE"
 CFIP_ADAPTIVE_AUDIT_INTERVAL=2
-jq -n '{schemaVersion:1,runCount:0,lastContextFingerprint:"ctx",qualificationState:"insufficient",schedulerVersion:3,featureContractVersion:1}' | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
+jsonq -n '{schemaVersion:1,runCount:0,lastContextFingerprint:"ctx",qualificationState:"insufficient",schedulerVersion:3,featureContractVersion:1}' | cfip_atomic_write "$CFIP_ADAPTIVE_STATE_FILE"
 CFIP_RUN_ID=cadence-1; if cfip_adaptive_note_run; then exit 1; fi
 CFIP_RUN_ID=cadence-2; cfip_adaptive_note_run
-test "$(jq -r '.runCount' "$CFIP_ADAPTIVE_STATE_FILE")" = 2
+test "$(jsonq -r '.runCount' "$CFIP_ADAPTIVE_STATE_FILE")" = 2
 
-jq -n '[range(0;512)|{ip:("192.0." + ((.+2)/256|floor|tostring) + "." + ((.%256)|tostring)),family:"ipv4",cfstRank:(.+1),sourceReliability:0.5}]' >"$tmp/large.json"
+jsonq -n '[range(0;512)|{ip:("192.0." + ((.+2)/256|floor|tostring) + "." + ((.%256)|tostring)),family:"ipv4",cfstRank:(.+1),sourceReliability:0.5}]' >"$tmp/large.json"
 large_orders="$(cfip_adaptive_orders_json "$tmp/large.json")"
-test "$(jq 'length' <<<"$(jq -c '.adaptiveOrder' <<<"$large_orders")")" = 512
-test "$(jq 'length' <<<"$large_orders")" -lt 1000000
+test "$(jsonq 'length' <<<"$(jsonq -c '.adaptiveOrder' <<<"$large_orders")")" = 512
+test "$(jsonq 'length' <<<"$large_orders")" -lt 1000000
 
-jq -n '[{ip:"1.1.1.1",family:"ipv4",eligible:true,lossRate:0,probeSummary:{totalMs:10,ttfbMs:5}},{ip:"2606:4700::1",family:"ipv6",eligible:true,lossRate:0,probeSummary:{totalMs:20,ttfbMs:5}},{ip:"2.2.2.2",family:"ipv4",eligible:true,lossRate:0,probeSummary:{totalMs:30,ttfbMs:5}},{ip:"2606:4700::2",family:"ipv6",eligible:false,lossRate:1,probeSummary:{totalMs:0,ttfbMs:0}}]' >"$tmp/full.json"
+jsonq -n '[{ip:"1.1.1.1",family:"ipv4",eligible:true,lossRate:0,probeSummary:{totalMs:10,ttfbMs:5}},{ip:"2606:4700::1",family:"ipv6",eligible:true,lossRate:0,probeSummary:{totalMs:20,ttfbMs:5}},{ip:"2.2.2.2",family:"ipv4",eligible:true,lossRate:0,probeSummary:{totalMs:30,ttfbMs:5}},{ip:"2606:4700::2",family:"ipv6",eligible:false,lossRate:1,probeSummary:{totalMs:0,ttfbMs:0}}]' >"$tmp/full.json"
 cfip_adaptive_make_audit_record "$tmp/guarded-plan.json" "$tmp/full.json" "$tmp/full.json" "$tmp/audit.json"
-test "$(jq -r '.fullAudit' "$tmp/audit.json")" = true
-test "$(jq -r '.fullNativeWinner' "$tmp/audit.json")" = 1.1.1.1
-test "$(jq -r '.K25.selectedK' "$tmp/audit.json")" = 1
-test "$(jq -r '.K40.selectedK' "$tmp/audit.json")" = 2
-test "$(jq -r '.K60.selectedK' "$tmp/audit.json")" = 3
+test "$(jsonq -r '.fullAudit' "$tmp/audit.json")" = true
+test "$(jsonq -r '.fullNativeWinner' "$tmp/audit.json")" = 1.1.1.1
+test "$(jsonq -r '.K25.selectedK' "$tmp/audit.json")" = 1
+test "$(jsonq -r '.K40.selectedK' "$tmp/audit.json")" = 2
+test "$(jsonq -r '.K60.selectedK' "$tmp/audit.json")" = 3
 printf '%s\n' '[{"ip":"1.1.1.1"}]' >"$tmp/selected.json"
-jq -n '{effectiveMode:"native"}' >"$tmp/decision.json"
+jsonq -n '{effectiveMode:"native"}' >"$tmp/decision.json"
 cfip_adaptive_patch_final_selection "$tmp/audit.json" "$tmp/selected.json" "$tmp/decision.json" true
-test "$(jq -r '.appliedCandidateRecall' "$tmp/audit.json")" = 1
-test "$(jq -r '.transactionApplied' "$tmp/audit.json")" = true
+test "$(jsonq -r '.appliedCandidateRecall' "$tmp/audit.json")" = 1
+test "$(jsonq -r '.transactionApplied' "$tmp/audit.json")" = true
 
 for i in 1 2 3; do
-    jq -n --argjson at "$((1000+i))" '{runId:($at|tostring),fullAudit:true,auditComplete:true,auditCensored:false,at:$at,contextFingerprint:"ctx",schedulerVersion:3,featureContractVersion:1,winnerRecall:1,topNRecall:1,severeMiss:0,eligibleInsufficiencyRate:0,probeSavings:0.3}' >"$tmp/audit.json"
+    jsonq -n --argjson at "$((1000+i))" '{runId:($at|tostring),fullAudit:true,auditComplete:true,auditCensored:false,at:$at,contextFingerprint:"ctx",schedulerVersion:3,featureContractVersion:1,winnerRecall:1,topNRecall:1,severeMiss:0,eligibleInsufficiencyRate:0,probeSavings:0.3}' >"$tmp/audit.json"
     CFIP_ADAPTIVE_NOW=$((1000+i))
     cfip_adaptive_record_audit "$tmp/audit.json"
 done
-test "$(jq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = qualified
+test "$(jsonq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = qualified
 test "$(cfip_adaptive_effective_mode)" = guarded
-test "$(jq 'length' "$CFIP_ADAPTIVE_EVIDENCE_FILE")" = 3
+test "$(jsonq 'length' "$CFIP_ADAPTIVE_EVIDENCE_FILE")" = 3
 
 CFIP_ADAPTIVE_NOW=1201
 test "$(cfip_adaptive_qualification_is_usable; echo $?)" != 0
 test "$(cfip_adaptive_effective_mode)" = shadow
-test "$(jq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = stale
+test "$(jsonq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = stale
 
-jq -n '{runId:"negative",fullAudit:true,auditComplete:true,auditCensored:false,at:1201,contextFingerprint:"ctx",schedulerVersion:3,featureContractVersion:1,winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,eligibleInsufficiencyRate:0.1,probeSavings:0.3}' >"$tmp/negative.json"
+jsonq -n '{runId:"negative",fullAudit:true,auditComplete:true,auditCensored:false,at:1201,contextFingerprint:"ctx",schedulerVersion:3,featureContractVersion:1,winnerRecall:0.5,topNRecall:0.5,severeMiss:0.2,eligibleInsufficiencyRate:0.1,probeSavings:0.3}' >"$tmp/negative.json"
 cfip_adaptive_record_audit "$tmp/negative.json"
-test "$(jq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = insufficient
+test "$(jsonq -r '.qualificationState' "$CFIP_ADAPTIVE_STATE_FILE")" = insufficient
 
 printf '%s\n' "Adaptive pre-probe, shadow boundary, anchors, family coverage, evidence qualification, negative and stale gates passed"

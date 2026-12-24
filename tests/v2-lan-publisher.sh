@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 CFIP_RUNTIME_DIR="$TMP/runtime"; CFIP_STATUS_DIR="$TMP/status"; CFIP_LOG_FILE="$TMP/log"; mkdir -p "$CFIP_RUNTIME_DIR"
@@ -20,5 +26,5 @@ cfip_publish_result "$TMP/selected.json"
 grep -qx '104.16.1.1' "$TMP/publish/best-ipv4.txt"
 grep -qx '2606:4700::1' "$TMP/publish/best-ipv6.txt"
 test "$(wc -l <"$TMP/publish/ip.txt")" -eq 2
-jq -e '.success==true and .count==2 and .port==12345' "$TMP/publisher.json" >/dev/null
+jsonq -e '.success==true and .count==2 and .port==12345' "$TMP/publisher.json" >/dev/null
 echo 'v2 LAN publisher test passed'

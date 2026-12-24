@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 export CFIP_STATUS_DIR="$TMP" CFIP_RUNTIME_DIR="$TMP/runtime" CFIP_LOG_FILE="$TMP/log"
@@ -11,11 +17,11 @@ CFIP_REUSE_ENABLED=true CFIP_REUSE_MAX_FULL_OPTIMIZE_INTERVAL=86400 CFIP_REUSE_V
 printf '%s\n' '{"best_ips":["104.16.1.1"],"last_result":"success"}' > "$CFIP_STATUS_FILE"
 fp="$(cfip_reuse_config_fingerprint)"
 printf '%s\n' '{"resetRequired":true,"resetReason":"corrupt_candidate_state"}' > "$CFIP_RILL_STATE_META_FILE"
-jq -cn --arg fp "$fp" '{schemaVersion:1,lastFullOptimizeAt:(now|floor),lastValidationAt:(now|floor),validationSuccess:true,configFingerprint:$fp,reuseCount:0,fullOptimizeCount:1,savedProbes:0,savedRuntimeSeconds:0,recent:[]}' > "$CFIP_REUSE_STATE_FILE"
+jsonq -cn --arg fp "$fp" '{schemaVersion:1,lastFullOptimizeAt:(now|floor),lastValidationAt:(now|floor),validationSuccess:true,configFingerprint:$fp,reuseCount:0,fullOptimizeCount:1,savedProbes:0,savedRuntimeSeconds:0,recent:[]}' > "$CFIP_REUSE_STATE_FILE"
 test "$(cfip_reuse_hard_gate_reason)" = ''
 # Keep the host's firewall out of this fixture while using the real probe-record validator.
 cfip_measurement_path_rule_suspected() { return 1; }
-cfip_post_apply_probe() { jq -cn '{candidateOutcome:"success",hostOutcome:"success",censored:false,observedIp:"104.16.1.1",probes:[{success:true,lossRate:0.01,ttfbMs:20,totalMs:50}]}' > "$4"; }
+cfip_post_apply_probe() { jsonq -cn '{candidateOutcome:"success",hostOutcome:"success",censored:false,observedIp:"104.16.1.1",probes:[{success:true,lossRate:0.01,ttfbMs:20,totalMs:50}]}' > "$4"; }
 cfip_reuse_try_current
-test "$(jq -r '.actualPolicy' "$CFIP_REUSE_DECISION_FILE")" = REUSE_CURRENT
+test "$(jsonq -r '.actualPolicy' "$CFIP_REUSE_DECISION_FILE")" = REUSE_CURRENT
 echo 'Native Reuse remains independent of Candidate Runtime reset state'

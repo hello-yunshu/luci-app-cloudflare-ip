@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+_CFI_TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+_CFI_TEST_ROOT="$_CFI_TEST_DIR"
+while [ ! -f "$_CFI_TEST_ROOT/scripts/jsonq.py" ] && [ "$_CFI_TEST_ROOT" != "/" ]; do
+    _CFI_TEST_ROOT="$(dirname "$_CFI_TEST_ROOT")"
+done
+export PATH="$_CFI_TEST_ROOT/scripts:$PATH"
 # Real dnsmasq process contract in a disposable OpenWrt rootfs. This does not
 # exercise procd/ujail by itself; the real router/container ujail lane is separate.
 set -Eeuo pipefail
@@ -15,7 +21,7 @@ if ! command -v dnsmasq >/dev/null 2>&1; then
     echo 'SKIP: dnsmasq unavailable locally; CI and OpenWrt containers execute this test'
     exit 0
 fi
-command -v jq >/dev/null 2>&1 || { echo 'SKIP: jq unavailable'; exit 0; }
+command -v jsonq >/dev/null 2>&1 || { echo 'SKIP: jsonq unavailable'; exit 0; }
 source "$LIB/common.sh"
 source "$LIB/source.sh"
 source "$LIB/hosts.sh"
@@ -68,8 +74,8 @@ printf '%s\n' '[{"domain":"a.cfi-real.hey.run","count":"1"},{"domain":"b.cfi-rea
 STABLE_PID=""
 for iteration in 1 2 3; do
     ip1="104.16.1.$iteration"; ip2="104.16.2.$iteration"
-    jq -cn --arg a "$ip1" --arg b "$ip2" '[{ip:$a,family:"ipv4"},{ip:$b,family:"ipv4"}]' >"$TMP/selected.json"
-    jq -n --slurpfile selected "$TMP/selected.json" '{ips:$selected[0]}' >"$CFIP_HOSTS_RESULT_FILE"
+    jsonq -cn --arg a "$ip1" --arg b "$ip2" '[{ip:$a,family:"ipv4"},{ip:$b,family:"ipv4"}]' >"$TMP/selected.json"
+    jsonq -n --slurpfile selected "$TMP/selected.json" '{ips:$selected[0]}' >"$CFIP_HOSTS_RESULT_FILE"
     cfip_hosts_apply_config "$TMP/bindings.json" true "$TMP/selected.json" "$TMP/out-bindings.json" "$TMP/out-selected.json" \
         || fail "apply $iteration: ${CFIP_HOSTS_ERROR:-unknown}"
     if [[ -z "$STABLE_PID" ]]; then
@@ -91,14 +97,14 @@ done
 # same alias; family-specific expectations remain independent.
 printf '%s\n' '[{"domain":"v6.cfi-real.hey.run","count":"1"}]' >"$TMP/v6-bindings.json"
 printf '%s\n' '[{"ip":"2606:4700::1111","family":"ipv6"}]' >"$TMP/v6-selected.json"
-jq -n --slurpfile selected "$TMP/v6-selected.json" '{ips:$selected[0]}' >"$CFIP_HOSTS_RESULT_FILE"
+jsonq -n --slurpfile selected "$TMP/v6-selected.json" '{ips:$selected[0]}' >"$CFIP_HOSTS_RESULT_FILE"
 cfip_hosts_apply_config "$TMP/v6-bindings.json" true "$TMP/v6-selected.json" "$TMP/v6-out-bindings.json" "$TMP/v6-out-selected.json" \
     || fail "IPv6 apply: ${CFIP_HOSTS_ERROR:-unknown}"
 answer_aaaa="$(nslookup -port=1053 -type=AAAA v6.cfi-real.hey.run 127.0.0.1 2>&1 || true)"
 grep -Fq '2606:4700::1111' <<<"$answer_aaaa" || fail "missing AAAA answer: $answer_aaaa"
 [[ "$CFIP_HOSTS_DNS_STATE" == verified ]] || fail "IPv6 DNS state=$CFIP_HOSTS_DNS_STATE"
 
-jq -n --slurpfile selected "$TMP/selected.json" '{ips:$selected[0]}' >"$CFIP_HOSTS_RESULT_FILE"
+jsonq -n --slurpfile selected "$TMP/selected.json" '{ips:$selected[0]}' >"$CFIP_HOSTS_RESULT_FILE"
 rm -rf "$TMP/conf.d/cf_ip-hosts"
 cfip_hosts_apply_config "$TMP/bindings.json" true "$TMP/selected.json" "$TMP/recover-bindings.json" "$TMP/recover-selected.json" \
     || fail 'runtime directory recovery'
