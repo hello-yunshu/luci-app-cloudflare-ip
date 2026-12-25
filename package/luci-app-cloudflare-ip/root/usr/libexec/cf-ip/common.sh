@@ -99,17 +99,27 @@ cfip_export_cfip_env() {
     elif [[ -n "${CFIP_ENV_EXPORT_ALLOWLIST_CSV:-}" ]]; then
         read -r -a names <<<"$CFIP_ENV_EXPORT_ALLOWLIST_CSV"
     fi
-    for name in "${names[@]}"; do
-        if [[ -n "${!name+x}" ]]; then
+    if ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4))); then
+        for name in "${names[@]}"; do
+            [[ -n "${!name+x}" ]] || continue
             # Re-running `export` on a variable that already carries the export
             # attribute pins a temporary `NAME=value function` prefix assignment
             # for the caller after the function returns. Skip those variables.
-            case "$(declare -p "$name" 2>/dev/null)" in
-                "declare -x"*) ;;
-                *) export "$name" 2>/dev/null || true ;;
-            esac
-        fi
-    done
+            # `${!name@a}` inspects the attribute in-process; a command
+            # substitution here forks once per allowlisted variable and made
+            # path-check pay tens of thousands of forks.
+            [[ "${!name@a}" == *x* ]] || export "$name" 2>/dev/null || true
+        done
+    else
+        for name in "${names[@]}"; do
+            if [[ -n "${!name+x}" ]]; then
+                case "$(declare -p "$name" 2>/dev/null)" in
+                    "declare -x"*) ;;
+                    *) export "$name" 2>/dev/null || true ;;
+                esac
+            fi
+        done
+    fi
 }
 cfip_common_self_dir() {
     cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd

@@ -152,6 +152,7 @@ jobs:
           bash tests/cfip-validation-shell.sh
           python3 tests/runtime-no-jq-static.py
           python3 tests/runtime-no-jq-shim.py
+          python3 tests/env-export-fast-contract.py
           bash tests/path-check-firewall-inventory-timeout.sh
           python3 tests/runtime-large-nft-fixture.py
           python3 tests/status-process-count.py

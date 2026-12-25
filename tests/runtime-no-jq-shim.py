@@ -7,6 +7,7 @@ CLI helpers and init status writer must still succeed and return valid JSON; the
 invoked.  The --status process count is separately asserted by
 tests/status-process-count.py.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -51,10 +52,36 @@ def main():
         status_dir, runtime_dir, init_dir = base / "status", base / "runtime", base / "init"
         rpc_status_dir, init_status_dir = base / "rpc-status", base / "init-status"
         bin_dir, shim_dir = base / "bin", base / "shim"
-        for directory in (status_dir, runtime_dir, init_dir, rpc_status_dir, init_status_dir, bin_dir, shim_dir):
+        source_cache_dir, source_runtime_dir = base / "source-cache", runtime_dir / "sources"
+        for directory in (status_dir, runtime_dir, init_dir, rpc_status_dir, init_status_dir, bin_dir, shim_dir,
+                          source_cache_dir, source_runtime_dir):
             directory.mkdir(parents=True)
+        now = int(time.time())
+        # Keep --path-check hermetic: seed qualified source cache files instead
+        # of depending on external HTTPS egress from the CI runner.
+        for source_id, url, parser, family, source_class, content in (
+            ("cloudflare-official-v4", "https://www.cloudflare.com/ips-v4", "cidr", "ipv4", "official",
+             "104.16.0.0/13\n104.17.0.0/13\n104.24.0.0/14\n104.28.0.0/13\n"),
+            ("cloudflare-official-v6", "https://www.cloudflare.com/ips-v6", "cidr", "ipv6", "official",
+             "2606:4700::/32\n2400:cb00::/32\n"),
+        ):
+            cache_dir = source_cache_dir / source_id
+            cache_dir.mkdir()
+            (cache_dir / "last-good.txt").write_text(content)
+            (cache_dir / "metadata.json").write_text(json.dumps({
+                "schemaVersion": 2,
+                "id": source_id,
+                "url": url,
+                "parser": parser,
+                "family": family,
+                "sourceClass": source_class,
+                "contentHash": hashlib.sha256(content.encode()).hexdigest(),
+                "parsedCount": len([line for line in content.splitlines() if line.strip()]),
+                "rejectedCount": 0,
+                "lastSuccessAt": now,
+            }))
         snapshot = base / "uci.snapshot"
-        parity.seed_state(status_dir, runtime_dir, int(time.time()), False, "valid")
+        parity.seed_state(status_dir, runtime_dir, now, False, "valid")
         snapshot.write_text(parity.uci_snapshot(1, "verify.example.test", "[]", status_dir))
         parity.write_uci(bin_dir, snapshot)
         legacy_name = "j" + "q"
@@ -70,6 +97,8 @@ def main():
             "CFIP_STATUS_DIR": str(status_dir),
             "CFIP_STATUS_FILE": str(status_dir / "status.json"),
             "CFIP_RUNTIME_DIR": str(runtime_dir),
+            "CFIP_SOURCE_CACHE_DIR": str(source_cache_dir),
+            "CFIP_SOURCE_RUNTIME_DIR": str(source_runtime_dir),
             "CFIP_INIT_DIR": str(init_dir),
             "CFIP_LOG_FILE": str(runtime_dir / "log"),
             "CFIP_CRONTAB_FILE": str(base / "crontab"),
