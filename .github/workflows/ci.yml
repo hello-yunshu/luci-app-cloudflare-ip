@@ -152,6 +152,7 @@ jobs:
           bash tests/cfip-validation-shell.sh
           python3 tests/runtime-no-jq-static.py
           python3 tests/runtime-no-jq-shim.py
+          bash tests/path-check-firewall-inventory-timeout.sh
           python3 tests/runtime-large-nft-fixture.py
           python3 tests/status-process-count.py
           python3 tests/ucode-json-state-contract.py
@@ -968,6 +969,13 @@ jobs:
             echo "CFIP_QUALIFIED_RUNTIME_LIB_DIR=$runtime_lib_dir"
             echo "RUNTIME_BIN=$runtime_wrapper"
           } >> "$GITHUB_ENV"
+      - name: Build pinned ucode for migration runtime checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake pkg-config libjson-c-dev
+          bash "$GITHUB_WORKSPACE/luci-app-cloudflare-ip/scripts/build-host-ucode.sh" "$RUNNER_TEMP/ucode-install"
       - name: Run the actual opkg or apk migration matrix
         shell: bash
         run: |
@@ -1176,6 +1184,13 @@ jobs:
           EOF_RUNTIME_WRAPPER
           chmod +x "$runtime_wrapper"
           echo "CFIP_STABLE_RUNTIME_BIN=$runtime_wrapper" >> "$GITHUB_ENV"
+      - name: Build pinned ucode for runtime contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y cmake pkg-config libjson-c-dev
+          bash scripts/build-host-ucode.sh "$RUNNER_TEMP/ucode-install"
       - name: Execute the real Cloudflare feedback integration
         run: |
           bash tests/rill-feedback-integration.sh "$CFIP_STABLE_RUNTIME_BIN"

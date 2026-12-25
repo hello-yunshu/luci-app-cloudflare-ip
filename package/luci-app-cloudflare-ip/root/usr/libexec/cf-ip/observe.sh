@@ -600,6 +600,18 @@ cfip_measurement_parse_nft_ruleset() {
         }'
 }
 
+# Firewall inventory probes can block in kernel netlink calls on hosts without
+# privileges; keep them bounded while still running same-shell test stubs.
+cfip_observe_inventory_cmd() {
+    local limit="${CFIP_INVENTORY_TIMEOUT_S:-2}"
+    [[ "$limit" =~ ^[1-9][0-9]+$ ]] || limit=2
+    if declare -F "$1" >/dev/null 2>&1 || ! declare -F cfip_run_with_timeout >/dev/null 2>&1; then
+        "$@"
+    else
+        cfip_run_with_timeout "$limit" "$@"
+    fi
+}
+
 cfip_measurement_path_rule_suspected() {
     local output rule_rc=0 attempted=0 failed=0
     # Test seams feed the real parsers; production never sets these from UCI.
@@ -615,14 +627,14 @@ cfip_measurement_path_rule_suspected() {
     fi
     if command -v nft >/dev/null 2>&1; then
         attempted=1
-        if output="$(nft list ruleset 2>/dev/null)"; then
+        if output="$(cfip_observe_inventory_cmd nft list ruleset 2>/dev/null)"; then
             if cfip_measurement_parse_nft_ruleset <<<"$output"; then rule_rc=0; else rule_rc=$?; fi
             if ((rule_rc==0)); then return 0; elif ((rule_rc>1)); then failed=1; fi
         else failed=1; fi
     fi
     if command -v iptables-save >/dev/null 2>&1; then
         attempted=1
-        if output="$(iptables-save -t nat 2>/dev/null)"; then
+        if output="$(cfip_observe_inventory_cmd iptables-save -t nat 2>/dev/null)"; then
             if cfip_measurement_parse_iptables_nat <<<"$output"; then rule_rc=0; else rule_rc=$?; fi
             if ((rule_rc==0)); then return 0; elif ((rule_rc>1)); then failed=1; fi
         else failed=1; fi

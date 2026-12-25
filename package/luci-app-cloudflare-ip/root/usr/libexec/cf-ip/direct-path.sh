@@ -86,6 +86,21 @@ cfip_dp_cli() {
 
 # One nftables snapshot per resolve. `nft -j` is the structured source; a build
 # that cannot emit JSON falls back to the verified text inventory.
+# Run a firewall inventory command with a bounded wait. Tests sometimes replace
+# nft/iptables with shell functions in the same interpreter; functions must run
+# directly because setsid cannot see them. Real binaries can block on kernel
+# netlink probes (for example nft on hosts without CAP_NET_ADMIN), so never let
+# them stall a status/path-check request indefinitely.
+cfip_dp_inventory_cmd() {
+    local limit="${CFIP_DP_INVENTORY_TIMEOUT_S:-2}"
+    [[ "$limit" =~ ^[1-9][0-9]*$ ]] || limit=2
+    if declare -F "$1" >/dev/null 2>&1 || ! declare -F cfip_run_with_timeout >/dev/null 2>&1; then
+        "$@"
+    else
+        cfip_run_with_timeout "$limit" "$@"
+    fi
+}
+
 cfip_dp_snapshot() {
     CFIP_DP_SNAPSHOT_JSON=""
     if [[ -n "${CFIP_DP_NFT_JSON_FIXTURE:-}" ]]; then
@@ -94,7 +109,7 @@ cfip_dp_snapshot() {
         return 0
     fi
     command -v nft >/dev/null 2>&1 || return 3
-    CFIP_DP_SNAPSHOT_JSON="$(nft -j list ruleset 2>/dev/null)" || { CFIP_DP_SNAPSHOT_JSON=""; return 3; }
+    CFIP_DP_SNAPSHOT_JSON="$(cfip_dp_inventory_cmd nft -j list ruleset 2>/dev/null)" || { CFIP_DP_SNAPSHOT_JSON=""; return 3; }
     [[ -n "$CFIP_DP_SNAPSHOT_JSON" ]] || return 3
     return 0
 }
@@ -595,11 +610,11 @@ cfip_dp_legacy_state() {
             if declare -F "$cmd" >/dev/null 2>&1; then is_function=true
             else command -v "$cmd" >/dev/null 2>&1 || continue; fi
             if [[ "$structured_ok" == true && "$cmd" != *-legacy-save && "$is_function" != true ]]; then
-                version="$("$cmd" --version 2>/dev/null || true)"
+                version="$(cfip_dp_inventory_cmd "$cmd" --version 2>/dev/null || true)"
                 [[ "$version" == *nf_tables* ]] && continue
             fi
             legacy_cmd_rc=0
-            output="$("$cmd" -t "$table" 2>/dev/null)" || legacy_cmd_rc=$?
+            output="$(cfip_dp_inventory_cmd "$cmd" -t "$table" 2>/dev/null)" || legacy_cmd_rc=$?
             if ((legacy_cmd_rc==127)); then continue; elif ((legacy_cmd_rc!=0)); then return 2; fi
             CFIP_DP_LEGACY_FP+="$(printf '%s' "$output" | sha256sum | awk '{print $1}')"
             [[ -n "$output" ]] || continue
@@ -1544,7 +1559,7 @@ cfip_dp_resolve_text() {
     local inventory_unknown="${1:-false}" smoke mode route_rc=0 unusable=false
     if [[ -n "${CFIP_MEASUREMENT_NFT_FIXTURE:-}" ]]; then
         smoke="$CFIP_MEASUREMENT_NFT_FIXTURE"
-    elif command -v nft >/dev/null 2>&1 && smoke="$(nft -t list ruleset 2>/dev/null)"; then
+    elif command -v nft >/dev/null 2>&1 && smoke="$(cfip_dp_inventory_cmd nft -t list ruleset 2>/dev/null)"; then
         :
     else
         cfip_dp_resolve_unknown "$inventory_unknown" ""
