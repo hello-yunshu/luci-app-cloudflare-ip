@@ -32,22 +32,18 @@ jobs:
         name: Classify release scope
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           QUALIFICATION_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          changed=$(git diff-tree --no-commit-id --name-only -r "$QUALIFICATION_SHA^" "$QUALIFICATION_SHA")
-          release_needed=false
-          while IFS= read -r path; do
-            [[ -n "$path" ]] || continue
-            case "$path" in
-              docs/*|README|README.*|LICENSE|.gitignore|.github/*) ;;
-              *) release_needed=true; break ;;
-            esac
-          done <<< "$changed"
-          echo "release_needed=$release_needed" >> "$GITHUB_OUTPUT"
-          if [[ "$release_needed" == false ]]; then
-            echo 'documentation-only change: release promotion is a clean no-op'
+          tag=$(python3 scripts/package_identity.py --field tag)
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            release_exists=1
+          else
+            release_exists=0
           fi
+          release_needed=$(bash scripts/release-scope.sh --sha "$QUALIFICATION_SHA" --tag "$tag" --release-exists "$release_exists")
+          echo "release_needed=$release_needed" >> "$GITHUB_OUTPUT"
 
   check-qualification:
     needs: changes

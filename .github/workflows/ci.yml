@@ -1277,6 +1277,7 @@ jobs:
           "${{ runner.temp }}/bin/actionlint" -ignore 'SC2016'
       - name: Verify every local test is wired into CI
         run: |
+          bash tests/release-scope-contract.sh
           python3 -B tests/ci-test-inventory.py --self-test
           python3 -B tests/ci-test-inventory.py
 
