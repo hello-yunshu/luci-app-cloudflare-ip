@@ -1,7 +1,7 @@
 # Cloudflare IP selection for OpenWrt LuCI
 
 <!-- release-version:start -->
-Current version: [v3.2.1-5](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-5)
+Current version: [v3.2.1-6](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-6)
 <!-- release-version:end -->
 
 [Guide](docs/wiki/Home.en.md) · [简体中文](README.md)
@@ -17,7 +17,7 @@ CFI tests Cloudflare IPs on your router and checks each candidate against your H
 | 24.10 · opkg | `opkg update && opkg install luci-app-cloudflare-ip` |
 | 25.12 · apk | `apk update && apk add luci-app-cloudflare-ip` |
 
-The main package hard-depends on `cloudflare-ip-mark-exec`. For a manual download, also download the matching same-version/same-release Mark asset from the same Release and install both together; prefer the signed Yun feed above so dependencies and feed signatures are resolved automatically. Standalone Release assets are not signed with the Yun feed key, and `apk add` on the standalone APK reports `UNTRUSTED signature`; verify SHA-256 before installing manually. Before upgrading, back up `/etc/config/cf_ip`, `/etc/cf_ip` and `/etc/hosts`. See [recovery notes](docs/ROLLBACK_AND_RECOVERY.md).
+The main package hard-depends on `cloudflare-ip-mark-exec`. For a manual download, also download the matching same-version/same-release Mark asset from the same Release and install both together; prefer the signed Yun feed above so dependencies and feed signatures are resolved automatically. Standalone Release assets are not signed with the Yun feed key, and `apk add` on the standalone APK reports `UNTRUSTED signature`; verify SHA-256 before installing manually. To upgrade, run `opkg update && opkg upgrade luci-app-cloudflare-ip cloudflare-ip-mark-exec` on 24.10, or `apk update && apk upgrade` (or `apk add --upgrade luci-app-cloudflare-ip cloudflare-ip-mark-exec`) on 25.12. Before upgrading, back up `/etc/config/cf_ip`, `/etc/cf_ip` and `/etc/hosts`. See [recovery notes](docs/ROLLBACK_AND_RECOVERY.md).
 
 ## Run a first test
 
@@ -39,11 +39,11 @@ A node with a fixed IP ignores Hosts. Test a local alias on a spare node and kee
 ## Release files
 
 <!-- release-download:start -->
-- [Release page](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-5)
-- IPK: [luci-app-cloudflare-ip_3.2.1-r5_all.ipk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-5/luci-app-cloudflare-ip_3.2.1-r5_all.ipk)
-- APK: [luci-app-cloudflare-ip-3.2.1-r5.apk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-5/luci-app-cloudflare-ip-3.2.1-r5.apk)
-- Checksums: [sha256sums.txt](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-5/sha256sums.txt)
-- Qualification: [qualification.json](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-5/qualification.json)
+- [Release page](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-6)
+- IPK: [luci-app-cloudflare-ip_3.2.1-r6_all.ipk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-6/luci-app-cloudflare-ip_3.2.1-r6_all.ipk)
+- APK: [luci-app-cloudflare-ip-3.2.1-r6.apk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-6/luci-app-cloudflare-ip-3.2.1-r6.apk)
+- Checksums: [sha256sums.txt](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-6/sha256sums.txt)
+- Qualification: [qualification.json](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-6/qualification.json)
 <!-- release-download:end -->
 
 Do not install both IPK and APK. For manual downloads, match `luci-app-cloudflare-ip_*.ipk` or `luci-app-cloudflare-ip-*.apk` against the same release’s `qualification.json` and `sha256sums.txt`. Check the SHA-256 digest and verify the source independently. Standalone Release APKs are unsigned builds and will fail the system `apk` trust check; use the signed Yun feed for trusted unattended installation. See [package naming](scripts/package_identity.py).

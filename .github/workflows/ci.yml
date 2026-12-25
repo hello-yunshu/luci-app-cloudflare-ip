@@ -334,6 +334,7 @@ jobs:
           bash tests/operational-edge-regressions.sh
           bash tests/cfip-audit-regressions.sh
           python3 tests/mark-dependency-contract.py
+          python3 tests/legacy-jq-upgrade-contract.py
           bash tests/mark-installed-state.sh
           bash tests/operational-null-sample-contract.sh
           bash tests/operational-immediate-refresh.sh
@@ -622,6 +623,40 @@ jobs:
           name: luci-app-cloudflare-ip-${{ matrix.pkgtype }}-${{ matrix.branch }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: output/
           if-no-files-found: error
+
+  legacy-jq-upgrade:
+    name: Legacy r4 -> r6 opkg upgrade (OpenWrt 24.10.8)
+    needs: openwrt-package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: luci-app-cloudflare-ip-ipk-v24.10.8-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/legacy-new-main
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cloudflare-ip-mark-exec-ipk-v24.10.8-x86_64-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/legacy-new-mark
+      - name: Download immutable r4 Release IPK
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-delay 2 \
+            https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-4/luci-app-cloudflare-ip_3.2.1-r4_all.ipk \
+            -o "$RUNNER_TEMP/luci-app-cloudflare-ip_3.2.1-r4_all.ipk"
+      - name: Run real legacy upgrade drill
+        shell: bash
+        run: |
+          set -euo pipefail
+          old="$RUNNER_TEMP/luci-app-cloudflare-ip_3.2.1-r4_all.ipk"
+          new_main=$(find "$RUNNER_TEMP/legacy-new-main" -name 'luci-app-cloudflare-ip_*.ipk' | head -n1)
+          new_mark=$(find "$RUNNER_TEMP/legacy-new-mark" -name 'cloudflare-ip-mark-exec_*.ipk' | head -n1)
+          test -f "$old"; test -n "$new_main"; test -n "$new_mark"
+          timeout 600 bash tests/legacy-jq-upgrade-drill.sh \
+            --old-ipk "$old" --new-main-ipk "$new_main" --new-mark-ipk "$new_mark"
 
   mark-package:
     name: Mark ${{ matrix.pkgtype }} ${{ matrix.arch }} OpenWrt ${{ matrix.branch }}
