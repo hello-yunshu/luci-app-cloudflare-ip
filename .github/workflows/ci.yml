@@ -1248,7 +1248,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/bin"
-          curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash | bash -s -- 1.7.12 "$RUNNER_TEMP/bin"
+          script="$RUNNER_TEMP/download-actionlint.bash"
+          for attempt in 1 2 3 4 5; do
+            if curl -fsSL --retry 4 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 60 \
+              https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash -o "$script" &&
+              bash "$script" 1.7.12 "$RUNNER_TEMP/bin"; then
+              exit 0
+            fi
+            echo "actionlint install attempt $attempt failed; retrying" >&2
+            sleep 3
+          done
+          exit 1
       - name: Lint workflows
         run: |
           "${{ runner.temp }}/bin/actionlint" -ignore 'SC2016'
