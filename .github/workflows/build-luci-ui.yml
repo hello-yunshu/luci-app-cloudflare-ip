@@ -78,6 +78,10 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/package/cloudflare-ip-mark" package/cloudflare-ip-local/
           cp "$GITHUB_WORKSPACE/VERSION" package/VERSION
           cp "$GITHUB_WORKSPACE/package-version.mk" package/package-version.mk
+          # cloudflare-ip-mark-exec includes $(TOPDIR)/package-version.mk and
+          # resolves VERSION beside it; stage both at the SDK root as well.
+          cp "$GITHUB_WORKSPACE/VERSION" VERSION
+          cp "$GITHUB_WORKSPACE/package-version.mk" package-version.mk
           make defconfig
 
       - name: Build the Cloudflare IP LuCI APK

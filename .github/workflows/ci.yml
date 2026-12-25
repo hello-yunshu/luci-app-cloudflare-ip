@@ -1232,7 +1232,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/bin"
-          curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash | bash -s -- v1.7.12 "$RUNNER_TEMP/bin"
+          curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash | bash -s -- 1.7.12 "$RUNNER_TEMP/bin"
       - name: Lint workflows
         run: |
           "${{ runner.temp }}/bin/actionlint" -ignore 'SC2016'

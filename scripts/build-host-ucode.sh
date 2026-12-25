@@ -25,6 +25,15 @@ cmake -S "$src" -B "$build" \
   -DUNIT_TESTING=OFF
 cmake --build "$build" --parallel 2
 cmake --install "$build"
+mv "$install/bin/ucode" "$install/bin/ucode.real"
+cat > "$install/bin/ucode" <<WRAPPER
+#!/bin/sh
+# GNU getopt permutes argv on glibc hosts and would consume CFI script options
+# such as --file as ucode options; scope POSIXLY_CORRECT to this process only.
+export POSIXLY_CORRECT=1
+exec "$install/bin/ucode.real" "\$@"
+WRAPPER
+chmod +x "$install/bin/ucode"
 LD_LIBRARY_PATH="$install/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$install/bin/ucode" -e 'print("ucode host build ok\n")'
 if [ -n "${GITHUB_ENV:-}" ]; then
   echo "CFIP_UCODE_BIN=$install/bin/ucode" >> "$GITHUB_ENV"

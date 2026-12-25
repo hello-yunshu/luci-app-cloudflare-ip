@@ -14,7 +14,10 @@ RUN apk add --no-cache build-base cmake git json-c-dev linux-headers \
       -DUCI_SUPPORT=OFF \
       -DUNIT_TESTING=OFF \
     && cmake --build /tmp/ucode-build --parallel 2 \
-    && cmake --install /tmp/ucode-build
+    && cmake --install /tmp/ucode-build \
+    && mv /opt/ucode/bin/ucode /opt/ucode/bin/ucode.real \
+    && printf '%s\n' '#!/bin/sh' 'export POSIXLY_CORRECT=1' 'exec /opt/ucode/bin/ucode.real "$@"' > /opt/ucode/bin/ucode \
+    && chmod +x /opt/ucode/bin/ucode
 
 FROM alpine:3.20
 
