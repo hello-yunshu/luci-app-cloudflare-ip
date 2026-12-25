@@ -1408,6 +1408,8 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		confirmButton.addEventListener('click', function() {
 			if (installSubmitting || sequence !== infoSequence || installationPending())
 				return;
+			if (typeof utils.clearModalNotification === 'function')
+				utils.clearModalNotification();
 			installSubmitting = true;
 			installUncertain = false;
 			installSequence += 1;

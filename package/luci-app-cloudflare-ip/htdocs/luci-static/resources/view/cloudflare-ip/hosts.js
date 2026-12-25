@@ -910,7 +910,7 @@ return view.extend({
 				_('Disabling removes the Hosts mappings managed by CFI but keeps the configured domains. Proxy nodes that rely on these mappings may temporarily fail to connect.') + draftNote,
 				function() {
 					confirmed = true;
-					performToggle(false);
+					return performToggle(false);
 				},
 				_('Disable Hosts'));
 			if (!confirmed && currentToggle)

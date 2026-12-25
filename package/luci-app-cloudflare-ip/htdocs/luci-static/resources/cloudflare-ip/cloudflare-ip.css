@@ -861,3 +861,10 @@ body:has(.ys-tool-footer) > footer {
 .cfi-check-time {
 	margin-left: calc(var(--spacing, .25rem) * 2);
 }
+
+/* ===== 弹窗内错误提示：避免错误横幅被弹窗遮罩挡住 ===== */
+#modal_overlay > .modal > .cfi-modal-notification {
+	margin: 0 0 0.75rem;
+}
+#modal_overlay .cfi-modal-notification > p:last-of-type { margin-bottom: 0; }
+#modal_overlay .cfi-modal-notification details { margin-top: 0.25rem; }

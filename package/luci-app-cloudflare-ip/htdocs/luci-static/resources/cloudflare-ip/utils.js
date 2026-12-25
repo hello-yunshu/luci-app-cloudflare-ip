@@ -328,8 +328,52 @@ function errorPanel(title, message, error) {
 	]);
 }
 
+function activeModal() {
+	if (typeof document === 'undefined' || !document.body ||
+	    !document.body.classList || !document.body.classList.contains('modal-overlay-active') ||
+	    typeof document.querySelector !== 'function')
+		return null;
+	return document.querySelector('#modal_overlay > .modal');
+}
+
+function clearModalNotification() {
+	var modal = activeModal();
+	if (!modal || typeof modal.querySelectorAll !== 'function')
+		return;
+	var notices = modal.querySelectorAll('.cfi-modal-notification');
+	Array.prototype.forEach.call(notices, function(node) {
+		if (node && node.parentNode)
+			node.parentNode.removeChild(node);
+	});
+}
+
+function modalHasNotification() {
+	var modal = activeModal();
+	return !!(modal && typeof modal.querySelector === 'function' &&
+		modal.querySelector('.cfi-modal-notification'));
+}
+
+function showModalError(title, message, error) {
+	var modal = activeModal();
+	if (!modal)
+		return null;
+	clearModalNotification();
+	var alert = errorPanel(title, message, error);
+	alert.classList.add('cfi-modal-notification');
+	var heading = typeof modal.querySelector === 'function' ? modal.querySelector('h4') : null;
+	if (heading && heading.parentNode === modal)
+		modal.insertBefore(alert, heading.nextSibling);
+	else
+		modal.insertBefore(alert, modal.firstChild);
+	if (typeof alert.scrollIntoView === 'function')
+		alert.scrollIntoView({ block: 'nearest' });
+	return alert;
+}
+
 function noticeError(title, message, error) {
 	if (arguments.length < 3) { error = message; message = ''; }
+	if (showModalError(title, message, error))
+		return;
 	ui.addNotification(null, errorNotice(title, message, error), 'error');
 }
 
@@ -381,15 +425,70 @@ function resetBusy(button) {
 }
 
 function confirmAction(title, message, onConfirm, confirmLabel) {
+	var modalOpen = true;
+	var busy = false;
+	var cancelBtn;
+	var confirmBtn;
+	var label = confirmLabel || _('Confirm');
+
+	function setConfirmBusy(state) {
+		busy = state;
+		if (confirmBtn) {
+			confirmBtn.disabled = state;
+			if (state)
+				confirmBtn.setAttribute('aria-busy', 'true');
+			else
+				confirmBtn.removeAttribute('aria-busy');
+		}
+		if (cancelBtn)
+			cancelBtn.disabled = state;
+	}
+
+	function fail(error) {
+		if (!modalOpen)
+			return;
+		setConfirmBusy(false);
+		if (!modalHasNotification())
+			showModalError(_('Operation failed'), error ? errorText(error) : '', error);
+	}
+
+	cancelBtn = E('button', {
+		'class': 'btn',
+		'click': function() {
+			if (busy)
+				return;
+			modalOpen = false;
+			ui.hideModal();
+		}
+	}, _('Cancel'));
+	confirmBtn = E('button', {
+		'class': 'cbi-button cbi-button-reset',
+		'click': function() {
+			if (busy || !modalOpen)
+				return;
+			clearModalNotification();
+			setConfirmBusy(true);
+			Promise.resolve().then(function() {
+				return onConfirm();
+			}).then(function() {
+				if (!modalOpen)
+					return;
+				if (modalHasNotification()) {
+					setConfirmBusy(false);
+					return;
+				}
+				setConfirmBusy(false);
+				modalOpen = false;
+				ui.hideModal();
+			}).catch(function(error) {
+				fail(error);
+			});
+		}
+	}, label);
+
 	ui.showModal(title, [
 		E('p', {}, message),
-		E('div', { 'class': 'right' }, [
-			E('button', { 'class': 'btn', 'click': function() { ui.hideModal(); } }, _('Cancel')),
-			E('button', {
-				'class': 'cbi-button cbi-button-reset',
-				'click': function() { ui.hideModal(); onConfirm(); }
-			}, confirmLabel || _('Confirm'))
-		])
+		E('div', { 'class': 'right' }, [ cancelBtn, confirmBtn ])
 	]);
 }
 
@@ -681,7 +780,7 @@ function loadSharedCSS() {
 		var link = E('link', {
 			'id': 'cfi-shared-css',
 			'rel': 'stylesheet',
-			'href': L.resource('cloudflare-ip/cloudflare-ip.css') + '?v=@PKG_FULL_VERSION@&ui=cfi-guide-31'
+			'href': L.resource('cloudflare-ip/cloudflare-ip.css') + '?v=@PKG_FULL_VERSION@&ui=cfi-guide-32'
 		});
 		document.head.appendChild(link);
 	}
@@ -909,6 +1008,8 @@ return baseclass.extend({
 	errorNotice: errorNotice,
 	errorPanel: errorPanel,
 	noticeError: noticeError,
+	showModalError: showModalError,
+	clearModalNotification: clearModalNotification,
 	technicalDetails: technicalDetails,
 	copyText: copyText,
 	copyButton: copyButton,

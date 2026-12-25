@@ -4673,3 +4673,7 @@ msgstr "You are ready to use CFI"
 
 msgid "Your domain bindings are saved. Turn on the Hosts mapping switch in the control card above, then save to apply them."
 msgstr "Your domain bindings are saved. Turn on the Hosts mapping switch in the control card above, then save to apply them."
+
+#: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js:451
+msgid "Operation failed"
+msgstr "Operation failed"

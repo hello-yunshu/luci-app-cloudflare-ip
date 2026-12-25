@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.1-7 — 弹窗内错误反馈修复（2026-12-26）
+
+- 修复 LuCI 确认弹窗和 Mark 组件修复弹窗的错误提示显示在页面层、被弹窗遮罩挡住的问题：弹窗打开时 `utils.noticeError()` 改为把错误横幅插入当前弹窗标题下方，并保留技术详情。
+- 通用确认弹窗 `utils.confirmAction()` 不再在点击确认时立即关闭：执行期间禁用按钮，失败时保留弹窗、在弹窗内显示错误并恢复重试，成功后才关闭；异步拒绝且调用方未自行提示时显示兜底错误。
+- Hosts 开关确认返回异步切换流程；Mark 修复弹窗重试前清除上一次弹窗内错误。
+- 补充中英文“操作失败”文案、弹窗错误横幅样式和前端回归测试 `tests/luci-modal-errors.cjs`。
+
 ## 3.2.1-4 — 通用验证目标与智能筛选（2026-12-23）
 
 - 新增通用验证目标：HTTP/HTTPS、WebSocket、gRPC、TLS、TCP 五类探针，支持端口、路径、方法、Headers、HTTP 版本、状态码、Content-Type、响应头、SNI、ALPN、超时与期望配置；旧 `validation_domains` 保留兼容，配置 `validation_targets` 后切换为通用目标。

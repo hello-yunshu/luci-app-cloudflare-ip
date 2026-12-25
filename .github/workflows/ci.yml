@@ -297,6 +297,7 @@ jobs:
           node tests/luci-ui-gate-contract.cjs
           node tests/rill-runtime-update-timeout.cjs
           node tests/luci-raw-error-contract.cjs
+          node tests/luci-modal-errors.cjs
           bash tests/package-uhttpd-boundary.sh
           python3 tests/writer-lock-recovery.py
           bash tests/shared-writer-lock.sh
