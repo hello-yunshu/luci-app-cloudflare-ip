@@ -39,7 +39,7 @@ assert.match(runtimeManagementSource, /runRuntimeManagerAction\('update',\s*'luc
 
 const packageMakefile = fs.readFileSync(path.join(__dirname, '../package/luci-app-cloudflare-ip/Makefile'), 'utf8');
 const basePackage = packageMakefile.split('define Package/luci-app-cloudflare-ip\n')[1].split('endef')[0];
-assert.match(basePackage, /\+rill-runtime-manager/, 'CFI should depend on the Runtime manager helper');
+assert.doesNotMatch(basePackage, /\+rill-runtime-manager/, 'CFI core must not require the optional Runtime manager helper from the Yun feed');
 assert.doesNotMatch(basePackage, /\+rill-runtime-preview/, 'CFI core must not depend on the optional Runtime executable');
 
 const acl = JSON.parse(fs.readFileSync(path.join(__dirname, '../package/luci-app-cloudflare-ip/root/usr/share/rpcd/acl.d/luci-app-cloudflare-ip.json'), 'utf8'))['luci-app-cloudflare-ip'];

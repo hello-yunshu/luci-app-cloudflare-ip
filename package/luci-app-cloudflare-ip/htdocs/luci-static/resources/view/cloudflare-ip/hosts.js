@@ -4,6 +4,7 @@
 'require uci';
 'require ui';
 'require cloudflare-ip/utils as utils';
+'require cloudflare-ip/onboarding as onboarding';
 
 var callHostsStatus = rpc.declare({ object: 'cf_ip', method: 'hosts-status', expect: { '': {} } });
 var callHostsConfigure = rpc.declare({ object: 'cf_ip', method: 'hosts-configure', params: [ 'domains' ], expect: { '': {} } });
@@ -447,6 +448,75 @@ function renderControlCard(status, ctx) {
 		section.appendChild(disclosure(_('Check details'), details));
 	return section;
 }
+function hostsGuideNode(seenGuides, bindingCount, enabled, replay) {
+	var overviewUrl = L.url('admin/services/cf_ip/overview');
+	var head = E('div', { 'class': 'cfi-guide-head' }, [
+		E('h3', {}, [ _('Set up Hosts') ]),
+		onboarding.createDismissButton(seenGuides, {
+			guideId: onboarding.HOSTS_GUIDE_ID,
+			preserveReplay: true,
+			replay: replay
+		})
+	]);
+	var actions = E('div', { 'class': 'ys-actions' }, [
+		E('a', { 'class': 'btn cbi-button', 'href': overviewUrl }, [ _('Back to overview') ])
+	]);
+	var privacyNote = E('p', { 'class': 'cfi-guide-intro' }, [ _('Use hostnames only. Do not paste subscription links or credentials here.') ]);
+
+	if (bindingCount === 0) {
+		return E('div', { 'class': 'cbi-section cfi-guide', 'data-cfi-guide': 'hosts' }, [
+			head,
+			E('p', { 'class': 'cfi-guide-intro' }, [ _('Follow these steps to publish validated Cloudflare IPs for a domain.') ]),
+			E('div', { 'class': 'cfi-guide-next cfi-guide-next--action' }, [
+				E('div', { 'class': 'cfi-guide-next-kicker' }, [ _('Next step') ]),
+				E('h3', {}, [ _('Add your first domain') ]),
+				E('p', {}, [ _('In Domain bindings below, enter a hostname, choose how many IPs to use, click Add, then click Save & Apply.') ])
+			]),
+			E('ol', { 'class': 'cfi-guide-steps' }, [
+				E('li', { 'class': 'cfi-guide-step' }, [
+					E('div', { 'class': 'cfi-guide-step-head' }, [
+						E('span', { 'class': 'cfi-guide-step-number', 'aria-hidden': 'true' }, [ '1' ]),
+						E('strong', {}, [ _('Run a speed test on Overview') ])
+					]),
+					E('p', { 'class': 'cfi-guide-step-text' }, [ _('Wait until validated Cloudflare IPs are ready.') ])
+				]),
+				E('li', { 'class': 'cfi-guide-step' }, [
+					E('div', { 'class': 'cfi-guide-step-head' }, [
+						E('span', { 'class': 'cfi-guide-step-number', 'aria-hidden': 'true' }, [ '2' ]),
+						E('strong', {}, [ _('Add a domain and choose IP count') ])
+					]),
+					E('p', { 'class': 'cfi-guide-step-text' }, [ _('Enter a hostname such as router.example.com and choose how many leading IPs it should use.') ])
+				]),
+				E('li', { 'class': 'cfi-guide-step' }, [
+					E('div', { 'class': 'cfi-guide-step-head' }, [
+						E('span', { 'class': 'cfi-guide-step-number', 'aria-hidden': 'true' }, [ '3' ]),
+						E('strong', {}, [ _('Save and enable Hosts mapping') ])
+					]),
+					E('p', { 'class': 'cfi-guide-step-text' }, [ _('Click Save & Apply, then turn on the Hosts mapping switch so the selected domains resolve to those IPs.') ])
+				])
+			]),
+			privacyNote,
+			actions
+		]);
+	}
+
+	if (!enabled) {
+		return E('div', { 'class': 'cbi-section cfi-guide', 'data-cfi-guide': 'hosts' }, [
+			head,
+			E('p', { 'class': 'cfi-guide-intro' }, [ _('Your domain bindings are saved. Turn on the Hosts mapping switch in the control card above, then save to apply them.') ]),
+			privacyNote,
+			actions
+		]);
+	}
+
+	return E('div', { 'class': 'cbi-section cfi-guide', 'data-cfi-guide': 'hosts' }, [
+		head,
+		E('p', { 'class': 'cfi-guide-intro' }, [ _('Hosts mapping is enabled. Edit a domain below and click Save & Apply when you change it. After a new speed test, use Sync current optimized result if the mappings need refreshing.') ]),
+		privacyNote,
+		actions
+	]);
+}
+
 return view.extend({
 	/* The configure RPC saves and applies atomically, so Save and Save &
 	 * Apply share the same idempotent action plus Reset in the native footer. */
@@ -461,10 +531,22 @@ return view.extend({
 	},
 
 	load: function() {
+		var self = this;
 		return Promise.all([
 			uci.load('cf_ip'),
-			callHostsStatus().catch(function(error) { return { _rpcError: true, error: error }; })
-		]);
+			callHostsStatus().catch(function(error) { return { _rpcError: true, error: error }; }),
+			onboarding.readState().catch(function() {
+				return { seen: [], replay: false };
+			})
+		]).then(function(results) {
+			var guide = results[2] || {};
+			self.__cfiGuide = {
+				seen: guide.seen || [],
+				replay: guide.replay === true,
+				loaded: true
+			};
+			return results.slice(0, 2);
+		});
 	},
 
 	render: function(data) {
@@ -1091,6 +1173,11 @@ return view.extend({
 		 * one from the menu title, so without it this page has no h2 while the
 		 * other CFI pages (form.Map or explicit h2) do. */
 		root.appendChild(E('h2', { 'name': 'content' }, _('Hosts')));
+		var guideState = self.__cfiGuide;
+		if (guideState && guideState.loaded &&
+			!onboarding.isSeen(guideState.seen, onboarding.HOSTS_GUIDE_ID) &&
+			(guideState.replay === true || !onboarding.isSeen(guideState.seen, onboarding.BASIC_GUIDE_ID)))
+			root.appendChild(hostsGuideNode(guideState.seen, saved.length, enabled, guideState.replay));
 		root.appendChild(statusNode);
 		root.appendChild(bindings);
 		root.appendChild(E('section', { 'class': 'cbi-section' }, [

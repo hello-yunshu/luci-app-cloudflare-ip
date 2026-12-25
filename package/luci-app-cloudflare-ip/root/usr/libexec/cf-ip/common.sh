@@ -77,13 +77,38 @@ CFIP_ENV_NEVER_EXPORT=(
     CFIP_TARGETS_JSON CFIP_VALIDATE_CANDIDATE_JSON CFIP_GENERIC_PROTECTED_JSON
     CFIP_CANDIDATES_JSON
 )
+# The allowlists are arrays, which Bash cannot carry through `export -f`.
+# Export a scalar mirror so functions copied into a child shell (for example a
+# lifecycle test or a minimal worker) still export the same CFIP_* contract.
+CFIP_ENV_EXPORT_ALLOWLIST_CSV="${CFIP_ENV_EXPORT_ALLOWLIST[*]}"
+CFIP_ENV_NEVER_EXPORT_CSV="${CFIP_ENV_NEVER_EXPORT[*]}"
+export CFIP_ENV_EXPORT_ALLOWLIST_CSV CFIP_ENV_NEVER_EXPORT_CSV
 cfip_export_cfip_env() {
-    local name
-    for name in "${CFIP_ENV_NEVER_EXPORT[@]}"; do
+    local name names=()
+    if [[ "$(declare -p CFIP_ENV_NEVER_EXPORT 2>/dev/null)" == "declare -a"* ]]; then
+        names=("${CFIP_ENV_NEVER_EXPORT[@]}")
+    elif [[ -n "${CFIP_ENV_NEVER_EXPORT_CSV:-}" ]]; then
+        read -r -a names <<<"$CFIP_ENV_NEVER_EXPORT_CSV"
+    fi
+    for name in "${names[@]}"; do
         if [[ -n "${!name+x}" ]]; then export -n "$name" 2>/dev/null || true; fi
     done
-    for name in "${CFIP_ENV_EXPORT_ALLOWLIST[@]}"; do
-        if [[ -n "${!name+x}" ]]; then export "$name" 2>/dev/null || true; fi
+    names=()
+    if [[ "$(declare -p CFIP_ENV_EXPORT_ALLOWLIST 2>/dev/null)" == "declare -a"* ]]; then
+        names=("${CFIP_ENV_EXPORT_ALLOWLIST[@]}")
+    elif [[ -n "${CFIP_ENV_EXPORT_ALLOWLIST_CSV:-}" ]]; then
+        read -r -a names <<<"$CFIP_ENV_EXPORT_ALLOWLIST_CSV"
+    fi
+    for name in "${names[@]}"; do
+        if [[ -n "${!name+x}" ]]; then
+            # Re-running `export` on a variable that already carries the export
+            # attribute pins a temporary `NAME=value function` prefix assignment
+            # for the caller after the function returns. Skip those variables.
+            case "$(declare -p "$name" 2>/dev/null)" in
+                "declare -x"*) ;;
+                *) export "$name" 2>/dev/null || true ;;
+            esac
+        fi
     done
 }
 cfip_common_self_dir() {

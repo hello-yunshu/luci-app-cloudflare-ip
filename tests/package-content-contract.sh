@@ -63,6 +63,7 @@ required=(
   usr/share/luci/menu.d/luci-app-cloudflare-ip.json
   usr/share/rpcd/acl.d/luci-app-cloudflare-ip.json
   www/luci-static/resources/cloudflare-ip/cloudflare-ip.css
+  www/luci-static/resources/cloudflare-ip/onboarding.js
   www/luci-static/resources/view/cloudflare-ip/overview.js
   www/luci-static/resources/view/cloudflare-ip/hosts.js
   usr/libexec/cf-ip/writer-lock.sh

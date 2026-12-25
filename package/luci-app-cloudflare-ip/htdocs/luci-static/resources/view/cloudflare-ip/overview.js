@@ -5,6 +5,7 @@
 'require uci';
 'require form';
 'require cloudflare-ip/utils as utils';
+'require cloudflare-ip/onboarding as onboarding';
 
 var callRefreshEnv = rpc.declare({
 	object: 'cf_ip',
@@ -232,6 +233,7 @@ return view.extend({
 	handleReset: null,
 
 	load: function() {
+		var self = this;
 		return Promise.all([
 			utils.callStatus().catch(function(err) {
 				console.error('cloudflare-ip: status RPC failed', err);
@@ -240,8 +242,17 @@ return view.extend({
 			uci.load('cf_ip').catch(function(err) {
 				console.error('cloudflare-ip: uci load failed', err);
 				return null;
+			}),
+			onboarding.readState().catch(function() {
+				return { seen: [], replay: false };
 			})
 		]).then(function(results) {
+			var guide = results[2] || {};
+			self.__cfiGuide = {
+				seen: guide.seen || [],
+				replay: guide.replay === true,
+				loaded: true
+			};
 			var status = results[0];
 			if (status && status._loadError) return status;
 			if (!status || typeof status !== 'object' || Array.isArray(status) || status.success === false || typeof status.running !== 'boolean')
@@ -295,6 +306,250 @@ return view.extend({
 		container.appendChild(E('h2', { 'name': 'content' }, _('Overview')));
 
 		var isRunningTest = activeRun;
+
+		function startSpeedTest(btn) {
+			if (isRunningTest) {
+				showSpeedtestModal();
+				return;
+			}
+			utils.setBusy(btn, '\u23F3 ' + _('Running...'));
+			isRunningTest = true;
+			// Trigger speedtest in background (non-blocking RPC)
+			return callRun().then(function(result) {
+				return utils.waitForRunStatus(utils.callStatus, result, {
+					isActive: function() { return container.isConnected; }
+				});
+			}).then(function() {
+				if (container.isConnected) utils.reloadSoon(300, function() { return container.isConnected; });
+			}).catch(function(e) {
+				if (container.isConnected && e.code !== 'ServiceReadyCancelled')
+					utils.noticeError(_('Unable to confirm speed test status.'), _('Check the service status and logs before starting another run.'), e);
+				isRunningTest = false;
+				utils.resetBusy(btn);
+			});
+		}
+
+		var guideCard = null;
+		var guideState = this.__cfiGuide;
+		if (guideState && guideState.loaded) {
+			var seenGuides = guideState.seen || [];
+			var replayGuide = guideState.replay === true;
+			var basicGuideSeen = onboarding.isSeen(seenGuides, onboarding.BASIC_GUIDE_ID);
+			var canPersistGuide = onboarding.canPersistGuide();
+			var validationInfo = onboarding.validationSetup();
+			var settingsUrl = L.url('admin/services/cf_ip/settings');
+			var logsUrl = L.url('admin/services/cf_ip/logs');
+			var hostsUrl = L.url('admin/services/cf_ip/hosts');
+
+			function downloadCfstButton() {
+				var button = E('button', {
+					'class': 'btn cbi-button cbi-button-apply',
+					'type': 'button',
+					'data-cfi-guide-download-cfst': '1'
+				}, [ _('Download CFST') ]);
+				button.addEventListener('click', function() {
+					if (button.disabled)
+						return;
+					var original = button.textContent;
+					button.disabled = true;
+					button.textContent = _('Downloading...');
+					ui.addNotification(null, E('p', _('Downloading CFST, please wait...')), 'info');
+					callDownloadCfst().then(function(result) {
+						result = result || {};
+						if (result.success !== true)
+							throw new Error(result.error || _('Unable to update CFST.'));
+						ui.addNotification(null, E('p', _('CFST updated successfully.') + (result.cfst_version ? ' (' + result.cfst_version + ')' : '')), 'info');
+						utils.reloadSoon(1200);
+					}).catch(function(error) {
+						button.disabled = false;
+						button.textContent = original;
+						utils.noticeError(_('Unable to update CFST.'), _('The existing CFST binary, if any, was left unchanged.'), error);
+					});
+				});
+				return button;
+			}
+
+			function guideRunButton() {
+				var button = E('button', {
+					'class': 'btn cbi-button cbi-button-apply',
+					'type': 'button',
+					'data-cfi-guide-run': '1'
+				}, [ _('Run Speed Test') ]);
+				button.addEventListener('click', function() {
+					if (button.disabled)
+						return;
+					return startSpeedTest(button);
+				});
+				return button;
+			}
+
+			var step1;
+			if (environment.tar === false) {
+				step1 = {
+					state: 'blocked',
+					title: _('Prepare CFST'),
+					text: _('The tar package is missing. Install it with the router package manager, then reload this page.')
+				};
+			} else if (environment.cfst_installed === true) {
+				step1 = {
+					state: 'done',
+					title: _('Prepare CFST'),
+					text: _('CFST is installed and ready.')
+				};
+			} else if (environment.cfst_installed === false) {
+				step1 = {
+					state: 'action',
+					title: _('Prepare CFST'),
+					text: _('The CFST component is not installed yet. Download it to start testing Cloudflare IPs.'),
+					actionNode: downloadCfstButton()
+				};
+			} else {
+				step1 = {
+					state: 'waiting',
+					title: _('Prepare CFST'),
+					text: _('Waiting for environment detection. Use Refresh Environment below if this persists.')
+				};
+			}
+
+			var step2Title = _('Set a verification domain');
+			var step2;
+			if (data.configValid === false) {
+				step2 = {
+					state: 'blocked',
+					title: step2Title,
+					text: _('The CFI configuration did not pass validation. Check Settings, fix the error, and Save & Apply.'),
+					action: { href: settingsUrl, label: _('Open Settings') }
+				};
+			} else if (!validationInfo.configured) {
+				step2 = {
+					state: 'action',
+					title: step2Title,
+					text: _('Add one domain such as www.cloudflare.com under Verification Domains, then click Save & Apply.'),
+					action: { href: settingsUrl, label: _('Open Settings') }
+				};
+			} else {
+				step2 = {
+					state: 'done',
+					title: step2Title,
+					text: validationInfo.domains > 0 ? _('A verification domain is configured.') : _('A verification target is configured.')
+				};
+			}
+
+			var step3Title = _('Run the first speed test');
+			var resultText = typeof lastResult === 'string' ? lastResult : '';
+			var successResult = resultText === 'success' || resultText.indexOf('success') === 0;
+			var failureResult = resultText !== '' && resultText !== '-' && resultText !== 'unknown' &&
+				resultText !== 'scheduled' && resultText !== 'running' && !successResult;
+			var step3;
+			if (isRunningTest || resultText === 'running') {
+				step3 = { state: 'waiting', title: step3Title, text: _('A speed test is running. Wait for it to finish.') };
+			} else if (step1.state !== 'done') {
+				step3 = { state: 'waiting', title: step3Title, text: _('Waiting for CFST.') };
+			} else if (step2.state !== 'done') {
+				step3 = { state: 'waiting', title: step3Title, text: _('Waiting for a verification domain.') };
+			} else if (failureResult) {
+				step3 = {
+					state: 'blocked',
+					title: step3Title,
+					text: _('The last speed test failed. Open Logs & Records, fix the issue, then run it again.'),
+					action: { href: logsUrl, label: _('Open Logs & Records') }
+				};
+			} else if (successResult && bestIps.length > 0) {
+				step3 = { state: 'done', title: step3Title, text: _('Validated Cloudflare IPs are ready.') };
+			} else if (successResult) {
+				step3 = {
+					state: 'blocked',
+					title: step3Title,
+					text: _('No optimized IPs were produced. Open Logs & Records and run the test again.'),
+					action: { href: logsUrl, label: _('Open Logs & Records') }
+				};
+			} else {
+				step3 = {
+					state: 'action',
+					title: step3Title,
+					text: _('Run the first speed test to get validated Cloudflare IPs.'),
+					actionNode: guideRunButton()
+				};
+			}
+
+			var guideComplete = step1.state === 'done' && step2.state === 'done' && step3.state === 'done';
+			var guideVisible = replayGuide || (!basicGuideSeen && !(guideComplete && canPersistGuide));
+			if (!replayGuide && !basicGuideSeen && guideComplete && canPersistGuide) {
+				onboarding.markSeen(onboarding.BASIC_GUIDE_ID, seenGuides).catch(function(error) {
+					console.error('cloudflare-ip: onboarding state save failed', error);
+				});
+			}
+
+			if (guideVisible) {
+				var guideNext;
+				if (step1.state !== 'done')
+					guideNext = step1;
+				else if (step2.state !== 'done')
+					guideNext = step2;
+				else if (step3.state !== 'done')
+					guideNext = step3;
+				else
+					guideNext = {
+						state: 'done',
+						title: _('You are ready to use CFI'),
+						text: _('The first speed test produced validated IPs. You can optionally open Hosts to bind domains, or enable scheduled optimization in Settings.'),
+						action: { href: hostsUrl, label: _('Open Hosts') }
+					};
+
+				var kicker = {
+					done: _('All set'),
+					action: _('Next step'),
+					blocked: _('Needs your attention'),
+					waiting: _('Please wait')
+				}[guideNext.state] || _('Please wait');
+				var badgeMap = {
+					done: [ _('Done'), 'success' ],
+					action: [ _('Needs your action'), 'warning' ],
+					waiting: [ _('Waiting'), '' ],
+					blocked: [ _('Needs your attention'), 'important' ]
+				};
+				var nextAction = guideNext.actionNode || (guideNext.action
+					? E('a', {
+						'class': 'btn cbi-button' + (guideNext.state === 'action' ? ' cbi-button-action' : ''),
+						'href': guideNext.action.href
+					}, [ guideNext.action.label ])
+					: null);
+				var nextChildren = [
+					E('div', { 'class': 'cfi-guide-next-kicker' }, [ kicker ]),
+					E('h3', {}, [ guideNext.title ]),
+					E('p', {}, [ guideNext.text ])
+				];
+				if (nextAction)
+					nextChildren.push(E('div', { 'class': 'cfi-guide-next-actions' }, [ nextAction ]));
+
+				function renderGuideStep(number, step) {
+					var badge = badgeMap[step.state] || badgeMap.waiting;
+					return E('li', { 'class': 'cfi-guide-step cfi-guide-step--' + step.state, 'data-cfi-guide-step': String(number) }, [
+						E('div', { 'class': 'cfi-guide-step-head' }, [
+							E('span', { 'class': 'cfi-guide-step-number', 'aria-hidden': 'true' }, [ String(number) ]),
+							E('strong', {}, [ step.title ]),
+							E('span', { 'class': 'label' + (badge[1] ? ' ' + badge[1] : '') }, [ badge[0] ])
+						]),
+						E('p', { 'class': 'cfi-guide-step-text' }, [ step.text ])
+					]);
+				}
+
+				guideCard = E('div', { 'class': 'cbi-section cfi-guide', 'data-cfi-guide': 'overview' }, [
+					E('div', { 'class': 'cfi-guide-head' }, [
+						E('h3', {}, [ _('Start with CFI') ]),
+						onboarding.createDismissButton(seenGuides)
+					]),
+					E('p', { 'class': 'cfi-guide-intro' }, [ _('Follow the highlighted step to prepare CFST, choose a verification domain, and run your first speed test.') ]),
+					E('div', { 'class': 'cfi-guide-next cfi-guide-next--' + guideNext.state }, nextChildren),
+					E('ol', { 'class': 'cfi-guide-steps' }, [
+						renderGuideStep(1, step1),
+						renderGuideStep(2, step2),
+						renderGuideStep(3, step3)
+					])
+				]);
+			}
+		}
+
 		var banner = E('div', {
 			'class': 'cbi-section alert-message ' + (isRunningTest || running ? 'success' : 'warning'),
 			'role': 'status',
@@ -349,6 +604,8 @@ return view.extend({
 			banner.appendChild(E('div', { 'class': 'cfi-schedule-repair-actions' }, [ repairBtn ]));
 		}
 		container.appendChild(banner);
+		if (guideCard)
+			container.appendChild(guideCard);
 
 		if (data.migration && data.migration.visible) {
 			var migration = data.migration;
@@ -522,26 +779,7 @@ return view.extend({
 		var speedtestBtn = E('button', {
 			'class': 'cbi-button cbi-button-apply',
 			'click': function() {
-				if (isRunningTest) {
-					showSpeedtestModal();
-					return;
-				}
-				var btn = this;
-				utils.setBusy(btn, '\u23F3 ' + _('Running...'));
-				isRunningTest = true;
-				// Trigger speedtest in background (non-blocking RPC)
-				return callRun().then(function(result) {
-					return utils.waitForRunStatus(utils.callStatus, result, {
-						isActive: function() { return container.isConnected; }
-					});
-				}).then(function() {
-					if (container.isConnected) utils.reloadSoon(300, function() { return container.isConnected; });
-				}).catch(function(e) {
-					if (container.isConnected && e.code !== 'ServiceReadyCancelled')
-						utils.noticeError(_('Unable to confirm speed test status.'), _('Check the service status and logs before starting another run.'), e);
-					isRunningTest = false;
-					utils.resetBusy(btn);
-				});
+				return startSpeedTest(this);
 			}
 		}, isRunningTest ? '\u23F3 ' + _('Running...') : '\u26A1 ' + _('Run Speed Test'));
 		btnGroup.appendChild(speedtestBtn);

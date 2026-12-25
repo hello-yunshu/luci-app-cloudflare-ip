@@ -29,8 +29,9 @@ function makeView(status,hostsEnabled, response={success:true,env:{tar:true,pass
   const custom=options.rpcResults&&options.rpcResults[definition.method];
   return Promise.resolve(custom!==undefined?custom:response);
  })};
- return new Function('view','ui','rpc','uci','form','utils','E','_','setTimeout','L',source)(
-  {extend:x=>x},{addNotification:(type,node,level)=>notifications.push({type,node,level})},rpc,{load:()=>Promise.resolve(),get:(c,s,k)=>s==="hosts"&&k==="enabled"?hostsEnabled:undefined},{},utils,E,x=>x,()=>{},{url:x=>x});
+ const onboarding={BASIC_GUIDE_ID:'basic',readState:()=>Promise.resolve({seen:['basic'],replay:false}),isSeen:(seen,id)=>Array.isArray(seen)&&seen.indexOf(id)>=0,canPersistGuide:()=>true,validationSetup:()=>({domains:1,targets:false,configured:true}),createDismissButton:()=>E('button',{},'Hide guide')};
+ return new Function('view','ui','rpc','uci','form','utils','onboarding','E','_','setTimeout','L',source)(
+  {extend:x=>x},{addNotification:(type,node,level)=>notifications.push({type,node,level})},rpc,{load:()=>Promise.resolve(),get:(c,s,k)=>s==='hosts'&&k==='enabled'?hostsEnabled:undefined},{},utils,onboarding,E,x=>x,()=>{},{url:x=>x});
 }
 function row(root,label){const found=find(root,node=>node.tag==='tr'&&node.children[0]&&node.children[0].tag==='th'&&text(node.children[0])===label);assert(found,label+' row missing');return text(found);}
 (async()=>{

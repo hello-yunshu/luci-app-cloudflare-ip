@@ -1,7 +1,7 @@
 # Cloudflare IP 优选 · OpenWrt LuCI
 
 <!-- release-version:start -->
-当前版本：[v3.2.1-1](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-1)
+当前版本：[v3.2.1-5](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-5)
 <!-- release-version:end -->
 
 [使用指南](docs/wiki/Home.md) · [故障排查](docs/wiki/Troubleshooting.md) · [English](README.en.md)
@@ -17,14 +17,14 @@ CFI 在路由器上筛选 Cloudflare IP，再用你指定的网站做 HTTPS 验�
 | 24.10 · opkg | `opkg update && opkg install luci-app-cloudflare-ip` |
 | 25.12 · apk | `apk update && apk add luci-app-cloudflare-ip` |
 
-也可从[发布页](../../releases)下载主包。不要同时安装 IPK 和 APK。升级前先[备份配置和 Hosts](docs/wiki/Upgrade-and-Recovery.md)。
+也可从[发布页](../../releases)下载主包。主包硬依赖 `cloudflare-ip-mark-exec`，手动下载时请从同一 Release 下载同版本、同 release 的配套 Mark 包并一并安装；日常安装优先使用上面的 Yun 签名源，源会自动解析依赖并校验签名。发布页资产未使用 Yun 源签名密钥签名，直接 `apk add` 会遇到 `UNTRUSTED signature`，手动安装前请按下方方式核对 SHA-256。不要同时安装 IPK 和 APK。升级前先[备份配置和 Hosts](docs/wiki/Upgrade-and-Recovery.md)。
 
 <!-- release-download:start -->
-- [Release 页面](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-1)
-- IPK：[luci-app-cloudflare-ip_3.2.1-r1_all.ipk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/luci-app-cloudflare-ip_3.2.1-r1_all.ipk)
-- APK：[luci-app-cloudflare-ip-3.2.1-r1.apk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/luci-app-cloudflare-ip-3.2.1-r1.apk)
-- 校验：[sha256sums.txt](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/sha256sums.txt)
-- 资格证据：[qualification.json](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/qualification.json)
+- [Release 页面](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-5)
+- IPK：[luci-app-cloudflare-ip_3.2.1-r5_all.ipk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-5/luci-app-cloudflare-ip_3.2.1-r5_all.ipk)
+- APK：[luci-app-cloudflare-ip-3.2.1-r5.apk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-5/luci-app-cloudflare-ip-3.2.1-r5.apk)
+- 校验：[sha256sums.txt](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-5/sha256sums.txt)
+- 资格证据：[qualification.json](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-5/qualification.json)
 <!-- release-download:end -->
 
 ## 第一次测速
@@ -51,14 +51,14 @@ CFI 在路由器上筛选 Cloudflare IP，再用你指定的网站做 HTTPS 验�
 
 **Hosts 已写入，代理仍连旧 IP？** 3.x 只维护本机 Hosts，不改写代理节点。若节点地址写的是固定 IP，Hosts 不会生效。若使用域名，检查代理的 DNS、缓存和现有连接。路由器 DNS 返回正确地址后，还要核对代理新连接的目标 IP。
 
-**主包和 Mark 依赖怎么装？** `cloudflare-ip-mark-exec` 是 `luci-app-cloudflare-ip` 的默认硬依赖，安装主包时会由包管理器一并安装同版本、同 release 的配套 Mark 包（`cfip-mark-curl` 与 `cfst-mark` 随包提供）。安装成功只表示具备运行前提，Mark 模式仍会在运行时执行 ABI、预检和路径证据门禁，缺失或不匹配时 fail-closed；安装 Mark 不等于直连证明通过。Native 和 Identity 仍可独立使用。Rill 是可选的候选辅助工具。`uhttpd` 不是硬依赖，启用 LAN 发布时才需要它提供 HTTP 服务。
+**主包和 Mark 依赖怎么装？** `cloudflare-ip-mark-exec` 是 `luci-app-cloudflare-ip` 的默认硬依赖，安装主包时会由包管理器一并安装同版本、同 release 的配套 Mark 包（`cfip-mark-curl` 与 `cfst-mark` 随包提供）。安装成功只表示具备运行前提，Mark 模式仍会在运行时执行 ABI、预检和路径证据门禁，缺失或不匹配时 fail-closed；安装 Mark 不等于直连证明通过。Native 和 Identity 仍可独立使用。Rill 是可选的候选辅助工具，`rill-runtime-manager` 不会再随主包自动安装。`uhttpd` 不是硬依赖，启用 LAN 发布时才需要它提供 HTTP 服务。
 
 **Rill 自动模式会做什么？** 选一次「自动」即可：CFI 自行完成初始学习、资格评估、参与排序和持续评估；性能下降、资源紧张或证据过期时退回原生排序，条件恢复后再自动参与。主页面只显示五种状态：正在学习、智能选址已生效、暂时使用原生选址、正在自动恢复、需要处理。有效反馈只统计 Runtime 明确接受且成功归因的样本；拒绝、过期（`expired`）、被屏蔽（`censored`）、归因失败和运行错误分别计数，细节在高级诊断。模型代次、探索比例、窗口大小等技术参数无需调整。
 
 <details>
 <summary>手动下载与文件校验</summary>
 
-主包文件名为 `luci-app-cloudflare-ip_*.ipk` 或 `luci-app-cloudflare-ip-*.apk`。对照同一版本的 `qualification.json`、`sha256sums.txt` 核对文件名和 SHA-256。校验和用于检查文件完整性。遇到信任或架构错误时，先检查软件源、公钥和系统版本，保留签名验证。文件名由 [软件包标识脚本](scripts/package_identity.py) 生成。
+主包文件名为 `luci-app-cloudflare-ip_*.ipk` 或 `luci-app-cloudflare-ip-*.apk`。对照同一版本的 `qualification.json`、`sha256sums.txt` 核对文件名和 SHA-256。校验和用于检查文件完整性。遇到信任或架构错误时，先检查软件源、公钥和系统版本，保留签名验证。发布页的 APK 是未签名构建，不能通过系统 `apk` 的信任校验；希望受信安装时请使用 Yun 签名软件源（源内包由发布签名密钥签名并可被 25.12 公钥验证）。文件名由 [软件包标识脚本](scripts/package_identity.py) 生成。
 
 </details>
 

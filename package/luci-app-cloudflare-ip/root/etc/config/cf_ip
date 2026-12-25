@@ -80,3 +80,8 @@ config lan 'lan'
 config hosts 'hosts'
 	option enabled '1'
 	# Per-domain binding list: every entry is `domain=count`.
+
+# Beginner guide dismiss state (versioned guide IDs, comma separated).
+config guide 'onboarding'
+	option seen ''
+	option replay '0'

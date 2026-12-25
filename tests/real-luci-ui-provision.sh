@@ -19,7 +19,7 @@ done
 
 docker exec "$CONTAINER" sh -c '
 	set -eu
-	for command in bash jsonq curl; do
+	for command in bash ucode curl; do
 		command -v "$command" >/dev/null || { echo "missing container command: $command" >&2; exit 1; }
 	done
 	mkdir -p /etc/cf_ip /usr/libexec/cf-ip /usr/libexec/rpcd /usr/share/cf-ip \
@@ -55,7 +55,8 @@ docker exec "$CONTAINER" sh -c "
 	chmod +x /usr/bin/cf-ip-auto /usr/libexec/rpcd/cf_ip /etc/init.d/cf_ip
 	for script in /usr/libexec/cf-ip/*.sh; do chmod +x \"\$script\"; done
 	sed -i 's|@PKG_VERSION@|$PKG_VERSION|g; s|@PKG_RELEASE@|$PKG_RELEASE|g; s|@PKG_FULL_VERSION@|$PKG_FULL_VERSION|g' \
-		/usr/bin/cf-ip-auto /usr/libexec/rpcd/cf_ip /www/luci-static/resources/cloudflare-ip/utils.js
+		/usr/bin/cf-ip-auto /usr/libexec/rpcd/cf_ip /usr/libexec/cf-ip/support.sh \
+		/www/luci-static/resources/cloudflare-ip/utils.js
 	uci set uhttpd.main.listen_http='127.0.0.1:$PORT'
 	uci set uhttpd.main.listen_https=''
 	uci set luci.main.mediaurlbase='/luci-static/bootstrap'

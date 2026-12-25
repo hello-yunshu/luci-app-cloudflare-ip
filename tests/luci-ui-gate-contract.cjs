@@ -78,7 +78,8 @@ assert(/cfi-dashboard \[role="status"\]/.test(gate), 'gate lost the reduced-moti
 /* 4. Hosts view dependencies are declared and resolvable inside the package. */
 const allowedRequires = new Set([
   'view', 'rpc', 'uci', 'ui', 'form', 'dom', 'baseclass',
-  'cloudflare-ip/utils as utils'
+  'cloudflare-ip/utils as utils',
+  'cloudflare-ip/onboarding as onboarding'
 ]);
 for (const [name, source] of [['hosts.js', hostsView], ['utils.js', utilsSource]]) {
   const requires = [...source.matchAll(/^'require ([^']+)';$/gm)].map(match => match[1]);
@@ -91,5 +92,16 @@ for (const [name, source] of [['hosts.js', hostsView], ['utils.js', utilsSource]
 assert(fs.existsSync(path.join(views, 'cloudflare-ip/utils.js')), 'shared utils.js is not shipped at the required module path');
 assert(/^return baseclass\.extend\(\{$/m.test(utilsSource), 'utils.js must export a baseclass subclass');
 assert(/^return view\.extend\(\{$/m.test(hostsView), 'hosts.js must export a view subclass');
+
+/* 5. The provisioning script must only require packages the shared UI workflow
+ * installs (bash, jq, curl, ucode, ubus; never the host-side jsonq helper) and
+ * must substitute every shipped placeholder surface. */
+const provision = read('tests/real-luci-ui-provision.sh');
+assert(!/for command in[^\n]*\bjsonq\b/.test(provision),
+  'real-luci-ui-provision.sh must not require container jsonq; the shared workflow only installs jq');
+assert(/for command in bash[^\n]*\bucode\b/.test(provision),
+  'real-luci-ui-provision.sh must verify the container commands provided by the shared workflow');
+assert(provision.includes('/usr/libexec/cf-ip/support.sh'),
+  'real-luci-ui-provision.sh must replace @PKG_*@ placeholders in support.sh');
 
 console.log('PASS real LuCI UI gate selectors, messages and view module dependencies match the shipped Hosts view');

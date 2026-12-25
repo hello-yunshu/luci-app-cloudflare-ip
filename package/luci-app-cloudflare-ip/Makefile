@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-cloudflare-ip
 include $(PKG_MAKEFILE_DIR)package-version.mk
-PKG_RELEASE:=4
+PKG_RELEASE:=5
 PKG_MAINTAINER:=yunshu
 PKG_LICENSE:=GPL-3.0
 
@@ -16,7 +16,7 @@ define Package/luci-app-cloudflare-ip
   # uhttpd is only used by the optional LAN Result Publisher. Do not install a
   # second web server on nginx/lighttpd systems; the publisher fails closed and
   # reports a missing runtime when it is enabled without uhttpd.
-  DEPENDS:=+luci-base +bash +flock +curl +tar +ucode +ucode-mod-fs +ca-bundle +ca-certificates +rill-runtime-manager +cloudflare-ip-mark-exec
+  DEPENDS:=+luci-base +bash +flock +curl +tar +ucode +ucode-mod-fs +ca-bundle +ca-certificates +cloudflare-ip-mark-exec
   PKGARCH:=all
 endef
 
@@ -57,7 +57,7 @@ define Build/Compile
 			exit 1; \
 		fi; \
 	done; \
-	for file in root/usr/bin/cf-ip-auto-v2 root/usr/libexec/rpcd/cf_ip htdocs/luci-static/resources/cloudflare-ip/utils.js; do \
+	for file in root/usr/bin/cf-ip-auto-v2 root/usr/libexec/rpcd/cf_ip root/usr/libexec/cf-ip/support.sh htdocs/luci-static/resources/cloudflare-ip/utils.js; do \
 		sed -i 's/@PKG_VERSION@/$(PKG_VERSION)/g; s/@PKG_RELEASE@/$(PKG_RELEASE)/g; s/@PKG_FULL_VERSION@/$(PKG_VERSION)-r$(PKG_RELEASE)/g' "$(PKG_BUILD_DIR)/$$$$file" || exit 1; \
 	done
 endef

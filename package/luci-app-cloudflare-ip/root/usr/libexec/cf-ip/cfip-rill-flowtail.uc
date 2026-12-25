@@ -279,8 +279,8 @@ export function run_tail(cmd, a, x) {
 		return 0;
 	}
 	if (cmd == "outcome-selected") {
-		// argv: item-json-file -> .outcome.observedIp // .outcome.decisionActionId // .decision.selectedActionId // ""
-		let it = as_obj(r.load_input("-"));
+		// argv: [item-json-file] -> .outcome.observedIp // .outcome.decisionActionId // .decision.selectedActionId // ""
+		let it = as_obj(r.load_input(a[0]));
 		let o = as_obj(it.outcome), d = as_obj(it.decision);
 		let v = o.observedIp;
 		if (v == null) v = o.decisionActionId;
@@ -289,21 +289,22 @@ export function run_tail(cmd, a, x) {
 		return 0;
 	}
 	if (cmd == "outcome-probe-family") {
-		let it = as_obj(r.load_input("-"));
+		let it = as_obj(r.load_input(a[0]));
 		let o = as_obj(it.outcome);
 		let v = (r.is_arr(o.probes) && length(o.probes) > 0 && r.is_obj(o.probes[0])) ? o.probes[0].family : null;
 		printf("%s", r.raw_text(v));
 		return 0;
 	}
 	if (cmd == "item-measurement") {
-		let it = as_obj(r.load_input("-"));
+		let it = as_obj(r.load_input(a[0]));
 		let v = it.measurementContext;
 		if (v == null && r.is_obj(it.outcome)) v = it.outcome.measurementContext;
 		if (v == null) printf("\n"); else emit(v);
 		return 0;
 	}
 	if (cmd == "outcome-measurement") {
-		let o = as_obj(r.load_input("-"));
+		// argv: [outcome-json-file]; omitted arg reads stdin.
+		let o = as_obj(r.load_input(a[0]));
 		if (o.measurementContext == null) printf("\n"); else emit(o.measurementContext);
 		return 0;
 	}

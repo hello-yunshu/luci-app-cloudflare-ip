@@ -6,6 +6,7 @@
 'require ui';
 'require cloudflare-ip/utils as utils';
 'require cloudflare-ip/validation-panel as validationPanel';
+'require cloudflare-ip/onboarding as onboarding';
 
 var BYPASS_OPTION = 'bypass_proxy';
 var IPTYPE_OPTION = 'ip_type';
@@ -1726,8 +1727,30 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 	};
 }
 
+function settingsGuideNode(seenGuides, validation, replay) {
+	var overviewUrl = L.url('admin/services/cf_ip/overview');
+	var text = validation.configured
+		? _('You already have a verification domain. After changing settings, click Save & Apply, then run a new speed test on Overview.')
+		: _('Enter one domain such as www.cloudflare.com under Validation. Use a hostname only, without https:// or a path. After that, click Save & Apply at the bottom and run a speed test on Overview.');
+	return E('div', { 'class': 'cbi-section cfi-guide', 'data-cfi-guide': 'settings' }, [
+		E('div', { 'class': 'cfi-guide-head' }, [
+			E('h3', {}, [ _('Settings') ]),
+			onboarding.createDismissButton(seenGuides, {
+				guideId: onboarding.SETTINGS_GUIDE_ID,
+				preserveReplay: true,
+				replay: replay
+			})
+		]),
+		E('p', { 'class': 'cfi-guide-intro' }, [ text ]),
+		E('div', { 'class': 'ys-actions' }, [
+			E('a', { 'class': 'btn cbi-button', 'href': overviewUrl }, [ _('Back to overview') ])
+		])
+	]);
+}
+
 return view.extend({
 	load: function() {
+		var self = this;
 		return Promise.all([
 			uci.load('cf_ip').catch(function() { return null; }),
 			utils.callStatus().then(function(status) {
@@ -1737,13 +1760,25 @@ return view.extend({
 			}),
 			(typeof uci.changes === 'function'
 				? uci.changes().catch(function() { return {}; })
-				: Promise.resolve({}))
-		]);
+				: Promise.resolve({})),
+			onboarding.readState().catch(function() {
+				return { seen: [], replay: false };
+			})
+		]).then(function(results) {
+			var guide = results[3] || {};
+			self.__cfiGuide = {
+				seen: guide.seen || [],
+				replay: guide.replay === true,
+				loaded: true
+			};
+			return results.slice(0, 3);
+		});
 	},
 
 	render: function(data) {
 		utils.loadSharedCSS();
 		data = data || [];
+		var guideState = this.__cfiGuide;
 		var statusResult = data[1] || {};
 		var status = statusResult.status && typeof statusResult.status === 'object' ? statusResult.status : null;
 		var path = currentMeasurementPath(status);
@@ -1788,6 +1823,31 @@ return view.extend({
 			_('Cron duration (e.g. 6h, 30m) or 5-field crontab expression.'));
 		o.placeholder = '6h';
 		o.depends('cron_interval', 'custom');
+
+		if (guideState && guideState.loaded && onboarding.hasDismissedGuide(guideState.seen) && onboarding.canPersistGuide()) {
+			var guideReset = s.option(form.Button, '_beginner_guide', _('Beginner guide'));
+			guideReset.inputtitle = _('Show guide again');
+			guideReset.inputstyle = 'action';
+			guideReset.description = _('Show the beginner guide again on Overview, Settings, and Hosts.');
+			guideReset.write = function() { return Promise.resolve(); };
+			guideReset.remove = function() { return Promise.resolve(); };
+			guideReset.onclick = function(ev) {
+				var button = ev && ev.currentTarget;
+				if (button) {
+					button.disabled = true;
+					button.textContent = _('Loading...');
+				}
+				return onboarding.resetSeen(onboarding.BASIC_GUIDE_ID, guideState.seen).then(function() {
+					window.location.href = L.url('admin/services/cf_ip/overview');
+				}).catch(function(error) {
+					if (button) {
+						button.disabled = false;
+						button.textContent = _('Show guide again');
+					}
+					ui.addNotification(null, E('p', {}, _('Unable to save guide state: ') + (error && error.message ? error.message : error)), 'error');
+				});
+			};
+		}
 
 		s = m.section(form.TypedSection, 'service', _('Validation'));
 		s.anonymous = true;
@@ -1957,7 +2017,16 @@ return view.extend({
 			pathStatus.refresh(false);
 			if (validationPanel && typeof validationPanel.attach === 'function')
 				validationPanel.attach(rendered, status);
-			return utils.renderWithFooter(rendered, utils.FOOTER_OPTIONS);
+			var output = rendered;
+			if (guideState && guideState.loaded &&
+				!onboarding.isSeen(guideState.seen, onboarding.SETTINGS_GUIDE_ID) &&
+				(guideState.replay === true || !onboarding.isSeen(guideState.seen, onboarding.BASIC_GUIDE_ID))) {
+				output = E('div', { 'class': 'cfi-form-map' }, [
+					settingsGuideNode(guideState.seen, onboarding.validationSetup(), guideState.replay),
+					rendered
+				]);
+			}
+			return utils.renderWithFooter(output, utils.FOOTER_OPTIONS);
 		});
 	}
 });

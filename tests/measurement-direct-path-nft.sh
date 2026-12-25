@@ -99,7 +99,21 @@ nft -j list ruleset >"$work/ruleset.json"
 cat >"$work/probe-exec" <<'SH'
 #!/bin/sh
 case "${CFIP_DP_MODE:-}" in
-    identity) printf '%s:%s\n' "${CFIP_DP_UID:-0}" "${CFIP_DP_GID:-}"; exit 0 ;;
+    identity)
+        # The production identity gate executes `/bin/sh -c` and parses the
+        # /proc/self/status lines. Simulate that exact output contract for the
+        # requested execution identity instead of a legacy uid:gid line.
+        [ "$#" -ge 3 ] && [ "$1" = "/bin/sh" ] && [ "$2" = "-c" ] || exit 1
+        case "$3" in *"/proc/self/status"*) ;; *) exit 1 ;; esac
+        uid="${CFIP_DP_UID:-0}"
+        gid="${CFIP_DP_GID:-0}"
+        if [ "$uid" = 0 ]; then caps=000001ffffffffff; else caps=0000000000000000; fi
+        printf 'Uid=%s\t%s\t%s\t%s\n' "$uid" "$uid" "$uid" "$uid"
+        printf 'Gid=%s\t%s\t%s\t%s\n' "$gid" "$gid" "$gid" "$gid"
+        printf 'Groups=%s\n' "$gid"
+        printf 'CapEff=%s\n' "$caps"
+        exit 0
+        ;;
 esac
 exec "$@"
 SH
@@ -130,7 +144,17 @@ nft -j list ruleset >"$work/ruleset-vmap.json"
     export CFIP_RUNTIME_DIR="$work/rt2" CFIP_STATUS_DIR="$work/st2"
     mkdir -p "$CFIP_RUNTIME_DIR" "$CFIP_STATUS_DIR"
     source "$root/package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip/direct-path.sh"
-    ip() { echo "1.1.1.1 via 192.168.1.1 dev eth0 src 192.168.1.2"; }
+    ip() {
+        case "$*" in
+            *"route get"*)
+                local args="$*" target
+                target="${args##*route get }"
+                echo "${target%% *} via 192.168.1.1 dev eth0 src 192.168.1.2" ;;
+            *"rule show"*)
+                echo "0: from all lookup local"
+                echo "32766: from all lookup main" ;;
+        esac
+    }
     CFIP_PROBE_EXEC="$work/probe-exec"
     CFIP_DP_NFT_JSON_FIXTURE="$work/ruleset-vmap.json"
     CFIP_IP_TYPE=ipv4

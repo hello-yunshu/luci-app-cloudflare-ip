@@ -69,6 +69,17 @@ def main() -> int:
         parity.seed_state(status_dir, runtime_dir, int(time.time()), False, "valid")
         snapshot.write_text(parity.uci_snapshot(1, "verify.example.test", "[]", status_dir))
         parity.write_uci(bin_dir, snapshot)
+        # Keep direct-path probing deterministic on minimal images (for
+        # example an OpenWrt rootfs without iproute2) as well as full hosts.
+        ip_stub = bin_dir / "ip"
+        ip_stub.write_text(
+            "#!/bin/sh\n"
+            "case \"$*\" in\n"
+            "  *\"route get\"*) echo \"1.1.1.1 via 192.168.1.1 dev eth0 src 192.168.1.2\" ;;\n"
+            "  *\"rule show\"*) echo \"0: from all lookup local\"; echo \"32766: from all lookup main\" ;;\n"
+            "esac\n"
+        )
+        ip_stub.chmod(0o755)
 
         probe_exec = base / "probe-exec"
         probe_exec.write_text("#!/bin/sh\nexec \"$@\"\n")
@@ -109,8 +120,17 @@ def main() -> int:
             if action == "--mark-info" and isinstance(parsed, dict):
                 # A swallowed direct-path failure surfaces as configuration_unavailable;
                 # the fixture must resolve cleanly and still carry markCapability.
-                ok = ok and parsed.get("success") is True and "markCapability" in parsed
+                capability = parsed.get("markCapability") or {}
+                ok = ok and "markCapability" in parsed
                 ok = ok and parsed.get("errorCode") != "configuration_unavailable"
+                if capability.get("platformSupported") is True:
+                    ok = ok and parsed.get("success") is True
+                else:
+                    # Non-OpenWrt hosts cannot install the Mark component; the
+                    # CLI must report that exact capability boundary instead of
+                    # failing the direct-path fixture itself.
+                    ok = ok and parsed.get("success") is False
+                    ok = ok and parsed.get("errorCode") == "platform_unsupported"
             results[action] = {"exit": proc.returncode, "json": parsed is not None, "ok": ok}
             if not ok:
                 failures.append("%s failed rc=%d stdout=%s stderr=%s" % (action, proc.returncode, proc.stdout[-500:], proc.stderr[-500:]))

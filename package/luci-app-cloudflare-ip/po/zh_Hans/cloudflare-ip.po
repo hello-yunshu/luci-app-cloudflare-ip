@@ -4511,3 +4511,162 @@ msgstr "版本 %s。执行预检已通过；组件已存在，但当前直连路
 
 msgid "Waiting to repair Mark component"
 msgstr "等待修复 Mark 组件"
+
+msgid "A speed test is running. Wait for it to finish."
+msgstr "测速正在进行，请等待完成。"
+
+msgid "A verification domain is configured."
+msgstr "已配置验证域名。"
+
+msgid "A verification target is configured."
+msgstr "已配置验证目标。"
+
+msgid "Add a domain and choose IP count"
+msgstr "添加域名并选择 IP 数量"
+
+msgid "Add one domain such as www.cloudflare.com under Verification Domains, then click Save & Apply."
+msgstr "在“验证域名”中添加一个域名（例如 www.cloudflare.com），然后点击“保存并应用”。"
+
+msgid "Add your first domain"
+msgstr "添加第一个域名"
+
+msgid "All set"
+msgstr "全部完成"
+
+msgid "Back to overview"
+msgstr "返回概览"
+
+msgid "Beginner guide"
+msgstr "新手引导"
+
+msgid "CFST is installed and ready."
+msgstr "CFST 已安装并可用。"
+
+msgid "Click Save & Apply, then turn on the Hosts mapping switch so the selected domains resolve to those IPs."
+msgstr "点击“保存并应用”，然后开启“启用 Hosts 映射”开关，让所选域名解析到这些 IP。"
+
+msgid "Done"
+msgstr "已完成"
+
+msgid "Enter a hostname such as router.example.com and choose how many leading IPs it should use."
+msgstr "输入主机名（例如 router.example.com），并选择使用前多少个 IP。"
+
+msgid "Enter one domain such as www.cloudflare.com under Validation. Use a hostname only, without https:// or a path. After that, click Save & Apply at the bottom and run a speed test on Overview."
+msgstr "在“验证”中填写一个域名（例如 www.cloudflare.com）。只填写主机名，不要包含 https:// 或路径。保存后点击页面底部的“保存并应用”，再回到概览运行测速。"
+
+msgid "Follow the highlighted step to prepare CFST, choose a verification domain, and run your first speed test."
+msgstr "按高亮步骤准备 CFST、选择验证域名，并运行首次测速。"
+
+msgid "Follow these steps to publish validated Cloudflare IPs for a domain."
+msgstr "按以下步骤为域名发布经过验证的 Cloudflare IP。"
+
+msgid "Hide guide"
+msgstr "收起引导"
+
+msgid "Hosts mapping is enabled. Edit a domain below and click Save & Apply when you change it. After a new speed test, use Sync current optimized result if the mappings need refreshing."
+msgstr "Hosts 映射已启用。修改下方域名后点击“保存并应用”。重新测速后，如映射需要刷新，请点击“同步现有优选结果”。"
+
+msgid "In Domain bindings below, enter a hostname, choose how many IPs to use, click Add, then click Save & Apply."
+msgstr "在下方“域名绑定”中输入主机名，选择使用的 IP 数量，点击“添加”，然后点击“保存并应用”。"
+
+msgid "Needs your action"
+msgstr "需要你操作"
+
+msgid "Needs your attention"
+msgstr "需要你处理"
+
+msgid "Next step"
+msgstr "下一步"
+
+msgid "No optimized IPs were produced. Open Logs & Records and run the test again."
+msgstr "未生成优化 IP。请打开“日志与记录”检查后重新测速。"
+
+msgid "Open Hosts"
+msgstr "打开 Hosts"
+
+msgid "Open Settings"
+msgstr "打开设置"
+
+msgid "Please wait"
+msgstr "请稍候"
+
+msgid "Prepare CFST"
+msgstr "准备 CFST"
+
+msgid "Run a speed test on Overview"
+msgstr "在概览页运行测速"
+
+msgid "Run the first speed test"
+msgstr "运行首次测速"
+
+msgid "Run the first speed test to get validated Cloudflare IPs."
+msgstr "运行首次测速，获取经过验证的 Cloudflare IP。"
+
+msgid "Save and enable Hosts mapping"
+msgstr "保存并启用 Hosts 映射"
+
+msgid "Saving..."
+msgstr "保存中..."
+
+msgid "Set a verification domain"
+msgstr "设置验证域名"
+
+msgid "Set up Hosts"
+msgstr "设置 Hosts"
+
+msgid "Show guide again"
+msgstr "重新显示引导"
+
+msgid "Show the beginner guide again on Overview, Settings, and Hosts."
+msgstr "在概览、设置和 Hosts 页面重新显示新手引导。"
+
+msgid "Start with CFI"
+msgstr "从这里开始使用 CFI"
+
+msgid "The CFI configuration did not pass validation. Check Settings, fix the error, and Save & Apply."
+msgstr "CFI 配置未通过校验。请打开设置修正错误，然后点击“保存并应用”。"
+
+msgid "The CFST component is not installed yet. Download it to start testing Cloudflare IPs."
+msgstr "尚未安装 CFST 组件。下载后即可开始测试 Cloudflare IP。"
+
+msgid "The first speed test produced validated IPs. You can optionally open Hosts to bind domains, or enable scheduled optimization in Settings."
+msgstr "首次测速已生成经过验证的 IP。你可以打开 Hosts 绑定域名，或在设置中开启定时优化。"
+
+msgid "The last speed test failed. Open Logs & Records, fix the issue, then run it again."
+msgstr "上次测速失败。请打开“日志与记录”排查问题后重新运行。"
+
+msgid "The tar package is missing. Install it with the router package manager, then reload this page."
+msgstr "缺少 tar 软件包。请使用路由器包管理器安装，然后刷新此页面。"
+
+msgid "Unable to save guide state: "
+msgstr "无法保存引导状态："
+
+msgid "Use hostnames only. Do not paste subscription links or credentials here."
+msgstr "只填写主机名，不要粘贴订阅链接或凭据。"
+
+msgid "Validated Cloudflare IPs are ready."
+msgstr "经过验证的 Cloudflare IP 已就绪。"
+
+msgid "Wait until validated Cloudflare IPs are ready."
+msgstr "等待经过验证的 Cloudflare IP 就绪。"
+
+msgid "Waiting"
+msgstr "等待中"
+
+msgid "Waiting for CFST."
+msgstr "等待准备 CFST。"
+
+msgid "Waiting for a verification domain."
+msgstr "等待配置验证域名。"
+
+msgid "Waiting for environment detection. Use Refresh Environment below if this persists."
+msgstr "正在等待环境检测。如果一直如此，请使用下方的“刷新环境检测”。"
+
+msgid "You already have a verification domain. After changing settings, click Save & Apply, then run a new speed test on Overview."
+msgstr "你已配置验证域名。修改设置后点击“保存并应用”，再回到概览重新测速。"
+
+msgid "You are ready to use CFI"
+msgstr "CFI 已准备就绪"
+
+msgid "Your domain bindings are saved. Turn on the Hosts mapping switch in the control card above, then save to apply them."
+msgstr "域名绑定已保存。请在控制卡上方开启“启用 Hosts 映射”开关，然后保存以应用。"

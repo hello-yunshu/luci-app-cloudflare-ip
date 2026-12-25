@@ -87,7 +87,12 @@ cfip_vt_cli() {
     alias_list="$(cfip_vt_hosts_alias_list)"
     (
         if declare -F cfip_export_cfip_env >/dev/null 2>&1; then cfip_export_cfip_env; fi
+        # Standalone callers (tests or early boot helpers) may not source
+        # common.sh, so the ucode process still needs the module's runtime and
+        # library roots explicitly exported.
         export CFIP_HOSTS_MANAGED_ALIASES="$alias_list"
+        export CFIP_RUNTIME_DIR="${CFIP_RUNTIME_DIR:-/tmp/cf_ip}"
+        export CFIP_LIB_DIR="$lib_dir"
         exec "$bin" "$lib_dir/cfip-report-cli.uc" "$@"
     )
 }
@@ -100,7 +105,12 @@ cfip_vt_vcli() {
     alias_list="$(cfip_vt_hosts_alias_list)"
     (
         if declare -F cfip_export_cfip_env >/dev/null 2>&1; then cfip_export_cfip_env; fi
+        # Standalone callers (tests or early boot helpers) may not source
+        # common.sh, so the ucode process still needs the module's runtime and
+        # library roots explicitly exported.
         export CFIP_HOSTS_MANAGED_ALIASES="$alias_list"
+        export CFIP_RUNTIME_DIR="${CFIP_RUNTIME_DIR:-/tmp/cf_ip}"
+        export CFIP_LIB_DIR="$lib_dir"
         exec "$bin" "$lib_dir/cfip-validation-cli.uc" "$@"
     )
 }

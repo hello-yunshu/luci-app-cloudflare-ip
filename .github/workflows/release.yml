@@ -227,11 +227,13 @@ jobs:
 
             # 下载说明
 
-            OpenWrt 24.10.x：
-            下载 `${{ needs.check-qualification.outputs.ipk_name }}`
+            推荐安装渠道：先按 https://github.com/hello-yunshu/yun-openwrt-packages/blob/main/docs/INSTALL.md 配置 Yun 签名软件源，再用 `opkg install luci-app-cloudflare-ip`（24.10）或 `apk add luci-app-cloudflare-ip`（25.12）安装；源会自动解析依赖并校验签名。
 
-            OpenWrt 25.12+：
-            下载 `${{ needs.check-qualification.outputs.apk_name }}`
+            手动下载（OpenWrt 24.10.x）：
+            下载 `${{ needs.check-qualification.outputs.ipk_name }}`，并与同一 Release 中同版本/同 release 的 `cloudflare-ip-mark-exec` IPK 一并安装。
+
+            手动下载（OpenWrt 25.12+）：
+            下载 `${{ needs.check-qualification.outputs.apk_name }}`，并与同一 Release 中同版本/同 release 的 `cloudflare-ip-mark-exec` APK 一并安装。发布页资产未用 Yun 签名密钥签名，直接 `apk add` 会报 `UNTRUSTED signature`，需要先核对 SHA-256 并按系统要求显式允许；日常安装请使用 Yun 签名源。
 
             Cloudflare IP 主包默认硬依赖 `cloudflare-ip-mark-exec`（`cfip-mark-curl` 与 `cfst-mark` 随包提供），请安装与主包同版本/同 release 的配套 Mark 包。组件已安装只表示具备运行前提；Mark 模式仍会在运行时执行 ABI/预检/路径证据门禁，缺失或不匹配时 fail-closed。Native、Identity、Adaptive Measurement 和 Operational Health 仍可独立使用，安装 Mark 不等于直连证明通过。
 
@@ -242,7 +244,7 @@ jobs:
             信任边界 / Trust boundary: HTTPS plus exact-run/SHA binding and SHA-256 checksums protect retrieval consistency, but are not a publisher signature or admission to a trusted OpenWrt feed. Verify an independently trusted signature/feed before relying on unattended installation; no such signature or feed admission is claimed here.
 
             Rill integration is included in the main package.
-            Runtime is optional and is not included in this release.
+            Runtime is optional and is not included in this release. `rill-runtime-manager` is not a hard dependency of the main package.
 
             If you want Candidate Rill Intelligence, install the Stable `rill-runtime` package matching your OpenWrt release and CPU architecture from [rill-openwrt-packages Releases](https://github.com/hello-yunshu/rill-openwrt-packages/releases). The obsolete `rill-runtime-preview` package shows up as a migration conflict and is never removed automatically; uninstall it from the package manager before installing the Stable package.
 

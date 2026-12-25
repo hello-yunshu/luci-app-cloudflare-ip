@@ -1315,8 +1315,11 @@ cfip_rill_process_pending_feedback() {
     current="$(cat "$CFIP_RILL_PENDING_FILE" 2>/dev/null || printf '[]')"
     current_lineage="$(cfip_rill_lineage_id 2>/dev/null || printf '')"
     current_context_fp="$(cfip_rill_context_fingerprint 2>/dev/null || printf '')"
-    local processed=0
-    while IFS= read -r item; do
+    local processed=0 pending_items=() pending_line pending_count item_index
+    while IFS= read -r pending_line; do pending_items+=("$pending_line"); done < <(cfip_rill_cli pending-iter "$CFIP_RILL_PENDING_FILE")
+    pending_count=${#pending_items[@]}
+    for ((item_index = 0; item_index < pending_count; item_index++)); do
+        item="${pending_items[$item_index]}"
         if [[ "${CFIP_MAINTENANCE_ACTIVE:-0}" == 1 ]] && cfip_maintenance_should_yield; then
             # Preserve untouched items, including the current one, in order.
             remaining="$(cfip_rill_cli pending-slice "$remaining" "$processed" "$CFIP_RILL_PENDING_FILE")" || return 1
@@ -1483,7 +1486,7 @@ cfip_rill_process_pending_feedback() {
                 ;;
         esac
         rm -f "$tmp_decision" "$tmp_outcome"
-    done < <(cfip_rill_cli pending-iter "$CFIP_RILL_PENDING_FILE")
+    done
     printf '%s\n' "$remaining" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE" array
 }
 

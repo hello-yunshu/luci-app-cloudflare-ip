@@ -1,7 +1,7 @@
 # Cloudflare IP selection for OpenWrt LuCI
 
 <!-- release-version:start -->
-Current version: [v3.2.1-1](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-1)
+Current version: [v3.2.1-5](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-5)
 <!-- release-version:end -->
 
 [Guide](docs/wiki/Home.en.md) · [简体中文](README.md)
@@ -17,7 +17,7 @@ CFI tests Cloudflare IPs on your router and checks each candidate against your H
 | 24.10 · opkg | `opkg update && opkg install luci-app-cloudflare-ip` |
 | 25.12 · apk | `apk update && apk add luci-app-cloudflare-ip` |
 
-Before upgrading, back up `/etc/config/cf_ip`, `/etc/cf_ip` and `/etc/hosts`. See [recovery notes](docs/ROLLBACK_AND_RECOVERY.md).
+The main package hard-depends on `cloudflare-ip-mark-exec`. For a manual download, also download the matching same-version/same-release Mark asset from the same Release and install both together; prefer the signed Yun feed above so dependencies and feed signatures are resolved automatically. Standalone Release assets are not signed with the Yun feed key, and `apk add` on the standalone APK reports `UNTRUSTED signature`; verify SHA-256 before installing manually. Before upgrading, back up `/etc/config/cf_ip`, `/etc/cf_ip` and `/etc/hosts`. See [recovery notes](docs/ROLLBACK_AND_RECOVERY.md).
 
 ## Run a first test
 
@@ -34,19 +34,19 @@ With scheduled optimization enabled, CFI chooses a five-minute maintenance sched
 
 A node with a fixed IP ignores Hosts. Test a local alias on a spare node and keep the original TLS server name. Confirm the destination of a new connection. A DNS lookup alone cannot confirm which resolver the proxy used.
 
-`cloudflare-ip-mark-exec` is a default hard dependency of `luci-app-cloudflare-ip`: installing the main package brings in the matching same-version/same-release Mark package from the trusted feed (`cfip-mark-curl` and `cfst-mark` included). Installation only provides the runtime prerequisite; Mark mode still enforces ABI, preflight and path evidence at runtime and fails closed when missing or mismatched. Installing Mark does not prove a direct path. Mark artifacts cover every supported CFI branch/format on all seven supported architectures (x86_64, aarch64_generic, aarch64_cortex-a53, aarch64_cortex-a72, aarch64_cortex-a76, arm_cortex-a7_neon-vfpv4, mipsel_24kc); keep signature and architecture checks enabled.
+`cloudflare-ip-mark-exec` is a default hard dependency of `luci-app-cloudflare-ip`: installing the main package brings in the matching same-version/same-release Mark package from the trusted feed (`cfip-mark-curl` and `cfst-mark` included). Installation only provides the runtime prerequisite; Mark mode still enforces ABI, preflight and path evidence at runtime and fails closed when missing or mismatched. Installing Mark does not prove a direct path. Optional Rill runtime helper `rill-runtime-manager` is no longer pulled in automatically. Mark artifacts cover every supported CFI branch/format on all seven supported architectures (x86_64, aarch64_generic, aarch64_cortex-a53, aarch64_cortex-a72, aarch64_cortex-a76, arm_cortex-a7_neon-vfpv4, mipsel_24kc); keep signature and architecture checks enabled.
 
 ## Release files
 
 <!-- release-download:start -->
-- [Release page](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-1)
-- IPK: [luci-app-cloudflare-ip_3.2.1-r1_all.ipk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/luci-app-cloudflare-ip_3.2.1-r1_all.ipk)
-- APK: [luci-app-cloudflare-ip-3.2.1-r1.apk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/luci-app-cloudflare-ip-3.2.1-r1.apk)
-- Checksums: [sha256sums.txt](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/sha256sums.txt)
-- Qualification: [qualification.json](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-1/qualification.json)
+- [Release page](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-5)
+- IPK: [luci-app-cloudflare-ip_3.2.1-r5_all.ipk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-5/luci-app-cloudflare-ip_3.2.1-r5_all.ipk)
+- APK: [luci-app-cloudflare-ip-3.2.1-r5.apk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-5/luci-app-cloudflare-ip-3.2.1-r5.apk)
+- Checksums: [sha256sums.txt](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-5/sha256sums.txt)
+- Qualification: [qualification.json](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-5/qualification.json)
 <!-- release-download:end -->
 
-Do not install both IPK and APK. For manual downloads, match `luci-app-cloudflare-ip_*.ipk` or `luci-app-cloudflare-ip-*.apk` against the same release’s `qualification.json` and `sha256sums.txt`. Check the SHA-256 digest and verify the source independently. See [package naming](scripts/package_identity.py).
+Do not install both IPK and APK. For manual downloads, match `luci-app-cloudflare-ip_*.ipk` or `luci-app-cloudflare-ip-*.apk` against the same release’s `qualification.json` and `sha256sums.txt`. Check the SHA-256 digest and verify the source independently. Standalone Release APKs are unsigned builds and will fail the system `apk` trust check; use the signed Yun feed for trusted unattended installation. See [package naming](scripts/package_identity.py).
 
 [CFST](https://github.com/XIU2/CloudflareSpeedTest) · [LAN protocol](docs/LAN_RESULT_PROTOCOL.md) · [GPL-3.0](LICENSE)
 

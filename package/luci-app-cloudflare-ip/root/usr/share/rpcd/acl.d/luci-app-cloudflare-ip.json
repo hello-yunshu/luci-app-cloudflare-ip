@@ -4,7 +4,8 @@
 		"read": {
 			"ubus": {
 				"cf_ip": [ "status", "validate-config", "validate-targets", "target-autodetect", "check-env", "speedtest-status", "version", "read-log", "ip-history", "source-status", "source-registry", "publisher-status", "hosts-status", "mark-info", "mark-task-status", "rill-runtime-check" ],
-				"rill-runtime-manager": [ "status" ]
+				"rill-runtime-manager": [ "status" ],
+				"uci": [ "changes", "get" ]
 			},
 			"uci": [ "cf_ip" ],
 				"file": [ "/etc/cf_ip/*", "/tmp/cf_ip/*" ]
@@ -13,7 +14,8 @@
 			"ubus": {
 				"cf_ip": [ "run", "clear-log", "refresh-env", "self-update", "download-cfst", "mark-install", "mark-cancel", "mark-path-check", "source-refresh", "adaptive-status", "rill-self-check", "rill-diagnostics", "start", "stop", "restart", "repair-schedule", "hosts-sync", "hosts-enable", "hosts-configure", "rill-reset", "rill-runtime-check-save" ],
 				"rill-runtime-manager": [ "refresh", "install", "repair", "update", "uninstall" ],
-				"luci": [ "setInitAction" ]
+				"luci": [ "setInitAction" ],
+				"uci": [ "add", "apply", "confirm", "delete", "order", "rename", "set" ]
 			},
 			"uci": [ "cf_ip" ]
 		}

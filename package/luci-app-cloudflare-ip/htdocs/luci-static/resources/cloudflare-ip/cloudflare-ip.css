@@ -564,6 +564,101 @@
 	}
 }
 
+/* ===== Beginner guide =====
+ * The card keeps the native .cbi-section surface. Only the CFI-owned layout
+ * and the highlighted next-step accent are specified here so both Bootstrap
+ * and Aurora themes provide the base look. */
+#maincontent .cfi-guide { overflow-wrap: anywhere; }
+#maincontent .cfi-guide .cfi-guide-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: .75rem;
+	margin-bottom: .5rem;
+}
+#maincontent .cfi-guide .cfi-guide-head > h3 { margin: 0; }
+#maincontent .cfi-guide .cfi-guide-intro { margin: 0 0 1rem; }
+#maincontent .cfi-guide .cfi-guide-next {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: .5rem;
+	justify-items: start;
+	margin: 0 0 1.25rem;
+	padding: 1rem 1.25rem;
+	border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+	border-inline-start: 4px solid var(--cfi-guide-tone, var(--primary-color, #2f7df6));
+	border-radius: .5rem;
+	background: color-mix(in srgb, currentColor 4%, transparent);
+}
+#maincontent .cfi-guide .cfi-guide-next--done { --cfi-guide-tone: #2e8b57; }
+#maincontent .cfi-guide .cfi-guide-next--action { --cfi-guide-tone: #c97a00; }
+#maincontent .cfi-guide .cfi-guide-next--waiting { --cfi-guide-tone: color-mix(in srgb, currentColor 35%, transparent); }
+#maincontent .cfi-guide .cfi-guide-next--blocked { --cfi-guide-tone: #c94a4a; }
+#maincontent .cfi-guide .cfi-guide-next :is(h3, p) { margin: 0; }
+#maincontent .cfi-guide .cfi-guide-next-kicker {
+	font-size: .82em;
+	font-weight: 700;
+	letter-spacing: .04em;
+	opacity: .72;
+}
+#maincontent .cfi-guide .cfi-guide-next-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .75rem;
+	margin-top: .25rem;
+}
+#maincontent .cfi-guide .cfi-guide-steps {
+	display: grid;
+	gap: .75rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+#maincontent .cfi-guide .cfi-guide-step {
+	display: grid;
+	gap: .35rem;
+	padding-top: .75rem;
+	border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+#maincontent .cfi-guide .cfi-guide-step:first-child { padding-top: 0; border-top: 0; }
+#maincontent .cfi-guide .cfi-guide-step-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .6rem;
+}
+#maincontent .cfi-guide .cfi-guide-step-number {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.65rem;
+	height: 1.65rem;
+	flex: 0 0 auto;
+	border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+	border-radius: 50%;
+	background: color-mix(in srgb, currentColor 4%, transparent);
+	font-weight: 700;
+	line-height: 1;
+}
+#maincontent .cfi-guide .cfi-guide-step-text { margin: 0; }
+#maincontent .cfi-guide .cfi-guide-list {
+	margin: .5rem 0 0;
+	padding-inline-start: 1.35rem;
+	display: grid;
+	gap: .4rem;
+}
+#maincontent .cfi-guide .ys-actions { margin-top: .85rem; }
+@media (max-width: 600px) {
+	#maincontent .cfi-guide .cfi-guide-next { padding: .9rem 1rem; }
+	#maincontent .cfi-guide .cfi-guide-next-actions .btn { max-width: 100%; white-space: normal; }
+}
+@media screen and (max-width: 700px) {
+	#maincontent .cfi-guide .ys-actions > .btn,
+	#maincontent .cfi-guide .ys-actions > a { max-width: 100%; white-space: normal; }
+}
+
 /* Shared Yunshu OpenWrt plugin footer. Keep this block identical across
  * sibling LuCI plugins so every page shows the same version bar. */
 .ys-tool-footer {

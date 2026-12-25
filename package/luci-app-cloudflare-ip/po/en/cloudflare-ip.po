@@ -4514,3 +4514,162 @@ msgstr "Version %s. Execution preflight passed; the component is present, but th
 
 msgid "Waiting to repair Mark component"
 msgstr "Waiting to repair Mark component"
+
+msgid "A speed test is running. Wait for it to finish."
+msgstr "A speed test is running. Wait for it to finish."
+
+msgid "A verification domain is configured."
+msgstr "A verification domain is configured."
+
+msgid "A verification target is configured."
+msgstr "A verification target is configured."
+
+msgid "Add a domain and choose IP count"
+msgstr "Add a domain and choose IP count"
+
+msgid "Add one domain such as www.cloudflare.com under Verification Domains, then click Save & Apply."
+msgstr "Add one domain such as www.cloudflare.com under Verification Domains, then click Save & Apply."
+
+msgid "Add your first domain"
+msgstr "Add your first domain"
+
+msgid "All set"
+msgstr "All set"
+
+msgid "Back to overview"
+msgstr "Back to overview"
+
+msgid "Beginner guide"
+msgstr "Beginner guide"
+
+msgid "CFST is installed and ready."
+msgstr "CFST is installed and ready."
+
+msgid "Click Save & Apply, then turn on the Hosts mapping switch so the selected domains resolve to those IPs."
+msgstr "Click Save & Apply, then turn on the Hosts mapping switch so the selected domains resolve to those IPs."
+
+msgid "Done"
+msgstr "Done"
+
+msgid "Enter a hostname such as router.example.com and choose how many leading IPs it should use."
+msgstr "Enter a hostname such as router.example.com and choose how many leading IPs it should use."
+
+msgid "Enter one domain such as www.cloudflare.com under Validation. Use a hostname only, without https:// or a path. After that, click Save & Apply at the bottom and run a speed test on Overview."
+msgstr "Enter one domain such as www.cloudflare.com under Validation. Use a hostname only, without https:// or a path. After that, click Save & Apply at the bottom and run a speed test on Overview."
+
+msgid "Follow the highlighted step to prepare CFST, choose a verification domain, and run your first speed test."
+msgstr "Follow the highlighted step to prepare CFST, choose a verification domain, and run your first speed test."
+
+msgid "Follow these steps to publish validated Cloudflare IPs for a domain."
+msgstr "Follow these steps to publish validated Cloudflare IPs for a domain."
+
+msgid "Hide guide"
+msgstr "Hide guide"
+
+msgid "Hosts mapping is enabled. Edit a domain below and click Save & Apply when you change it. After a new speed test, use Sync current optimized result if the mappings need refreshing."
+msgstr "Hosts mapping is enabled. Edit a domain below and click Save & Apply when you change it. After a new speed test, use Sync current optimized result if the mappings need refreshing."
+
+msgid "In Domain bindings below, enter a hostname, choose how many IPs to use, click Add, then click Save & Apply."
+msgstr "In Domain bindings below, enter a hostname, choose how many IPs to use, click Add, then click Save & Apply."
+
+msgid "Needs your action"
+msgstr "Needs your action"
+
+msgid "Needs your attention"
+msgstr "Needs your attention"
+
+msgid "Next step"
+msgstr "Next step"
+
+msgid "No optimized IPs were produced. Open Logs & Records and run the test again."
+msgstr "No optimized IPs were produced. Open Logs & Records and run the test again."
+
+msgid "Open Hosts"
+msgstr "Open Hosts"
+
+msgid "Open Settings"
+msgstr "Open Settings"
+
+msgid "Please wait"
+msgstr "Please wait"
+
+msgid "Prepare CFST"
+msgstr "Prepare CFST"
+
+msgid "Run a speed test on Overview"
+msgstr "Run a speed test on Overview"
+
+msgid "Run the first speed test"
+msgstr "Run the first speed test"
+
+msgid "Run the first speed test to get validated Cloudflare IPs."
+msgstr "Run the first speed test to get validated Cloudflare IPs."
+
+msgid "Save and enable Hosts mapping"
+msgstr "Save and enable Hosts mapping"
+
+msgid "Saving..."
+msgstr "Saving..."
+
+msgid "Set a verification domain"
+msgstr "Set a verification domain"
+
+msgid "Set up Hosts"
+msgstr "Set up Hosts"
+
+msgid "Show guide again"
+msgstr "Show guide again"
+
+msgid "Show the beginner guide again on Overview, Settings, and Hosts."
+msgstr "Show the beginner guide again on Overview, Settings, and Hosts."
+
+msgid "Start with CFI"
+msgstr "Start with CFI"
+
+msgid "The CFI configuration did not pass validation. Check Settings, fix the error, and Save & Apply."
+msgstr "The CFI configuration did not pass validation. Check Settings, fix the error, and Save & Apply."
+
+msgid "The CFST component is not installed yet. Download it to start testing Cloudflare IPs."
+msgstr "The CFST component is not installed yet. Download it to start testing Cloudflare IPs."
+
+msgid "The first speed test produced validated IPs. You can optionally open Hosts to bind domains, or enable scheduled optimization in Settings."
+msgstr "The first speed test produced validated IPs. You can optionally open Hosts to bind domains, or enable scheduled optimization in Settings."
+
+msgid "The last speed test failed. Open Logs & Records, fix the issue, then run it again."
+msgstr "The last speed test failed. Open Logs & Records, fix the issue, then run it again."
+
+msgid "The tar package is missing. Install it with the router package manager, then reload this page."
+msgstr "The tar package is missing. Install it with the router package manager, then reload this page."
+
+msgid "Unable to save guide state: "
+msgstr "Unable to save guide state: "
+
+msgid "Use hostnames only. Do not paste subscription links or credentials here."
+msgstr "Use hostnames only. Do not paste subscription links or credentials here."
+
+msgid "Validated Cloudflare IPs are ready."
+msgstr "Validated Cloudflare IPs are ready."
+
+msgid "Wait until validated Cloudflare IPs are ready."
+msgstr "Wait until validated Cloudflare IPs are ready."
+
+msgid "Waiting"
+msgstr "Waiting"
+
+msgid "Waiting for CFST."
+msgstr "Waiting for CFST."
+
+msgid "Waiting for a verification domain."
+msgstr "Waiting for a verification domain."
+
+msgid "Waiting for environment detection. Use Refresh Environment below if this persists."
+msgstr "Waiting for environment detection. Use Refresh Environment below if this persists."
+
+msgid "You already have a verification domain. After changing settings, click Save & Apply, then run a new speed test on Overview."
+msgstr "You already have a verification domain. After changing settings, click Save & Apply, then run a new speed test on Overview."
+
+msgid "You are ready to use CFI"
+msgstr "You are ready to use CFI"
+
+msgid "Your domain bindings are saved. Turn on the Hosts mapping switch in the control card above, then save to apply them."
+msgstr "Your domain bindings are saved. Turn on the Hosts mapping switch in the control card above, then save to apply them."

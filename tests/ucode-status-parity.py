@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Status parity against a frozen baseline snapshot.
+"""Status parity against the pinned baseline commit.
 
-The expected objects in tests/fixtures/status-parity-baseline.json were
-captured from the pinned baseline commit using the deterministic fixture
-scenarios below. Epoch timestamps are compared as offsets from each scenario
-seed clock, and timestamp-derived scope ids are verified from their canonical
-preimage. The test runs the current `cf-ip-auto-v2 --status` entry without
-invoking the retired JSON helper or requiring a legacy checkout at runtime.
+Each deterministic scenario is executed twice on the same host and with the
+same seeded state: once with the baseline commit's `cf-ip-auto-v2 --status`
+(extracted from Git into a temporary directory) and once with the current
+tree. Host-derived capability fields (OpenWrt release, package manager, cfst,
+mark capability, hosts/DNS state) therefore match by construction instead of
+freezing one router's environment into a fixture. Epoch timestamps are
+compared as offsets from each scenario seed clock, and timestamp-derived scope
+ids are verified from their canonical preimage.
 """
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -16,12 +19,12 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_REF = os.environ.get("CFIP_STATUS_BASELINE_REF", "31aa299a867c3eec0a41f65f07899046fb7da00e")
-FIXTURE_PATH = ROOT / "tests/fixtures/status-parity-baseline.json"
 CLI_REL = Path("package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2")
 LIB_REL = Path("package/luci-app-cloudflare-ip/root/usr/libexec/cf-ip")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -427,6 +430,27 @@ def compare(old, new, path, diffs, now):
         diffs.append("%s: %r != %r" % (path, old, new))
 
 
+def materialize_baseline(base: Path, ref: str):
+    """Extract the pinned baseline package tree from Git for a same-host run."""
+    if not shutil.which("jq"):
+        raise RuntimeError("jq is required to execute the baseline status implementation")
+    proc = subprocess.run(
+        ["git", "-C", str(ROOT), "archive", ref, "--", str(CLI_REL.parents[4])],
+        capture_output=True, timeout=120,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        raise RuntimeError("cannot extract baseline %s from Git: %s" % (ref, proc.stderr.decode("utf-8", "replace")[-400:]))
+    dest = base / "baseline"
+    dest.mkdir()
+    with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as archive:
+        archive.extractall(dest)
+    cli = dest / CLI_REL
+    lib = dest / LIB_REL
+    if not cli.is_file() or not lib.is_dir():
+        raise RuntimeError("baseline %s does not contain %s" % (ref, CLI_REL))
+    return cli, lib
+
+
 def run_cli(cli: Path, lib_dir: Path, env: dict, root: Path):
     run_env = dict(env)
     run_env["CFIP_LIB_DIR"] = str(lib_dir)
@@ -445,11 +469,14 @@ def run_cli(cli: Path, lib_dir: Path, env: dict, root: Path):
 def main():
     with tempfile.TemporaryDirectory(prefix="cfip-status-parity-") as raw:
         base = Path(raw)
-        fixture_data = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
-        fixture_cases = {item["scenario"]: item for item in fixture_data["scenarios"]}
-        baseline_ref = fixture_data.get("baseline_ref", BASELINE_REF)
+        baseline_ref = BASELINE_REF
         new_cli = ROOT / CLI_REL
         new_lib = ROOT / LIB_REL
+        try:
+            old_cli, old_lib = materialize_baseline(base, baseline_ref)
+        except Exception as exc:
+            print(json.dumps({"status": "FAIL", "baseline": baseline_ref, "error": str(exc)}, indent=2))
+            return 1
         bin_dir = base / "bin"
         bin_dir.mkdir()
         snapshot = base / "uci.snapshot"
@@ -548,15 +575,11 @@ def main():
                     continue
                 seed_adaptive_evidence(status_dir, int(time.time()), ctx, adaptive_mode)
             compare_now = int(time.time())
+            old_rc, old_data, old_out, old_err, old_parse = run_cli(old_cli, old_lib, env, root)
             new_rc, new_data, new_out, new_err, new_parse = run_cli(new_cli, new_lib, env, root)
-            fixture_case = fixture_cases.get(name)
-            if fixture_case is None:
-                failures.append({"scenario": name, "diffs": ["missing baseline fixture entry"], "new_rc": new_rc})
-                results.append({"scenario": name, "status": "FAIL", "old_rc": None, "new_rc": new_rc})
-                continue
-            old_rc = fixture_case["old_rc"]
-            old_data = fixture_case["old"]
             diffs = []
+            if old_parse:
+                diffs.append("baseline parse error: %s; stderr=%s" % (old_parse, old_err[-300:]))
             if new_rc != old_rc:
                 diffs.append("exit code: old=%d new=%d" % (old_rc, new_rc))
             if status_mode in ("corrupt", "array"):
@@ -598,7 +621,12 @@ def main():
                 if isinstance(new_data, dict):
                     diffs.extend(verify_dynamic_scope_ids(name, new_data))
                 normalized_new = normalize_dynamic(new_data, now)
-                compare(old_data, normalized_new, "$", diffs, compare_now)
+                normalized_old = normalize_dynamic(old_data, now)
+                # The baseline still emits env.jq; the new tree intentionally
+                # retires that field (asserted separately below).
+                if isinstance(normalized_old, dict) and isinstance(normalized_old.get("env"), dict):
+                    normalized_old["env"].pop("jq", None)
+                compare(normalized_old, normalized_new, "$", diffs, compare_now)
             elif (old_data is None) != (new_data is None):
                 diffs.append("JSON presence differs: old=%r new=%r" % (old_data is not None, new_data is not None))
             if diffs:
@@ -607,6 +635,7 @@ def main():
                     "diffs": diffs[:25],
                     "old_rc": old_rc,
                     "new_rc": new_rc,
+                    "old_stderr": old_err[-600:],
                     "new_stderr": new_err[-600:],
                     "new_stdout": new_out[-600:],
                 })

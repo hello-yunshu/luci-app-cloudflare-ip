@@ -32,7 +32,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install host tools
-        run: sudo apt-get update && sudo apt-get install -y ripgrep shellcheck cmake pkg-config libjson-c-dev ruby ruby-psych dnsmasq-base dnsutils libcurl4-openssl-dev
+        run: sudo apt-get update && sudo apt-get install -y ripgrep shellcheck cmake pkg-config libjson-c-dev ruby ruby-psych dnsmasq-base dnsutils libcurl4-openssl-dev jq
       - name: Build pinned ucode for host contracts
         shell: bash
         run: |
@@ -100,10 +100,12 @@ jobs:
           bash tests/v2-prerelease-workflow-contract.sh
           bash tests/immutable-tag-contract.sh
           bash tests/package-release-bump-contract.sh
+          bash tests/package-version-placeholder-contract.sh
       - name: V2 host contract tests
         run: |
           bash tests/v2-observation.sh
           python3 tests/observation-write-faults.py
+          python3 tests/jsonq-zero-arg-logic.py
           bash tests/json-runtime-portability.sh
           bash tests/v2-rill-shadow.sh
           bash tests/v2-source-engine.sh
@@ -142,6 +144,7 @@ jobs:
           bash tests/rill-observation-path-censor.sh
           bash tests/hosts-real-uci.sh
           node tests/luci-hosts-bindings.cjs
+          node tests/luci-onboarding.cjs
           node tests/luci-settings-direct-path.cjs
           node tests/phase3-ui-settings.cjs
           node tests/browser-install-verdict.cjs

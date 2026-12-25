@@ -4519,3 +4519,162 @@ msgstr ""
 
 msgid "Waiting to repair Mark component"
 msgstr ""
+
+msgid "A speed test is running. Wait for it to finish."
+msgstr ""
+
+msgid "A verification domain is configured."
+msgstr ""
+
+msgid "A verification target is configured."
+msgstr ""
+
+msgid "Add a domain and choose IP count"
+msgstr ""
+
+msgid "Add one domain such as www.cloudflare.com under Verification Domains, then click Save & Apply."
+msgstr ""
+
+msgid "Add your first domain"
+msgstr ""
+
+msgid "All set"
+msgstr ""
+
+msgid "Back to overview"
+msgstr ""
+
+msgid "Beginner guide"
+msgstr ""
+
+msgid "CFST is installed and ready."
+msgstr ""
+
+msgid "Click Save & Apply, then turn on the Hosts mapping switch so the selected domains resolve to those IPs."
+msgstr ""
+
+msgid "Done"
+msgstr ""
+
+msgid "Enter a hostname such as router.example.com and choose how many leading IPs it should use."
+msgstr ""
+
+msgid "Enter one domain such as www.cloudflare.com under Validation. Use a hostname only, without https:// or a path. After that, click Save & Apply at the bottom and run a speed test on Overview."
+msgstr ""
+
+msgid "Follow the highlighted step to prepare CFST, choose a verification domain, and run your first speed test."
+msgstr ""
+
+msgid "Follow these steps to publish validated Cloudflare IPs for a domain."
+msgstr ""
+
+msgid "Hide guide"
+msgstr ""
+
+msgid "Hosts mapping is enabled. Edit a domain below and click Save & Apply when you change it. After a new speed test, use Sync current optimized result if the mappings need refreshing."
+msgstr ""
+
+msgid "In Domain bindings below, enter a hostname, choose how many IPs to use, click Add, then click Save & Apply."
+msgstr ""
+
+msgid "Needs your action"
+msgstr ""
+
+msgid "Needs your attention"
+msgstr ""
+
+msgid "Next step"
+msgstr ""
+
+msgid "No optimized IPs were produced. Open Logs & Records and run the test again."
+msgstr ""
+
+msgid "Open Hosts"
+msgstr ""
+
+msgid "Open Settings"
+msgstr ""
+
+msgid "Please wait"
+msgstr ""
+
+msgid "Prepare CFST"
+msgstr ""
+
+msgid "Run a speed test on Overview"
+msgstr ""
+
+msgid "Run the first speed test"
+msgstr ""
+
+msgid "Run the first speed test to get validated Cloudflare IPs."
+msgstr ""
+
+msgid "Save and enable Hosts mapping"
+msgstr ""
+
+msgid "Saving..."
+msgstr ""
+
+msgid "Set a verification domain"
+msgstr ""
+
+msgid "Set up Hosts"
+msgstr ""
+
+msgid "Show guide again"
+msgstr ""
+
+msgid "Show the beginner guide again on Overview, Settings, and Hosts."
+msgstr ""
+
+msgid "Start with CFI"
+msgstr ""
+
+msgid "The CFI configuration did not pass validation. Check Settings, fix the error, and Save & Apply."
+msgstr ""
+
+msgid "The CFST component is not installed yet. Download it to start testing Cloudflare IPs."
+msgstr ""
+
+msgid "The first speed test produced validated IPs. You can optionally open Hosts to bind domains, or enable scheduled optimization in Settings."
+msgstr ""
+
+msgid "The last speed test failed. Open Logs & Records, fix the issue, then run it again."
+msgstr ""
+
+msgid "The tar package is missing. Install it with the router package manager, then reload this page."
+msgstr ""
+
+msgid "Unable to save guide state: "
+msgstr ""
+
+msgid "Use hostnames only. Do not paste subscription links or credentials here."
+msgstr ""
+
+msgid "Validated Cloudflare IPs are ready."
+msgstr ""
+
+msgid "Wait until validated Cloudflare IPs are ready."
+msgstr ""
+
+msgid "Waiting"
+msgstr ""
+
+msgid "Waiting for CFST."
+msgstr ""
+
+msgid "Waiting for a verification domain."
+msgstr ""
+
+msgid "Waiting for environment detection. Use Refresh Environment below if this persists."
+msgstr ""
+
+msgid "You already have a verification domain. After changing settings, click Save & Apply, then run a new speed test on Overview."
+msgstr ""
+
+msgid "You are ready to use CFI"
+msgstr ""
+
+msgid "Your domain bindings are saved. Turn on the Hosts mapping switch in the control card above, then save to apply them."
+msgstr ""

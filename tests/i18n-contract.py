@@ -46,7 +46,7 @@ def unescape(value):
 
 def js_keys():
     keys = {}
-    files = sorted(glob.glob(os.path.join(VIEW_DIR, '*.js'))) + [UTILS, os.path.join(PKG, 'htdocs/luci-static/resources/cloudflare-ip/validation-panel.js')]
+    files = sorted(glob.glob(os.path.join(VIEW_DIR, '*.js'))) + [UTILS, os.path.join(PKG, 'htdocs/luci-static/resources/cloudflare-ip/validation-panel.js'), os.path.join(PKG, 'htdocs/luci-static/resources/cloudflare-ip/onboarding.js')]
     for path in files:
         rel = os.path.relpath(path, ROOT)
         with open(path, encoding='utf-8') as handle:

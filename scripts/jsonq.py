@@ -1248,6 +1248,18 @@ def eval_call(name, arg_nodes, inp, env, ctx):
         vals = eval_node(arg, inp, env, ctx)
         return [inp for v in vals if truthy(v)]
     if name in ("all", "any"):
+        if len(arg_nodes) == 0:
+            # jq `all` / `any` with no filter test each element of the input
+            # array/object for truthiness (scalars fail to iterate).
+            if isinstance(inp, list):
+                items = inp
+            elif isinstance(inp, dict):
+                items = list(inp.values())
+            else:
+                raise EvalError("Cannot iterate over %s" % type(inp).__name__)
+            if name == "all":
+                return [all(truthy(v) for v in items)]
+            return [any(truthy(v) for v in items)]
         if len(arg_nodes) == 1:
             if isinstance(inp, list):
                 items = inp

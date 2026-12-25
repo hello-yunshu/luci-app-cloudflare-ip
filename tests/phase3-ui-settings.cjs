@@ -45,7 +45,7 @@ function find(node, predicate) {
   return null;
 }
 
-async function harness({ status, changes = {}, control = {}, rpcHandlers = {} }) {
+async function harness({ status, changes = {}, control = {}, rpcHandlers = {}, guide = null, validationConfigured = false, loadFirst = false }) {
   const statusCalls = [];
   const rpcCalls = [];
   const modals = [];
@@ -80,13 +80,32 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
     },
     createHandleSave() {}, createHandleSaveApply() {}
   };
+  const guideButtons = [];
   const form = {
     Map: class {
-      section() { return { option() { return { value() {}, depends() {} }; } }; }
+      section() { return { option(type, ...args) {
+        const option = { value() {}, depends() {} };
+        if (type === 'button') { option.args = args; guideButtons.push(option); }
+        return option;
+      } }; }
       render() { return Promise.resolve(rendered); }
     },
-    TypedSection: 'service', Flag: 'flag', ListValue: 'list', Value: 'value', DynamicList: 'dynamic', DummyValue: 'dummy'
+    TypedSection: 'service', Flag: 'flag', ListValue: 'list', Value: 'value', DynamicList: 'dynamic', DummyValue: 'dummy', Button: 'button'
   };
+  const guideResetCalls = [];
+  const onboarding = {
+    BASIC_GUIDE_ID: 'basic',
+    SETTINGS_GUIDE_ID: 'page:settings',
+    HOSTS_GUIDE_ID: 'page:hosts',
+    readState: () => Promise.resolve(guide || { seen: [], replay: false }),
+    isSeen: (seen, id) => Array.isArray(seen) && seen.indexOf(id) >= 0,
+    hasDismissedGuide: seen => Array.isArray(seen) && seen.some(id => id === 'basic' || id === 'page:settings' || id === 'page:hosts'),
+    canPersistGuide: () => true,
+    validationSetup: () => ({ domains: validationConfigured ? 1 : 0, targets: false, configured: validationConfigured }),
+    resetSeen: (id, seen) => { guideResetCalls.push({ id, seen }); return Promise.resolve(true); },
+    createDismissButton: () => new Node('button', { 'data-cfi-guide-dismiss': '1' }, 'Hide guide')
+  };
+  const windowObj = { location: { href: '' } };
   const rpcMethods = [];
   /* The operator's explicit check is authoritative and normally succeeds; the
    * status read that follows it stays cheap. */
@@ -122,9 +141,10 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
     validateResolver: () => true,
     attach: () => {}
   };
-  const view = new Function('view', 'form', 'uci', 'rpc', 'ui', 'utils', 'validationPanel', 'document', 'window', 'E', '_', source)(
-    { extend: value => value }, form, uci, rpc, ui, utils, validationPanel, document, {}, (tag, attrs, children) => new Node(tag, attrs, children), value => value);
-  const data = [null, { status }, changes];
+  const view = new Function('view', 'form', 'uci', 'rpc', 'ui', 'utils', 'validationPanel', 'onboarding', 'document', 'window', 'E', '_', 'L', source)(
+    { extend: value => value }, form, uci, rpc, ui, utils, validationPanel, onboarding, document, windowObj, (tag, attrs, children) => new Node(tag, attrs, children), value => value, { url: path => '/cgi-bin/luci/' + path });
+  let data = [null, { status }, changes];
+  if (loadFirst) data = await view.load();
   const instance = await view.render(data);
   const pathNode = field.child;
   function recheckButton() { return find(pathNode, node => node.tag === 'button' && /Start test|Check again/.test(text(node))); }
@@ -138,6 +158,7 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
   activeHarnesses.add(destroy);
   return {
     notices, pathNode, bypass, ipType, rendered, statusCalls, uciCalls, rpcCalls, rpcMethods, modals, button, click,
+    settingsRoot: instance, guideButtons, guideResetCalls, windowObj, view,
     destroy,
     findNode: re => find(pathNode, n => re.test(text(n))),
     setChanges: value => { changesValue = value; },
@@ -381,6 +402,51 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {} })
   assert.doesNotMatch(h.text(), /optional component|On-demand installation|optional direct-path/i);
   h.destroy();
 
-  console.log('PASS phase3 settings current/history, scope honesty, stale responses and Mark install gating');
+  /* Beginner guide: visible before seen, wrapped above the native form, and
+   * the replay entry appears only after the guide has been dismissed. */
+  {
+    let h = await harness({ status: {}, guide: { seen: [], replay: false }, validationConfigured: false, loadFirst: true });
+    assert.equal(h.settingsRoot.attrs.class, 'cfi-form-map', 'the guide and native form must be wrapped together');
+    let guideNode = find(h.settingsRoot, n => n.attrs && n.attrs['data-cfi-guide'] === 'settings');
+    assert.ok(guideNode, 'new users must see the Settings guide');
+    assert.match(text(guideNode), /Enter one domain such as www\.cloudflare\.com under Validation/);
+    assert.ok(find(guideNode, n => n.attrs && n.attrs['data-cfi-guide-dismiss']), 'the Settings guide must offer dismissal');
+    assert.equal(h.guideButtons.some(option => option.args[0] === '_beginner_guide'), false, 'no replay entry before the guide is dismissed');
+    h.destroy();
+
+    h = await harness({ status: {}, guide: { seen: [], replay: false }, validationConfigured: true, loadFirst: true });
+    guideNode = find(h.settingsRoot, n => n.attrs && n.attrs['data-cfi-guide'] === 'settings');
+    assert.match(text(guideNode), /You already have a verification domain/);
+    h.destroy();
+
+    h = await harness({ status: {}, guide: { seen: [ 'page:settings' ], replay: false }, validationConfigured: true, loadFirst: true });
+    assert.equal(find(h.settingsRoot, n => n.attrs && n.attrs['data-cfi-guide'] === 'settings'), null, 'page-local Settings dismissal must hide only Settings');
+    assert.ok(h.guideButtons.some(option => option.args[0] === '_beginner_guide'), 'local dismissal still offers Show guide again');
+    h.destroy();
+
+    h = await harness({ status: {}, guide: { seen: [ 'page:hosts' ], replay: false }, validationConfigured: true, loadFirst: true });
+    assert.ok(find(h.settingsRoot, n => n.attrs && n.attrs['data-cfi-guide'] === 'settings'), 'hosts-only dismissal must not hide Settings');
+    assert.ok(h.guideButtons.some(option => option.args[0] === '_beginner_guide'), 'other-page dismissal still offers Show guide again');
+    h.destroy();
+
+    h = await harness({ status: {}, guide: { seen: [ 'basic' ], replay: false }, validationConfigured: true, loadFirst: true });
+    assert.equal(find(h.settingsRoot, n => n.attrs && n.attrs['data-cfi-guide'] === 'settings'), null, 'dismissed guide must stay hidden');
+    const reset = h.guideButtons.find(option => option.args[0] === '_beginner_guide');
+    assert.ok(reset, 'the Service block must offer Show guide again after dismissal');
+    assert.equal(reset.inputtitle, 'Show guide again');
+    const resetButton = { disabled: false, textContent: 'Show guide again' };
+    await reset.onclick({ currentTarget: resetButton });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(h.guideResetCalls, [ { id: 'basic', seen: [ 'basic' ] } ]);
+    assert.equal(h.windowObj.location.href, '/cgi-bin/luci/admin/services/cf_ip/overview');
+    h.destroy();
+
+    h = await harness({ status: {}, guide: { seen: [ 'basic' ], replay: true }, validationConfigured: true, loadFirst: true });
+    assert.ok(find(h.settingsRoot, n => n.attrs && n.attrs['data-cfi-guide'] === 'settings'), 'replay must show the Settings guide');
+    assert.ok(h.guideButtons.some(option => option.args[0] === '_beginner_guide'), 'replay keeps the replay entry available');
+    h.destroy();
+  }
+
+  console.log('PASS phase3 settings current/history, scope honesty, stale responses, Mark install gating and beginner guide');
   destroyAllHarnesses();
 })().catch(error => { console.error(error); destroyAllHarnesses(); process.exit(1); });

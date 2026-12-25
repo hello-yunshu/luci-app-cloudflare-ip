@@ -228,8 +228,16 @@ async function setup(options = {}) {
         staged['cf_ip.hosts.enabled'] = String(input);
       return reply;
     });
-  const view = new Function('view','rpc','uci','ui','utils','E','_','document','window',source)(
-    { extend: x => x }, rpc, uci, {}, utils, global.E, global._, global.document, global.window);
+  const onboarding = options.onboarding || {
+    BASIC_GUIDE_ID: 'basic',
+    HOSTS_GUIDE_ID: 'page:hosts',
+    readState: () => Promise.resolve({ seen: [ 'basic' ], replay: false }),
+    isSeen: (seen, id) => Array.isArray(seen) && seen.indexOf(id) >= 0,
+    canPersistGuide: () => true,
+    createDismissButton: () => new Node('button', {}, 'Hide guide')
+  };
+  const view = new Function('view','rpc','uci','ui','utils','onboarding','E','_','document','window','L',source)(
+    { extend: x => x }, rpc, uci, {}, utils, onboarding, global.E, global._, global.document, global.window, { url: p => '/cgi-bin/luci/' + p });
   footerActions.length = 0;
   const footerButtons = [
     new Node('button', { 'class': 'cbi-button cbi-button-save' }, _('Save')),
@@ -918,5 +926,52 @@ async function setup(options = {}) {
     assert.match(text(h.root), /could not be confirmed|still reports Hosts disabled|did not confirm|still disabled|read back/i);
   }
 
-  console.log('PASS real hosts.js R4 errors, R7 identity, R8 readback, R9 counts/priority/DNS freshness, long-domain/IPv6 evidence and unknown state');
+  // Beginner guide is inserted after the page heading and adapts to saved bindings and the Hosts switch.
+  {
+    const unseen = {
+      BASIC_GUIDE_ID: 'basic',
+      HOSTS_GUIDE_ID: 'page:hosts',
+      readState: () => Promise.resolve({ seen: [], replay: false }),
+      isSeen: (seen, id) => Array.isArray(seen) && seen.indexOf(id) >= 0,
+      canPersistGuide: () => true,
+      createDismissButton: () => new Node('button', { 'data-cfi-guide-dismiss': '1' }, 'Hide guide')
+    };
+    const guideOf = node => node.findAll(item => item.attrs && item.attrs['data-cfi-guide'] === 'hosts');
+
+    let h = await setup({ bindings: [], enabled: '1', onboarding: unseen });
+    let guides = guideOf(h.root);
+    assert.equal(guides.length, 1, 'new Hosts users must see the guide');
+    assert.equal(h.root.children[1], guides[0], 'the guide must be the first block after the page heading');
+    assert.match(text(guides[0]), /Add your first domain/);
+    assert.match(text(guides[0]), /Run a speed test on Overview/);
+    const nextBlock = guides[0].findAll(item => String(item.attrs && item.attrs.class || '').split(/\s+/).includes('cfi-guide-next'))[0];
+    assert.equal(nextBlock.findAll(item => item.tag === 'a').length, 0, 'the next-step block must not offer Back to overview while asking to add a domain');
+    assert.match(text(guides[0]), /Do not paste subscription links or credentials here/);
+    assert.ok(guides[0].findAll(item => item.attrs && item.attrs['data-cfi-guide-dismiss']).length === 1);
+    assert.ok(guides[0].findAll(item => item.tag === 'a' && String(item.attrs.href || '').endsWith('/admin/services/cf_ip/overview')).length >= 1);
+
+    h = await setup({ bindings: [ 'example.com=2' ], enabled: '0', onboarding: unseen });
+    guides = guideOf(h.root);
+    assert.equal(guides.length, 1);
+    assert.match(text(guides[0]), /Turn on the Hosts mapping switch in the control card above/);
+
+    h = await setup({ bindings: [ 'example.com=2' ], enabled: '1', onboarding: unseen });
+    guides = guideOf(h.root);
+    assert.equal(guides.length, 1);
+    assert.match(text(guides[0]), /Hosts mapping is enabled/);
+    assert.match(text(guides[0]), /Sync current optimized result/);
+
+    h = await setup({ bindings: [], enabled: '1' });
+    assert.equal(guideOf(h.root).length, 0, 'a completed guide must stay hidden on Hosts');
+
+    const pageHidden = Object.assign({}, unseen, { readState: () => Promise.resolve({ seen: [ 'page:hosts' ], replay: false }) });
+    h = await setup({ bindings: [], enabled: '1', onboarding: pageHidden });
+    assert.equal(guideOf(h.root).length, 0, 'page-local Hosts dismissal must hide Hosts');
+
+    const otherPageHidden = Object.assign({}, unseen, { readState: () => Promise.resolve({ seen: [ 'page:settings' ], replay: false }) });
+    h = await setup({ bindings: [], enabled: '1', onboarding: otherPageHidden });
+    assert.equal(guideOf(h.root).length, 1, 'Settings-only dismissal must not hide Hosts');
+  }
+
+  console.log('PASS real hosts.js R4 errors, R7 identity, R8 readback, R9 counts/priority/DNS freshness, long-domain/IPv6 evidence, unknown state and beginner guide');
 })().catch(err => { console.error(err); process.exit(1); });
