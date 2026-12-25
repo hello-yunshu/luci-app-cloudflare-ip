@@ -34,7 +34,7 @@ mark_depends = [
 assert not any("+jq" in line.split() for line in mark_depends), mark_depends
 
 transition_block = main_text.split("DEPENDS:=+", 1)[0]
-for needle in ("Transitional upgrade dependency", "r<=4", "prerm", "drop this dependency"):
+for needle in ("Transitional upgrade dependency", "r<=4", "prerm", "0.0.x", "0.1"):
     assert needle in transition_block, f"missing transitional upgrade rationale: {needle}"
 
 # Upgrading both packages matches the documented Yun feed path and keeps the
@@ -43,10 +43,12 @@ for text, commands in (
     (README.read_text(encoding="utf-8"), (
         "opkg update && opkg upgrade luci-app-cloudflare-ip cloudflare-ip-mark-exec",
         "apk update && apk upgrade",
+        "下一个 0.1",
     )),
     (README_EN.read_text(encoding="utf-8"), (
         "opkg update && opkg upgrade luci-app-cloudflare-ip cloudflare-ip-mark-exec",
         "apk add --upgrade luci-app-cloudflare-ip cloudflare-ip-mark-exec",
+        "next 0.1",
     )),
 ):
     for command in commands:

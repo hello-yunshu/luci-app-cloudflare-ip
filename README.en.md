@@ -19,6 +19,8 @@ CFI tests Cloudflare IPs on your router and checks each candidate against your H
 
 The main package hard-depends on `cloudflare-ip-mark-exec`. For a manual download, also download the matching same-version/same-release Mark asset from the same Release and install both together; prefer the signed Yun feed above so dependencies and feed signatures are resolved automatically. Standalone Release assets are not signed with the Yun feed key, and `apk add` on the standalone APK reports `UNTRUSTED signature`; verify SHA-256 before installing manually. To upgrade, run `opkg update && opkg upgrade luci-app-cloudflare-ip cloudflare-ip-mark-exec` on 24.10, or `apk update && apk upgrade` (or `apk add --upgrade luci-app-cloudflare-ip cloudflare-ip-mark-exec`) on 25.12. Before upgrading, back up `/etc/config/cf_ip`, `/etc/cf_ip` and `/etc/hosts`. See [recovery notes](docs/ROLLBACK_AND_RECOVERY.md).
 
+`jq` transitional dependency: from r6 through the 0.0.x patch releases before the next 0.1 version, the main package keeps the `jq` dependency for compatibility with releases up to r4, whose old prerm still needs `jq` while opkg may remove auto-installed `jq` first. The CFI runtime no longer calls `jq`. This dependency will be removed in the next 0.1 version (users on r4 or earlier should upgrade through r6 first, or those versions will no longer be supported for direct upgrades to the latest release).
+
 ## Run a first test
 
 1. Open the Cloudflare IP page under **Services** in LuCI. Check the CloudflareSpeedTest (CFST) installation on the overview page.

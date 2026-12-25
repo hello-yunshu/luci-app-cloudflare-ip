@@ -19,9 +19,10 @@ define Package/luci-app-cloudflare-ip
   # Transitional upgrade dependency: releases <= r4 run /etc/init.d/cf_ip stop
 # from prerm-pkg, and their runtime helpers require the legacy JSON helper.
 # opkg removes auto-installed orphan dependencies before running that old
-# prerm, so keep it present for the r<=4 -> r6 upgrade path. Runtime code no
-# longer calls it; drop this dependency once r<=r4 is outside the supported
-# upgrade window.
+# prerm, so keep it present for the r<=4 -> r6 upgrade path and through the
+# 0.0.x patch releases before the next 0.1 version. Runtime code no longer
+# calls it; remove it in the next 0.1 release after deciding how direct r<=4
+# upgrades are handled.
 DEPENDS:=+luci-base +bash +flock +curl +tar +ucode +ucode-mod-fs +ca-bundle +ca-certificates +jq +cloudflare-ip-mark-exec
   PKGARCH:=all
 endef

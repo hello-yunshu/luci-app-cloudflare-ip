@@ -19,6 +19,8 @@ CFI 在路由器上筛选 Cloudflare IP，再用你指定的网站做 HTTPS 验�
 
 也可从[发布页](../../releases)下载主包。主包硬依赖 `cloudflare-ip-mark-exec`，手动下载时请从同一 Release 下载同版本、同 release 的配套 Mark 包并一并安装；日常安装优先使用上面的 Yun 签名源，源会自动解析依赖并校验签名。发布页资产未使用 Yun 源签名密钥签名，直接 `apk add` 会遇到 `UNTRUSTED signature`，手动安装前请按下方方式核对 SHA-256。不要同时安装 IPK 和 APK。升级时：24.10 执行 `opkg update && opkg upgrade luci-app-cloudflare-ip cloudflare-ip-mark-exec`；25.12 执行 `apk update && apk upgrade`（或 `apk add --upgrade luci-app-cloudflare-ip cloudflare-ip-mark-exec`）。升级前先[备份配置和 Hosts](docs/wiki/Upgrade-and-Recovery.md)。
 
+`jq` 过渡依赖：从 r6 起直到下一个 0.1 升级版本之前的 0.0.x 补丁版本，主包会保留 `jq` 依赖，用于兼容 r4 及更早版本的旧卸载脚本；这些旧脚本在升级时仍需要 `jq`，而 opkg 可能先清理自动安装的 `jq` 导致升级失败。CFI 运行时本身已不调用 `jq`；该依赖将在下一个 0.1 版本移除（届时 r4 及更早版本请先升级到 r6 再升级，或不再直接升级到最新版）。
+
 <!-- release-download:start -->
 - [Release 页面](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-6)
 - IPK：[luci-app-cloudflare-ip_3.2.1-r6_all.ipk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-6/luci-app-cloudflare-ip_3.2.1-r6_all.ipk)
