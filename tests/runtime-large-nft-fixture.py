@@ -80,6 +80,14 @@ def main() -> int:
             "esac\n"
         )
         ip_stub.chmod(0o755)
+        # Keep xtables discovery deterministic too: CI hosts can ship
+        # iptables-legacy-save that fails without CAP_NET_ADMIN, which would
+        # turn the fixture into legacy_inventory_unreadable even though the
+        # structured nft snapshot succeeded.
+        for name in ("iptables-save", "ip6tables-save", "iptables-legacy-save", "ip6tables-legacy-save"):
+            stub = bin_dir / name
+            stub.write_text("#!/bin/sh\nexit 0\n")
+            stub.chmod(0o755)
 
         probe_exec = base / "probe-exec"
         probe_exec.write_text("#!/bin/sh\nexec \"$@\"\n")
@@ -146,6 +154,10 @@ source "$root/package/luci-app-cloudflare-ip/root/usr/bin/cf-ip-auto-v2"
 ip() { case "$2 $3" in "route get") echo "1.1.1.1 via 192.168.1.1 dev eth0 src 192.168.1.2" ;; "rule show") echo "0: from all lookup local"; echo "32766: from all lookup main" ;; *) : ;; esac; }
 uci() { echo 0; }
 nft() { return 1; }
+iptables-save() { :; }
+ip6tables-save() { :; }
+iptables-legacy-save() { :; }
+ip6tables-legacy-save() { :; }
 CFIP_DP_NFT_JSON_FIXTURE="$large"
 CFIP_IP_TYPE=ipv4
 CFIP_MEASUREMENT_CANDIDATE_IPS=1.1.1.1
