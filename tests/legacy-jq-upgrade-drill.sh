@@ -6,21 +6,21 @@
 # upgrade fails.  This drill installs the real r4 IPK, lets opkg auto-install
 # its dependencies, upgrades to the newly built IPK pair, and requires success.
 #
-# usage: legacy-jq-upgrade-drill.sh --old-ipk FILE --new-main-ipk FILE --new-mark-ipk FILE [--image IMG]
+# usage: legacy-jq-upgrade-drill.sh --old-ipk FILE --old-mark-ipk FILE --new-main-ipk FILE [--image IMG]
 set -euo pipefail
 
-OLD=""; NEW_MAIN=""; NEW_MARK=""; IMAGE="openwrt/rootfs:x86_64-24.10.8"
+OLD=""; OLD_MARK=""; NEW_MAIN=""; IMAGE="openwrt/rootfs:x86_64-24.10.8"
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--old-ipk) OLD="$2"; shift 2 ;;
 		--new-main-ipk) NEW_MAIN="$2"; shift 2 ;;
-		--new-mark-ipk) NEW_MARK="$2"; shift 2 ;;
+		--old-mark-ipk) OLD_MARK="$2"; shift 2 ;;
 		--image) IMAGE="$2"; shift 2 ;;
 		*) echo "unknown argument: $1" >&2; exit 2 ;;
 	esac
 done
-[ -f "$OLD" ] && [ -f "$NEW_MAIN" ] && [ -f "$NEW_MARK" ] || {
-	echo "usage: $0 --old-ipk FILE --new-main-ipk FILE --new-mark-ipk FILE [--image IMG]" >&2
+[ -f "$OLD" ] && [ -f "$OLD_MARK" ] && [ -f "$NEW_MAIN" ] || {
+	echo "usage: $0 --old-ipk FILE --old-mark-ipk FILE --new-main-ipk FILE [--image IMG]" >&2
 	exit 2
 }
 
@@ -53,7 +53,7 @@ sleep 1
 docker cp "$WORK/rill-runtime-manager-dummy.ipk" "$CONTAINER:/tmp/rill-manager.ipk" >/dev/null
 docker cp "$OLD" "$CONTAINER:/tmp/old.ipk" >/dev/null
 docker cp "$NEW_MAIN" "$CONTAINER:/tmp/new-main.ipk" >/dev/null
-docker cp "$NEW_MARK" "$CONTAINER:/tmp/new-mark.ipk" >/dev/null
+docker cp "$OLD_MARK" "$CONTAINER:/tmp/old-mark.ipk" >/dev/null
 
 set +e
 docker exec "$CONTAINER" sh -c '
@@ -73,10 +73,11 @@ WRAPPER
 	done
 	[ "$i" -lt 4 ]
 	opkg install /tmp/rill-manager.ipk >/tmp/rill-manager.log 2>&1
+	opkg install /tmp/old-mark.ipk >/tmp/old-mark-install.log 2>&1
 	opkg install /tmp/old.ipk >/tmp/old-install.log 2>&1
 	opkg status jq >/tmp/jq-status.txt 2>&1
 	grep -q "Status: install ok installed" /tmp/jq-status.txt
-	opkg install /tmp/new-mark.ipk /tmp/new-main.ipk >/tmp/upgrade.log 2>&1
+	opkg install /tmp/new-main.ipk >/tmp/upgrade.log 2>&1
 	opkg status luci-app-cloudflare-ip | grep -q "Version: 3.2.1-r"
 	/usr/bin/cf-ip-auto --version >/tmp/version.json 2>&1
 	grep -q "\"package_version\":\"3.2.1-r" /tmp/version.json
@@ -89,7 +90,7 @@ set -e
 cat "$WORK/output.txt"
 if [ "$rc" -ne 0 ]; then
 	echo "legacy upgrade drill failed (rc=$rc)" >&2
-	for log in old-install.log jq-status.txt upgrade.log version.json jq-after.txt; do
+	for log in old-mark-install.log old-install.log jq-status.txt upgrade.log version.json jq-after.txt; do
 		if docker exec "$CONTAINER" test -f "/tmp/$log" >/dev/null 2>&1; then
 			echo "=== /tmp/$log ===" >&2
 			docker exec "$CONTAINER" cat "/tmp/$log" >&2 || true

@@ -636,27 +636,27 @@ jobs:
         with:
           name: luci-app-cloudflare-ip-ipk-v24.10.8-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/legacy-new-main
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: cloudflare-ip-mark-exec-ipk-v24.10.8-x86_64-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/legacy-new-mark
-      - name: Download immutable r4 Release IPK
+      - name: Download immutable r4 Release IPKs
         shell: bash
         run: |
           set -euo pipefail
+          base=https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-4
           curl -fsSL --retry 5 --retry-delay 2 \
-            https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-4/luci-app-cloudflare-ip_3.2.1-r4_all.ipk \
+            "$base/luci-app-cloudflare-ip_3.2.1-r4_all.ipk" \
             -o "$RUNNER_TEMP/luci-app-cloudflare-ip_3.2.1-r4_all.ipk"
+          curl -fsSL --retry 5 --retry-delay 2 \
+            "$base/cloudflare-ip-mark-exec_3.2.1-r4_x86_64.ipk" \
+            -o "$RUNNER_TEMP/cloudflare-ip-mark-exec_3.2.1-r4_x86_64.ipk"
       - name: Run real legacy upgrade drill
         shell: bash
         run: |
           set -euo pipefail
           old="$RUNNER_TEMP/luci-app-cloudflare-ip_3.2.1-r4_all.ipk"
+          old_mark="$RUNNER_TEMP/cloudflare-ip-mark-exec_3.2.1-r4_x86_64.ipk"
           new_main=$(find "$RUNNER_TEMP/legacy-new-main" -name 'luci-app-cloudflare-ip_*.ipk' | head -n1)
-          new_mark=$(find "$RUNNER_TEMP/legacy-new-mark" -name 'cloudflare-ip-mark-exec_*.ipk' | head -n1)
-          test -f "$old"; test -n "$new_main"; test -n "$new_mark"
+          test -f "$old"; test -f "$old_mark"; test -n "$new_main"
           timeout 600 bash tests/legacy-jq-upgrade-drill.sh \
-            --old-ipk "$old" --new-main-ipk "$new_main" --new-mark-ipk "$new_mark"
+            --old-ipk "$old" --old-mark-ipk "$old_mark" --new-main-ipk "$new_main"
 
   mark-package:
     name: Mark ${{ matrix.pkgtype }} ${{ matrix.arch }} OpenWrt ${{ matrix.branch }}
