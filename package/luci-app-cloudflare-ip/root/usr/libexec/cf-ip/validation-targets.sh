@@ -297,7 +297,7 @@ cfip_dns_query_json() {
 # Prove UDP/53 and TCP/53 to the resolver through the parameterized nft/route
 # checker. Returns JSON; proven only when both transports are proven with the
 # same execution mode. Mark needs a dedicated DNS helper and is skipped here.
-cfip_vt_dns_path_prove() {
+_cfip_vt_dns_path_prove_live() {
     local resolver="$1" family="$2" expected_mode="${3:-}" rc_udp=0 rc_tcp=0
     local udp_json tcp_json mode_udp mode_tcp reason_udp reason_tcp result proven=false mode="" reason=""
     CFIP_DP_TARGET_MODE=""; CFIP_DP_TARGET_PROVEN=false
@@ -344,6 +344,54 @@ cfip_vt_dns_path_prove() {
         mode="identity"
     fi
     cfip_vt_vcli prove-result "$resolver" "$family" "$proven" "$mode" "$reason" "$udp_out" "$tcp_out"
+}
+
+# Short-lived cache for proven DNS 53 direct-path results. Auto-detection is
+# read-only and interactive; repeating the nft/route proof for the same
+# resolver within the TTL adds ~1.5s without changing the validation contract.
+# Only proven=true results are cached; failures are always re-evaluated. Set
+# CFIP_VT_DNS_PROOF_CACHE_SEC=0 to disable, or point
+# CFIP_VT_DNS_PROOF_CACHE_DIR elsewhere.
+cfip_vt_dns_path_prove() {
+    local resolver="$1" family="$2" expected_mode="${3:-}"
+    local ttl="${CFIP_VT_DNS_PROOF_CACHE_SEC:-30}"
+    [[ "$ttl" =~ ^[0-9]+$ ]] || ttl=30
+    (( ttl > 300 )) && ttl=300
+    if (( ttl <= 0 )); then
+        _cfip_vt_dns_path_prove_live "$@"
+        return $?
+    fi
+    local cache_dir="${CFIP_VT_DNS_PROOF_CACHE_DIR:-${CFIP_RUNTIME_DIR:-/tmp/cf_ip}/dns-proof-cache}"
+    local key="${resolver}|${family}|${expected_mode:-none}|${CFIP_BYPASS_PROXY:-1}|${CFIP_DP_MODE:-}|${CFIP_MEASUREMENT_RULE_FIXTURE:-}"
+    local safe_key
+    safe_key="$(printf '%s' "$key" | tr -c 'A-Za-z0-9._-' '_')"
+    local cache_file="$cache_dir/$safe_key"
+    local now issued_at cached
+    now="$(date +%s)"
+    if [[ -f "$cache_file" ]]; then
+        IFS= read -r issued_at <"$cache_file" 2>/dev/null || issued_at=""
+        if [[ "$issued_at" =~ ^[0-9]+$ ]] && (( now >= issued_at && now - issued_at <= ttl )); then
+            cached="$(tail -n +2 "$cache_file" 2>/dev/null || true)"
+            if [[ -n "$cached" ]]; then
+                printf '%s' "$cached"
+                return 0
+            fi
+        fi
+    fi
+    local result rc=0
+    result="$(_cfip_vt_dns_path_prove_live "$@")" || rc=$?
+    if [[ "$rc" -eq 0 && "$(cfip_vt_vcli v-get proven false <<<"$result" 2>/dev/null)" == true ]]; then
+        if mkdir -p "$cache_dir" 2>/dev/null; then
+            local tmp="$cache_file.$$.tmp"
+            if printf '%s\n%s\n' "$now" "$result" >"$tmp" 2>/dev/null; then
+                mv -f "$tmp" "$cache_file" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
+            else
+                rm -f "$tmp" 2>/dev/null || true
+            fi
+        fi
+    fi
+    printf '%s' "$result"
+    return "$rc"
 }
 
 # Turn a resolved, public address into a protected DNS Anchor candidate. Only
@@ -740,8 +788,8 @@ cfip_vt_autodetect() {
     fi
     timeout_s="$(cfip_vt_vcli v-get timeoutSec 4 <<<"$args")"
     [[ "$timeout_s" =~ ^[0-9]+$ ]] && (( timeout_s >= 1 && timeout_s <= 30 )) || timeout_s=4
-    local max_total="${CFIP_VT_AUTODETECT_TOTAL_SEC:-15}"
-    [[ "$max_total" =~ ^[0-9]+$ ]] && (( max_total >= 1 && max_total <= 15 )) || max_total=15
+    local max_total="${CFIP_VT_AUTODETECT_TOTAL_SEC:-30}"
+    [[ "$max_total" =~ ^[0-9]+$ ]] && (( max_total >= 1 && max_total <= 60 )) || max_total=30
     start_ts="$(date +%s)"; deadline=$(( start_ts + max_total ))
     samples_file="$(mktemp "${TMPDIR:-/tmp}/cfip-autodetect.XXXXXX")" || { printf '{"success":false,"errorCode":"measurement_executor_failed","error":"temp file unavailable"}\n'; return 0; }
     : >"$samples_file"
@@ -852,15 +900,38 @@ cfip_vt_autodetect() {
             [[ "$want4" == true ]] && fam_list="$(cfip_vt_vcli v-arr-push '{"family":"ipv4","qtype":"A"}' <<<"$fam_list")"
             [[ "$want6" == true ]] && fam_list="$(cfip_vt_vcli v-arr-push '{"family":"ipv6","qtype":"AAAA"}' <<<"$fam_list")"
             local queries='[]' addr_json='[]' any_query_success=false any_negative=false any_filtered=false all_failed=true
+            local -a addr_items=() dns_q_pids=()
+            local addr_seen='|'
+            local qdir=''
+            qdir="$(mktemp -d "${TMPDIR:-/tmp}/cfip-dnsq.XXXXXX" 2>/dev/null || true)"
+            if [[ -z "$qdir" ]]; then
+                dns_summary='{"literal":false,"state":"unavailable","error":"measurement_executor_failed","resolvers":[],"queries":[]}'
+                _cfip_auto_fail measurement_executor_failed "temp directory unavailable for DNS queries"
+                return 0
+            fi
+            # A and AAAA are independent; launch both at once and collect in
+            # the original ipv4 -> ipv6 order.
             while IFS=$'\t' read -r qfam _qtype; do
                 [[ -n "$qfam" ]] || continue
                 local rem; rem="$(_cfip_auto_rem)"
                 if (( rem <= 0 )); then
-                    qres="$(cfip_vt_vcli auto-budget-query "$host")"
+                    cfip_vt_vcli auto-budget-query "$host" >"$qdir/$qfam.json" 2>/dev/null || printf '{}' >"$qdir/$qfam.json"
                 else
                     local qt="$timeout_s"; (( qt > rem )) && qt="$rem"; (( qt < 1 )) && qt=1
-                    qres="$(cfip_dns_query_json "$host" "$rip" "$qfam" "$qt" "$mode" "$uid" "$gid" 2>/dev/null || printf '{}')"
+                    (
+                        local qres_local
+                        qres_local="$(cfip_dns_query_json "$host" "$rip" "$qfam" "$qt" "$mode" "$uid" "$gid" 2>/dev/null || printf '{}')"
+                        printf '%s' "$qres_local" >"$qdir/$qfam.json"
+                    ) &
+                    dns_q_pids+=("$!")
                 fi
+            done < <(cfip_vt_vcli v-lines-tsv "family,qtype" <<<"$fam_list")
+            local qpid
+            for qpid in "${dns_q_pids[@]}"; do wait "$qpid" 2>/dev/null || true; done
+            while IFS=$'\t' read -r qfam _qtype; do
+                [[ -n "$qfam" ]] || continue
+                qres="$(cat "$qdir/$qfam.json" 2>/dev/null || true)"
+                [[ -n "$qres" ]] || qres='{}'
                 qstate="$(cfip_vt_vcli v-get state unavailable <<<"$qres")"
                 queries="$(cfip_vt_vcli v-arr-push "$qres" <<<"$queries")"
                 if [[ "$qstate" == resolved ]]; then
@@ -871,7 +942,9 @@ cfip_vt_autodetect() {
                         if declare -F cfip_is_public_candidate >/dev/null 2>&1 && ! cfip_is_public_candidate "$a"; then
                             any_filtered=true; continue
                         fi
-                        addr_json="$(cfip_vt_vcli auto-addr-push "$a" "$qfam" <<<"$addr_json")"
+                        if [[ "$addr_seen" == *"|$a|"* ]]; then continue; fi
+                        addr_seen+="$a|"
+                        addr_items+=("$(printf '{"ip":"%s","family":"%s","origin":"resolved","protected":true}' "$a" "$qfam")")
                     done <<<"$raw_addresses"
                 elif [[ "$qstate" == negative ]]; then
                     all_failed=false; any_negative=true
@@ -879,8 +952,13 @@ cfip_vt_autodetect() {
                     :
                 fi
             done < <(cfip_vt_vcli v-lines-tsv "family,qtype" <<<"$fam_list")
-            addr_json="$(cfip_vt_vcli v-unique-by-ip <<<"$addr_json")"
-            local addr_count=0; addr_count="$(cfip_vt_vcli v-count <<<"$addr_json")"
+            rm -rf "$qdir" 2>/dev/null || true
+            local addr_count="${#addr_items[@]}"
+            if (( addr_count > 0 )); then
+                local addr_joined
+                addr_joined="$(IFS=,; printf '%s' "${addr_items[*]}")"
+                addr_json="[$addr_joined]"
+            fi
             if [[ "$any_query_success" == true && "$addr_count" -eq 0 && "$any_filtered" == true ]]; then state=filtered
             elif [[ "$addr_count" -gt 0 ]]; then state=resolved
             elif [[ "$any_negative" == true ]]; then state=negative
@@ -932,36 +1010,79 @@ cfip_vt_autodetect() {
         if [[ "$scheme" == http ]]; then base_tls=false; elif [[ "$scheme" == https ]]; then base_tls=true; fi ;;
     esac
 
-    local -a reachable_ips=() reachable_fams=()
+    local -a reachable_ips=() reachable_fams=() cand_ips=() cand_fams=()
     local max_ips="${CFIP_VT_AUTODETECT_IPS:-4}" tried=0
+    local _aip _afam
     while IFS=$'\t' read -r _aip _afam; do
         [[ -n "$_aip" ]] || continue
-        (( tried >= max_ips )) && break
+        cand_ips+=("$_aip"); cand_fams+=("$_afam")
+    done < <(cfip_vt_vcli v-lines-tsv "ip,family" <<<"$addresses")
+    local cand_idx=0 cand_total="${#cand_ips[@]}" budget_expired=false
+    local tcp_t
+    tcp_t="$(cfip_vt_vcli auto-target tcp "" / "" "" "[]" "" tcp <<<"$mk_base")"
+    while (( cand_idx < cand_total && tried < max_ips && ${#reachable_ips[@]} < 2 )); do
         if (( $(_cfip_auto_rem) <= 0 )); then
             _cfip_auto_fail measurement_budget "auto-detection exceeded its total time budget"
             return 0
         fi
-        local tcp_t rec tcp_to="$timeout_s" rrem; rrem="$(_cfip_auto_rem)"; (( tcp_to > rrem )) && tcp_to="$rrem"; (( tcp_to < 1 )) && tcp_to=1
-        tcp_t="$(cfip_vt_vcli auto-target tcp "" / "" "" "[]" "" tcp <<<"$mk_base")"
-        rec="$(CFIP_VP_CAPTURE_HEADERS=0 cfip_vp_probe_target "$_aip" "$_afam" "$tcp_t" "$tcp_to")"
-        _cfip_auto_add_sample tcp "$rec"
-        tried=$((tried+1))
-        if [[ "$(cfip_vt_vcli v-get success "" <<<"$rec")" == true ]]; then
-            reachable_ips+=("$_aip"); reachable_fams+=("$_afam")
-            (( ${#reachable_ips[@]} >= 2 )) && break
+        local batch_end=$(( cand_idx + 2 ))
+        (( batch_end > cand_total )) && batch_end=$cand_total
+        local cap_left=$(( max_ips - tried ))
+        (( batch_end - cand_idx > cap_left )) && batch_end=$(( cand_idx + cap_left ))
+        local tcp_dir
+        tcp_dir="$(mktemp -d "${TMPDIR:-/tmp}/cfip-tcpq.XXXXXX" 2>/dev/null || true)"
+        if [[ -z "$tcp_dir" ]]; then
+            _cfip_auto_fail measurement_executor_failed "temp directory unavailable for TCP checks"
+            return 0
         fi
-    done < <(cfip_vt_vcli v-lines-tsv "ip,family" <<<"$addresses")
+        local -a tcp_pids=()
+        local j="$cand_idx"
+        while (( j < batch_end )); do
+            local bip="${cand_ips[$j]}" bfam="${cand_fams[$j]}"
+            local rrem tcp_to="$timeout_s"
+            rrem="$(_cfip_auto_rem)"
+            if (( rrem <= 0 )); then budget_expired=true; batch_end="$j"; break; fi
+            (( tcp_to > rrem )) && tcp_to="$rrem"; (( tcp_to < 1 )) && tcp_to=1
+            (
+                local trec
+                trec="$(CFIP_VP_CAPTURE_HEADERS=0 cfip_vp_probe_target "$bip" "$bfam" "$tcp_t" "$tcp_to")"
+                printf '%s' "$trec" >"$tcp_dir/$j.json"
+            ) &
+            tcp_pids+=("$!")
+            j=$(( j + 1 ))
+        done
+        local tcp_pid
+        for tcp_pid in "${tcp_pids[@]}"; do wait "$tcp_pid" 2>/dev/null || true; done
+        local rec
+        j="$cand_idx"
+        while (( j < batch_end )); do
+            rec="$(cat "$tcp_dir/$j.json" 2>/dev/null || true)"
+            _cfip_auto_add_sample tcp "$rec"
+            tried=$(( tried + 1 ))
+            if [[ "$(cfip_vt_vcli v-get success "" <<<"$rec")" == true ]]; then
+                if (( ${#reachable_ips[@]} < 2 )); then
+                    reachable_ips+=("${cand_ips[$j]}"); reachable_fams+=("${cand_fams[$j]}")
+                fi
+            fi
+            j=$(( j + 1 ))
+        done
+        rm -rf "$tcp_dir" 2>/dev/null || true
+        cand_idx=$batch_end
+        if [[ "$budget_expired" == true ]]; then
+            _cfip_auto_fail measurement_budget "auto-detection exceeded its total time budget"
+            return 0
+        fi
+    done
     if (( ${#reachable_ips[@]} == 0 )); then
         _cfip_auto_fail tcp_unreachable "no resolved address accepted a TCP connection"
         return 0
     fi
     local chosen_ip="${reachable_ips[0]}" chosen_family="${reachable_fams[0]}"
 
-    _cfip_auto_probe() {
-        local ip="$1" fam="$2" target="$3" timeout="$4" phase="$5" rem rec_to
+    _cfip_auto_probe_record() {
+        local ip="$1" fam="$2" target="$3" timeout="$4" rem rec_to rec
         rem="$(_cfip_auto_rem)"
         if (( rem <= 0 )); then
-            local to="$mk_base"
             local t_adapter t_level
             t_adapter="$(cfip_vt_vcli v-get adapter "" <<<"$target")"
             t_level="$(cfip_vt_vcli v-get validationLevel "" <<<"$target")"
@@ -970,8 +1091,42 @@ cfip_vt_autodetect() {
             rec_to="$timeout"; (( rec_to > rem )) && rec_to="$rem"; (( rec_to < 1 )) && rec_to=1
             rec="$(CFIP_VP_CAPTURE_HEADERS=1 cfip_vp_probe_target "$ip" "$fam" "$target" "$rec_to")"
         fi
+        printf '%s' "$rec"
+    }
+    _cfip_auto_probe() {
+        local ip="$1" fam="$2" target="$3" timeout="$4" phase="$5" rec
+        rec="$(_cfip_auto_probe_record "$ip" "$fam" "$target" "$timeout")"
         _cfip_auto_add_sample "$phase" "$rec"
         printf '%s' "$rec"
+    }
+    local auto_par_dir=''
+    local -a auto_pids=()
+    _cfip_auto_par_init() {
+        auto_pids=()
+        auto_par_dir="$(mktemp -d "${TMPDIR:-/tmp}/cfip-autodetect-par.XXXXXX")" || return 1
+        return 0
+    }
+    _cfip_auto_par_launch() {
+        local key="$1" ip="$2" fam="$3" target="$4" to="$5"
+        local out="$auto_par_dir/$key.json"
+        ( _cfip_auto_probe_record "$ip" "$fam" "$target" "$to" >"$out" 2>/dev/null ) &
+        auto_pids+=("$!")
+    }
+    _cfip_auto_par_wait() {
+        local pid
+        if (( ${#auto_pids[@]} > 0 )); then
+            for pid in "${auto_pids[@]}"; do wait "$pid" 2>/dev/null || true; done
+        fi
+        auto_pids=()
+    }
+    _cfip_auto_par_take() {
+        local key="$1" rec=''
+        [[ -s "$auto_par_dir/$key.json" ]] && rec="$(cat "$auto_par_dir/$key.json")"
+        printf '%s' "$rec"
+    }
+    _cfip_auto_par_cleanup() {
+        if [[ -n "$auto_par_dir" ]]; then rm -rf "$auto_par_dir" 2>/dev/null || true; fi
+        auto_par_dir=''
     }
     _cfip_auto_sig() {
         cfip_vt_vcli auto-sig <<<"$1"
@@ -990,56 +1145,11 @@ cfip_vt_autodetect() {
     if [[ "$base_tls" == true ]]; then http_adapter=https; grpc_adapter=grpcs; ws_adapter=wss
     else http_adapter=http; grpc_adapter=grpc; ws_adapter=ws; fi
 
-    # Run the HTTP/1.1 baseline on the target, root and a random missing path.
     local miss_path="/cfi-probe-$(date +%s)-$RANDOM"
     local b_target='{}' b_root='{}' b_miss='{}' effective_http="$http_adapter" effective_tls="$base_tls"
-    if [[ "$forced" != ws && "$forced" != wss && "$forced" != grpc && "$forced" != grpcs ]]; then
-        local tb
-        tb="$(cfip_vt_vcli auto-target "$http_adapter" "" "$path" GET 1.1 '["100-599"]' "" http-status <<<"$mk_base")"
-        b_target="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$tb" "$timeout_s" baseline-target)"
-        if [[ "$path" == "/" ]]; then b_root="$b_target"; else
-            local trb
-            trb="$(cfip_vt_vcli auto-target "$http_adapter" "$port" / GET 1.1 '["100-599"]' "" http-status <<<"$mk_base")"
-            b_root="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$trb" "$timeout_s" baseline-root)"
-        fi
-        local mb
-        mb="$(cfip_vt_vcli auto-target "$http_adapter" "$port" "$miss_path" GET 1.1 '["100-599"]' "" http-status <<<"$mk_base")"
-        b_miss="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$mb" "$timeout_s" baseline-missing)"
-        # If no scheme was forced and HTTPS transport was unavailable on an
-        # explicit port, try plaintext HTTP on that same port once.
-        if [[ -z "$scheme" && "$scheme" != http && "$base_tls" == true ]] && [[ "$(cfip_vt_vcli v-get success "" <<<"$b_target")" != true ]]; then
-            local berr; berr="$(cfip_vt_vcli v-get errorClass "" <<<"$b_target")"
-            if [[ "$berr" == tls_handshake_failed || "$berr" == certificate_invalid || "$berr" == http_or_transport || "$berr" == timeout ]]; then
-                local hb hrb hmb
-                hb="$(cfip_vt_vcli auto-target http "$port" "$path" GET 1.1 '["100-599"]' "" http-status <<<"$mk_base")"
-                local httprec; httprec="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$hb" 2 plain-http-fallback)"
-                if [[ "$(cfip_vt_vcli v-get success "" <<<"$httprec")" == true ]]; then
-                    effective_http=http; effective_tls=false; http_adapter=http; grpc_adapter=grpc; ws_adapter=ws
-                    b_target="$httprec"
-                    local hroot; hroot="$(cfip_vt_vcli auto-target http "$port" / GET 1.1 '["100-599"]' "" http-status <<<"$mk_base")"
-                    if [[ "$path" == "/" ]]; then b_root="$b_target"; else b_root="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$hroot" 2 baseline-root-http)"; fi
-                    local hmiss; hmiss="$(cfip_vt_vcli auto-target http "$port" "$miss_path" GET 1.1 '["100-599"]' "" http-status <<<"$mk_base")"
-                    b_miss="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$hmiss" 2 baseline-missing-http)"
-                fi
-            fi
-        fi
-    fi
     local baseline_ok=false baseline_distinct=false
-    local btarget_code; btarget_code="$(cfip_vt_vcli v-get httpCode 0 <<<"$b_target")"
-    if [[ "$(cfip_vt_vcli v-get success "" <<<"$b_target")" == true && "$btarget_code" -ge 100 ]]; then baseline_ok=true; fi
-    if [[ "$effective_http" == https && "$(cfip_vt_vcli v-get success "" <<<"$b_target")" == true ]]; then tls_available=true; fi
-    local sig_t sig_r sig_m
-    sig_t="$(_cfip_auto_sig "$b_target")"; sig_r="$(_cfip_auto_sig "$b_root")"; sig_m="$(_cfip_auto_sig "$b_miss")"
-    if [[ "$baseline_ok" == true ]]; then
-        if [[ "$path" == "/" ]]; then
-            [[ "$sig_t" != "$sig_m" ]] && baseline_distinct=true
-        else
-            [[ "$sig_t" != "$sig_r" && "$sig_t" != "$sig_m" ]] && baseline_distinct=true
-        fi
-    fi
-
     local detected_adapter="" detected_path="$path" detected_status='[]' detected_ctp="" detected_method="GET" detected_httpv="1.1"
-    local detected_level="http-status" last_record="$b_target"; local grpc_failed_code="" grpc_no_response=false grpc_catch_all=false ws_catch_all=false
+    local detected_level="http-status" last_record='{}'; local grpc_failed_code="" grpc_no_response=false grpc_catch_all=false ws_catch_all=false
     local grpc_rec='{}' ws_rec='{}' ws_catch='{}' grpc_catch='{}'
     _cfip_auto_tls_probe() {
         (( $(_cfip_auto_rem) > 0 )) || return 0
@@ -1051,24 +1161,104 @@ cfip_vt_autodetect() {
         return 0
     }
 
-    # --- WebSocket upgrade probe (forced or opportunistic). ---
+    # --- Staged bounded parallel protocol detection. ---
+    # DNS/TCP are prerequisites; the protocol probes then run in two bounded
+    # rounds (max 3 concurrent connections). The first round asks the cheap
+    # protocol questions; the confirmed branch runs its missing-path and
+    # second-IP checks together in the second round, and all other probes are
+    # skipped.
     local ws_needed=false
     case "$forced" in ws|wss) ws_needed=true ;; '') ws_needed=true ;; esac
+    local baseline_allowed=true
+    case "$forced" in ws|wss|grpc|grpcs) baseline_allowed=false ;; esac
+    local grpc_needed=false
+    case "$forced" in grpc|grpcs) grpc_needed=true ;; '') grpc_needed=true ;; esac
+
+    local auto_ws_target='' auto_http_target='' auto_grpc_target=''
     if [[ "$ws_needed" == true ]]; then
-        local wt
-        wt="$(cfip_vt_vcli auto-target "$ws_adapter" "$port" "$path" GET 1.1 '[101]' "" ws-upgrade <<<"$mk_base")"
-        ws_rec="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$wt" "$timeout_s" ws)"
+        auto_ws_target="$(cfip_vt_vcli auto-target "$ws_adapter" "$port" "$path" GET 1.1 '[101]' "" ws-upgrade <<<"$mk_base")"
+    fi
+    if [[ "$baseline_allowed" == true ]]; then
+        auto_http_target="$(cfip_vt_vcli auto-target "$http_adapter" "" "$path" GET 1.1 '["100-599"]' "" http-status <<<"$mk_base")"
+    fi
+    if [[ "$grpc_needed" == true ]]; then
+        auto_grpc_target="$(cfip_vt_vcli auto-target "$grpc_adapter" "$port" "$path" POST "" '[200]' application/grpc grpc-h2 <<<"$mk_base")"
+    fi
+
+    if ! _cfip_auto_par_init; then
+        _cfip_auto_fail measurement_executor_failed "temp directory unavailable" false
+        return 0
+    fi
+    if [[ "$ws_needed" == true ]]; then
+        _cfip_auto_par_launch r1_ws "$chosen_ip" "$chosen_family" "$auto_ws_target" "$timeout_s"
+    fi
+    if [[ "$baseline_allowed" == true ]]; then
+        _cfip_auto_par_launch r1_http "$chosen_ip" "$chosen_family" "$auto_http_target" "$timeout_s"
+    fi
+    if [[ "$grpc_needed" == true ]]; then
+        _cfip_auto_par_launch r1_grpc "$chosen_ip" "$chosen_family" "$auto_grpc_target" "$timeout_s"
+    fi
+    _cfip_auto_par_wait
+    local r1_ws='{}' r1_http='{}' r1_grpc='{}'
+    [[ "$ws_needed" == true ]] && r1_ws="$(_cfip_auto_par_take r1_ws)"
+    [[ "$baseline_allowed" == true ]] && r1_http="$(_cfip_auto_par_take r1_http)"
+    [[ "$grpc_needed" == true ]] && r1_grpc="$(_cfip_auto_par_take r1_grpc)"
+    _cfip_auto_par_cleanup
+
+    local ws_selected=false grpc_selected=false
+    local ws_stab_rec='' ws_stab_phase='' grpc_stab_rec='' grpc_stab_phase=''
+    local http_stab_rec='' http_stab_phase='' http_stab_target=''
+    local ws_stab_multi=false grpc_stab_multi=false http_stab_multi=false
+
+    # --- WebSocket branch (Round 2 runs missing-path + stability together). ---
+    if [[ "$ws_needed" == true ]]; then
+        ws_rec="$r1_ws"
+        _cfip_auto_add_sample ws "$ws_rec"
         if [[ "$ws_adapter" == wss ]] && _cfip_auto_marks_tls "$ws_rec"; then tls_available=true; fi
         if [[ "$(cfip_vt_vcli v-get success "" <<<"$ws_rec")" == true ]]; then
-            local wct
-            wct="$(cfip_vt_vcli auto-target "$ws_adapter" "$port" "$miss_path" GET 1.1 '[101]' "" ws-upgrade <<<"$mk_base")"
-            ws_catch="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$wct" "$timeout_s" ws-missing)"
+            local auto_ws_miss_target auto_ws_final_target
+            auto_ws_miss_target="$(cfip_vt_vcli auto-target "$ws_adapter" "$port" "$miss_path" GET 1.1 '[101]' "" ws-upgrade <<<"$mk_base")"
+            auto_ws_final_target="$(cfip_vt_vcli auto-target "$ws_adapter" "$port" "$path" GET 1.1 '[101]' "" ws-upgrade <<<"$mk_base")"
+            if ! _cfip_auto_par_init; then
+                _cfip_auto_fail measurement_executor_failed "temp directory unavailable" false
+                return 0
+            fi
+            _cfip_auto_par_launch r2_ws_miss "$chosen_ip" "$chosen_family" "$auto_ws_miss_target" "$timeout_s"
+            if (( ${#reachable_ips[@]} >= 2 )); then
+                ws_stab_multi=true; ws_stab_phase='stability-second-ip'
+                _cfip_auto_par_launch r2_ws_stab "${reachable_ips[1]}" "${reachable_fams[1]}" "$auto_ws_final_target" "$timeout_s"
+            else
+                ws_stab_phase='stability-repeat'
+                _cfip_auto_par_launch r2_ws_stab "$chosen_ip" "$chosen_family" "$auto_ws_final_target" "$timeout_s"
+            fi
+            _cfip_auto_par_wait
+            ws_catch="$(_cfip_auto_par_take r2_ws_miss)"
+            ws_stab_rec="$(_cfip_auto_par_take r2_ws_stab)"
+            _cfip_auto_par_cleanup
+            _cfip_auto_add_sample ws-missing "$ws_catch"
             local wcatch_code; wcatch_code="$(cfip_vt_vcli v-get httpCode 0 <<<"$ws_catch")"
             if [[ "$(cfip_vt_vcli v-get success "" <<<"$ws_catch")" == true || "$wcatch_code" == 101 ]]; then
                 ws_catch_all=true
                 notes="$(cfip_vt_vcli v-arr-push-str ws_catch_all_101 <<<"$notes")"
             else
+                _cfip_auto_add_sample "$ws_stab_phase" "$ws_stab_rec"
+                local wok; wok="$(cfip_vt_vcli v-get success "" <<<"$ws_stab_rec")"
+                if [[ "$ws_stab_multi" == true ]]; then
+                    if [[ "$wok" != true ]]; then
+                        local werr; werr="$(cfip_vt_vcli v-get errorClass "" <<<"$ws_stab_rec")"
+                        if [[ "$werr" == measurement_budget || "$werr" == timeout ]]; then
+                            _cfip_auto_fail measurement_budget "the second resolved IP could not be verified within the time budget" "$tls_available" true
+                        else
+                            _cfip_auto_fail multi_ip_mismatch "the validation contract did not match on a second resolved IP" "$tls_available" true
+                        fi
+                        return 0
+                    fi
+                elif [[ "$wok" != true ]]; then
+                    _cfip_auto_fail unstable "the validation contract was not stable on repeat confirmation" "$tls_available" true
+                    return 0
+                fi
                 detected_adapter="$ws_adapter"; detected_level="ws-upgrade"; detected_status='[101]'; detected_method="GET"; detected_httpv="1.1"; detected_ctp=""; last_record="$ws_rec"
+                ws_selected=true
             fi
         elif [[ "$forced" == ws || "$forced" == wss ]]; then
             local wserr; wserr="$(cfip_vt_vcli v-get errorClass ws_upgrade_missing <<<"$ws_rec")"
@@ -1077,33 +1267,69 @@ cfip_vt_autodetect() {
             return 0
         fi
     fi
-    if [[ "$ws_catch_all" == true && ( "$forced" == ws || "$forced" == wss ) ]]; then
+    if [[ "$ws_selected" != true && "$ws_catch_all" == true && ( "$forced" == ws || "$forced" == wss ) ]]; then
         _cfip_auto_fail path_indistinguishable "random paths also return 101; the target path cannot be distinguished" "$tls_available" true
         return 0
     fi
 
-    # --- gRPC over HTTP/2 probe. ---
-    local grpc_needed=false
-    case "$forced" in grpc|grpcs) grpc_needed=true ;; '') [[ -z "$detected_adapter" ]] && grpc_needed=true ;; esac
-    if [[ "$grpc_needed" == true ]]; then
-        local gt
-        gt="$(cfip_vt_vcli auto-target "$grpc_adapter" "$port" "$path" POST "" '[200]' application/grpc grpc-h2 <<<"$mk_base")"
-        grpc_rec="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$gt" "$timeout_s" grpc)"
-        if [[ "$grpc_adapter" == grpcs ]] && _cfip_auto_marks_tls "$grpc_rec"; then tls_available=true; fi
-        if [[ "$(cfip_vt_vcli v-get success "" <<<"$grpc_rec")" == true ]]; then
-            local gct
-            gct="$(cfip_vt_vcli auto-target "$grpc_adapter" "$port" "$miss_path" POST "" '[200]' application/grpc grpc-h2 <<<"$mk_base")"
-            grpc_catch="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$gct" "$timeout_s" grpc-missing)"
+    # --- gRPC branch (Round 2 runs missing-path + stability together). ---
+    if [[ "$ws_selected" != true && "$grpc_needed" == true ]]; then
+        if [[ "$(cfip_vt_vcli v-get success "" <<<"$r1_grpc")" == true ]]; then
+            grpc_rec="$r1_grpc"
+            _cfip_auto_add_sample grpc "$grpc_rec"
+            if [[ "$grpc_adapter" == grpcs ]] && _cfip_auto_marks_tls "$grpc_rec"; then tls_available=true; fi
+            local auto_grpc_miss_target auto_grpc_final_target
+            auto_grpc_miss_target="$(cfip_vt_vcli auto-target "$grpc_adapter" "$port" "$miss_path" POST "" '[200]' application/grpc grpc-h2 <<<"$mk_base")"
+            auto_grpc_final_target="$(cfip_vt_vcli auto-target "$grpc_adapter" "$port" "$path" POST "" '[200]' application/grpc grpc-h2 <<<"$mk_base")"
+            if ! _cfip_auto_par_init; then
+                _cfip_auto_fail measurement_executor_failed "temp directory unavailable" false
+                return 0
+            fi
+            _cfip_auto_par_launch r2_grpc_miss "$chosen_ip" "$chosen_family" "$auto_grpc_miss_target" "$timeout_s"
+            if (( ${#reachable_ips[@]} >= 2 )); then
+                grpc_stab_multi=true; grpc_stab_phase='stability-second-ip'
+                _cfip_auto_par_launch r2_grpc_stab "${reachable_ips[1]}" "${reachable_fams[1]}" "$auto_grpc_final_target" "$timeout_s"
+            else
+                grpc_stab_phase='stability-repeat'
+                _cfip_auto_par_launch r2_grpc_stab "$chosen_ip" "$chosen_family" "$auto_grpc_final_target" "$timeout_s"
+            fi
+            _cfip_auto_par_wait
+            grpc_catch="$(_cfip_auto_par_take r2_grpc_miss)"
+            grpc_stab_rec="$(_cfip_auto_par_take r2_grpc_stab)"
+            _cfip_auto_par_cleanup
+            _cfip_auto_add_sample grpc-missing "$grpc_catch"
             if [[ "$(cfip_vt_vcli v-get success "" <<<"$grpc_catch")" == true ]]; then
                 grpc_catch_all=true
                 notes="$(cfip_vt_vcli v-arr-push-str grpc_catch_all_200 <<<"$notes")"
-            else
-                detected_adapter="$grpc_adapter"; detected_level="grpc-h2"; detected_status='[200]'; detected_method="POST"; detected_httpv="2"; detected_ctp="application/grpc"; last_record="$grpc_rec"
+                _cfip_auto_fail path_indistinguishable "random paths also return a gRPC response; the target path cannot be distinguished" "$tls_available" true
+                return 0
             fi
+            _cfip_auto_add_sample "$grpc_stab_phase" "$grpc_stab_rec"
+            local gok; gok="$(cfip_vt_vcli v-get success "" <<<"$grpc_stab_rec")"
+            local gmatch=true
+            if [[ "$grpc_stab_multi" == true ]]; then
+                local g2_ct; g2_ct="$(cfip_vt_vcli v-get 'responseHeaders.content-type' "" <<<"$grpc_stab_rec" | tr 'A-Z' 'a-z')"
+                [[ "$g2_ct" == application/grpc* ]] || gmatch=false
+                if [[ "$gok" != true || "$gmatch" != true ]]; then
+                    local gerr; gerr="$(cfip_vt_vcli v-get errorClass "" <<<"$grpc_stab_rec")"
+                    if [[ "$gok" != true && ( "$gerr" == measurement_budget || "$gerr" == timeout ) ]]; then
+                        _cfip_auto_fail measurement_budget "the second resolved IP could not be verified within the time budget" "$tls_available" true
+                    else
+                        _cfip_auto_fail multi_ip_mismatch "the validation contract did not match on a second resolved IP" "$tls_available" true
+                    fi
+                    return 0
+                fi
+            elif [[ "$gok" != true ]]; then
+                _cfip_auto_fail unstable "the validation contract was not stable on repeat confirmation" "$tls_available" true
+                return 0
+            fi
+            detected_adapter="$grpc_adapter"; detected_level="grpc-h2"; detected_status='[200]'; detected_method="POST"; detected_httpv="2"; detected_ctp="application/grpc"; last_record="$grpc_rec"
+            grpc_selected=true
         else
-            grpc_failed_code="$(cfip_vt_vcli v-get errorClass "" <<<"$grpc_rec")"
+            grpc_failed_code="$(cfip_vt_vcli v-get errorClass "" <<<"$r1_grpc")"
             if [[ "$grpc_failed_code" == grpc_no_response ]]; then grpc_no_response=true; notes="$(cfip_vt_vcli v-arr-push-str grpc_no_response <<<"$notes")"; fi
             if [[ "$forced" == grpc || "$forced" == grpcs ]]; then
+                _cfip_auto_add_sample grpc "$r1_grpc"
                 [[ "$grpc_adapter" == grpcs ]] && _cfip_auto_tls_probe
                 if [[ "$grpc_failed_code" == http2_unsupported || "$grpc_failed_code" == http2_required || "$grpc_failed_code" == adapter_unsupported ]]; then
                     _cfip_auto_fail http2_unsupported "HTTP/2 support is required for the forced gRPC adapter" "$tls_available"
@@ -1114,51 +1340,138 @@ cfip_vt_autodetect() {
                 fi
                 return 0
             fi
-            if [[ "$grpc_catch_all" == true ]]; then
-                _cfip_auto_fail path_indistinguishable "random paths also return HTTP/2 200 application/grpc; the target path cannot be distinguished" "$tls_available" true
-                return 0
-            fi
         fi
-    fi
-    if [[ "$(cfip_vt_vcli v-get errorClass "" <<<"$grpc_rec")" == http2_unsupported || "$grpc_failed_code" == http2_unsupported || "$grpc_failed_code" == adapter_unsupported ]]; then
-        if [[ "$forced" != ws && "$forced" != wss ]]; then
-            _cfip_auto_fail http2_unsupported "the active measurement executor does not provide HTTP/2 support"
-            return 0
-        fi
-    fi
-    if [[ "$grpc_catch_all" == true ]]; then
-        _cfip_auto_fail path_indistinguishable "random paths also return a gRPC response; the target path cannot be distinguished" "$tls_available" true
-        return 0
     fi
 
-    # --- Plain HTTP(S) rule when no protocol feature was confirmed. ---
-    if [[ -z "$detected_adapter" && "$forced" == "" ]]; then
-        if [[ "$baseline_ok" == true && "$baseline_distinct" == true ]]; then
-            local code; code="$(cfip_vt_vcli v-get httpCode "" <<<"$b_target")"
-            detected_adapter="$effective_http"; detected_level="http-status"; detected_status="[$code]"; detected_method="GET"; detected_httpv="1.1"; detected_ctp=""; last_record="$b_target"
-        elif [[ "$grpc_no_response" == true ]]; then
-            if [[ "$baseline_ok" == true && "$baseline_distinct" == true ]]; then
-                # Ordinary HTTP is stable and distinguishable; remember that
-                # gRPC was not confirmed in the summary notes.
-                local code; code="$(cfip_vt_vcli v-get httpCode "" <<<"$b_target")"
-                detected_adapter="$effective_http"; detected_level="http-status"; detected_status="[$code]"; detected_method="GET"; detected_httpv="1.1"; detected_ctp=""; last_record="$b_target"
-            else
-                [[ "$base_tls" == true && "$tls_available" != true ]] && _cfip_auto_tls_probe
-                _cfip_auto_fail grpc_no_response "gRPC returned no response headers and the HTTP baseline did not confirm a rule" "$tls_available" true
+    # --- HTTP branch and fallback when no protocol feature was confirmed. ---
+    if [[ "$ws_selected" != true && "$grpc_selected" != true && "$baseline_allowed" == true ]]; then
+        b_target="$r1_http"
+        _cfip_auto_add_sample baseline-target "$b_target"
+        local btarget_code; btarget_code="$(cfip_vt_vcli v-get httpCode 0 <<<"$b_target")"
+        local http_target_ok=false
+        if [[ "$(cfip_vt_vcli v-get success "" <<<"$b_target")" == true && "$btarget_code" -ge 100 ]]; then http_target_ok=true; fi
+        if [[ "$http_target_ok" == true ]]; then
+            if ! _cfip_auto_par_init; then
+                _cfip_auto_fail measurement_executor_failed "temp directory unavailable" false
                 return 0
             fi
-        elif [[ "$baseline_ok" == true && "$baseline_distinct" != true ]]; then
-            _cfip_auto_fail path_indistinguishable "the target path returns the same fallback response as the root and random paths" "$tls_available" true
+            if [[ "$path" == "/" ]]; then b_root="$b_target"; else
+                local auto_http_root_target
+                auto_http_root_target="$(cfip_vt_vcli auto-target "$http_adapter" "$port" / GET 1.1 '["100-599"]' "" http-status <<<"$mk_base")"
+                _cfip_auto_par_launch r2_http_root "$chosen_ip" "$chosen_family" "$auto_http_root_target" "$timeout_s"
+            fi
+            local auto_http_miss_target
+            auto_http_miss_target="$(cfip_vt_vcli auto-target "$http_adapter" "$port" "$miss_path" GET 1.1 '["100-599"]' "" http-status <<<"$mk_base")"
+            _cfip_auto_par_launch r2_http_miss "$chosen_ip" "$chosen_family" "$auto_http_miss_target" "$timeout_s"
+            http_stab_target="$(cfip_vt_vcli auto-target "$http_adapter" "$port" "$path" GET 1.1 "[$btarget_code]" "" http-status <<<"$mk_base")"
+            if (( ${#reachable_ips[@]} >= 2 )); then
+                http_stab_multi=true; http_stab_phase='stability-second-ip'
+                _cfip_auto_par_launch r2_http_stab "${reachable_ips[1]}" "${reachable_fams[1]}" "$http_stab_target" "$timeout_s"
+            else
+                http_stab_phase='stability-repeat'
+                _cfip_auto_par_launch r2_http_stab "$chosen_ip" "$chosen_family" "$http_stab_target" "$timeout_s"
+            fi
+            _cfip_auto_par_wait
+            if [[ "$path" != "/" ]]; then b_root="$(_cfip_auto_par_take r2_http_root)"; fi
+            b_miss="$(_cfip_auto_par_take r2_http_miss)"
+            http_stab_rec="$(_cfip_auto_par_take r2_http_stab)"
+            _cfip_auto_par_cleanup
+            if [[ "$path" != "/" ]]; then _cfip_auto_add_sample baseline-root "$b_root"; fi
+            _cfip_auto_add_sample baseline-missing "$b_miss"
+        fi
+        if [[ "$grpc_needed" == true ]]; then
+            _cfip_auto_add_sample grpc "$r1_grpc"
+        fi
+        # If no scheme was forced and HTTPS transport was unavailable on an
+        # explicit port, try plaintext HTTP on that same port once.
+        if [[ -z "$scheme" && "$scheme" != http && "$base_tls" == true ]] && [[ "$(cfip_vt_vcli v-get success "" <<<"$b_target")" != true ]]; then
+            local berr; berr="$(cfip_vt_vcli v-get errorClass "" <<<"$b_target")"
+            if [[ "$berr" == tls_handshake_failed || "$berr" == certificate_invalid || "$berr" == http_or_transport || "$berr" == timeout ]]; then
+                local hb
+                hb="$(cfip_vt_vcli auto-target http "$port" "$path" GET 1.1 '["100-599"]' "" http-status <<<"$mk_base")"
+                local httprec; httprec="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$hb" 2 plain-http-fallback)"
+                if [[ "$(cfip_vt_vcli v-get success "" <<<"$httprec")" == true ]]; then
+                    effective_http=http; effective_tls=false; http_adapter=http; grpc_adapter=grpc; ws_adapter=ws
+                    b_target="$httprec"
+                    local hroot
+                    hroot="$(cfip_vt_vcli auto-target http "$port" / GET 1.1 '["100-599"]' "" http-status <<<"$mk_base")"
+                    if [[ "$path" == "/" ]]; then b_root="$b_target"; else b_root="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$hroot" 2 baseline-root-http)"; fi
+                    local hmiss
+                    hmiss="$(cfip_vt_vcli auto-target http "$port" "$miss_path" GET 1.1 '["100-599"]' "" http-status <<<"$mk_base")"
+                    b_miss="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$hmiss" 2 baseline-missing-http)"
+                    http_stab_rec=''
+                fi
+            fi
+        fi
+        btarget_code="$(cfip_vt_vcli v-get httpCode 0 <<<"$b_target")"
+        if [[ "$(cfip_vt_vcli v-get success "" <<<"$b_target")" == true && "$btarget_code" -ge 100 ]]; then baseline_ok=true; fi
+        if [[ "$effective_http" == https && "$(cfip_vt_vcli v-get success "" <<<"$b_target")" == true ]]; then tls_available=true; fi
+        local sig_t sig_r sig_m
+        sig_t="$(_cfip_auto_sig "$b_target")"; sig_r="$(_cfip_auto_sig "$b_root")"; sig_m="$(_cfip_auto_sig "$b_miss")"
+        if [[ "$baseline_ok" == true ]]; then
+            if [[ "$path" == "/" ]]; then
+                [[ "$sig_t" != "$sig_m" ]] && baseline_distinct=true
+            else
+                [[ "$sig_t" != "$sig_r" && "$sig_t" != "$sig_m" ]] && baseline_distinct=true
+            fi
+        fi
+        last_record="$b_target"
+        if [[ "$(cfip_vt_vcli v-get errorClass "" <<<"$r1_grpc")" == http2_unsupported || "$grpc_failed_code" == http2_unsupported || "$grpc_failed_code" == adapter_unsupported ]]; then
+            if [[ "$forced" != ws && "$forced" != wss ]]; then
+                _cfip_auto_fail http2_unsupported "the active measurement executor does not provide HTTP/2 support"
+                return 0
+            fi
+        fi
+        if [[ "$grpc_catch_all" == true ]]; then
+            _cfip_auto_fail path_indistinguishable "random paths also return a gRPC response; the target path cannot be distinguished" "$tls_available" true
             return 0
-        else
-            # Decide whether a certificate-validated TLS handshake is available
-            # as a user-selectable fallback (never written automatically).
-            local tls_t tls_rec
-            tls_t="$(cfip_vt_vcli auto-target tls "$port" / "" "" "[]" "" tls <<<"$mk_base")"
-            tls_rec="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$tls_t" "$timeout_s" tls)"
-            [[ "$(cfip_vt_vcli v-get success "" <<<"$tls_rec")" == true ]] && tls_available=true
-            _cfip_auto_fail path_indistinguishable "the target path could not be distinguished from the fallback responses" "$tls_available" true
-            return 0
+        fi
+        if [[ -z "$detected_adapter" ]]; then
+            if [[ "$baseline_ok" == true && "$baseline_distinct" == true ]]; then
+                local code; code="$(cfip_vt_vcli v-get httpCode "" <<<"$b_target")"
+                detected_adapter="$effective_http"; detected_level="http-status"; detected_status="[$code]"; detected_method="GET"; detected_httpv="1.1"; detected_ctp=""; last_record="$b_target"
+            elif [[ "$grpc_no_response" == true ]]; then
+                if [[ "$baseline_ok" == true && "$baseline_distinct" == true ]]; then
+                    local code; code="$(cfip_vt_vcli v-get httpCode "" <<<"$b_target")"
+                    detected_adapter="$effective_http"; detected_level="http-status"; detected_status="[$code]"; detected_method="GET"; detected_httpv="1.1"; detected_ctp=""; last_record="$b_target"
+                else
+                    [[ "$base_tls" == true && "$tls_available" != true ]] && _cfip_auto_tls_probe
+                    _cfip_auto_fail grpc_no_response "gRPC returned no response headers and the HTTP baseline did not confirm a rule" "$tls_available" true
+                    return 0
+                fi
+            elif [[ "$baseline_ok" == true && "$baseline_distinct" != true ]]; then
+                _cfip_auto_fail path_indistinguishable "the target path returns the same fallback response as the root and random paths" "$tls_available" true
+                return 0
+            else
+                local tls_t tls_rec
+                tls_t="$(cfip_vt_vcli auto-target tls "$port" / "" "" "[]" "" tls <<<"$mk_base")"
+                tls_rec="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$tls_t" "$timeout_s" tls)"
+                [[ "$(cfip_vt_vcli v-get success "" <<<"$tls_rec")" == true ]] && tls_available=true
+                _cfip_auto_fail path_indistinguishable "the target path could not be distinguished from the fallback responses" "$tls_available" true
+                return 0
+            fi
+        fi
+        if [[ -n "$http_stab_rec" && "$detected_adapter" == "$http_adapter" ]]; then
+            _cfip_auto_add_sample "$http_stab_phase" "$http_stab_rec"
+            local hok hmatch=true
+            hok="$(cfip_vt_vcli v-get success "" <<<"$http_stab_rec")"
+            local f2_code lr_code
+            f2_code="$(cfip_vt_vcli v-get httpCode 0 <<<"$http_stab_rec")"; lr_code="$(cfip_vt_vcli v-get httpCode 0 <<<"$last_record")"
+            [[ "$f2_code" == "$lr_code" ]] || hmatch=false
+            if [[ "$http_stab_multi" == true ]]; then
+                if [[ "$hok" != true || "$hmatch" != true ]]; then
+                    local herr; herr="$(cfip_vt_vcli v-get errorClass "" <<<"$http_stab_rec")"
+                    if [[ "$hok" != true && ( "$herr" == measurement_budget || "$herr" == timeout ) ]]; then
+                        _cfip_auto_fail measurement_budget "the second resolved IP could not be verified within the time budget" "$tls_available" true
+                    else
+                        _cfip_auto_fail multi_ip_mismatch "the validation contract did not match on a second resolved IP" "$tls_available" true
+                    fi
+                    return 0
+                fi
+            elif [[ "$hok" != true ]]; then
+                _cfip_auto_fail unstable "the validation contract was not stable on repeat confirmation" "$tls_available" true
+                return 0
+            fi
         fi
     fi
     if [[ -z "$detected_adapter" ]]; then
@@ -1166,32 +1479,39 @@ cfip_vt_autodetect() {
         return 0
     fi
 
-    # --- Stability: another resolved IP when available, otherwise repeat. ---
-    local final_target final_rec second_ip final_phase
-    final_target="$(cfip_vt_vcli auto-target "$detected_adapter" "$port" "$detected_path" "$detected_method" "$detected_httpv" "$detected_status" "$detected_ctp" "$detected_level" <<<"$mk_base")"
-    local final_phase='stability'
-    if (( ${#reachable_ips[@]} >= 2 )); then
-        second_ip="${reachable_ips[1]}"
-        local final_rec2; final_rec2="$(_cfip_auto_probe "$second_ip" "${reachable_fams[1]}" "$final_target" "$timeout_s" stability-second-ip)"
-        local ok2; ok2="$(cfip_vt_vcli v-get success "" <<<"$final_rec2")"
-        local match2=true
-        if [[ "$detected_adapter" == http || "$detected_adapter" == https ]]; then
-            local f2_code lr_code
-            f2_code="$(cfip_vt_vcli v-get httpCode 0 <<<"$final_rec2")"; lr_code="$(cfip_vt_vcli v-get httpCode 0 <<<"$last_record")"
-            [[ "$f2_code" == "$lr_code" ]] || match2=false
-        elif [[ "$detected_adapter" == grpc || "$detected_adapter" == grpcs ]]; then
-            local f2_ct; f2_ct="$(cfip_vt_vcli v-get 'responseHeaders.content-type' "" <<<"$final_rec2" | tr 'A-Z' 'a-z')"
-            [[ "$f2_ct" == application/grpc* ]] || match2=false
-        fi
-        if [[ "$ok2" != true || "$match2" != true ]]; then
-            _cfip_auto_fail multi_ip_mismatch "the validation contract did not match on a second resolved IP" "$tls_available" true
-            return 0
-        fi
-    else
-        local final_rec_rep; final_rec_rep="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$final_target" "$timeout_s" stability-repeat)"
-        if [[ "$(cfip_vt_vcli v-get success "" <<<"$final_rec_rep")" != true ]]; then
-            _cfip_auto_fail unstable "the validation contract was not stable on repeat confirmation" "$tls_available" true
-            return 0
+    # --- Stability fallback for contracts detected outside the staged branches. ---
+    if [[ "$ws_selected" != true && "$grpc_selected" != true && -z "$http_stab_rec" ]]; then
+        local final_target final_rec second_ip
+        final_target="$(cfip_vt_vcli auto-target "$detected_adapter" "$port" "$detected_path" "$detected_method" "$detected_httpv" "$detected_status" "$detected_ctp" "$detected_level" <<<"$mk_base")"
+        if (( ${#reachable_ips[@]} >= 2 )); then
+            second_ip="${reachable_ips[1]}"
+            local final_rec2; final_rec2="$(_cfip_auto_probe "$second_ip" "${reachable_fams[1]}" "$final_target" "$timeout_s" stability-second-ip)"
+            local ok2; ok2="$(cfip_vt_vcli v-get success "" <<<"$final_rec2")"
+            local match2=true
+            if [[ "$detected_adapter" == http || "$detected_adapter" == https ]]; then
+                local f2_code lr_code
+                f2_code="$(cfip_vt_vcli v-get httpCode 0 <<<"$final_rec2")"; lr_code="$(cfip_vt_vcli v-get httpCode 0 <<<"$last_record")"
+                [[ "$f2_code" == "$lr_code" ]] || match2=false
+            elif [[ "$detected_adapter" == grpc || "$detected_adapter" == grpcs ]]; then
+                local f2_ct; f2_ct="$(cfip_vt_vcli v-get 'responseHeaders.content-type' "" <<<"$final_rec2" | tr 'A-Z' 'a-z')"
+                [[ "$f2_ct" == application/grpc* ]] || match2=false
+            fi
+            if [[ "$ok2" != true || "$match2" != true ]]; then
+                local second_err; second_err="$(cfip_vt_vcli v-get errorClass "" <<<"$final_rec2")"
+                if [[ "$ok2" != true && ( "$second_err" == measurement_budget || "$second_err" == timeout ) ]]; then
+                    _cfip_auto_fail measurement_budget "the second resolved IP could not be verified within the time budget" "$tls_available" true
+                else
+                    _cfip_auto_fail multi_ip_mismatch "the validation contract did not match on a second resolved IP" "$tls_available" true
+                fi
+                return 0
+            fi
+        else
+            local final_rec_rep
+            final_rec_rep="$(_cfip_auto_probe "$chosen_ip" "$chosen_family" "$final_target" "$timeout_s" stability-repeat)"
+            if [[ "$(cfip_vt_vcli v-get success "" <<<"$final_rec_rep")" != true ]]; then
+                _cfip_auto_fail unstable "the validation contract was not stable on repeat confirmation" "$tls_available" true
+                return 0
+            fi
         fi
     fi
 

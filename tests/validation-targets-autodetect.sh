@@ -20,7 +20,7 @@ json_assert() { local json="$1" filter="$2" msg="$3"; jsonq -e "$filter" >/dev/n
 CFIP_VT_RESOLV_CONF_AUTO="/nonexistent/resolv.conf.auto"
 CFIP_DNS_RESOLVER="203.0.113.53"
 MOCK_WS="fail"; MOCK_GRPC="fail"; MOCK_HTTP="app"; MOCK_TLS="ok"; MOCK_TCP="ok"
-MOCK_DNS="single"; MOCK_DNS_STATE="resolved"; MOCK_PROOF="ok"; MOCK_QUERY_LOG=""; MOCK_MULTI_STATUS="503"
+MOCK_DNS="single"; MOCK_DNS_STATE="resolved"; MOCK_PROOF="ok"; MOCK_QUERY_LOG=""; MOCK_MULTI_STATUS="503"; MOCK_MULTI_BUDGET="0"
 
 cfip_vt_dns_path_prove() {
     local r="$1" f="$2"
@@ -93,7 +93,9 @@ cfip_vp_probe_target() {
         case "$MOCK_HTTP" in
           app)
             if [[ "$path" == "/app" ]]; then
-                if [[ "$MOCK_DNS" == multi && "$ip" == "203.0.113.11" && "$MOCK_MULTI_STATUS" == 503 ]]; then
+                if [[ "$MOCK_DNS" == multi && "$ip" == "203.0.113.11" && "$MOCK_MULTI_BUDGET" == 1 ]]; then
+                    mkrec "$ip" "$adapter" 0 false measurement_budget "" 400 '{}'
+                elif [[ "$MOCK_DNS" == multi && "$ip" == "203.0.113.11" && "$MOCK_MULTI_STATUS" == 503 ]]; then
                     mkrec "$ip" "$adapter" 503 true none "application/x-app" 130 '{"content-type":"application/x-app"}'
                 else
                     mkrec "$ip" "$adapter" 200 true none "application/x-app" 120 '{"content-type":"application/x-app","set-cookie":"sid=secret","authorization":"Bearer secret"}'
@@ -197,6 +199,10 @@ json_assert "$out" '.config.headers=={} and .config.expectHeader==null and .conf
 MOCK_DNS="multi"
 out="$(run_auto '{"input":"https://example.com/app"}')"
 json_assert "$out" '.success==false and .errorCode=="multi_ip_mismatch" and .uncertain==true and (.probes|length)>0 and (.probes|map(.detail)|all(.==null))' "multi-IP mismatch is uncertain and keeps safe probes"
+MOCK_MULTI_BUDGET="1"
+out="$(run_auto '{"input":"https://example.com/app"}')"
+json_assert "$out" '.success==false and .errorCode=="measurement_budget" and .uncertain==true' "second-IP budget exhaustion is reported as budget exhaustion, not address mismatch"
+MOCK_MULTI_BUDGET="0"
 MOCK_DNS="single"; MOCK_HTTP="timeout"; MOCK_TCP="fail"
 out="$(run_auto '{"input":"example.com/app"}')"
 json_assert "$out" '.success==false and .errorCode=="tcp_unreachable"' "unreachable TCP fails"
