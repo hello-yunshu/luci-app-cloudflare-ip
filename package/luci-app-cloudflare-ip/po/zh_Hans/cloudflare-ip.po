@@ -4674,3 +4674,42 @@ msgstr "域名绑定已保存。请在控制卡上方开启“启用 Hosts 映�
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js:451
 msgid "Operation failed"
 msgstr "操作失败"
+
+msgid "Another CFI task is running"
+msgstr "另一项 CFI 任务正在运行"
+
+msgid "Wait for the current task to finish, then check again"
+msgstr "请等待当前任务完成后再重新检查"
+
+msgid "CFI returned no valid result. Check the service status and logs."
+msgstr "CFI 后端没有返回有效结果，请检查服务状态和日志。"
+
+msgid "Candidate range check timed out"
+msgstr "候选范围检查超时"
+
+msgid "Failed to initialize the CFI writer lock metadata."
+msgstr "初始化 CFI 写入锁元数据失败。"
+
+msgid "Invalid request."
+msgstr "请求无效。"
+
+msgid "The CFI backend RPC is unavailable. Reload the page and try again."
+msgstr "CFI 后端 RPC 不可用，请刷新页面后重试。"
+
+msgid "The CFI writer lock metadata is unsafe or incomplete."
+msgstr "CFI 写入锁元数据不安全或不完整。"
+
+msgid "Unable to acquire the CFI writer lock: flock failed (rc=%s)."
+msgstr "无法获取 CFI 写入锁：flock 失败（返回码 %s）。"
+
+msgid "Unable to acquire the CFI writer lock: flock failed."
+msgstr "无法获取 CFI 写入锁：flock 失败。"
+
+msgid "Unable to acquire the CFI writer lock: the flock command is missing."
+msgstr "无法获取 CFI 写入锁：缺少 flock 命令。"
+
+msgid "Unable to write the UCI configuration."
+msgstr "无法写入 UCI 配置。"
+
+msgid "Unknown operation."
+msgstr "未知操作。"

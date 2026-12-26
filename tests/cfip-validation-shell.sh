@@ -56,12 +56,13 @@ pred cfip_vt_is_ip_literal "www.example.com"; check_rc "hostname not literal" 1 
 
 # --- CFI Hosts alias / reserved domain rejection -----------------------------
 
-export CFIP_HOSTS_MANAGED_ALIASES="node-a.home.arpa node-b.home.arpa"
+export CFIP_HOSTS_MANAGED_ALIASES="node-a.home.arpa node-b.home.arpa dl.hey.run"
 
 pred cfip_vt_host_is_cfi_alias "cf-anything.home.arpa"; check_rc "reserved cf-*.home.arpa rejected" 0 $PRED_RC
 pred cfip_vt_host_is_cfi_alias "CF-OTHER.home.arpa"; check_rc "reserved case-insensitive rejected" 0 $PRED_RC
 pred cfip_vt_host_is_cfi_alias "node-a.home.arpa"; check_rc "managed alias rejected" 0 $PRED_RC
 pred cfip_vt_host_is_cfi_alias "node-a.home.arpa."; check_rc "managed alias trailing dot rejected" 0 $PRED_RC
+pred cfip_vt_host_is_cfi_alias "dl.hey.run"; check_rc "public host with Hosts binding accepted" 1 $PRED_RC
 pred cfip_vt_host_is_cfi_alias "www.example.com"; check_rc "public host accepted" 1 $PRED_RC
 
 # --- Resolver validation (pure shell, no network) -----------------------------

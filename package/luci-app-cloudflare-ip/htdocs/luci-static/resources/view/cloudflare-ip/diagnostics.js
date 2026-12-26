@@ -64,10 +64,7 @@ return view.extend({
 				}, _('Retry'));
 				diagnosticsContent.appendChild(E('div', { 'class': 'alert-message danger', 'role': 'alert' }, [
 					E('p', {}, _('Could not load Rill diagnostics. Check the service status, then select Retry.')),
-					E('details', {}, [
-						E('summary', {}, _('Technical details')),
-						E('pre', { 'class': 'cfi-log-area cfi-log-pre' }, error ? utils.errorText(error) : (diagnostics.error || _('Unknown')))
-					]),
+					utils.technicalDetails(error ? utils.errorText(error) : (diagnostics.error || _('Unknown'))),
 					retryButton
 				]));
 			} else {
@@ -83,7 +80,7 @@ return view.extend({
 				if (expired && expired.reason)
 					summary.push(_('Reason') + ' ' + expired.reason);
 				diagnosticsContent.appendChild(E('p', { 'class': 'cbi-value-description' }, summary.join(' · ')));
-				diagnosticsContent.appendChild(E('pre', { 'class': 'cfi-log-area cfi-log-pre cfi-log-pre-tall' }, JSON.stringify({
+				diagnosticsContent.appendChild(utils.technicalDetails(JSON.stringify({
 					runtime: diagnostics.runtime || {},
 					qualification: diagnostics.qualification || {},
 					sourcePolicy: diagnostics.sourcePolicy || {},
@@ -173,9 +170,12 @@ return view.extend({
 			setLogText(message);
 			while (logDetails.firstChild)
 				logDetails.removeChild(logDetails.firstChild);
+			var rawError = utils.errorText(error);
 			logDetails.appendChild(E('summary', {}, _('Technical details')));
-			logDetails.appendChild(E('pre', { 'class': 'cfi-log-area' }, utils.errorText(error)));
-			logDetails.appendChild(utils.copyButton(utils.errorText(error)));
+			logDetails.appendChild(E('div', { 'class': 'cfi-tech-panel' }, [
+				E('pre', { 'class': 'cfi-log-area cfi-log-pre cfi-tech-pre' }, rawError),
+				utils.copyButton(rawError, _('Copy'), 'cfi-tech-copy')
+			]));
 			logDetails.hidden = false;
 		}
 

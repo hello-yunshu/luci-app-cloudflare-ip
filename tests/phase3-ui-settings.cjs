@@ -205,6 +205,15 @@ async function harness({ status, changes = {}, control = {}, rpcHandlers = {}, g
     page.destroy();
   }
   {
+    const page = await harness({ status: {}, rpcHandlers: { 'mark-path-check': () => ({ success: false, error: 'another v2 instance is running' }) } });
+    await page.recheck();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(page.text(), /Another CFI task is running/, 'writer-lock contention must not be reported as a status read failure');
+    assert.match(page.text(), /Wait for the current task to finish, then check again/);
+    assert.deepEqual(page.notices, ['Another CFI task is running']);
+    page.destroy();
+  }
+  {
     let finish;
     const response = new Promise(resolve => { finish = resolve; });
     const page = await harness({ status: {}, rpcHandlers: { 'mark-path-check': () => response } });

@@ -667,10 +667,12 @@ function decorateIntelligence(node, status, diagnostics, loadDiagnostics) {
 			try { window.localStorage.setItem('cfi.intelligence.liveState', open ? '1' : '0'); } catch (e) {}
 			apply(open);
 		});
-		node.appendChild(toggle);
+		var detailsCard = E('div', { 'class': 'cfi-tech-collapse' });
+		detailsCard.appendChild(toggle);
 
 		technicalSections.forEach(function(section) { body.appendChild(section); });
-		node.appendChild(body);
+		detailsCard.appendChild(body);
+		node.appendChild(detailsCard);
 		apply(open);
 
 		/* Restoring the disclosure does not start the request. Its placeholder
@@ -702,10 +704,13 @@ function decorateIntelligence(node, status, diagnostics, loadDiagnostics) {
 	var unknownCodes = utils.collectUnknownStatusCodes(status);
 	if (unknownCodes.length) {
 		var target = liveSection || node;
-		target.appendChild(E('details', { 'class': 'cfi-raw-codes' }, [
+		var rawCodes = unknownCodes.join('\n');
+		target.appendChild(E('details', { 'class': 'cfi-error-details cfi-raw-codes' }, [
 			E('summary', {}, _('Unknown state codes')),
-			E('pre', { 'class': 'cfi-log-area' }, unknownCodes.join('\n')),
-			utils.copyButton(unknownCodes.join('\n'))
+			E('div', { 'class': 'cfi-tech-panel' }, [
+				E('pre', { 'class': 'cfi-log-area cfi-log-pre cfi-tech-pre' }, rawCodes),
+				utils.copyButton(rawCodes, _('Copy'), 'cfi-tech-copy')
+			])
 		]));
 	}
 	return node;

@@ -9,6 +9,21 @@ export function host_is_cfi_alias(host, aliases) {
 		h = substr(h, 0, length(h) - 1);
 	if (length(h) > length(".home.arpa") && substr(h, 0, 3) == "cf-" && substr(h, length(h) - 10, 10) == ".home.arpa")
 		return true;
+	// Public hostnames stay valid validation targets even when they also have a
+	// Hosts binding: validation resolves through the upstream DNS path and pins
+	// candidates with --resolve, independent of /etc/hosts. Only local/reserved
+	// names bound as Hosts aliases keep the dedicated error.
+	let local = index(h, ".") < 0;
+	if (!local) {
+		let suffixes = [ ".arpa", ".local", ".localhost", ".lan", ".internal", ".home", ".invalid", ".onion", ".test", ".example" ];
+		for (let s in suffixes) {
+			let suffix = suffixes[s];
+			if (length(h) > length(suffix) && substr(h, length(h) - length(suffix), length(suffix)) == suffix)
+				local = true;
+		}
+	}
+	if (!local)
+		return false;
 	for (let a in split_ws(aliases))
 		if (lower(a) == h)
 			return true;

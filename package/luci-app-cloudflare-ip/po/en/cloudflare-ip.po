@@ -4677,3 +4677,42 @@ msgstr "Your domain bindings are saved. Turn on the Hosts mapping switch in the 
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js:451
 msgid "Operation failed"
 msgstr "Operation failed"
+
+msgid "Another CFI task is running"
+msgstr "Another CFI task is running"
+
+msgid "Wait for the current task to finish, then check again"
+msgstr "Wait for the current task to finish, then check again"
+
+msgid "CFI returned no valid result. Check the service status and logs."
+msgstr "CFI returned no valid result. Check the service status and logs."
+
+msgid "Candidate range check timed out"
+msgstr "Candidate range check timed out"
+
+msgid "Failed to initialize the CFI writer lock metadata."
+msgstr "Failed to initialize the CFI writer lock metadata."
+
+msgid "Invalid request."
+msgstr "Invalid request."
+
+msgid "The CFI backend RPC is unavailable. Reload the page and try again."
+msgstr "The CFI backend RPC is unavailable. Reload the page and try again."
+
+msgid "The CFI writer lock metadata is unsafe or incomplete."
+msgstr "The CFI writer lock metadata is unsafe or incomplete."
+
+msgid "Unable to acquire the CFI writer lock: flock failed (rc=%s)."
+msgstr "Unable to acquire the CFI writer lock: flock failed (rc=%s)."
+
+msgid "Unable to acquire the CFI writer lock: flock failed."
+msgstr "Unable to acquire the CFI writer lock: flock failed."
+
+msgid "Unable to acquire the CFI writer lock: the flock command is missing."
+msgstr "Unable to acquire the CFI writer lock: the flock command is missing."
+
+msgid "Unable to write the UCI configuration."
+msgstr "Unable to write the UCI configuration."
+
+msgid "Unknown operation."
+msgstr "Unknown operation."

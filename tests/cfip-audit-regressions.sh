@@ -76,7 +76,7 @@ check direct-changed-evidence stored_config_changed "$CFIP_DP_EVIDENCE"
 cat >"$tmp/bin/uci" <<'UCI'
 #!/bin/sh
 case "$*" in
-  *"show cf_ip"*) printf "%s\n" "cf_ip.@hosts[0]=hosts" "cf_ip.@hosts[0].binding='cf-custom.example=104.16.1.1'" ;;
+  *"show cf_ip"*) printf "%s\n" "cf_ip.@hosts[0]=hosts" "cf_ip.@hosts[0].binding='dl.hey.run=1' 'alias.hey.run=1' 'node-b.home.arpa=1' 'cf-pool.home.arpa=2'" ;;
   *) exit 1 ;;
 esac
 UCI
@@ -85,18 +85,25 @@ chmod +x "$tmp/bin/uci"
 source "$lib/validation-targets.sh"
 PATH="$tmp/bin:$PATH"
 unset CFIP_HOSTS_MANAGED_ALIASES
-bad_alias='[{"host":"cf-custom.example","port":443,"adapter":"https"}]'
-if cfip_vt_normalize_targets "$bad_alias" >"$tmp/alias.out" 2>"$tmp/alias.err"; then check configured-alias-rejected 1 0; else check configured-alias-rejected 1 1; fi
-grep -q "Hosts alias" <<<"$CFIP_VT_LAST_ERROR" && check configured-alias-reason true true || check configured-alias-reason true false
+# Public hostnames remain valid validation targets even when they also have a
+# Hosts binding; local/reserved aliases keep the dedicated rejection.
+public_alias='[{"host":"dl.hey.run","port":443,"adapter":"https"}]'
+if cfip_vt_normalize_targets "$public_alias" >"$tmp/alias.out" 2>"$tmp/alias.err"; then check public-binding-alias-accepted 1 1; else check public-binding-alias-accepted 1 0; fi
+if cfip_vt_host_is_cfi_alias "dl.hey.run"; then check public-binding-alias-not-local 1 0; else check public-binding-alias-not-local 1 1; fi
+local_alias='[{"host":"node-b.home.arpa","port":443,"adapter":"https"}]'
+if cfip_vt_normalize_targets "$local_alias" >/dev/null 2>&1; then check local-binding-alias-rejected 1 0; else check local-binding-alias-rejected 1 1; fi
 reserved='[{"host":"cf-abc.home.arpa","port":443,"adapter":"https"}]'
 if cfip_vt_normalize_targets "$reserved" >"$tmp/reserved.out" 2>"$tmp/reserved.err"; then check home-arpa-rejected 1 0; else check home-arpa-rejected 1 1; fi
 grep -q "Hosts alias" <<<"$CFIP_VT_LAST_ERROR" && check home-arpa-reason true true || check home-arpa-reason true false
 good='[{"host":"example.com","port":443,"adapter":"https"}]'
 good_out="$(cfip_vt_normalize_targets "$good")" && check normal-host-accepted 'example.com' "$(json_get "$good_out" 0.host)" || fail=$((fail+1))
-# Direct CLI with explicit environment also rejects a binding alias.
-if printf '%s' "$bad_alias" | CFIP_HOSTS_MANAGED_ALIASES='cf-custom.example' "$ucode" "$lib/cfip-report-cli.uc" vt-normalize-targets >/dev/null 2>"$tmp/direct.err"; then check env-alias-rejected 1 0; else check env-alias-rejected 1 1; fi
-autodetect="$(cfip_vt_autodetect_parse "https://cf-custom.example/path")"
-check autodetect-alias-error cfi_hosts_alias "$(json_get "$autodetect" errorCode)"
+# Direct CLI with explicit environment follows the same public/local boundary.
+if printf '%s' "$public_alias" | CFIP_HOSTS_MANAGED_ALIASES='dl.hey.run' "$ucode" "$lib/cfip-report-cli.uc" vt-normalize-targets >/dev/null 2>"$tmp/direct.err"; then check env-public-alias-accepted 1 1; else check env-public-alias-accepted 1 0; fi
+if printf '%s' "$local_alias" | CFIP_HOSTS_MANAGED_ALIASES='node-b.home.arpa' "$ucode" "$lib/cfip-report-cli.uc" vt-normalize-targets >/dev/null 2>"$tmp/direct2.err"; then check env-local-alias-rejected 1 0; else check env-local-alias-rejected 1 1; fi
+autodetect="$(cfip_vt_autodetect_parse "https://alias.hey.run/path")"
+check autodetect-public-alias-ok true "$(json_get "$autodetect" ok)"
+autodetect="$(cfip_vt_autodetect_parse "dl.hey.run/v2/6b1f9d")"
+check autodetect-dl-hey-ok true "$(json_get "$autodetect" ok)"
 
 # --- every report CLI subcommand exists and runs cleanly -------------------
 # Minimal fixtures. Commands that need stdin receive a valid JSON object/array.

@@ -4682,3 +4682,42 @@ msgstr ""
 #: package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/utils.js:451
 msgid "Operation failed"
 msgstr ""
+
+msgid "Another CFI task is running"
+msgstr ""
+
+msgid "Wait for the current task to finish, then check again"
+msgstr ""
+
+msgid "CFI returned no valid result. Check the service status and logs."
+msgstr ""
+
+msgid "Candidate range check timed out"
+msgstr ""
+
+msgid "Failed to initialize the CFI writer lock metadata."
+msgstr ""
+
+msgid "Invalid request."
+msgstr ""
+
+msgid "The CFI backend RPC is unavailable. Reload the page and try again."
+msgstr ""
+
+msgid "The CFI writer lock metadata is unsafe or incomplete."
+msgstr ""
+
+msgid "Unable to acquire the CFI writer lock: flock failed (rc=%s)."
+msgstr ""
+
+msgid "Unable to acquire the CFI writer lock: flock failed."
+msgstr ""
+
+msgid "Unable to acquire the CFI writer lock: the flock command is missing."
+msgstr ""
+
+msgid "Unable to write the UCI configuration."
+msgstr ""
+
+msgid "Unknown operation."
+msgstr ""

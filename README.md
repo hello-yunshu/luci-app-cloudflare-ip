@@ -1,7 +1,7 @@
 # Cloudflare IP 优选 · OpenWrt LuCI
 
 <!-- release-version:start -->
-当前版本：[v3.2.1-8](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-8)
+当前版本：[v3.2.2-1](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.2-1)
 <!-- release-version:end -->
 
 [使用指南](docs/wiki/Home.md) · [故障排查](docs/wiki/Troubleshooting.md) · [English](README.en.md)
@@ -22,11 +22,11 @@ CFI 在路由器上筛选 Cloudflare IP，再用你指定的网站做 HTTPS 验�
 `jq` 过渡依赖：从 r6 起直到下一个 0.1 升级版本之前的 0.0.x 补丁版本，主包会保留 `jq` 依赖，用于兼容 r4 及更早版本的旧卸载脚本；这些旧脚本在升级时仍需要 `jq`，而 opkg 可能先清理自动安装的 `jq` 导致升级失败。CFI 运行时本身已不调用 `jq`；该依赖将在下一个 0.1 版本移除（届时 r4 及更早版本请先升级到 r6 再升级，或不再直接升级到最新版）。
 
 <!-- release-download:start -->
-- [Release 页面](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-8)
-- IPK：[luci-app-cloudflare-ip_3.2.1-r8_all.ipk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-8/luci-app-cloudflare-ip_3.2.1-r8_all.ipk)
-- APK：[luci-app-cloudflare-ip-3.2.1-r8.apk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-8/luci-app-cloudflare-ip-3.2.1-r8.apk)
-- 校验：[sha256sums.txt](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-8/sha256sums.txt)
-- 资格证据：[qualification.json](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-8/qualification.json)
+- [Release 页面](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.2-1)
+- IPK：[luci-app-cloudflare-ip_3.2.2-r1_all.ipk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.2-1/luci-app-cloudflare-ip_3.2.2-r1_all.ipk)
+- APK：[luci-app-cloudflare-ip-3.2.2-r1.apk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.2-1/luci-app-cloudflare-ip-3.2.2-r1.apk)
+- 校验：[sha256sums.txt](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.2-1/sha256sums.txt)
+- 资格证据：[qualification.json](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.2-1/qualification.json)
 <!-- release-download:end -->
 
 ## 第一次测速

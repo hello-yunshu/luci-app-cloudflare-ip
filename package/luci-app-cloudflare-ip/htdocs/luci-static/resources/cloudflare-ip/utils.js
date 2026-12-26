@@ -251,10 +251,7 @@ function sourceErrorNode(code) {
 	if (SOURCE_ERROR_LABELS[code]) return SOURCE_ERROR_LABELS[code];
 	return E('div', { 'class': 'cfi-source-error' }, [
 		E('span', {}, _('Source error')),
-		E('details', {}, [
-			E('summary', {}, _('Technical details')),
-			E('pre', { 'class': 'cfi-log-area' }, String(code))
-		])
+		technicalDetails(String(code))
 	]);
 }
 
@@ -263,6 +260,126 @@ function errorText(error) {
 	if (typeof error === 'string') return error;
 	if (error.message) return error.message;
 	try { return JSON.stringify(error); } catch (e) { return String(error); }
+}
+
+/* Backend errors are intentionally machine-readable for logs, but operators
+ * should not have to read raw English sentences in the LuCI error cards.
+ * Translate known backend codes and plain-text messages at presentation time,
+ * while leaving JSON payloads and unknown codes intact for diagnosis. */
+function errorCodeMessage(code) {
+	switch (String(code || '')) {
+	case 'busy':
+	case 'lock_busy':
+	case 'gate_busy':
+		return _('Another CFI task is running');
+	case 'mark_path_check_failed':
+		return _('Candidate range check failed');
+	case 'mark_path_check_timeout':
+		return _('Candidate range check timed out');
+	case 'mark_rpc_timeout':
+		return _('The component request timed out. Read the task status before retrying, because a timeout does not prove that the backend operation stopped.');
+	case 'mark_rpc_failed':
+		return _('The component operation could not be completed. Read the current task and package state before retrying.');
+	case 'mark_rpc_unavailable':
+		return _('The CFI backend RPC is unavailable. Reload the page and try again.');
+	case 'cfi_hosts_alias':
+		return _('CFI Hosts aliases cannot be used as validation targets.');
+	case 'reserved_host':
+		return _('Local or reserved domains cannot be used as validation targets.');
+	case 'derived_config_invalid':
+		return _('The detected configuration could not be validated');
+	case 'timeout':
+		return _('Timed out');
+	case 'connection_refused':
+		return _('Connection refused');
+	case 'connection_failed':
+	case 'connect':
+		return _('Connection failed');
+	case 'dns':
+	case 'dns_failed':
+		return _('DNS resolution failed');
+	case 'flock_failed':
+		return _('Unable to acquire the CFI writer lock: flock failed.');
+	case 'flock_unavailable':
+		return _('Unable to acquire the CFI writer lock: the flock command is missing.');
+	case 'unsafe_runtime':
+	case 'unsafe_gate':
+	case 'invalid_lock':
+		return _('The CFI writer lock metadata is unsafe or incomplete.');
+	case 'runtime_unavailable':
+	case 'gate_unavailable':
+	case 'pid_write_failed':
+	case 'cleanup_failed':
+		return _('Failed to initialize the CFI writer lock metadata.');
+	case 'unknown_action':
+		return _('Unknown operation.');
+	case 'uci_set_failed':
+	case 'uci_commit_failed':
+		return _('Unable to write the UCI configuration.');
+	case 'invalid_request':
+	case 'invalid request':
+		return _('Invalid request.');
+	case 'cf-ip-auto returned no valid result':
+		return _('CFI returned no valid result. Check the service status and logs.');
+	}
+	return '';
+}
+
+function localizeErrorLine(line) {
+	var value = String(line == null ? '' : line).trim();
+	if (!value) return line;
+	if (/another v2 instance is running/i.test(value))
+		return _('Another CFI task is running');
+	var flock = value.match(/writer lock unavailable:\s*flock failed \(rc=(-?\d+)\)/i);
+	if (flock) {
+		var label = _('Unable to acquire the CFI writer lock: flock failed (rc=%s).');
+		return typeof label.format === 'function' ? label.format(flock[1]) : String(label).replace('%s', flock[1]);
+	}
+	if (/writer lock unavailable:\s*flock is missing/i.test(value))
+		return _('Unable to acquire the CFI writer lock: the flock command is missing.');
+	if (/writer lock metadata is unsafe or incomplete/i.test(value))
+		return _('The CFI writer lock metadata is unsafe or incomplete.');
+	if (/failed to initialize writer lock metadata/i.test(value))
+		return _('Failed to initialize the CFI writer lock metadata.');
+	if (/CFI Hosts aliases cannot be (?:used as )?validation targets/i.test(value))
+		return _('CFI Hosts aliases cannot be used as validation targets.');
+	if (/Local or reserved domains cannot be used as validation targets/i.test(value))
+		return _('Local or reserved domains cannot be used as validation targets.');
+	if (/The detected configuration could not be validated/i.test(value))
+		return _('The detected configuration could not be validated');
+	if (/^(?:timed out|timeout)$/i.test(value))
+		return _('Timed out');
+	if (/^connection refused$/i.test(value))
+		return _('Connection refused');
+	if (/^connection failed$/i.test(value))
+		return _('Connection failed');
+	return line;
+}
+
+function localizeErrorMessage(text) {
+	var value = String(text == null ? '' : text);
+	var trimmed = value.trim();
+	if (!trimmed) return trimmed;
+	if (trimmed.charAt(0) === '{' || trimmed.charAt(0) === '[')
+		return value;
+	var byCode = errorCodeMessage(trimmed);
+	if (byCode) return byCode;
+	if (value.indexOf('\n') >= 0)
+		return value.split('\n').map(localizeErrorLine).join('\n');
+	return localizeErrorLine(value);
+}
+
+/* Presentation text for errors and backend messages. `errorText()` remains
+ * raw for logic checks (for example timeout detection) and diagnostics. */
+function errorDisplayText(error) {
+	if (error && typeof error === 'object') {
+		var code = error.code || error.errorCode;
+		if (code) {
+			var byCode = errorCodeMessage(code);
+			if (byCode) return byCode;
+		}
+	}
+	return localizeErrorMessage(errorText(error));
 }
 
 function copyText(text) {
@@ -286,16 +403,17 @@ function copyTextFallback(text) {
 	});
 }
 
-function copyButton(text, label) {
+function copyButton(text, label, extraClass) {
+	var defaultLabel = label || _('Copy technical details');
 	var button = E('button', {
-		'class': 'cbi-button',
+		'class': 'cbi-button' + (extraClass ? ' ' + extraClass : ''),
 		'type': 'button',
 		'aria-label': label || _('Copy technical details')
-	}, label || _('Copy technical details'));
+	}, defaultLabel);
 	if (button && typeof button.addEventListener === 'function') button.addEventListener('click', function() {
 		copyText(text).then(function() {
 			button.textContent = _('Copied');
-			window.setTimeout(function() { button.textContent = label || _('Copy technical details'); }, 1500);
+			window.setTimeout(function() { button.textContent = defaultLabel; }, 1500);
 		}).catch(function(error) {
 			noticeError(_('Unable to copy technical details.'), error);
 		});
@@ -304,18 +422,20 @@ function copyButton(text, label) {
 }
 
 function technicalDetails(error) {
-	var raw = errorText(error);
+	var raw = errorDisplayText(error);
 	return E('details', { 'class': 'cfi-error-details' }, [
 		E('summary', {}, _('Technical details')),
-		E('pre', { 'class': 'cfi-log-area cfi-log-pre' }, raw),
-		copyButton(raw)
+		E('div', { 'class': 'cfi-tech-panel' }, [
+			E('pre', { 'class': 'cfi-log-area cfi-log-pre cfi-tech-pre' }, raw),
+			copyButton(raw, _('Copy'), 'cfi-tech-copy')
+		])
 	]);
 }
 
 function errorNotice(title, message, error) {
 	return E('div', { 'class': 'cfi-error-notice' }, [
 		E('p', {}, title),
-		message ? E('p', {}, message) : '',
+		message ? E('p', {}, errorDisplayText(message)) : '',
 		technicalDetails(error)
 	]);
 }
@@ -323,7 +443,7 @@ function errorNotice(title, message, error) {
 function errorPanel(title, message, error) {
 	return E('div', { 'class': 'alert-message error', 'role': 'alert' }, [
 		E('p', {}, title),
-		message ? E('p', {}, message) : '',
+		message ? E('p', {}, errorDisplayText(message)) : '',
 		technicalDetails(error)
 	]);
 }
@@ -449,7 +569,7 @@ function confirmAction(title, message, onConfirm, confirmLabel) {
 			return;
 		setConfirmBusy(false);
 		if (!modalHasNotification())
-			showModalError(_('Operation failed'), error ? errorText(error) : '', error);
+			showModalError(_('Operation failed'), error ? errorDisplayText(error) : '', error);
 	}
 
 	cancelBtn = E('button', {
@@ -1005,6 +1125,7 @@ return baseclass.extend({
 	sourceStateLabel: sourceStateLabel,
 	sourceErrorNode: sourceErrorNode,
 	errorText: errorText,
+	errorDisplayText: errorDisplayText,
 	errorNotice: errorNotice,
 	errorPanel: errorPanel,
 	noticeError: noticeError,

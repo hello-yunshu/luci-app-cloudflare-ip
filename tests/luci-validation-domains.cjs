@@ -51,6 +51,10 @@ assert.equal(panel.errorLabel('reserved_host'), 'Local or reserved domains canno
 assert.equal(panel.errorLabel('some_unknown_code'), 'Validation failed');
 assert.match(panelSource, /isUpdate \? _\('Updated: '\)/);
 assert.match(panelSource, /canRedetect/);
+assert.match(panelSource, /function stageTargets\(/);
+assert.match(panelSource, /uci\.save\(\)/);
+assert.match(panelSource, /ui\.changes\.renderChangeIndicator/);
+assert.match(panelSource, /sync\(false\)/);
 assert.equal(panel.parseQuickInput('bad\nhost').ok, false);
 assert.equal(panel.parseQuickInput('example.com/' + 'a'.repeat(1025)).ok, false);
 assert.equal(panel.parseQuickInput('user@example.com').ok, false);

@@ -38,6 +38,7 @@ const source=fs.readFileSync(path.join(__dirname,'../package/luci-app-cloudflare
   const utils={loadSharedCSS(){},appendFooter:x=>x,FOOTER_OPTIONS:{},callStatus:()=>Promise.resolve({}),
    formatTimestamp:value=>value,setBusy(){},resetBusy(){},
    errorPanel:(title,message,error)=>E('div',{},[title,message||'',String(error||'')]),
+   technicalDetails:text=>E('details',{},[E('summary',{},'Technical details'),E('div',{class:'cfi-tech-panel'},[E('pre',{},String(text)),E('button',{},'Copy')])]),
    errorText:error=>String(error==null?'':error),
    copyButton:()=>E('button',{}),
    noticeError(){}};

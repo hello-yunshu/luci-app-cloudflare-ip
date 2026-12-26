@@ -271,12 +271,17 @@
 #view .cfi-direct-path-fact-key { opacity: .8; text-align: start; }
 #view .cfi-direct-path-fact-value { min-width: 0; overflow-wrap: anywhere; text-align: start; }
 #view .cfi-direct-path-note { margin: .5rem 0 0; font-size: .75rem; opacity: .75; }
-#view .cfi-direct-path-details > summary {
-	cursor: pointer; padding-block: .5rem .25rem;
-	font-size: .8125rem; font-weight: 600;
-}
 #view .cfi-direct-path-details-body { min-width: 0; }
-#view .cfi-direct-path-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .5rem; }
+/* 状态摘要、测量诊断、重新检查按钮和技术详情之间保留清晰的纵向层次，
+ * 避免摘要说明与折叠卡片贴在一起被误读为同一组操作。 */
+#view .cfi-direct-path-status > .cfi-direct-path-details { margin-block-start: .85rem; }
+#view .cfi-direct-path-status > .cfi-error-details:not(.cfi-direct-path-details) { margin-block-start: .7rem; }
+/* 结构化诊断内容纵向排列在同一个折叠卡片内。 */
+#view .cfi-error-details .cfi-tech-stack {
+	flex-direction: column; align-items: stretch; gap: .35rem;
+}
+#view .cfi-error-details .cfi-tech-stack > .cfi-direct-path-fact { margin-block-start: 0; padding-block-start: 0; border-top: 0; }
+#view .cfi-direct-path-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .7rem; }
 #view .cfi-direct-path-actions:empty { display: none; }
 #view .cfi-direct-path-recheck { white-space: normal; height: auto; }
 @media (max-width: 480px) {
@@ -460,6 +465,40 @@
 /* ===== Disclosure ===== */
 .cfi-collapse-body { margin-top: 0.6em; }
 .cfi-form-map .cfi-collapse-toggle { margin: 0.25em 0 0.75em; }
+#view .cfi-tech-collapse {
+	border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+	border-radius: .45rem;
+	background: color-mix(in srgb, currentColor 3%, transparent);
+	overflow: hidden;
+	margin-block-start: .5rem;
+}
+#view .cfi-tech-collapse > .cbi-button.cfi-collapse-toggle {
+	display: flex; align-items: center; gap: .4rem;
+	width: 100%; min-height: 32px; margin: 0; padding: .28rem .6rem;
+	border: 0; border-radius: 0; background: transparent; box-shadow: none;
+	text-align: start; cursor: pointer; list-style: none;
+	font-size: .76rem; font-weight: 500; line-height: 1.4; opacity: .82;
+	overflow-wrap: anywhere;
+}
+#view .cfi-tech-collapse > .cbi-button.cfi-collapse-toggle::before {
+	content: ''; flex: 0 0 auto; width: 0; height: 0;
+	border-top: .22rem solid transparent;
+	border-bottom: .22rem solid transparent;
+	border-left: .34rem solid currentColor; opacity: .66;
+	transition: transform .15s;
+}
+#view .cfi-tech-collapse > .cbi-button.cfi-collapse-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
+#view .cfi-tech-collapse > .cbi-button.cfi-collapse-toggle:hover {
+	opacity: 1;
+	background: color-mix(in srgb, currentColor 4%, transparent);
+}
+#view .cfi-tech-collapse > .cbi-button.cfi-collapse-toggle[aria-expanded="true"] {
+	border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+#view .cfi-tech-collapse > .cfi-collapse-body {
+	margin-top: 0; padding: .5rem .6rem .55rem;
+}
+#view .cfi-tech-collapse > .cfi-collapse-body[hidden] { display: none; }
 
 /* ===== Clipboard Fallback ===== */
 .cfi-intel-copy {
@@ -538,6 +577,59 @@
 .cfi-error-details > summary,
 .cfi-source-error summary,
 #view .alert-message details > summary { display: flex; align-items: center; min-height: 32px; }
+
+/* 技术详情：收起时是一行低干扰的折叠标题，展开后是紧凑的代码面板，
+ * 复制操作收进面板右上角，避免原生大按钮单独占一整行。 */
+.cfi-error-details {
+	border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+	border-radius: .45rem;
+	background: color-mix(in srgb, currentColor 3%, transparent);
+	overflow: hidden;
+	margin-block-start: .5rem;
+}
+.cfi-error-details > summary {
+	gap: .4rem;
+	padding: .28rem .6rem;
+	cursor: pointer; list-style: none;
+	font-size: .76rem; font-weight: 500; line-height: 1.4; opacity: .82;
+	overflow-wrap: anywhere;
+}
+.cfi-error-details > summary::-webkit-details-marker { display: none; }
+.cfi-error-details > summary::marker { content: ''; }
+.cfi-error-details > summary::before {
+	content: ''; flex: 0 0 auto; width: 0; height: 0;
+	border-top: .22rem solid transparent;
+	border-bottom: .22rem solid transparent;
+	border-left: .34rem solid currentColor; opacity: .66;
+	transition: transform .15s;
+}
+.cfi-error-details[open] > summary::before { transform: rotate(90deg); }
+.cfi-error-details > summary:hover {
+	opacity: 1;
+	background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.cfi-error-details[open] > summary { border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent); }
+.cfi-error-details .cfi-tech-panel {
+	display: flex; align-items: flex-start; gap: .5rem;
+	padding: .5rem .6rem .55rem;
+}
+.cfi-error-details .cfi-tech-pre {
+	flex: 1 1 auto; min-width: 0;
+	margin: 0; padding: 0; max-height: 12em;
+	background: transparent; border: 0;
+	font-size: .72rem; line-height: 1.55;
+	overflow-wrap: anywhere;
+}
+.cfi-error-details .cfi-tech-copy {
+	flex: 0 0 auto;
+	padding: .12rem .5rem; min-height: 1.65rem; height: auto;
+	min-width: 3.2em; text-align: center;
+	font-size: .7rem; line-height: 1.4; white-space: nowrap;
+}
+@media screen and (max-width: 420px) {
+	.cfi-error-details .cfi-tech-panel { flex-wrap: wrap; gap: .35rem; }
+	.cfi-error-details .cfi-tech-copy { margin-inline-start: auto; }
+}
 
 /* Only separate a technical-details disclosure from an immediately following
  * action button (e.g. Retry). The spacing lives on the button so standalone

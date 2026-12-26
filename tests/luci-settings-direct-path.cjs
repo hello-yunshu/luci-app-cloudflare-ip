@@ -49,6 +49,10 @@ assert.ok(hasKey(settings, 'No trustworthy direct path yet'));
 assert.ok(hasKey(settings, 'Proxy bypass is disabled'));
 assert.ok(hasKey(settings, 'Settings not applied'));
 assert.ok(hasKey(settings, 'Unable to read the measurement path status'));
+assert.ok(hasKey(settings, 'Another CFI task is running'));
+assert.ok(hasKey(settings, 'Wait for the current task to finish, then check again'));
+assert.match(css, /#view \.cfi-direct-path-status > \.cfi-direct-path-details\s*\{[^}]*margin-block-start:\s*\.85rem/s);
+assert.match(css, /#view \.cfi-direct-path-status > \.cfi-error-details:not\(\.cfi-direct-path-details\)\s*\{[^}]*margin-block-start:\s*\.7rem/s);
 assert.ok(hasKey(settings, 'Not tested yet'));
 assert.ok(hasKey(settings, 'Start test'));
 assert.doesNotMatch(settings, /callRun\s*\(|--run\b|speedtest-status/,

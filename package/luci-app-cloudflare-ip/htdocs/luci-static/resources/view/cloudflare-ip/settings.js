@@ -454,6 +454,9 @@ function markErrorText(code) {
 		path_changed: _('The path or configuration changed before installation. The task stopped without treating old evidence as current.'),
 		invalid_request: _('The backend rejected the installation request. Reload the page and try again.'),
 		no_install_task: _('No installation task is available to cancel.'),
+		mark_path_check_failed: _('Candidate range check failed'),
+		mark_path_check_timeout: _('Candidate range check timed out'),
+		mark_rpc_unavailable: _('The CFI backend RPC is unavailable. Reload the page and try again.'),
 		mark_rpc_timeout: _('The component request timed out. Read the task status before retrying, because a timeout does not prove that the backend operation stopped.'),
 		mark_rpc_failed: _('The component operation could not be completed. Read the current task and package state before retrying.')
 	};
@@ -638,6 +641,8 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 			return { title: _('Component installed, direct conditions not yet passed'), desc: markTaskReason(task, capability, path), tone: 'is-warning', icon: '!' };
 		if (task && task.phase === 'done' && !(path && path.proven === true))
 			return { title: _('Component installed, confirming current direct path'), desc: _('No success is shown until the current path status is read back'), tone: 'is-checking', icon: '\u2026' };
+		if (error && error.code === 'busy')
+			return { title: _('Another CFI task is running'), desc: _('Wait for the current task to finish, then check again'), tone: 'is-pending', icon: '!' };
 		if (error)
 			return { title: _('Unable to read the measurement path status'), desc: _('Check again'), tone: 'is-error', icon: '?' };
 		if (capability && capability.applicability === 'pending_scope' &&
@@ -1057,8 +1062,11 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		var children = [ heading, statusLine ];
 		if (actions.length)
 			children.push(E('div', { 'class': 'cfi-mark-actions' }, actions));
-		if (scopeError)
-			children.push(E('p', { 'class': 'cfi-direct-path-note' }, _('Candidate range check failed: %s').format(scopeError)));
+		if (scopeError) {
+			children.push(E('p', { 'class': 'cfi-direct-path-note' }, scopeError === 'busy'
+				? _('Another CFI task is running') + ' \u2014 ' + _('Wait for the current task to finish, then check again')
+				: _('Candidate range check failed: %s').format(scopeError)));
+		}
 		if (showManual && showManualInstructions)
 			children.push(manualInstructionsNode());
 		if (infoError && sourceErrorCode && sourceErrorCode !== 'no_matching_package')
@@ -1103,9 +1111,9 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		var details = (!checking && bypassOn() &&
 			((path && (path.mode || path.state === 'suspected')) || (lastRun && lastRun.mode))) ? detailRows() : [];
 		if (details.length) {
-			var detailsNode = E('details', { 'class': 'cfi-direct-path-details' }, [
+			var detailsNode = E('details', { 'class': 'cfi-direct-path-details cfi-error-details' }, [
 				E('summary', {}, _('Measurement diagnostics')),
-				E('div', { 'class': 'cfi-direct-path-details-body' }, [
+				E('div', { 'class': 'cfi-direct-path-details-body cfi-tech-panel cfi-tech-stack' }, [
 					keyValue(details, 'cfi-direct-path-fact'),
 					E('p', { 'class': 'cfi-direct-path-note' }, _('Direct-condition checks cover local OUTPUT rules and routing only; they do not prove an end-to-end direct connection or provide evidence for the current measurement run.'))
 				])
@@ -1522,12 +1530,32 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 	 * re-validates the candidate range and inspects the live rules and routes; it
 	 * never runs a speed test. It reports success in the payload, not only by
 	 * rejecting the promise. */
+	/* The backend reports writer-lock contention as a plain message. Treat it
+	 * as a transient busy condition instead of a path-status read failure, and
+	 * keep the raw backend message for the technical details card. */
+	function pathCheckFailure(result) {
+		var raw = result && (result.errorCode || result.error);
+		var code = typeof raw === 'string' && raw ? raw : 'mark_path_check_failed';
+		if (/another v2 instance is running|cf-ip-auto-v2\.lock|writer lock/i.test(code)) {
+			var busy = markError('busy');
+			busy.message = code;
+			return busy;
+		}
+		return markError(code);
+	}
+
+	function pathCheckNoticeTitle(failure) {
+		return failure && failure.code === 'busy'
+			? _('Another CFI task is running')
+			: _('Candidate range check failed');
+	}
+
 	function runAuthoritativeCheck() {
 		return markRpcWithTimeout(function() {
 			return markRpc().pathCheck();
 		}, 180000, 'mark_path_check_timeout').then(function(result) {
 			if (!result || result.success !== true)
-				throw markError((result && (result.errorCode || result.error)) || 'mark_path_check_failed');
+				throw pathCheckFailure(result);
 			return result;
 		});
 	}
@@ -1553,7 +1581,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 		}).then(function() {
 			if (checkFailure) {
 				error = checkFailure;
-				notifyFailure(_('Candidate range check failed'), checkFailure);
+				notifyFailure(pathCheckNoticeTitle(checkFailure), checkFailure);
 				render();
 			}
 		});
@@ -1576,7 +1604,7 @@ function buildDirectPathStatus(initialStatus, initialError, initialChanges, appl
 				return;
 			checkFailure = err;
 			scopeError = (err && (err.code || err.errorCode)) || 'mark_path_check_failed';
-			notifyFailure(_('Candidate range check failed'), err);
+			notifyFailure(pathCheckNoticeTitle(err), err);
 		}).then(function() {
 			checking = false;
 			return refreshStatus(null, { preservePending: options.preservePending, keepError: !checkFailure });

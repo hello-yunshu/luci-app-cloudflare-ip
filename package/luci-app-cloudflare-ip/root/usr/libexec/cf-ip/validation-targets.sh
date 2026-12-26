@@ -44,17 +44,24 @@ cfip_vt_is_ip_literal() {
     cfip_vt_is_ipv4_literal "$1" || cfip_vt_is_ipv6_literal "$1"
 }
 
-# Reject CFI's own Hosts aliases and reserved local names. CFI-Hosts aliases
-# are identifiable from the documented cf-*.home.arpa convention and from any
-# configured Hosts binding list; both are read only.
+# Reject local/reserved Hosts aliases and reserved local names. A public
+# hostname that also has a Hosts binding stays allowed: validation resolves it
+# through the upstream DNS path and pins candidate addresses with --resolve
+# instead of reading /etc/hosts.
 cfip_vt_host_is_cfi_alias() {
     local host="$1" alias_list="${CFIP_HOSTS_MANAGED_ALIASES:-}"
     host="$(cfip_vt_lower "$host")"; host="${host%.}"
     case "$host" in
         cf-*.home.arpa) return 0 ;;
+        *.*) ;;
+        *) return 1 ;;
+    esac
+    case "$host" in
+        *.arpa|*.local|*.localhost|*.lan|*.internal|*.home|*.invalid|*.onion|*.test|*.example) ;;
+        *) return 1 ;;
     esac
     if [[ -z "$alias_list" ]] && command -v uci >/dev/null 2>&1; then
-        alias_list="$(uci -q show cf_ip 2>/dev/null | sed -n "s/^cf_ip\.[^.]*\.binding='\\([^=]*\\)=.*/\\1/p" | tr '\\n' ' ')" || alias_list=""
+        alias_list="$(cfip_vt_hosts_alias_list)"
     fi
     local a
     for a in $alias_list; do
@@ -75,7 +82,9 @@ cfip_vt_ucode_bin() {
 cfip_vt_hosts_alias_list() {
     local alias_list="${CFIP_HOSTS_MANAGED_ALIASES:-}"
     if [[ -z "$alias_list" ]] && command -v uci >/dev/null 2>&1; then
-        alias_list="$(uci -q show cf_ip 2>/dev/null | sed -n "s/^cf_ip\.[^.]*\.binding='\([^=]*\)=.*/\1/p" | tr '\n' ' ')" || alias_list=""
+        # uci prints one list option per line as 'alias=count' tokens; keep every
+        # binding, not just the first token on the line.
+        alias_list="$(uci -q show cf_ip 2>/dev/null | sed -n "s/^cf_ip\.[^.]*\.binding=//p" | tr "'" '\n' | sed -n 's/=[^=]*$//p' | tr '\n' ' ')" || alias_list=""
     fi
     printf '%s' "$alias_list"
 }
@@ -1515,9 +1524,16 @@ cfip_vt_autodetect() {
         fi
     fi
 
-    local config_json cfg_final err_code="" validated median_latency sample_count sample_successes
+    local config_json cfg_final err_code="" validated="" median_latency sample_count sample_successes
     config_json="$(cfip_vt_vcli auto-config "$detected_adapter" "$detected_path" "$detected_status" "$detected_ctp" "$detected_method" "$detected_httpv" "$detected_level" <<<"$mk_base")"
-    validated="$(cfip_vt_normalize_targets "$(cfip_vt_vcli auto-wrap-array <<<"$config_json")" 2>/dev/null)" || err_code="${CFIP_VT_LAST_ERROR:-derived_config_invalid}"
+    # Call directly (not in a command substitution): CFIP_VT_LAST_ERROR is set
+    # inside cfip_vt_normalize_targets and must survive into this shell so the
+    # failure reason is not replaced by the generic derived_config_invalid.
+    if cfip_vt_normalize_targets "$(cfip_vt_vcli auto-wrap-array <<<"$config_json")" >/dev/null; then
+        validated="$CFIP_VT_NORMALIZED_JSON"
+    else
+        err_code="${CFIP_VT_LAST_ERROR:-derived_config_invalid}"
+    fi
     if [[ -n "$err_code" || -z "$validated" ]]; then
         _cfip_auto_fail derived_config_invalid "${err_code:-derived_config_invalid}" "$tls_available"
         return 0

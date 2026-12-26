@@ -317,6 +317,22 @@ function targetUrl(t, parsed) {
 	return scheme + '://' + host + ':' + (t.port || DEFAULT_PORTS[adapter] || 443) + (t.path || '/');
 }
 
+var stagingChain = Promise.resolve();
+function stageTargets(value) {
+	if (typeof uci === 'undefined' || !uci || typeof uci.set !== 'function' || typeof uci.save !== 'function')
+		return stagingChain;
+	stagingChain = stagingChain.then(function() {
+		uci.set('cf_ip', 'main', 'validation_targets', value || null);
+		return uci.save();
+	}).then(function() {
+		if (typeof ui !== 'undefined' && ui && ui.changes && typeof ui.changes.renderChangeIndicator === 'function' && typeof uci.changes === 'function')
+			return uci.changes().then(function(changes) {
+				ui.changes.renderChangeIndicator(changes || {});
+			});
+	}).catch(function() {});
+	return stagingChain;
+}
+
 function attach(rendered, status) {
 	if (typeof document === 'undefined' || !rendered) return;
 	var parsed = parseTargets((typeof uci !== 'undefined' && uci.get ? uci.get('cf_ip', 'main', 'validation_targets') : '') || '');
@@ -475,9 +491,10 @@ function attach(rendered, status) {
 		quickIn.disabled = busy;
 	}
 
-	function sync() {
+	function sync(stage) {
+		var serialized = state.targets.length ? JSON.stringify(state.targets) : '';
 		if (hiddenInput) {
-			hiddenInput.value = state.targets.length ? JSON.stringify(state.targets) : '';
+			hiddenInput.value = serialized;
 			try {
 				if (typeof Event === 'function') {
 					hiddenInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -485,6 +502,8 @@ function attach(rendered, status) {
 				}
 			} catch (e) {}
 		}
+		if (stage !== false)
+			stageTargets(serialized);
 		renderList();
 	}
 
@@ -835,7 +854,7 @@ function attach(rendered, status) {
 		}, false, null, quickBtn);
 	});
 
-	sync();
+	sync(false);
 }
 
 return baseclass.extend({
