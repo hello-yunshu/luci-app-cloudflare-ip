@@ -1,7 +1,7 @@
 # Cloudflare IP selection for OpenWrt LuCI
 
 <!-- release-version:start -->
-Current version: [v3.2.1-7](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-7)
+Current version: [v3.2.1-8](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-8)
 <!-- release-version:end -->
 
 [Guide](docs/wiki/Home.en.md) · [简体中文](README.md)
@@ -41,11 +41,11 @@ A node with a fixed IP ignores Hosts. Test a local alias on a spare node and kee
 ## Release files
 
 <!-- release-download:start -->
-- [Release page](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-7)
-- IPK: [luci-app-cloudflare-ip_3.2.1-r7_all.ipk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-7/luci-app-cloudflare-ip_3.2.1-r7_all.ipk)
-- APK: [luci-app-cloudflare-ip-3.2.1-r7.apk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-7/luci-app-cloudflare-ip-3.2.1-r7.apk)
-- Checksums: [sha256sums.txt](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-7/sha256sums.txt)
-- Qualification: [qualification.json](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-7/qualification.json)
+- [Release page](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/tag/v3.2.1-8)
+- IPK: [luci-app-cloudflare-ip_3.2.1-r8_all.ipk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-8/luci-app-cloudflare-ip_3.2.1-r8_all.ipk)
+- APK: [luci-app-cloudflare-ip-3.2.1-r8.apk](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-8/luci-app-cloudflare-ip-3.2.1-r8.apk)
+- Checksums: [sha256sums.txt](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-8/sha256sums.txt)
+- Qualification: [qualification.json](https://github.com/hello-yunshu/luci-app-cloudflare-ip/releases/download/v3.2.1-8/qualification.json)
 <!-- release-download:end -->
 
 Do not install both IPK and APK. For manual downloads, match `luci-app-cloudflare-ip_*.ipk` or `luci-app-cloudflare-ip-*.apk` against the same release’s `qualification.json` and `sha256sums.txt`. Check the SHA-256 digest and verify the source independently. Standalone Release APKs are unsigned builds and will fail the system `apk` trust check; use the signed Yun feed for trusted unattended installation. See [package naming](scripts/package_identity.py).
