@@ -330,6 +330,7 @@ return view.extend({
 		}
 
 		var guideCard = null;
+		var guideVisible = false;
 		var guideState = this.__cfiGuide;
 		if (guideState && guideState.loaded) {
 			var seenGuides = guideState.seen || [];
@@ -473,7 +474,7 @@ return view.extend({
 			}
 
 			var guideComplete = step1.state === 'done' && step2.state === 'done' && step3.state === 'done';
-			var guideVisible = replayGuide || (!basicGuideSeen && !(guideComplete && canPersistGuide));
+			guideVisible = replayGuide || (!basicGuideSeen && !(guideComplete && canPersistGuide));
 			if (!replayGuide && !basicGuideSeen && guideComplete && canPersistGuide) {
 				onboarding.markSeen(onboarding.BASIC_GUIDE_ID, seenGuides).catch(function(error) {
 					console.error('cloudflare-ip: onboarding state save failed', error);
@@ -556,12 +557,11 @@ return view.extend({
 			'aria-live': 'polite',
 			'aria-atomic': 'true'
 		});
-		banner.appendChild(E('h3', {},
-			isRunningTest ? _('Speed Test Running') :
+		var bannerTitle = isRunningTest ? _('Speed Test Running') :
 			(scheduleAttention ? _('Schedule Needs Attention') :
 			(scheduleUnknown ? _('Service Status Unknown') :
-			(running ? _('Service Enabled') : _('Service Stopped'))))));
-		banner.appendChild(E('p', {}, isRunningTest ?
+			(running ? _('Service Enabled') : _('Service Stopped'))));
+		var bannerMessage = isRunningTest ?
 			_('Cloudflare IP speed test is in progress. Please wait.') :
 			(scheduleAttention ?
 				E('span', {}, [
@@ -574,7 +574,16 @@ return view.extend({
 				_('The current UCI and cron schedule could not be read reliably. CFI does not infer that scheduling is healthy or stopped from stale status alone. Check Settings and the system log before starting or stopping the service.') :
 			(running ?
 				_('Cloudflare IP optimization is enabled and its managed schedule is present. The next run follows the configured cron schedule.') :
-				_('Cloudflare IP automatic optimization is disabled. Existing Hosts mappings are not removed merely by stopping the schedule; disable Hosts explicitly to remove them.'))))));
+				_('Cloudflare IP automatic optimization is disabled. Existing Hosts mappings are not removed merely by stopping the schedule; disable Hosts explicitly to remove them.'))));
+		/* While the beginner guide is on screen the status block shrinks to a
+		 * single compact line (the small-board form), matching PM; the full
+		 * heading + explanation block returns once the guide is collapsed. */
+		if (guideVisible) {
+			banner.appendChild(E('strong', {}, bannerTitle));
+		} else {
+			banner.appendChild(E('h3', {}, bannerTitle));
+			banner.appendChild(E('p', {}, bannerMessage));
+		}
 		if (scheduleRepairable) {
 			var repairBtn = E('button', {
 				'class': 'cbi-button cfi-schedule-repair-button',
@@ -604,8 +613,6 @@ return view.extend({
 			banner.appendChild(E('div', { 'class': 'cfi-schedule-repair-actions' }, [ repairBtn ]));
 		}
 		container.appendChild(banner);
-		if (guideCard)
-			container.appendChild(guideCard);
 
 		if (data.migration && data.migration.visible) {
 			var migration = data.migration;
@@ -640,6 +647,8 @@ return view.extend({
 			]));
 			container.appendChild(migrationSection);
 		}
+		if (guideCard)
+			container.appendChild(guideCard);
 
 		if (isRunningTest) {
 			// Auto-refresh status while speedtest is running; user can click the Running button or Last Result badge to view the log

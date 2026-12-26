@@ -5,6 +5,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
+String.prototype.format = String.prototype.format || function() {
+  const args = arguments;
+  let i = 0;
+  return String(this).replace(/%s/g, () => String(args[i++]));
+};
 const onboardingSource = fs.readFileSync(path.join(root, 'package/luci-app-cloudflare-ip/htdocs/luci-static/resources/cloudflare-ip/onboarding.js'), 'utf8');
 const overviewSource = fs.readFileSync(path.join(root, 'package/luci-app-cloudflare-ip/htdocs/luci-static/resources/view/cloudflare-ip/overview.js'), 'utf8');
 
@@ -308,6 +313,11 @@ function step(rootNode, number) {
     const bannerIndex = rootNode.children.findIndex(node => hasClass(node, 'alert-message'));
     const guideIndex = rootNode.children.findIndex(node => node.attrs && node.attrs['data-cfi-guide'] === 'overview');
     assert.ok(bannerIndex >= 0 && guideIndex === bannerIndex + 1, 'the service status banner must remain above the guide');
+    const bannerNode = rootNode.children[bannerIndex];
+    assert.ok(bannerNode.findAll(node => node.tag === 'strong').length === 1,
+      'while the guide is visible the status block must use the compact small-board form');
+    assert.equal(bannerNode.findAll(node => node.tag === 'h3' || node.tag === 'p').length, 0,
+      'the compact status block must not keep the full heading and description');
     assert.ok(hasClass(step(rootNode, 1), 'cfi-guide-step--action'));
     assert.match(text(step(rootNode, 1)), /The CFST component is not installed yet/);
     assert.match(text(step(rootNode, 2)), /Add one domain such as www.cloudflare.com/);
@@ -373,6 +383,32 @@ function step(rootNode, number) {
     const rootNode = await h.render();
     assert.equal(guide(rootNode), null, 'a completed guide must auto-collapse');
     assert.deepEqual(h.markSeenCalls, [ { id: 'basic', seen: [] } ]);
+    const collapsedBanner = rootNode.children.find(node => hasClass(node, 'alert-message'));
+    assert.ok(collapsedBanner.findAll(node => node.tag === 'h3').length === 1 && collapsedBanner.findAll(node => node.tag === 'p').length === 1,
+      'once the guide is collapsed the status block must return to the full heading and description block');
+    assert.equal(collapsedBanner.findAll(node => node.tag === 'strong').length, 0);
+  }
+  {
+    /* Migration notice sits directly under the status block and above the guide;
+     * while the guide is visible the status block stays compact. */
+    const h = makeOverview(baseStatus({ migration: { visible: true, reason: 'validation_domains_required', backup: '/etc/cf_ip/backups/pre-upgrade-x' } }));
+    const rootNode = await h.render();
+    assert.ok(guide(rootNode), 'the guide must remain visible');
+    const bannerIndex = rootNode.children.findIndex(node => hasClass(node, 'alert-message') && node.findAll(child => child.tag === 'strong').length === 1);
+    const migrationIndex = rootNode.children.findIndex(node => hasClass(node, 'alert-message') && text(node).includes('Upgrade migration needs confirmation'));
+    const guideIndex = rootNode.children.findIndex(node => node.attrs && node.attrs['data-cfi-guide'] === 'overview');
+    assert.ok(bannerIndex >= 0 && migrationIndex === bannerIndex + 1, 'the migration block must directly follow the status block');
+    assert.ok(guideIndex === migrationIndex + 1, 'the guide must stay below the status and migration blocks');
+  }
+  {
+    /* Without the guide (already dismissed) the migration block still follows
+     * the full-size status block. */
+    const h = makeOverview(baseStatus({ migration: { visible: true, reason: 'legacy_proxy_mode_retired', backup: '/etc/cf_ip/backups/pre-upgrade-y' } }), { seen: [ 'basic' ] });
+    const rootNode = await h.render();
+    assert.equal(guide(rootNode), null);
+    const bannerIndex = rootNode.children.findIndex(node => hasClass(node, 'alert-message') && node.findAll(child => child.tag === 'h3').length === 1 && node.findAll(child => child.tag === 'p').length > 0);
+    const migrationIndex = rootNode.children.findIndex(node => hasClass(node, 'alert-message') && text(node).includes('Upgrade migration needs confirmation'));
+    assert.ok(bannerIndex >= 0 && migrationIndex === bannerIndex + 1, 'the migration block must directly follow the status block when the guide is hidden');
   }
   {
     const h = makeOverview(baseStatus({ last_result: 'success', best_ips: [ '104.16.0.1' ], env: { tar: true, cfst_installed: true } }), { domains: [ 'www.cloudflare.com' ], seen: [ 'basic' ] });
