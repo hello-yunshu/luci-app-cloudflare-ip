@@ -76,6 +76,13 @@ cfip_vp_remaining_seconds() {
     printf '%s' "${MOCK_REMAIN:-100}"
 }
 one_candidate='[{"ip":"203.0.113.10","family":"ipv4","eligible":true,"protected":false,"probeSummary":{"totalMs":100,"worstTotalMs":100,"ttfbMs":20,"successCount":1,"probeCount":1},"probes":[{"success":true,"totalMs":100,"ttfbMs":20}]}]'
+
+# --- Coarse probe reads the candidate file from stdin. --------------------
+cat >"$tmp/coarse-in.json" <<'JSON'
+[{"ip":"203.0.113.40","family":"ipv4"},{"ip":"203.0.113.41","family":"ipv4"}]
+JSON
+cfip_vt_coarse_probe "$tmp/coarse-in.json" "$tmp/coarse-out.json" 2 2
+json_assert "$(cat "$tmp/coarse-out.json")" 'length==2 and (map(.ip)|sort)==["203.0.113.40","203.0.113.41"]' "coarse probe reads candidate JSON from the input file"
 printf '%s\n' "$one_candidate" >"$tmp/one.json"
 
 # Stable: 3 passing samples, median total 110, worst 120.

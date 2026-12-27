@@ -571,13 +571,13 @@ cfip_vt_coarse_probe() {
             (( rem > reserve )) || break
         fi
         idx=$((idx+1))
-        cfip_vt_probe_candidate_record "$candidate" "$timeout_s" "$tmpdir/$idx.json" & pid=$!
+        cfip_vt_probe_candidate_record "$candidate" "$timeout_s" "$tmpdir/$idx.json" </dev/null & pid=$!
         pids+=("$pid")
         if (( ${#pids[@]} >= concurrency )); then
             for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
             pids=()
         fi
-    done < <(cfip_vt_vcli v-lines "$input" 2>/dev/null)
+    done < <(cfip_vt_vcli v-lines <"$input" 2>/dev/null)
     for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
     if (( idx == 0 )); then rm -rf "$tmpdir"; printf '[]\n' | cfip_atomic_write "$output"; return 0; fi
     for ((f=1;f<=idx;f++)); do [[ -s "$tmpdir/$f.json" ]] || printf '{}' >"$tmpdir/$f.json"; done
@@ -652,7 +652,7 @@ cfip_vt_review_shortlist() {
             else
                 cfip_vt_vcli review-full "$candidate" "$samples" "$flaky_ratio" "$extra" | cfip_atomic_write "$tmpdir/$idx.json"
             fi
-        } & pid=$!
+        } </dev/null & pid=$!
         pids+=("$pid")
         if (( ${#pids[@]} >= concurrency )); then
             for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
