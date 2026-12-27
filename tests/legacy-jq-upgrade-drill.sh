@@ -24,6 +24,12 @@ done
 	exit 2
 }
 
+EXPECTED_VERSION="$(basename "$NEW_MAIN" | sed -n 's/^luci-app-cloudflare-ip_\(.*\)_all\.ipk$/\1/p')"
+[ -n "$EXPECTED_VERSION" ] || {
+	echo "unable to determine expected package version from $NEW_MAIN" >&2
+	exit 2
+}
+
 WORK="$(mktemp -d)"
 CONTAINER="cfip-legacy-upgrade-$$"
 cleanup() {
@@ -56,7 +62,7 @@ docker cp "$NEW_MAIN" "$CONTAINER:/tmp/new-main.ipk" >/dev/null
 docker cp "$OLD_MARK" "$CONTAINER:/tmp/old-mark.ipk" >/dev/null
 
 set +e
-docker exec "$CONTAINER" sh -c '
+docker exec -e EXPECTED_VERSION="$EXPECTED_VERSION" "$CONTAINER" sh -c '
 	set -eu
 	umask 022
 	mkdir -p /var/lock /usr/local/bin
@@ -78,9 +84,9 @@ WRAPPER
 	opkg status jq >/tmp/jq-status.txt 2>&1
 	grep -q "Status: install ok installed" /tmp/jq-status.txt
 	opkg install /tmp/new-main.ipk >/tmp/upgrade.log 2>&1
-	opkg status luci-app-cloudflare-ip | grep -q "Version: 3.2.1-r"
+	opkg status luci-app-cloudflare-ip | grep -q "Version: $EXPECTED_VERSION"
 	/usr/bin/cf-ip-auto --version >/tmp/version.json 2>&1
-	grep -q "\"package_version\":\"3.2.1-r" /tmp/version.json
+	grep -q "\"package_version\":\"$EXPECTED_VERSION\"" /tmp/version.json
 	opkg status jq >/tmp/jq-after.txt 2>&1
 	echo "legacy upgrade drill passed: $(opkg list-installed luci-app-cloudflare-ip | tr -s " ")"
 	echo "version: $(cat /tmp/version.json)"

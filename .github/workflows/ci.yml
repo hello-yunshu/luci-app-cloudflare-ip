@@ -626,7 +626,7 @@ jobs:
           if-no-files-found: error
 
   legacy-jq-upgrade:
-    name: Legacy r4 -> r6 opkg upgrade (OpenWrt 24.10.8)
+    name: Legacy r4 -> current opkg upgrade (OpenWrt 24.10.8)
     needs: openwrt-package
     runs-on: ubuntu-latest
     permissions:
