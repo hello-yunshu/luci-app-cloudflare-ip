@@ -869,7 +869,7 @@ return view.extend({
 
 		o = s.option(form.Button, '_runtime_uninstall', _('Runtime package'));
 		o.inputtitle = _('Uninstall Rill Runtime');
-		o.inputstyle = 'reset';
+		o.inputstyle = 'remove';
 		o.rmempty = true;
 		o.cfgvalue = function() { return ''; };
 		o.write = function() {};
@@ -879,7 +879,7 @@ return view.extend({
 			if (!button && this && this.node) button = this.node.querySelector('button');
 			return utils.confirmAction(_('Uninstall Rill Runtime'), _('Remove the Rill Runtime package? CFI will fall back to Native mode. You can reinstall it at any time.'), function() {
 				return runRuntimeManagerAction('uninstall', 'rill-runtime', button, _('Rill Runtime removed. CFI will use Native mode.'), _('Unable to remove Rill Runtime.'), true);
-			}, _('Uninstall'));
+			}, _('Uninstall'), true);
 		};
 		o.description = _('Removes only the shared Stable Runtime package. CFI Native mode remains fully functional without it.');
 
@@ -1069,7 +1069,7 @@ return view.extend({
 		o.description = _('Age at which stale evidence expires and the run falls back to Native selection. Must be at least the freshness window.');
 		o = s.option(form.Button, '_reset', _('Reset Learning State'));
 		o.inputtitle = _('Reset learning state');
-		o.inputstyle = 'reset';
+		o.inputstyle = 'negative';
 		o.onclick = function(ev) {
 			var button = ev && ev.currentTarget && ev.currentTarget.tagName === 'BUTTON' ? ev.currentTarget :
 				(ev && ev.target && ev.target.tagName === 'BUTTON' ? ev.target : null);
@@ -1085,7 +1085,7 @@ return view.extend({
 				}).catch(function(error) {
 					utils.noticeError(_('Unable to reset learning state.'), _('The previous learning state was preserved.'), error);
 				}).finally(function() { utils.resetBusy(button); });
-			}, _('Reset'));
+			}, _('Reset'), true);
 		};
 
 		s = m.section(form.TypedSection, 'rill', _('Live State'));

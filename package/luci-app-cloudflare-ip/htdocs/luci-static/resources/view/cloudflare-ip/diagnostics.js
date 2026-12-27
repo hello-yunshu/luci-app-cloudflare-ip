@@ -230,7 +230,7 @@ return view.extend({
 		}, '\u21BB ' + _('Refresh')));
 
 		logActions.appendChild(E('button', {
-			'class': 'cbi-button cbi-button-reset',
+			'class': 'cbi-button cbi-button-negative',
 			'click': function() {
 				var btn = this;
 				return utils.confirmAction(_('Clear Logs'), _('Clear log file?'), function() {
@@ -250,7 +250,7 @@ return view.extend({
 					}).finally(function() {
 						utils.resetBusy(btn);
 					});
-				}, _('Clear'));
+				}, _('Clear'), true);
 			}
 		}, '\u2716 ' + _('Clear Logs')));
 

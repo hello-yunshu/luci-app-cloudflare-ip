@@ -544,7 +544,7 @@ function resetBusy(button) {
 	button.removeAttribute('data-original-title');
 }
 
-function confirmAction(title, message, onConfirm, confirmLabel) {
+function confirmAction(title, message, onConfirm, confirmLabel, danger) {
 	var modalOpen = true;
 	var busy = false;
 	var cancelBtn;
@@ -582,7 +582,7 @@ function confirmAction(title, message, onConfirm, confirmLabel) {
 		}
 	}, _('Cancel'));
 	confirmBtn = E('button', {
-		'class': 'cbi-button cbi-button-reset',
+		'class': 'cbi-button ' + (danger ? 'cbi-button-negative' : 'cbi-button-reset'),
 		'click': function() {
 			if (busy || !modalOpen)
 				return;
