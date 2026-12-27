@@ -104,7 +104,7 @@ class OpenWrtWatcherTests(unittest.TestCase):
             mark_branches = {row["branch"] for row in mark["targets"]}
             self.assertEqual(mark_branches, main_branches)
             supported_arches = {row["arch"] for row in self.mark["targets"]}
-            self.assertEqual(len(supported_arches), 7)
+            self.assertEqual(len(supported_arches), 11)
             for branch in main_branches:
                 cell = {row["arch"] for row in mark["targets"] if row["branch"] == branch}
                 self.assertEqual(cell, supported_arches, branch)

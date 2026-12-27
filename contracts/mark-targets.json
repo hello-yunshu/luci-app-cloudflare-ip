@@ -44,6 +44,30 @@
       "packageArch": "mipsel_24kc"
     },
     {
+      "branch": "v24.10.5",
+      "pkgtype": "ipk",
+      "arch": "arm_cortex-a15_neon-vfpv4",
+      "packageArch": "arm_cortex-a15_neon-vfpv4"
+    },
+    {
+      "branch": "v24.10.5",
+      "pkgtype": "ipk",
+      "arch": "arm_cortex-a9",
+      "packageArch": "arm_cortex-a9"
+    },
+    {
+      "branch": "v24.10.5",
+      "pkgtype": "ipk",
+      "arch": "arm_cortex-a9_vfpv3-d16",
+      "packageArch": "arm_cortex-a9_vfpv3-d16"
+    },
+    {
+      "branch": "v24.10.5",
+      "pkgtype": "ipk",
+      "arch": "mips_24kc",
+      "packageArch": "mips_24kc"
+    },
+    {
       "branch": "v24.10.8",
       "pkgtype": "ipk",
       "arch": "x86_64",
@@ -86,6 +110,30 @@
       "packageArch": "mipsel_24kc"
     },
     {
+      "branch": "v24.10.8",
+      "pkgtype": "ipk",
+      "arch": "arm_cortex-a15_neon-vfpv4",
+      "packageArch": "arm_cortex-a15_neon-vfpv4"
+    },
+    {
+      "branch": "v24.10.8",
+      "pkgtype": "ipk",
+      "arch": "arm_cortex-a9",
+      "packageArch": "arm_cortex-a9"
+    },
+    {
+      "branch": "v24.10.8",
+      "pkgtype": "ipk",
+      "arch": "arm_cortex-a9_vfpv3-d16",
+      "packageArch": "arm_cortex-a9_vfpv3-d16"
+    },
+    {
+      "branch": "v24.10.8",
+      "pkgtype": "ipk",
+      "arch": "mips_24kc",
+      "packageArch": "mips_24kc"
+    },
+    {
       "branch": "v25.12.0",
       "pkgtype": "apk",
       "arch": "x86_64",
@@ -128,6 +176,30 @@
       "packageArch": "mipsel_24kc"
     },
     {
+      "branch": "v25.12.0",
+      "pkgtype": "apk",
+      "arch": "arm_cortex-a15_neon-vfpv4",
+      "packageArch": "arm_cortex-a15_neon-vfpv4"
+    },
+    {
+      "branch": "v25.12.0",
+      "pkgtype": "apk",
+      "arch": "arm_cortex-a9",
+      "packageArch": "arm_cortex-a9"
+    },
+    {
+      "branch": "v25.12.0",
+      "pkgtype": "apk",
+      "arch": "arm_cortex-a9_vfpv3-d16",
+      "packageArch": "arm_cortex-a9_vfpv3-d16"
+    },
+    {
+      "branch": "v25.12.0",
+      "pkgtype": "apk",
+      "arch": "mips_24kc",
+      "packageArch": "mips_24kc"
+    },
+    {
       "branch": "v25.12.6",
       "pkgtype": "apk",
       "arch": "x86_64",
@@ -170,6 +242,30 @@
       "packageArch": "mipsel_24kc"
     },
     {
+      "branch": "v25.12.6",
+      "pkgtype": "apk",
+      "arch": "arm_cortex-a15_neon-vfpv4",
+      "packageArch": "arm_cortex-a15_neon-vfpv4"
+    },
+    {
+      "branch": "v25.12.6",
+      "pkgtype": "apk",
+      "arch": "arm_cortex-a9",
+      "packageArch": "arm_cortex-a9"
+    },
+    {
+      "branch": "v25.12.6",
+      "pkgtype": "apk",
+      "arch": "arm_cortex-a9_vfpv3-d16",
+      "packageArch": "arm_cortex-a9_vfpv3-d16"
+    },
+    {
+      "branch": "v25.12.6",
+      "pkgtype": "apk",
+      "arch": "mips_24kc",
+      "packageArch": "mips_24kc"
+    },
+    {
       "branch": "v25.12.7",
       "pkgtype": "apk",
       "arch": "x86_64",
@@ -210,6 +306,30 @@
       "pkgtype": "apk",
       "arch": "mipsel_24kc",
       "packageArch": "mipsel_24kc"
+    },
+    {
+      "branch": "v25.12.7",
+      "pkgtype": "apk",
+      "arch": "arm_cortex-a15_neon-vfpv4",
+      "packageArch": "arm_cortex-a15_neon-vfpv4"
+    },
+    {
+      "branch": "v25.12.7",
+      "pkgtype": "apk",
+      "arch": "arm_cortex-a9",
+      "packageArch": "arm_cortex-a9"
+    },
+    {
+      "branch": "v25.12.7",
+      "pkgtype": "apk",
+      "arch": "arm_cortex-a9_vfpv3-d16",
+      "packageArch": "arm_cortex-a9_vfpv3-d16"
+    },
+    {
+      "branch": "v25.12.7",
+      "pkgtype": "apk",
+      "arch": "mips_24kc",
+      "packageArch": "mips_24kc"
     }
   ]
 }

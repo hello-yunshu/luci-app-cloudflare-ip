@@ -52,7 +52,9 @@ class MarkContract(unittest.TestCase):
         self.assertEqual(supported_arches, {
             'x86_64', 'aarch64_generic', 'aarch64_cortex-a53',
             'aarch64_cortex-a72', 'aarch64_cortex-a76',
-            'arm_cortex-a7_neon-vfpv4', 'mipsel_24kc'})
+            'arm_cortex-a7_neon-vfpv4', 'mipsel_24kc',
+            'arm_cortex-a15_neon-vfpv4', 'arm_cortex-a9',
+            'arm_cortex-a9_vfpv3-d16', 'mips_24kc'})
         expected = {(t['branch'], t['pkgtype'], arch) for t in main for arch in supported_arches}
         self.assertEqual({(t['branch'], t['pkgtype'], t['arch']) for t in targets}, expected)
         self.assertEqual(len(targets), len(main) * len(supported_arches))

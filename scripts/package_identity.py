@@ -27,6 +27,10 @@ MARK_SUPPORTED_ARCHES = (
     'aarch64_cortex-a76',
     'arm_cortex-a7_neon-vfpv4',
     'mipsel_24kc',
+    'arm_cortex-a15_neon-vfpv4',
+    'arm_cortex-a9',
+    'arm_cortex-a9_vfpv3-d16',
+    'mips_24kc',
 )
 def _load_mark_target_matrix() -> tuple[dict, ...]:
     data = json.loads((ROOT / 'contracts/mark-targets.json').read_text(encoding='utf-8'))

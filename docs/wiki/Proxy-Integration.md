@@ -407,8 +407,8 @@ OpenClash 的 GID **65534**、PassWall 的 **9911**、PassWall2 的 **9912** 是
 
 | 固件 | 格式 | Mark 架构 |
 | --- | --- | --- |
-| OpenWrt 24.10.8 | IPK | x86_64、aarch64_generic、aarch64_cortex-a53、aarch64_cortex-a72、aarch64_cortex-a76、arm_cortex-a7_neon-vfpv4、mipsel_24kc |
-| OpenWrt 25.12.6 | APK | x86_64、aarch64_generic、aarch64_cortex-a53、aarch64_cortex-a72、aarch64_cortex-a76、arm_cortex-a7_neon-vfpv4、mipsel_24kc |
+| OpenWrt 24.10.8 | IPK | x86_64、aarch64_generic、aarch64_cortex-a53、aarch64_cortex-a72、aarch64_cortex-a76、arm_cortex-a7_neon-vfpv4、mipsel_24kc、arm_cortex-a15_neon-vfpv4、arm_cortex-a9、arm_cortex-a9_vfpv3-d16、mips_24kc |
+| OpenWrt 25.12.6 | APK | x86_64、aarch64_generic、aarch64_cortex-a53、aarch64_cortex-a72、aarch64_cortex-a76、arm_cortex-a7_neon-vfpv4、mipsel_24kc、arm_cortex-a15_neon-vfpv4、arm_cortex-a9、arm_cortex-a9_vfpv3-d16、mips_24kc |
 
 修复路径仅在组件缺失或损坏时使用，查询设备精确 `DISTRIB_RELEASE` / `DISTRIB_ARCH` 对应的可信 feed，不把 24.10.8 包替代为 24.10.5 或其他架构；无精确匹配或组件已安装时不会以在线平台矩阵替代本地安装状态。在线安装资格仅用于修复，不代表运行时可用性。
 
