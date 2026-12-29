@@ -233,6 +233,7 @@ jobs:
           bash tests/validation-targets-autodetect.sh
           bash tests/validation-probes.sh
           bash tests/validation-targets-filtering.sh
+          bash tests/validation-targets-deadline-unset.sh
           cc -Wall -Wextra -Werror -DSO_MARK=36 package/cloudflare-ip-mark/src/cfip-mark-curl.c -lcurl -o "$RUNNER_TEMP/cfip-mark-curl-ci"
           node tests/luci-save-readback.cjs
           node tests/luci-ready-state.cjs

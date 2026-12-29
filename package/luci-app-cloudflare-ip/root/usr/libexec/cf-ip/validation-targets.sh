@@ -566,7 +566,7 @@ cfip_vt_coarse_probe() {
     start_remaining="$(cfip_vp_remaining_seconds)"
     while IFS= read -r candidate; do
         [[ -n "$candidate" ]] || continue
-        if declare -F cfip_deadline_remaining >/dev/null 2>&1 && (( CFIP_MEASUREMENT_DEADLINE > 0 )); then
+        if declare -F cfip_deadline_remaining >/dev/null 2>&1 && (( ${CFIP_MEASUREMENT_DEADLINE:-0} > 0 )); then
             local rem; rem="$(cfip_deadline_remaining)"
             (( rem > reserve )) || break
         fi
