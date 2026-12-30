@@ -399,7 +399,7 @@ OpenClash 的 GID **65534**、PassWall 的 **9911**、PassWall2 的 **9912** 是
 
 ### 10.5 已验证与未验证范围
 
-3.1.0 候选版曾在 OpenWrt 24.10.8 x86_64 的隔离环境中运行 HomeProxy 与 sing-box，分别检查普通流量和带 Mark 的流量，并用受控 HTTPS 端点完成测速。这个结果不能预测公网速度，也不能保证其他代理模式或固件使用相同规则。[查看测试环境和限制](https://github.com/hello-yunshu/luci-app-cloudflare-ip/blob/main/validation/phase3/RC-3.1.0-R2-REPORT.md)
+3.1.0 候选版曾在 OpenWrt 24.10.8 x86_64 的隔离环境中运行 HomeProxy 与 sing-box，分别检查普通流量和带 Mark 的流量，并用受控 HTTPS 端点完成测速。这个结果不能预测公网速度，也不能保证其他代理模式或固件使用相同规则。
 
 ### 10.6 Mark 组件安装、升级与卸载
 

@@ -17,7 +17,7 @@ const {
   validateHashEvidence,
   validateScopeBinding,
   validateBatchManifest
-} = require(path.resolve(__dirname, '../validation/phase3/rc-install/install-verdict.cjs'));
+} = require(path.resolve(__dirname, 'helpers/install-verdict.cjs'));
 
 const EXPECTED = {
   package: 'cloudflare-ip-mark-exec',

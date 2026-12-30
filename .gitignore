@@ -15,15 +15,8 @@ __pycache__/
 *.ipk
 *.bundle
 *.patch
-# Patches shipped as package source or retained as verification evidence are
-# not incidental local patch files.
+# Patches shipped as package source are not incidental local patch files.
 !package/cloudflare-ip-mark/src/*.patch
-!validation/phase3/mark-prototype/*.patch
-# Generated validation output lives in CI artifacts or local workspaces.
-/validation/**/screenshots/
-/validation/**/raw/
-/validation/phase3/rc-r2/downstream/
-/validation/phase3/rc-r2/ui-speedtest-SHA256SUMS.txt
 .env
 .env.*
 !.env.example
@@ -34,11 +27,6 @@ __pycache__/
 *credentials*.json
 *secret*.json
 
-# The local simulation harness versions its raw evidence (text, JSON and a small
-# pcap). The generic *.log rule above would otherwise drop its run logs.
-!tests/simulation/evidence/
-!tests/simulation/evidence/**
-# Real Runtime transcripts are verification evidence too: keeping only the
-# metadata while silently dropping the *.log files left the claim unverifiable.
-!docs/verification/
-!docs/verification/**
+# The local simulation harness rebuilds this directory on every run; its raw
+# evidence (text, JSON, logs and a small pcap) is a local artifact.
+tests/simulation/evidence/

@@ -29,6 +29,7 @@ EXCLUDED = {
     "tests/fixtures/sources/best-cf-domain-sample.txt": "test fixture data",
     "tests/fixtures/sources/best-cf-ipv4-sample.txt": "test fixture data",
     "tests/helpers/flock-kernel.py": "helper imported by shell tests",
+    "tests/helpers/install-verdict.cjs": "helper module imported by browser-install-verdict self-test",
     "tests/legacy/_helpers.sh": "helper sourced by legacy tests",
     "tests/rill-intelligence-information-architecture.cjs": (
         "invoked by tests/rill-intelligence-luci-contract.sh inside the CI "

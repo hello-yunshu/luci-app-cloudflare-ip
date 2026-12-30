@@ -189,5 +189,5 @@ option adaptive_evaluation_max_age_seconds '2592000'
 
 `tests/rill-guarded-assisted.sh`、`tests/rill-decision-confidence.sh` 已同步到新契约：安全范围外的 Runtime 选择只观察不宣称辅助。
 
-口径说明：仓库共有 62 个 `rill-*.sh`。其中 57 个可在无真实 Runtime 的快速套件中运行；另外 5 个需要真实 Linux 二进制或长时运行：`rill-real-runtime-attribution.sh`、`rill-real-runtime-autonomy.sh`、`rill-real-runtime-full-lifecycle.sh`、`rill-feedback-integration.sh` 在独立的 runtime job 执行，`rill-context-requalification-lifecycle.sh` 在主 job 的慢速用例中执行。本轮真实 Runtime 验证使用 `rill-openwrt-packages` v1.9.0-r1 包内二进制（x86_64 7.8 MB，构建源 `stable-main-14fabff`），与本文件第 53 行的集成基线一致；4 个真实用例的原始输出与制品校验值保存在 `docs/verification/rill-runtime-1.9.0/`。这些记录只证明 Runtime 协议与 CFI 消费逻辑，不含 OpenWrt 实机或签名验证。
+口径说明：仓库共有 62 个 `rill-*.sh`。其中 57 个可在无真实 Runtime 的快速套件中运行；另外 5 个需要真实 Linux 二进制或长时运行：`rill-real-runtime-attribution.sh`、`rill-real-runtime-autonomy.sh`、`rill-real-runtime-full-lifecycle.sh`、`rill-feedback-integration.sh` 在独立的 runtime job 执行，`rill-context-requalification-lifecycle.sh` 在主 job 的慢速用例中执行。本轮真实 Runtime 验证使用 `rill-openwrt-packages` v1.9.0-r1 包内二进制（x86_64 7.8 MB，构建源 `stable-main-14fabff`），与本文件第 53 行的集成基线一致；4 个真实用例的原始输出保存在当次 runtime job 日志中（历史记录可从 Git 历史查阅）。这些记录只证明 Runtime 协议与 CFI 消费逻辑，不含 OpenWrt 实机或签名验证。
 

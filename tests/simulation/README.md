@@ -23,7 +23,7 @@ bash tests/simulation/run.sh
 - 退出码：`0` 表示没有层失败（含跳过时总体为 `DEGRADED`），`1` 表示有失败。
 - 环境不具备时，D 层输出 `SKIP` 并写明原因，不会用模拟结果冒充实机结果。
 - `SIM_SKIP_KERNEL=1` 可显式跳过 D 层（例如无 sudo 的 CI），用于只跑 A/B/C。
-- 每次运行会重建 `evidence/`；证据随提交保存，便于复核。
+- 每次运行会重建 `evidence/`（已被 `.gitignore` 忽略，不入库）。
 
 单独重跑某一层：
 
