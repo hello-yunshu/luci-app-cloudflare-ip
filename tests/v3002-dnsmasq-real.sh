@@ -46,8 +46,17 @@ export CFIP_HOSTS_PENDING_FILE="$TMP/state/pending" CFIP_HOSTS_REFRESH_FILE="$TM
 export CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE="$TMP/state/restart-required"
 export CFIP_HOSTS_DNSMASQ_CONF="$TMP/dnsmasq.conf" CFIP_HOSTS_DNSMASQ_CONF_DIR="$TMP/conf.d"
 export CFIP_HOSTS_DNS_MAX_CHECK=8 CFIP_HOSTS_DNS_TIMEOUT=1 CFIP_HOSTS_DNS_VERIFY_RETRIES=2 CFIP_HOSTS_DNS_SERVER=127.0.0.1
-# Discover must select this isolated process, never the router's system daemon.
-pidof() { printf '%s\n' "$PID"; }
+# Scope discovery to the fixture daemon and its real TCP worker processes.
+pidof() {
+    local candidate parent
+    printf '%s\n' "$PID"
+    for candidate in $(command pidof dnsmasq); do
+        parent="$(awk '$1 == "PPid:" { print $2; exit }' "/proc/$candidate/status" 2>/dev/null)" || continue
+        if [[ "$parent" == "$PID" ]]; then
+            printf '%s\n' "$candidate"
+        fi
+    done
+}
 # Query the isolated high-port instance for both direct assertions and the
 # backend's normal nslookup helper.
 nslookup() { command nslookup -port=1053 "$@"; }
@@ -74,10 +83,26 @@ printf '%s\n' '[{"domain":"a.cfi-real.hey.run","count":"1"},{"domain":"b.cfi-rea
 STABLE_PID=""
 for iteration in 1 2 3; do
     ip1="104.16.1.$iteration"; ip2="104.16.2.$iteration"
+    if [[ "$iteration" == 2 ]]; then
+        # An accepted TCP connection forks a worker before the first query.
+        exec {tcp_fd}<>/dev/tcp/127.0.0.1/1053 || fail 'could not open TCP DNS connection'
+        for _ in $(seq 1 40); do
+            pids="$(pidof dnsmasq)"
+            [[ "$pids" != "$PID" ]] && break
+            sleep 0.05
+        done
+        [[ "$pids" != "$PID" ]] || fail 'dnsmasq did not fork a TCP worker'
+    fi
     jsonq -cn --arg a "$ip1" --arg b "$ip2" '[{ip:$a,family:"ipv4"},{ip:$b,family:"ipv4"}]' >"$TMP/selected.json"
     jsonq -n --slurpfile selected "$TMP/selected.json" '{ips:$selected[0]}' >"$CFIP_HOSTS_RESULT_FILE"
     cfip_hosts_apply_config "$TMP/bindings.json" true "$TMP/selected.json" "$TMP/out-bindings.json" "$TMP/out-selected.json" \
         || fail "apply $iteration: ${CFIP_HOSTS_ERROR:-unknown}"
+    if [[ "$iteration" == 2 ]]; then
+        live_ip="$(awk '$2 == "a.cfi-real.hey.run" { print $1 }' "$CFIP_HOSTS_FILE")"
+        projected_ip="$(awk '$2 == "a.cfi-real.hey.run" { print $1 }' "$TMP/conf.d/cf_ip-hosts/hosts")"
+        [[ "$CFIP_HOSTS_DNS_INTEGRATION" == managed && "$live_ip" == "$ip1" && "$projected_ip" == "$ip1" ]] \
+            || fail "TCP worker integration=$CFIP_HOSTS_DNS_INTEGRATION live_ip=$live_ip projected_ip=$projected_ip expected_ip=$ip1"
+    fi
     if [[ -z "$STABLE_PID" ]]; then
         [[ "$CFIP_HOSTS_DNS_RELOAD" == restarted ]] || fail 'first activation did not perform the required one-time restart'
         STABLE_PID="$PID"
@@ -92,6 +117,9 @@ for iteration in 1 2 3; do
     ! grep -Fq "104.16.1.$((iteration-1))" <<<"$answer_a" || fail "old A remained: $answer_a"
     grep -Fq "$ip1" <<<"$answer_b" && grep -Fq "$ip2" <<<"$answer_b" || fail "multi-IP answer wrong: $answer_b"
     [[ "$CFIP_HOSTS_DNS_STATE" == verified ]] || fail "DNS state $CFIP_HOSTS_DNS_STATE at $iteration"
+    if [[ "$iteration" == 2 ]]; then
+        exec {tcp_fd}>&-
+    fi
 done
 # IPv6-only mapping must produce an AAAA answer and no stale A record for the
 # same alias; family-specific expectations remain independent.
@@ -117,4 +145,4 @@ cfip_hosts_apply_config "$TMP/empty.json" false "$TMP/empty.json" "$TMP/out-empt
 [[ ! -e "$TMP/conf.d/50-cf_ip-hosts-only.conf" ]] || fail 'drop-in survived disable'
 [[ ! -e "$TMP/conf.d/cf_ip-hosts/hosts" ]] || fail 'DNS projection survived disable'
 [[ -f "$TMP/conf.d/99-unrelated.conf" ]] || true
-echo 'PASS real dnsmasq: 3 atomic updates, stable PID, new/no-old A answers, multi-IP, runtime recovery and scoped disable'
+echo 'PASS real dnsmasq: atomic updates with a TCP worker, stable PID, updated DNS answers, runtime recovery and scoped disable'

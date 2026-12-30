@@ -719,27 +719,37 @@ CFIP_HOSTS_DNS_OUTPUT_CHANGED=false
 CFIP_HOSTS_DNS_NEEDS_RELOAD=false
 CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE="${CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE:-${CFIP_STATUS_DIR:-/etc/cf_ip}/dnsmasq-restart-required}"
 
-# Find the real daemon, not the ujail wrapper. A single instance is required
-# before CFI changes global dnsmasq loading; unsupported topologies remain
-# explicitly unverified instead of guessing which resolver owns the LAN.
-cfip_hosts_dns_discover() {
-    local pids pid count=0 argv0 prog cmdline conf=""
-    CFIP_HOSTS_DNS_DAEMON_PID=""; CFIP_HOSTS_DNS_CMDLINE=""; CFIP_HOSTS_DNS_CONF=""; CFIP_HOSTS_DNS_CONF_DIR=""
+cfip_hosts_dns_daemon_pids() {
+    local pids pid argv0 prog parent parent_argv0 parent_prog
     pids="$(pidof dnsmasq 2>/dev/null || true)"
     for pid in $pids; do
-        [[ -r "/proc/$pid/cmdline" ]] || continue
-        argv0="$(tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | head -n 1)"
+        IFS= read -r -d '' argv0 2>/dev/null <"/proc/$pid/cmdline" || continue
         prog="${argv0%% *}"
         [[ "${prog##*/}" == dnsmasq ]] || continue
-        count=$((count+1)); CFIP_HOSTS_DNS_DAEMON_PID="$pid"
-        CFIP_HOSTS_DNS_CMDLINE="$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null || true)"
+        # TCP workers inherit the daemon command line and have a dnsmasq parent.
+        parent="$(awk '$1 == "PPid:" { print $2; exit }' "/proc/$pid/status" 2>/dev/null)" || continue
+        if [[ -n "$parent" ]] && IFS= read -r -d '' parent_argv0 2>/dev/null <"/proc/$parent/cmdline"; then
+            parent_prog="${parent_argv0%% *}"
+            [[ "${parent_prog##*/}" == dnsmasq ]] && continue
+        fi
+        printf '%s\n' "$pid"
     done
-    if ((count>1)); then
-        CFIP_HOSTS_DNS_DAEMON_PID=""; CFIP_HOSTS_DNS_CMDLINE=""
+}
+
+# A single daemon is required before CFI changes global dnsmasq loading.
+# Unsupported topologies remain explicitly unverified.
+cfip_hosts_dns_discover() {
+    local cmdline conf=""
+    local -a pids
+    CFIP_HOSTS_DNS_DAEMON_PID=""; CFIP_HOSTS_DNS_CMDLINE=""; CFIP_HOSTS_DNS_CONF=""; CFIP_HOSTS_DNS_CONF_DIR=""
+    mapfile -t pids < <(cfip_hosts_dns_daemon_pids)
+    if (( ${#pids[@]} > 1 )); then
         CFIP_HOSTS_DNS_INTEGRATION=multiple_instances; return 1
     fi
-    if ((count==1)); then
-        cmdline="$CFIP_HOSTS_DNS_CMDLINE"
+    if (( ${#pids[@]} == 1 )); then
+        CFIP_HOSTS_DNS_DAEMON_PID="${pids[0]}"
+        cmdline="$(tr '\0' ' ' <"/proc/${pids[0]}/cmdline" 2>/dev/null || true)"
+        CFIP_HOSTS_DNS_CMDLINE="$cmdline"
         conf="$(printf '%s\n' "$cmdline" | sed -n 's/.*--conf-file=\([^ ]*\).*/\1/p')"
         [[ -n "$conf" ]] || conf="$(printf '%s\n' "$cmdline" | sed -n 's/.* -C \([^ ]*\).*/\1/p')"
         CFIP_HOSTS_DNS_CONF="$conf"
@@ -911,20 +921,16 @@ cfip_hosts_dns_restart() {
 }
 
 cfip_hosts_dns_reload() {
-    local pid pids count=0 argv0 prog
+    local pid
+    local -a pids
     CFIP_HOSTS_DNS_RELOAD=skipped
     cfip_hosts_dns_discover || {
         if [[ "${CFIP_HOSTS_DNS_INTEGRATION:-}" == unmanaged || "${CFIP_HOSTS_DNS_INTEGRATION:-}" == unavailable ]]; then
             # Preserve the old single-instance HUP path for non-OpenWrt/test
             # fixtures; production OpenWrt always has a generated conf-dir.
-            pids="$(pidof dnsmasq 2>/dev/null || true)"
-            for pid in $pids; do
-                [[ -r "/proc/$pid/cmdline" ]] || continue
-                argv0="$(tr '\0' '\n' <"/proc/$pid/cmdline" 2>/dev/null | head -n1)"
-                prog="${argv0%% *}"; [[ "${prog##*/}" == dnsmasq ]] || continue
-                count=$((count+1)); CFIP_HOSTS_DNS_DAEMON_PID="$pid"
-            done
-            if ((count!=1)); then CFIP_HOSTS_DNS_STATE=unverified; return 0; fi
+            mapfile -t pids < <(cfip_hosts_dns_daemon_pids)
+            if (( ${#pids[@]} != 1 )); then CFIP_HOSTS_DNS_STATE=unverified; return 0; fi
+            CFIP_HOSTS_DNS_DAEMON_PID="${pids[0]}"
             if [[ -n "$CFIP_HOSTS_DNS_CONF" ]] && grep -Eq '^[[:space:]]*(no-hosts|no-hosts=1)[[:space:]]*$' "$CFIP_HOSTS_DNS_CONF"; then
                 CFIP_HOSTS_DNS_STATE=unverified; return 0
             fi
