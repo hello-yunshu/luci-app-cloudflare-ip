@@ -43,6 +43,17 @@ cfip_adaptive_prepare_probe_input "$tmp/input.json" "$tmp/shadow.json" "$tmp/pla
 cmp "$tmp/input.json" "$tmp/shadow.json"
 test "$(cfip_adaptive_effective_mode)" = shadow
 
+# Regression: protected candidates must merge with the full input list rather
+# than replacing it. Passing the input path as merge-protected stdin silently
+# parsed as an empty array and dropped every non-protected candidate.
+CFIP_PROTECTED_CANDIDATES_JSON='[{"ip":"104.21.16.1","family":"ipv4","origin":"dns-anchor","protected":true,"dnsAnchor":true}]' \
+    cfip_adaptive_prepare_probe_input "$tmp/input.json" "$tmp/protected-shadow.json" "$tmp/protected-plan.json"
+test "$(jsonq 'length' "$tmp/protected-shadow.json")" = 5
+test "$(jsonq '[.[]|select(.ip=="1.1.1.1")]|length' "$tmp/protected-shadow.json")" = 1
+test "$(jsonq '[.[]|select(.ip=="104.21.16.1" and .protected==true)]|length' "$tmp/protected-shadow.json")" = 1
+test "$(jsonq '.candidateCount' "$tmp/protected-plan.json")" = 5
+test "$(jsonq -r '.selectedIps|index("104.21.16.1")!=null' "$tmp/protected-plan.json")" = true
+
 export CFIP_ADAPTIVE_MEASUREMENT_MODE=guarded
 jsonq -n --argjson at "$CFIP_ADAPTIVE_NOW" --arg ctx "$CFIP_ADAPTIVE_CONTEXT_FINGERPRINT" \
     --argjson scheduler "$CFIP_ADAPTIVE_SCHEDULER_VERSION" --argjson n "${CFIP_ADAPTIVE_MIN_EVIDENCE:-50}" '

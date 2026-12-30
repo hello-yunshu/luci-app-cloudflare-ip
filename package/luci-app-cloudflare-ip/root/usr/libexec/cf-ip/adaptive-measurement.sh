@@ -171,7 +171,7 @@ cfip_adaptive_prepare_probe_input() {
     merged="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-merged.XXXXXX")" || return 1
     enriched="$(mktemp "${TMPDIR:-/tmp}/cfip-adaptive-merged.XXXXXX")" || { rm -f "$merged"; return 1; }
     if (( $(printf '%s' "$protected" | cfip_adaptive_runtime_cli length) > 0 )); then
-        if ! printf '%s' "$input" | cfip_adaptive_runtime_cli merge-protected "$protected" >"$merged" 2>/dev/null; then
+        if ! cfip_adaptive_runtime_cli merge-protected "$protected" <"$input" >"$merged" 2>/dev/null; then
             rm -f "$merged" "$enriched"; return 1
         fi
     elif ! cp "$input" "$merged"; then

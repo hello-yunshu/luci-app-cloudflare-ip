@@ -1220,8 +1220,23 @@ cfip_rill_queue_feedback() {
         current="$(cat "$CFIP_RILL_PENDING_FILE")"
     fi
     context="$(cfip_rill_context_json)"; context_fp="$(cfip_rill_context_fingerprint)"
-    local updated measurement
-    measurement="$(cfip_rill_measurement_context_json "")" || return 1
+    local updated measurement existing selected family
+    measurement=""
+    # The delayed recheck measures the selected target in its own single-target
+    # scope, so the queued context must describe that same scope. Persisting
+    # the main run's full-pool context here made every delayed comparison fail
+    # as measurement_context_changed. Outcomes that already carry a context
+    # (shadow observations) keep their own.
+    existing="$(cfip_rill_cli outcome-measurement "$outcome" 2>/dev/null || printf '')"
+    if [[ -z "$existing" ]]; then
+        selected="$(cfip_rill_cli observed-action "$outcome" 2>/dev/null || printf '')"
+        if [[ -n "$selected" ]]; then
+            family="$(cfip_rill_cli probe-family "$outcome" 2>/dev/null || printf '')"
+            [[ -n "$family" ]] || family="$(cfip_ip_family "$selected" 2>/dev/null || printf ipv4)"
+            measurement="$(cfip_rill_pending_target_context "$selected" "$family" 2>/dev/null || printf '')"
+        fi
+    fi
+    [[ -n "$measurement" ]] || measurement="$(cfip_rill_measurement_context_json "")" || return 1
     updated="$(cfip_rill_cli queue-upsert "$CFIP_RILL_PENDING_FILE" "$decision" "$outcome" "$due" "$expires" "$queued" "$schema" "$lineage" "$partition" "$domains" "$context_fp" "$context" "$measurement")" || return 1
     printf '%s\n' "$updated" | cfip_atomic_write "$CFIP_RILL_PENDING_FILE" array
 }
