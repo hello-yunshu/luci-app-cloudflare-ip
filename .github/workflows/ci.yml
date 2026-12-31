@@ -386,9 +386,10 @@ jobs:
             -v "$GITHUB_WORKSPACE:/repo" -w /repo \
             openwrt/rootfs:x86_64-24.10.8 sh -c '
               set -eu
+              retry() { attempt=1; while [ "$attempt" -le 5 ]; do "$@" && return 0; echo "opkg retry $attempt failed: $*" >&2; sleep $((attempt * 3)); attempt=$((attempt + 1)); done; return 1; }
               mkdir -p /var/lock /etc/cf_ip
-              opkg update >/dev/null 2>&1
-              opkg install bash python3-light >/dev/null 2>&1
+              retry opkg update >/dev/null 2>&1
+              retry opkg install bash python3-light >/dev/null 2>&1
               bash tests/managed-path-policy.sh
               bash tests/hosts-migration-lifecycle.sh
               bash tests/legacy-start-status.sh
@@ -411,7 +412,16 @@ jobs:
             sleep 1
           done
           test -n "$ready"
-          docker exec cfip-publisher-fixture sh -c 'opkg update >/dev/null && opkg install bash curl python3-light >/dev/null'
+          opkg_ready=""
+          for attempt in 1 2 3 4 5; do
+            if docker exec cfip-publisher-fixture sh -c 'opkg update >/dev/null 2>&1 && opkg install bash curl python3-light >/dev/null 2>&1'; then
+              opkg_ready=1
+              break
+            fi
+            echo "publisher fixture opkg attempt $attempt failed" >&2
+            sleep $((attempt * 3))
+          done
+          test -n "$opkg_ready"
           docker exec cfip-publisher-fixture mkdir -p /tmp/repo
           tar --exclude=.git --exclude=docs -cf - . | docker exec -i cfip-publisher-fixture tar -C /tmp/repo -xf -
           docker exec cfip-publisher-fixture sh -c 'cd /tmp/repo && bash tests/publisher-uhttpd-readback.sh'
