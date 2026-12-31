@@ -46,7 +46,7 @@ IP 类型变化会隔离依赖候选的文件。协议变化还会清除单 IP �
 
 ## 2.1 迁移到 Hosts 模式与回滚
 
-迁移会把原始 `/etc/config/cf_ip` 和供人工核对的 `changes.tsv` 保存到 `/etc/cf_ip/backups/pre-upgrade-<timestamp>.<pid>/`。旧别名中有无效条目、唯一域名超过 32 个或历史数量无效时，迁移会中止并恢复原 UCI 文件和待提交改动。原字段与已有 Hosts 映射也会保留。按提示纠正数据后再重跑迁移。
+迁移会把原始 `/etc/config/cf_ip` 和供人工核对的 `changes.tsv` 保存到 `/etc/cf_ip/backups/pre-upgrade-<timestamp>.<pid>/`。成功完成迁移后（包括配置无需改动时）只保留最近 3 份 `pre-upgrade-*` 备份（可用 `CFIP_MIGRATION_BACKUP_KEEP` 调整为 1–99），更早的自动清理；迁移失败回滚时不会删除旧备份，目录内的其他文件也不受影响。旧别名中有无效条目、唯一域名超过 32 个或历史数量无效时，迁移会中止并恢复原 UCI 文件和待提交改动。原字段与已有 Hosts 映射也会保留。按提示纠正数据后再重跑迁移。
 
 只回滚 CFI 配置时，先停止定时运行，再执行以下步骤。
 

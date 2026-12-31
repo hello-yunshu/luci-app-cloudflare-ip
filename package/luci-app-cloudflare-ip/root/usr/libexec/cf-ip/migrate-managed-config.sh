@@ -30,6 +30,7 @@ CONFIG=${CFIP_UCI_CONFIG:-/etc/config/cf_ip}
 UCI_DELTA=${CFIP_UCI_DELTA:-/tmp/.uci/cf_ip}
 BACKUP_ROOT=${CFIP_STATUS_DIR:-/etc/cf_ip}/backups
 BACKUP_DIR=""
+BACKUP_KEEP=${CFIP_MIGRATION_BACKUP_KEEP:-3}
 CHANGED=false
 MIGRATION_ACTIVE=false
 MIGRATION_SUCCEEDED=false
@@ -136,6 +137,30 @@ ensure_backup() {
     chmod 700 "$BACKUP_DIR" 2>/dev/null || true
     cp -p "$CONFIG" "$BACKUP_DIR/cf_ip" || return 1
     : >"$BACKUP_DIR/changes.tsv" || return 1
+}
+
+# Bound the number of upgrade backups. Only managed pre-upgrade-* directories
+# are candidates; the backup created by this run is always retained. Runs
+# without configuration changes still prune old leftovers to the same bound.
+prune_backups() {
+    local keep="$BACKUP_KEEP" kept=0 dir ordered
+    local -a dirs=()
+    [[ "$keep" =~ ^[1-9][0-9]?$ ]] || keep=3
+    [[ -d "$BACKUP_ROOT" ]] || return 0
+    if [[ -n "$BACKUP_DIR" && -d "$BACKUP_DIR" && ! -L "$BACKUP_DIR" ]]; then
+        kept=1
+    fi
+    for dir in "$BACKUP_ROOT"/pre-upgrade-*; do
+        [[ -d "$dir" && ! -L "$dir" ]] || continue
+        [[ -n "$BACKUP_DIR" && "$dir" == "$BACKUP_DIR" ]] && continue
+        dirs+=("$dir")
+    done
+    ((${#dirs[@]} > 0)) || return 0
+    ordered="$(printf '%s\n' "${dirs[@]}" | LC_ALL=C sort -r)" || return 1
+    while IFS= read -r dir; do
+        [[ -n "$dir" ]] || continue
+        if ((kept < keep)); then kept=$((kept+1)); else rm -rf "$dir" || return 1; fi
+    done <<<"$ordered"
 }
 
 set_value() {
@@ -466,6 +491,11 @@ if [[ "$CHANGED" == true ]]; then
         exit 1
     fi
     logger -t cf_ip -p daemon.warn "legacy configuration migrated; backup=$BACKUP_DIR"
+fi
+if ! prune_backups; then
+    logger -t cf_ip -p daemon.warn "upgrade backup pruning failed (backup=${BACKUP_DIR:-none})"
+fi
+if [[ "$CHANGED" == true ]]; then
     printf '%s\n' "$BACKUP_DIR"
 fi
 
