@@ -78,12 +78,21 @@ WRAPPER
 		i=$((i + 1)); sleep 2
 	done
 	[ "$i" -lt 4 ]
-	opkg install /tmp/rill-manager.ipk >/tmp/rill-manager.log 2>&1
-	opkg install /tmp/old-mark.ipk >/tmp/old-mark-install.log 2>&1
-	opkg install /tmp/old.ipk >/tmp/old-install.log 2>&1
+	install_retry() {
+		log="$1"; shift
+		i=0
+		while [ "$i" -lt 4 ]; do
+			opkg install "$@" >"$log" 2>&1 && return 0
+			i=$((i + 1)); sleep 2
+		done
+		return 1
+	}
+	install_retry /tmp/rill-manager.log /tmp/rill-manager.ipk
+	install_retry /tmp/old-mark-install.log /tmp/old-mark.ipk
+	install_retry /tmp/old-install.log /tmp/old.ipk
 	opkg status jq >/tmp/jq-status.txt 2>&1
 	grep -q "Status: install ok installed" /tmp/jq-status.txt
-	opkg install /tmp/new-main.ipk >/tmp/upgrade.log 2>&1
+	install_retry /tmp/upgrade.log /tmp/new-main.ipk
 	opkg status luci-app-cloudflare-ip | grep -q "Version: $EXPECTED_VERSION"
 	/usr/bin/cf-ip-auto --version >/tmp/version.json 2>&1
 	grep -q "\"package_version\":\"$EXPECTED_VERSION\"" /tmp/version.json
