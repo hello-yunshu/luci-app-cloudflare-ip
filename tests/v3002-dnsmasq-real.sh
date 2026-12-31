@@ -47,14 +47,19 @@ export CFIP_HOSTS_DNS_RESTART_REQUIRED_FILE="$TMP/state/restart-required"
 export CFIP_HOSTS_DNSMASQ_CONF="$TMP/dnsmasq.conf" CFIP_HOSTS_DNSMASQ_CONF_DIR="$TMP/conf.d"
 export CFIP_HOSTS_DNS_MAX_CHECK=8 CFIP_HOSTS_DNS_TIMEOUT=1 CFIP_HOSTS_DNS_VERIFY_RETRIES=2 CFIP_HOSTS_DNS_SERVER=127.0.0.1
 # Scope discovery to the fixture daemon and its real TCP worker processes.
+# Enumerate /proc directly: system pidof implementations differ in whether
+# they return a same-name child such as the forked TCP worker (sysvinit pidof
+# omits it without -x, BusyBox lists it).
 pidof() {
-    local candidate parent
+    local dir pid cmdline
     printf '%s\n' "$PID"
-    for candidate in $(command pidof dnsmasq); do
-        parent="$(awk '$1 == "PPid:" { print $2; exit }' "/proc/$candidate/status" 2>/dev/null)" || continue
-        if [[ "$parent" == "$PID" ]]; then
-            printf '%s\n' "$candidate"
-        fi
+    for dir in /proc/[0-9]*; do
+        pid="${dir#/proc/}"
+        [[ "$pid" != "$PID" ]] || continue
+        [[ "$(awk '$1 == "PPid:" { print $2; exit }' "$dir/status" 2>/dev/null)" == "$PID" ]] || continue
+        cmdline="$(tr '\0' ' ' <"$dir/cmdline" 2>/dev/null)" || continue
+        [[ "${cmdline%% *}" == dnsmasq || "${cmdline%% *}" == */dnsmasq ]] || continue
+        printf '%s\n' "$pid"
     done
 }
 # Query the isolated high-port instance for both direct assertions and the
