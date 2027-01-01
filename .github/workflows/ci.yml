@@ -493,8 +493,9 @@ jobs:
           tar --zstd -xf "$tmp/$file" -C /builder --strip-components=1
           test -f /builder/Makefile
 
-      - name: Cache OpenWrt Rust toolchain and Cargo registry
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - name: Restore OpenWrt Rust toolchain and Cargo registry
+        id: rust-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             /builder/dl/cargo
@@ -635,6 +636,16 @@ jobs:
           name: luci-app-cloudflare-ip-${{ matrix.pkgtype }}-${{ matrix.branch }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: output/
           if-no-files-found: error
+      - name: Save OpenWrt Rust toolchain and Cargo registry
+        if: success() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            /builder/dl/cargo
+            /builder/rustup
+            /builder/cargo
+          key: cloudflare-openwrt-rust-${{ runner.os }}-${{ matrix.branch }}-${{ hashFiles('rill-openwrt-packages/metadata/build-toolchain.json', 'rill-openwrt-packages/package/rill-runtime/Makefile', 'rill-openwrt-packages/scripts/prepare_rust_toolchain.sh') }}
 
   legacy-jq-upgrade:
     name: Legacy r4 -> current opkg upgrade (OpenWrt 24.10.8)
